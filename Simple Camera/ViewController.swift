@@ -8,11 +8,27 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     var photoOutput: AVCapturePhotoOutput!
     var previewLayer: AVCaptureVideoPreviewLayer!
     var currentCameraPosition: AVCaptureDevice.Position = .back // Posizione iniziale della fotocamera
+    var currentZoomFactor: CGFloat = 1.0
+    var minZoomFactor: CGFloat = 1.0
+    var maxZoomFactor: CGFloat = 5.0
+    var lastExposureTargetBias: Float = 0.0
+    var minExposureBias: Float = 0.0
+    var maxExposureBias: Float = 0.0
+    var zoomIndicator: UILabel!
+    var exposureIndicator: UIStackView!
+    var exposureValueLabel: UILabel!
+    var exposureHideTimer: Timer?
+    var zoomHideTimer: Timer?
+    var focusIndicator: UIView!
     
     override func viewDidLoad() {
         super.viewDidLoad()
         setupCamera()
         setupLayout()
+        setupGestures()
+        setupZoomIndicator()
+        setupExposureIndicator()
+        setupFocusIndicator()
     }
     
     func setupCamera() {
@@ -40,6 +56,14 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
             previewLayer.frame = view.layer.bounds
             previewLayer.videoGravity = .resizeAspectFill
             view.layer.insertSublayer(previewLayer, at: 0)
+            
+            // Imposta i limiti di zoom e esposizione
+            minZoomFactor = videoDevice.minAvailableVideoZoomFactor
+            maxZoomFactor = min(videoDevice.maxAvailableVideoZoomFactor, 5.0)
+            currentZoomFactor = 1.0
+            minExposureBias = videoDevice.minExposureTargetBias
+            maxExposureBias = videoDevice.maxExposureTargetBias
+            lastExposureTargetBias = videoDevice.exposureTargetBias
             
             captureSession.commitConfiguration()
             captureSession.startRunning()
@@ -83,6 +107,170 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
         ])
     }
     
+    func setupGestures() {
+        // Pinch per zoom
+        let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+        view.addGestureRecognizer(pinchGesture)
+        // Pan verticale per esposizione
+        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        panGesture.maximumNumberOfTouches = 1
+        view.addGestureRecognizer(panGesture)
+        // Tap per focus ed esposizione
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
+        view.addGestureRecognizer(tapGesture)
+    }
+    
+    func setupZoomIndicator() {
+        zoomIndicator = UILabel()
+        zoomIndicator.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        zoomIndicator.textColor = .white
+        zoomIndicator.font = UIFont.boldSystemFont(ofSize: 22)
+        zoomIndicator.textAlignment = .center
+        zoomIndicator.layer.cornerRadius = 30
+        zoomIndicator.layer.masksToBounds = true
+        zoomIndicator.alpha = 0
+        zoomIndicator.frame = CGRect(x: (view.bounds.width-60)/2, y: view.bounds.height/2-100, width: 60, height: 60)
+        view.addSubview(zoomIndicator)
+    }
+
+    func setupExposureIndicator() {
+        let bar = UIView()
+        bar.backgroundColor = UIColor.white.withAlphaComponent(0.7)
+        bar.layer.cornerRadius = 3
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.widthAnchor.constraint(equalToConstant: 6).isActive = true
+        bar.heightAnchor.constraint(equalToConstant: 80).isActive = true
+
+        exposureValueLabel = UILabel()
+        exposureValueLabel.textColor = .white
+        exposureValueLabel.font = UIFont.boldSystemFont(ofSize: 16)
+        exposureValueLabel.textAlignment = .center
+        exposureValueLabel.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        exposureValueLabel.layer.cornerRadius = 8
+        exposureValueLabel.layer.masksToBounds = true
+        exposureValueLabel.widthAnchor.constraint(equalToConstant: 50).isActive = true
+        exposureValueLabel.heightAnchor.constraint(equalToConstant: 28).isActive = true
+
+        exposureIndicator = UIStackView(arrangedSubviews: [bar, exposureValueLabel])
+        exposureIndicator.axis = .vertical
+        exposureIndicator.alignment = .center
+        exposureIndicator.spacing = 8
+        exposureIndicator.translatesAutoresizingMaskIntoConstraints = false
+        exposureIndicator.alpha = 0
+        view.addSubview(exposureIndicator)
+
+        NSLayoutConstraint.activate([
+            exposureIndicator.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            exposureIndicator.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -30)
+        ])
+    }
+
+    func setupFocusIndicator() {
+        focusIndicator = UIView(frame: CGRect(x: 0, y: 0, width: 80, height: 80))
+        focusIndicator.layer.borderColor = UIColor.yellow.cgColor
+        focusIndicator.layer.borderWidth = 2
+        focusIndicator.backgroundColor = UIColor.clear
+        focusIndicator.layer.cornerRadius = 8
+        focusIndicator.alpha = 0
+        view.addSubview(focusIndicator)
+    }
+
+    func showZoomIndicator(_ value: CGFloat) {
+        zoomIndicator.text = String(format: "%.1fx", value)
+        zoomIndicator.alpha = 1
+        zoomHideTimer?.invalidate()
+        zoomHideTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { [weak self] _ in
+            UIView.animate(withDuration: 0.3) {
+                self?.zoomIndicator.alpha = 0
+            }
+        }
+    }
+
+    func showExposureIndicator(_ value: Float) {
+        exposureValueLabel.text = String(format: "%+.1f", value)
+        exposureIndicator.alpha = 1
+        exposureHideTimer?.invalidate()
+        exposureHideTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { [weak self] _ in
+            UIView.animate(withDuration: 0.3) {
+                self?.exposureIndicator.alpha = 0
+            }
+        }
+    }
+
+    func showFocusIndicator(at point: CGPoint) {
+        focusIndicator.center = point
+        focusIndicator.transform = CGAffineTransform(scaleX: 1.5, y: 1.5)
+        focusIndicator.alpha = 1
+        UIView.animate(withDuration: 0.3, animations: {
+            self.focusIndicator.transform = CGAffineTransform.identity
+        }) { _ in
+            UIView.animate(withDuration: 0.3, delay: 0.7, options: [], animations: {
+                self.focusIndicator.alpha = 0
+            }, completion: nil)
+        }
+    }
+
+    @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition) else { return }
+        if gesture.state == .began || gesture.state == .changed {
+            let newZoomFactor = min(max(currentZoomFactor * gesture.scale, minZoomFactor), maxZoomFactor)
+            do {
+                try device.lockForConfiguration()
+                device.videoZoomFactor = newZoomFactor
+                device.unlockForConfiguration()
+                currentZoomFactor = newZoomFactor
+                showZoomIndicator(currentZoomFactor)
+            } catch {
+                print("Errore durante lo zoom: \(error)")
+            }
+        }
+        if gesture.state == .ended {
+            gesture.scale = 1.0
+        }
+    }
+    
+    @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition) else { return }
+        let translation = gesture.translation(in: view)
+        let delta = Float(-translation.y / 200) // Più swipe, più cambia
+        let newBias = min(max(lastExposureTargetBias + delta, minExposureBias), maxExposureBias)
+        if gesture.state == .began || gesture.state == .changed {
+            do {
+                try device.lockForConfiguration()
+                device.setExposureTargetBias(newBias) { _ in }
+                device.unlockForConfiguration()
+                showExposureIndicator(newBias)
+            } catch {
+                print("Errore durante la regolazione dell'esposizione: \(error)")
+            }
+        }
+        if gesture.state == .ended {
+            lastExposureTargetBias = newBias
+        }
+    }
+
+    @objc func handleTapToFocus(_ gesture: UITapGestureRecognizer) {
+        let point = gesture.location(in: view)
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition),
+              let previewLayer = self.previewLayer else { return }
+        let focusPoint = previewLayer.captureDevicePointConverted(fromLayerPoint: point)
+        do {
+            try device.lockForConfiguration()
+            if device.isFocusPointOfInterestSupported {
+                device.focusPointOfInterest = focusPoint
+                device.focusMode = .autoFocus
+            }
+            if device.isExposurePointOfInterestSupported {
+                device.exposurePointOfInterest = focusPoint
+                device.exposureMode = .continuousAutoExposure
+            }
+            device.unlockForConfiguration()
+        } catch {
+            print("Errore durante il focus: \(error)")
+        }
+        showFocusIndicator(at: point)
+    }
+    
     @objc func switchCamera() {
         // Cambia la posizione della fotocamera
         currentCameraPosition = (currentCameraPosition == .back) ? .front : .back
@@ -116,40 +304,40 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
         captureSession.startRunning()
     }
     
-@objc func capturePhoto() {
-    let settings = AVCapturePhotoSettings()
-    
-    // Configura la priorità della qualità in base al massimo supportato
-    if #available(iOS 13.0, *) {
-        let maxQuality = photoOutput.maxPhotoQualityPrioritization
-        settings.photoQualityPrioritization = maxQuality
-        print("Priorità qualità impostata su: \(maxQuality.rawValue)")
+    @objc func capturePhoto() {
+        let settings = AVCapturePhotoSettings()
+        
+        // Configura la priorità della qualità in base al massimo supportato
+        if #available(iOS 13.0, *) {
+            let maxQuality = photoOutput.maxPhotoQualityPrioritization
+            settings.photoQualityPrioritization = maxQuality
+            print("Priorità qualità impostata su: \(maxQuality.rawValue)")
+        }
+        
+        settings.isAutoStillImageStabilizationEnabled = true // Abilita la stabilizzazione
+        
+        // Aggiungi animazione di flash
+        animateFlash()
+        
+        photoOutput.capturePhoto(with: settings, delegate: self)
     }
     
-    settings.isAutoStillImageStabilizationEnabled = true // Abilita la stabilizzazione
-    
-    // Aggiungi animazione di flash
-    animateFlash()
-    
-    photoOutput.capturePhoto(with: settings, delegate: self)
-}
-
-func animateFlash() {
-    let flashView = UIView(frame: view.frame)
-    flashView.backgroundColor = UIColor.white
-    flashView.alpha = 0.0
-    view.addSubview(flashView)
-    
-    UIView.animate(withDuration: 0.1, animations: {
-        flashView.alpha = 1.0
-    }) { _ in
+    func animateFlash() {
+        let flashView = UIView(frame: view.frame)
+        flashView.backgroundColor = UIColor.white
+        flashView.alpha = 0.0
+        view.addSubview(flashView)
+        
         UIView.animate(withDuration: 0.1, animations: {
-            flashView.alpha = 0.0
+            flashView.alpha = 1.0
         }) { _ in
-            flashView.removeFromSuperview()
+            UIView.animate(withDuration: 0.1, animations: {
+                flashView.alpha = 0.0
+            }) { _ in
+                flashView.removeFromSuperview()
+            }
         }
     }
-}
     
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         if let error = error {
