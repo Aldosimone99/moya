@@ -18,6 +18,7 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     func setupCamera() {
         captureSession = AVCaptureSession()
         captureSession.beginConfiguration()
+        captureSession.sessionPreset = .photo
         
         guard let videoDevice = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition) else {
             print("Impossibile trovare la fotocamera")
