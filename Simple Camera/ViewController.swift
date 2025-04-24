@@ -20,15 +20,21 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     var exposureHideTimer: Timer?
     var zoomHideTimer: Timer?
     var focusIndicator: UIView!
+    var cameraButtons: [UIButton] = []
+    var availableDevices: [AVCaptureDevice] = []
+    var availableDeviceLabels: [String] = []
+    var selectedDeviceIndex: Int = 0
     
     override func viewDidLoad() {
         super.viewDidLoad()
+        setupAvailableDevices()
         setupCamera()
         setupLayout()
         setupGestures()
         setupZoomIndicator()
         setupExposureIndicator()
         setupFocusIndicator()
+        setupCameraSelectionButtons()
     }
     
     func setupCamera() {
@@ -53,9 +59,25 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
             }
             
             previewLayer = AVCaptureVideoPreviewLayer(session: captureSession)
-            previewLayer.frame = view.layer.bounds
+            // Calcola il frame 4:3 centrato verticalmente
+            let screenWidth = view.bounds.width
+            let previewHeight = screenWidth * 4.0 / 3.0
+            let yOffset = (view.bounds.height - previewHeight) / 2.0
+            previewLayer.frame = CGRect(x: 0, y: yOffset, width: screenWidth, height: previewHeight)
             previewLayer.videoGravity = .resizeAspectFill
             view.layer.insertSublayer(previewLayer, at: 0)
+
+            // Aggiungi bande nere sopra e sotto se necessario
+            if yOffset > 0 {
+                let topBar = UIView(frame: CGRect(x: 0, y: 0, width: screenWidth, height: yOffset))
+                topBar.backgroundColor = .black
+                topBar.isUserInteractionEnabled = false
+                view.addSubview(topBar)
+                let bottomBar = UIView(frame: CGRect(x: 0, y: yOffset + previewHeight, width: screenWidth, height: yOffset))
+                bottomBar.backgroundColor = .black
+                bottomBar.isUserInteractionEnabled = false
+                view.addSubview(bottomBar)
+            }
             
             // Imposta i limiti di zoom e esposizione
             minZoomFactor = videoDevice.minAvailableVideoZoomFactor
@@ -115,11 +137,11 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
         let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         panGesture.maximumNumberOfTouches = 1
         view.addGestureRecognizer(panGesture)
-        // Tap per focus ed esposizione
+        // Tap per focus ed esposizione (touch to focus)
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
         view.addGestureRecognizer(tapGesture)
     }
-    
+
     func setupZoomIndicator() {
         zoomIndicator = UILabel()
         zoomIndicator.backgroundColor = UIColor.black.withAlphaComponent(0.6)
@@ -173,6 +195,84 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
         focusIndicator.layer.cornerRadius = 8
         focusIndicator.alpha = 0
         view.addSubview(focusIndicator)
+    }
+
+    func setupAvailableDevices() {
+        // Trova solo ultra-wide e wide angle per la posizione corrente
+        let discovery = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInWideAngleCamera, .builtInUltraWideCamera],
+            mediaType: .video,
+            position: currentCameraPosition
+        )
+        availableDevices = discovery.devices
+        availableDeviceLabels = availableDevices.map { device in
+            switch device.deviceType {
+            case .builtInUltraWideCamera: return "0.5x"
+            case .builtInWideAngleCamera: return "1x"
+            default: return device.localizedName
+            }
+        }
+        // Imposta la camera principale come selezionata di default
+        selectedDeviceIndex = availableDevices.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) ?? 0
+    }
+
+    func setupCameraSelectionButtons() {
+        // Rimuovi eventuali pulsanti precedenti
+        for btn in cameraButtons { btn.removeFromSuperview() }
+        cameraButtons.removeAll()
+
+        guard availableDevices.count > 1 else { return }
+
+        // Ordina: prima 1x poi 0.5x (wide, poi ultra-wide)
+        var indices: [Int] = []
+        if let wideIdx = availableDevices.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) {
+            indices.append(wideIdx)
+        }
+        if let ultraIdx = availableDevices.firstIndex(where: { $0.deviceType == .builtInUltraWideCamera }) {
+            indices.append(ultraIdx)
+        }
+
+        // Crea una pillola (UISegmentedControl style)
+        let pillView = UIView()
+        pillView.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        pillView.layer.cornerRadius = 22
+        pillView.translatesAutoresizingMaskIntoConstraints = false
+        pillView.clipsToBounds = true
+
+        let stack = UIStackView()
+        stack.axis = .horizontal
+        stack.spacing = 0
+        stack.alignment = .fill
+        stack.distribution = .fillEqually
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        for (segIdx, devIdx) in indices.enumerated() {
+            let label = availableDeviceLabels[devIdx]
+            let btn = UIButton(type: .system)
+            btn.setTitle(label, for: .normal)
+            btn.setTitleColor(devIdx == selectedDeviceIndex ? .black : .white, for: .normal)
+            btn.titleLabel?.font = UIFont.boldSystemFont(ofSize: 18)
+            btn.backgroundColor = devIdx == selectedDeviceIndex ? UIColor.yellow : UIColor.clear
+            btn.tag = devIdx
+            btn.addTarget(self, action: #selector(selectCameraDevice(_:)), for: .touchUpInside)
+            stack.addArrangedSubview(btn)
+            cameraButtons.append(btn)
+        }
+
+        pillView.addSubview(stack)
+        view.addSubview(pillView)
+
+        NSLayoutConstraint.activate([
+            pillView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            pillView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -140),
+            pillView.heightAnchor.constraint(equalToConstant: 44),
+            pillView.widthAnchor.constraint(equalToConstant: 120),
+
+            stack.leadingAnchor.constraint(equalTo: pillView.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: pillView.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: pillView.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: pillView.bottomAnchor)
+        ])
     }
 
     func showZoomIndicator(_ value: CGFloat) {
@@ -251,8 +351,9 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
 
     @objc func handleTapToFocus(_ gesture: UITapGestureRecognizer) {
         let point = gesture.location(in: view)
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition),
-              let previewLayer = self.previewLayer else { return }
+        guard availableDevices.indices.contains(selectedDeviceIndex) else { return }
+        let device = availableDevices[selectedDeviceIndex]
+        guard let previewLayer = self.previewLayer else { return }
         let focusPoint = previewLayer.captureDevicePointConverted(fromLayerPoint: point)
         do {
             try device.lockForConfiguration()
@@ -274,34 +375,97 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     @objc func switchCamera() {
         // Cambia la posizione della fotocamera
         currentCameraPosition = (currentCameraPosition == .back) ? .front : .back
-        
+
+        // Aggiorna i device disponibili e i pulsanti
+        setupAvailableDevices()
+        setupCameraSelectionButtons()
+
         // Ferma la sessione
         captureSession.stopRunning()
         captureSession.beginConfiguration()
-        
+
         // Rimuovi tutti gli input
-        if let currentInput = captureSession.inputs.first as? AVCaptureDeviceInput {
-            captureSession.removeInput(currentInput)
+        for input in captureSession.inputs {
+            captureSession.removeInput(input)
         }
-        
-        // Aggiungi il nuovo input
-        guard let newCamera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition) else {
+
+        // Aggiungi il nuovo input (default: primo device della nuova posizione)
+        guard let newCamera = availableDevices.first else {
             print("Impossibile trovare la fotocamera")
             return
         }
-        
+
         do {
             let newInput = try AVCaptureDeviceInput(device: newCamera)
             if captureSession.canAddInput(newInput) {
                 captureSession.addInput(newInput)
             }
+            selectedDeviceIndex = 0
         } catch {
             print("Errore durante il cambio della fotocamera: \(error)")
         }
-        
+
         // Riavvia la sessione
         captureSession.commitConfiguration()
         captureSession.startRunning()
+    }
+
+    @objc func selectCameraDevice(_ sender: UIButton) {
+        let index = sender.tag
+        guard index < availableDevices.count else { return }
+        selectedDeviceIndex = index
+        // Aggiorna i colori dei pulsanti stile switch
+        for (i, btn) in cameraButtons.enumerated() {
+            let isSelected = btn.tag == selectedDeviceIndex
+            btn.setTitleColor(isSelected ? .black : .white, for: .normal)
+            btn.backgroundColor = isSelected ? UIColor.yellow : UIColor.clear
+        }
+        animateCameraSwitchTransition {
+            self.switchToDevice(at: index)
+        }
+    }
+
+    func animateCameraSwitchTransition(completion: @escaping () -> Void) {
+        // Applica un blur temporaneo sull'intera previewLayer, con animazione più lenta
+        guard let previewLayer = self.previewLayer else { completion(); return }
+        let blurView = UIVisualEffectView(effect: nil)
+        blurView.frame = previewLayer.frame
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(blurView)
+        view.bringSubviewToFront(blurView)
+        // Fase 1: blur in (più lento)
+        UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseIn], animations: {
+            blurView.effect = UIBlurEffect(style: .light)
+        }, completion: { _ in
+            // Cambia camera durante il blur pieno
+            completion()
+            // Fase 2: blur out (più lento)
+            UIView.animate(withDuration: 0.45, delay: 0.10, options: [.curveEaseOut], animations: {
+                blurView.effect = nil
+            }, completion: { _ in
+                blurView.removeFromSuperview()
+            })
+        })
+    }
+
+    func switchToDevice(at index: Int) {
+        guard index < availableDevices.count else { return }
+        let device = availableDevices[index]
+        captureSession.beginConfiguration()
+        // Rimuovi tutti gli input
+        for input in captureSession.inputs {
+            captureSession.removeInput(input)
+        }
+        do {
+            let input = try AVCaptureDeviceInput(device: device)
+            if captureSession.canAddInput(input) {
+                captureSession.addInput(input)
+            }
+            currentCameraPosition = device.position
+        } catch {
+            print("Errore durante il cambio della telecamera: \(error)")
+        }
+        captureSession.commitConfiguration()
     }
     
     @objc func capturePhoto() {
