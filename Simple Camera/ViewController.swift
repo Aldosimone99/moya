@@ -59,10 +59,11 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
             }
             
             previewLayer = AVCaptureVideoPreviewLayer(session: captureSession)
-            // Calcola il frame 4:3 centrato verticalmente
+            // Calcola il frame 4:3 spostato più in alto
             let screenWidth = view.bounds.width
             let previewHeight = screenWidth * 4.0 / 3.0
-            let yOffset = (view.bounds.height - previewHeight) / 2.0
+            // Sposta la preview più in alto di 80pt rispetto al centro
+            let yOffset = max((view.bounds.height - previewHeight) / 2.0 - 80, 0)
             previewLayer.frame = CGRect(x: 0, y: yOffset, width: screenWidth, height: previewHeight)
             previewLayer.videoGravity = .resizeAspectFill
             view.layer.insertSublayer(previewLayer, at: 0)
