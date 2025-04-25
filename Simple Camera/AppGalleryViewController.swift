@@ -31,9 +31,9 @@ class AppGalleryViewController: UIViewController, UICollectionViewDelegate, UICo
         close.translatesAutoresizingMaskIntoConstraints = false
         close.addTarget(self, action: #selector(closeGallery), for: .touchUpInside)
         bar.addSubview(close)
-        // Usa topAnchor senza safeArea e aumenta la costante per visibilità
+        // Porta la statusbar più in basso (es. 70pt)
         NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: view.topAnchor, constant: 36),
+            bar.topAnchor.constraint(equalTo: view.topAnchor, constant: 70),
             bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             bar.heightAnchor.constraint(equalToConstant: 44),
@@ -59,7 +59,7 @@ class AppGalleryViewController: UIViewController, UICollectionViewDelegate, UICo
         collectionView.register(GalleryCell.self, forCellWithReuseIdentifier: "cell")
         view.addSubview(collectionView)
         NSLayoutConstraint.activate([
-            collectionView.topAnchor.constraint(equalTo: view.topAnchor, constant: 80),
+            collectionView.topAnchor.constraint(equalTo: view.topAnchor, constant: 120), // Più in basso per la nuova statusbar
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: 0)
@@ -88,14 +88,11 @@ class AppGalleryViewController: UIViewController, UICollectionViewDelegate, UICo
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "cell", for: indexPath) as! GalleryCell
         let url = images[indexPath.item]
         cell.setImage(url: url)
-        // Tap per visualizzare l'immagine a schermo intero
         cell.tapAction = { [weak self] in
             self?.showFullScreenImage(url: url, index: indexPath.item)
         }
         return cell
     }
-
-    // Rimuovi i bottoni di share/delete dalla cella, ora sono solo nel full screen
 
     func deleteImage(at index: Int) {
         let url = images[index]
@@ -104,27 +101,45 @@ class AppGalleryViewController: UIViewController, UICollectionViewDelegate, UICo
         collectionView.reloadData()
     }
 
-    func shareImage(at index: Int) {
+    func shareImage(at index: Int, from vc: UIViewController) {
         let url = images[index]
         let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        present(activity, animated: true)
+        activity.popoverPresentationController?.sourceView = vc.view
+        vc.present(activity, animated: true)
     }
 
     func showFullScreenImage(url: URL, index: Int) {
         let vc = UIViewController()
         vc.view.backgroundColor = .black
+
+        // UIScrollView per zoom
+        let scrollView = UIScrollView()
+        scrollView.minimumZoomScale = 1.0
+        scrollView.maximumZoomScale = 6.0
+        scrollView.delegate = vc as? UIScrollViewDelegate // impostato sotto con extension
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        vc.view.addSubview(scrollView)
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: vc.view.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: vc.view.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: vc.view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: vc.view.trailingAnchor)
+        ])
+
         let imageView = UIImageView()
         imageView.contentMode = .scaleAspectFit
         imageView.translatesAutoresizingMaskIntoConstraints = false
         if let data = try? Data(contentsOf: url) {
             imageView.image = UIImage(data: data)
         }
-        vc.view.addSubview(imageView)
+        scrollView.addSubview(imageView)
         NSLayoutConstraint.activate([
-            imageView.topAnchor.constraint(equalTo: vc.view.topAnchor),
-            imageView.bottomAnchor.constraint(equalTo: vc.view.bottomAnchor),
-            imageView.leadingAnchor.constraint(equalTo: vc.view.leadingAnchor),
-            imageView.trailingAnchor.constraint(equalTo: vc.view.trailingAnchor)
+            imageView.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            imageView.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+            imageView.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
+            imageView.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
+            imageView.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
+            imageView.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor)
         ])
 
         // Bottone chiudi
@@ -145,74 +160,81 @@ class AppGalleryViewController: UIViewController, UICollectionViewDelegate, UICo
         delete.setImage(UIImage(systemName: "trash"), for: .normal)
         delete.tintColor = .white
         delete.translatesAutoresizingMaskIntoConstraints = false
-        delete.addTarget(nil, action: #selector(deleteCurrentImage(_:)), for: .touchUpInside)
-        vc.view.addSubview(delete)
         delete.tag = index
+        vc.view.addSubview(delete)
         NSLayoutConstraint.activate([
             delete.bottomAnchor.constraint(equalTo: vc.view.safeAreaLayoutGuide.bottomAnchor, constant: -30),
             delete.leadingAnchor.constraint(equalTo: vc.view.leadingAnchor, constant: 40),
             delete.widthAnchor.constraint(equalToConstant: 44),
             delete.heightAnchor.constraint(equalToConstant: 44)
         ])
+        delete.addTarget(self, action: #selector(confirmDeleteCurrentImage(_:)), for: .touchUpInside)
 
         // Bottone condividi
         let share = UIButton(type: .system)
         share.setImage(UIImage(systemName: "square.and.arrow.up"), for: .normal)
         share.tintColor = .white
         share.translatesAutoresizingMaskIntoConstraints = false
-        share.addTarget(nil, action: #selector(shareCurrentImage(_:)), for: .touchUpInside)
-        vc.view.addSubview(share)
         share.tag = index
+        vc.view.addSubview(share)
         NSLayoutConstraint.activate([
             share.bottomAnchor.constraint(equalTo: vc.view.safeAreaLayoutGuide.bottomAnchor, constant: -30),
             share.trailingAnchor.constraint(equalTo: vc.view.trailingAnchor, constant: -40),
             share.widthAnchor.constraint(equalToConstant: 44),
             share.heightAnchor.constraint(equalToConstant: 44)
         ])
-
-        // Passa self come target per delete/share
-        delete.addTarget(self, action: #selector(deleteCurrentImage(_:)), for: .touchUpInside)
-        share.addTarget(self, action: #selector(shareCurrentImage(_:)), for: .touchUpInside)
-
-        // Salva il controller presentato per poterlo chiudere dopo delete
-        objc_setAssociatedObject(delete, &AssociatedKeys.presentedVC, vc, .OBJC_ASSOCIATION_ASSIGN)
+        share.addTarget(self, action: #selector(shareCurrentImageInFullScreen(_:)), for: .touchUpInside)
         objc_setAssociatedObject(share, &AssociatedKeys.presentedVC, vc, .OBJC_ASSOCIATION_ASSIGN)
+        objc_setAssociatedObject(delete, &AssociatedKeys.presentedVC, vc, .OBJC_ASSOCIATION_ASSIGN)
+
+        // Imposta il delegate per lo zoom
+        (vc as? ZoomableImageViewController)?.imageView = imageView
+        let zoomDelegate = ZoomableImageViewController()
+        zoomDelegate.imageView = imageView
+        scrollView.delegate = zoomDelegate
+        objc_setAssociatedObject(vc, &AssociatedKeys.zoomDelegate, zoomDelegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
         vc.modalPresentationStyle = .fullScreen
         present(vc, animated: true)
     }
 
-    @objc func deleteCurrentImage(_ sender: UIButton) {
+    @objc func confirmDeleteCurrentImage(_ sender: UIButton) {
         let index = sender.tag
-        // Chiudi il full screen
-        if let presentedVC = objc_getAssociatedObject(sender, &AssociatedKeys.presentedVC) as? UIViewController {
-            presentedVC.dismiss(animated: true) { [weak self] in
+        guard let presentedVC = objc_getAssociatedObject(sender, &AssociatedKeys.presentedVC) as? UIViewController else { return }
+        let alert = UIAlertController(title: "Elimina foto?", message: "Questa azione non può essere annullata.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel, handler: nil))
+        alert.addAction(UIAlertAction(title: "Elimina", style: .destructive, handler: { [weak self] _ in
+            presentedVC.dismiss(animated: true) {
                 self?.deleteImage(at: index)
             }
-        } else {
-            deleteImage(at: index)
-        }
+        }))
+        presentedVC.present(alert, animated: true)
     }
 
-    @objc func shareCurrentImage(_ sender: UIButton) {
+    @objc func shareCurrentImageInFullScreen(_ sender: UIButton) {
         let index = sender.tag
         if let presentedVC = objc_getAssociatedObject(sender, &AssociatedKeys.presentedVC) as? UIViewController {
-            presentedVC.dismiss(animated: false) { [weak self] in
-                self?.shareImage(at: index)
-            }
-        } else {
-            shareImage(at: index)
+            shareImage(at: index, from: presentedVC)
         }
     }
 }
 
 private struct AssociatedKeys {
     static var presentedVC = "presentedVC"
+    static var zoomDelegate = "zoomDelegate"
 }
 
 private extension UIViewController {
     @objc func dismissFullScreen() {
         dismiss(animated: true, completion: nil)
+    }
+}
+
+// UIScrollViewDelegate per zoom
+private class ZoomableImageViewController: NSObject, UIScrollViewDelegate {
+    weak var imageView: UIImageView?
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+        return imageView
     }
 }
 
@@ -231,7 +253,7 @@ class GalleryCell: UICollectionViewCell {
             imageView.topAnchor.constraint(equalTo: contentView.topAnchor),
             imageView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             imageView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            imageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+            imageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor) // fix: use trailingAnchor, not trailingEdge
         ])
 
         // Tap per visualizzare l'immagine
