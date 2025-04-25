@@ -128,8 +128,23 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
             switchCameraButton.widthAnchor.constraint(equalToConstant: 50),
             switchCameraButton.heightAnchor.constraint(equalToConstant: 50)
         ])
+        
+        // Pulsante galleria in basso a sinistra
+        let galleryButton = UIButton(type: .system)
+        galleryButton.setImage(UIImage(systemName: "photo.on.rectangle"), for: .normal)
+        galleryButton.tintColor = .white
+        galleryButton.translatesAutoresizingMaskIntoConstraints = false
+        galleryButton.addTarget(self, action: #selector(openAppGallery), for: .touchUpInside)
+        view.addSubview(galleryButton)
+
+        NSLayoutConstraint.activate([
+            galleryButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            galleryButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -50),
+            galleryButton.widthAnchor.constraint(equalToConstant: 50),
+            galleryButton.heightAnchor.constraint(equalToConstant: 50)
+        ])
     }
-    
+
     func setupGestures() {
         // Pinch per zoom
         let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
@@ -479,14 +494,24 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
             print("Priorità qualità impostata su: \(maxQuality.rawValue)")
         }
         
-        settings.isAutoStillImageStabilizationEnabled = true // Abilita la stabilizzazione
+        settings.isAutoStillImageStabilizationEnabled = false // Disabilita la stabilizzazione (evita post-processing)
+        settings.isHighResolutionPhotoEnabled = false // Disabilita l'elaborazione HR
+        if #available(iOS 11.0, *) {
+            settings.embeddedThumbnailPhotoFormat = nil // Nessun thumbnail embedded
+        }
+        if #available(iOS 13.0, *) {
+            settings.isAutoVirtualDeviceFusionEnabled = false // Disabilita fusion multi-camera
+        }
+        if #available(iOS 14.0, *) {
+            settings.isAutoRedEyeReductionEnabled = false // Disabilita riduzione occhi rossi
+        }
         
         // Aggiungi animazione di flash
         animateFlash()
         
         photoOutput.capturePhoto(with: settings, delegate: self)
     }
-    
+
     func animateFlash() {
         let flashView = UIView(frame: view.frame)
         flashView.backgroundColor = UIColor.white
@@ -528,6 +553,23 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
                     })
                 }
             }
+            // Salva anche nella directory locale
+            savePhotoToAppGallery(photoData)
         }
+    }
+
+    func savePhotoToAppGallery(_ data: Data) {
+        let fm = FileManager.default
+        let dir = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("AppGallery", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
+        let filename = "IMG_\(Int(Date().timeIntervalSince1970)).jpg"
+        let url = dir.appendingPathComponent(filename)
+        try? data.write(to: url)
+    }
+
+    @objc func openAppGallery() {
+        let galleryVC = AppGalleryViewController()
+        galleryVC.modalPresentationStyle = .fullScreen
+        present(galleryVC, animated: true, completion: nil)
     }
 }
