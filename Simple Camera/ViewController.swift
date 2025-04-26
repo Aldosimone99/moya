@@ -156,6 +156,22 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
         // Tap per focus ed esposizione (touch to focus)
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
         view.addGestureRecognizer(tapGesture)
+        // Salva il tapGesture per uso successivo
+        self.previewTapGesture = tapGesture
+    }
+
+    // Salva il riferimento al tapGesture
+    private var previewTapGesture: UITapGestureRecognizer? {
+        get { objc_getAssociatedObject(self, &AssociatedKeys.previewTapGesture) as? UITapGestureRecognizer }
+        set { objc_setAssociatedObject(self, &AssociatedKeys.previewTapGesture, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+    }
+
+    // Calcola il frame della preview (usato anche per il controllo dei tocchi)
+    private func previewFrame() -> CGRect {
+        let screenWidth = view.bounds.width
+        let previewHeight = screenWidth * 4.0 / 3.0
+        let yOffset = max((view.bounds.height - previewHeight) / 2.0 - 80, 0)
+        return CGRect(x: 0, y: yOffset, width: screenWidth, height: previewHeight)
     }
 
     func setupZoomIndicator() {
@@ -173,23 +189,34 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
 
     func setupExposureIndicator() {
         let bar = UIView()
-        bar.backgroundColor = UIColor.white.withAlphaComponent(0.7)
+        bar.backgroundColor = UIColor.yellow.withAlphaComponent(0.7)
         bar.layer.cornerRadius = 3
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.widthAnchor.constraint(equalToConstant: 6).isActive = true
         bar.heightAnchor.constraint(equalToConstant: 80).isActive = true
 
+        // Icona sole gialla
+        let sunIcon = UIImageView(image: UIImage(systemName: "sun.max.fill"))
+        sunIcon.tintColor = .yellow
+        sunIcon.contentMode = .scaleAspectFit
+        sunIcon.translatesAutoresizingMaskIntoConstraints = false
+        sunIcon.widthAnchor.constraint(equalToConstant: 18).isActive = true
+        sunIcon.heightAnchor.constraint(equalToConstant: 18).isActive = true
+
         exposureValueLabel = UILabel()
-        exposureValueLabel.textColor = .white
+        exposureValueLabel.textColor = .yellow
         exposureValueLabel.font = UIFont.boldSystemFont(ofSize: 16)
         exposureValueLabel.textAlignment = .center
-        exposureValueLabel.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        exposureValueLabel.layer.cornerRadius = 8
-        exposureValueLabel.layer.masksToBounds = true
-        exposureValueLabel.widthAnchor.constraint(equalToConstant: 50).isActive = true
-        exposureValueLabel.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        exposureValueLabel.backgroundColor = .clear
+        exposureValueLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        exposureIndicator = UIStackView(arrangedSubviews: [bar, exposureValueLabel])
+        let valueStack = UIStackView(arrangedSubviews: [sunIcon, exposureValueLabel])
+        valueStack.axis = .horizontal
+        valueStack.alignment = .center
+        valueStack.spacing = 4
+        valueStack.translatesAutoresizingMaskIntoConstraints = false
+
+        exposureIndicator = UIStackView(arrangedSubviews: [bar, valueStack])
         exposureIndicator.axis = .vertical
         exposureIndicator.alignment = .center
         exposureIndicator.spacing = 8
@@ -346,6 +373,13 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     }
     
     @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+        let point = gesture.location(in: view)
+        // Consenti la regolazione esposizione solo se il pan parte dalla preview
+        if gesture.state == .began && !previewFrame().contains(point) {
+            gesture.isEnabled = false
+            gesture.isEnabled = true
+            return
+        }
         guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition) else { return }
         let translation = gesture.translation(in: view)
         let delta = Float(-translation.y / 200) // Più swipe, più cambia
@@ -367,6 +401,10 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
 
     @objc func handleTapToFocus(_ gesture: UITapGestureRecognizer) {
         let point = gesture.location(in: view)
+        // Consenti il focus/esposizione solo se il tap è dentro la preview
+        if !previewFrame().contains(point) {
+            return
+        }
         guard availableDevices.indices.contains(selectedDeviceIndex) else { return }
         let device = availableDevices[selectedDeviceIndex]
         guard let previewLayer = self.previewLayer else { return }
@@ -572,4 +610,9 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
         galleryVC.modalPresentationStyle = .fullScreen
         present(galleryVC, animated: true, completion: nil)
     }
+}
+
+private struct AssociatedKeys {
+    static var previewTapGesture = "previewTapGesture"
+    // ...other keys...
 }
