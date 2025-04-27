@@ -1,6 +1,8 @@
 import UIKit
 import AVFoundation
 import Photos
+import CoreImage
+import CoreImage.CIFilterBuiltins
 
 class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     
@@ -24,7 +26,16 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     var availableDevices: [AVCaptureDevice] = []
     var availableDeviceLabels: [String] = []
     var selectedDeviceIndex: Int = 0
-    
+    var ciContext: CIContext! = CIContext()
+    var currentLUTFilter: CIFilter?
+    var lutNames: [String] = ["None", "Portra800", "TestRedBoost"] // Aggiunto "TestRedBoost"
+    var lutFilters: [String: CIFilter] = [:]
+    var selectedLUTName: String = "None"
+    var lastPreviewCIImage: CIImage?
+
+    // Dichiarazione della proprietà previewImageView
+    var previewImageView: UIImageView!
+
     override func viewDidLoad() {
         super.viewDidLoad()
         setupAvailableDevices()
@@ -35,6 +46,117 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
         setupExposureIndicator()
         setupFocusIndicator()
         setupCameraSelectionButtons()
+        loadLUTFilters()
+        debugLUTLoading(named: "Portra800") // Test the Portra800 LUT
+        
+        if let lutPath = Bundle.main.url(forResource: "TestRedBoost", withExtension: "cube") {
+            print("✅ LUT trovato: \(lutPath)")
+        } else {
+            print("❌ LUT NON trovato nel bundle!")
+        }
+    }
+    
+    func loadLUTFilters() {
+        lutFilters["None"] = nil
+        for name in lutNames where name != "None" {
+            if let filter = createLUTFilter(named: name) {
+                lutFilters[name] = filter
+            }
+        }
+    }
+    
+    func createLUTFilter(named name: String) -> CIFilter? {
+        guard let filter = lutFilterFromCubeFile(named: name) else {
+            print("Errore: impossibile creare il filtro LUT per \(name)")
+            return nil
+        }
+        return filter
+    }
+
+    func lutFilterFromCubeFile(named name: String) -> CIFilter? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "cube"),
+              let data = try? Data(contentsOf: url) else {
+            print("Errore: file LUT '\(name)' non trovato o non leggibile.")
+            return nil
+        }
+        return lutFilterFromCubeData(data)
+    }
+
+    func lutFilterFromCubeData(_ data: Data) -> CIFilter? {
+        guard let content = String(data: data, encoding: .utf8) else {
+            print("Errore: impossibile leggere i dati del file LUT.")
+            return nil
+        }
+        
+        let lines = content.components(separatedBy: .newlines)
+        
+        var floatData = [Float]()
+        var dimension = 0
+        
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("#") || trimmed.isEmpty {
+                continue
+            }
+            if trimmed.uppercased().hasPrefix("LUT_3D_SIZE") {
+                // Leggi LUT_3D_SIZE
+                let parts = trimmed.split(separator: " ")
+                if parts.count >= 2, let size = Int(parts[1]) {
+                    dimension = size
+                }
+            } else if trimmed.uppercased().contains("DOMAIN") {
+                // Ignora DOMAIN_MIN/DOMAIN_MAX
+                continue
+            } else {
+                // Leggi valori RGB
+                let comps = trimmed.split(separator: " ").compactMap { Float($0) }
+                if comps.count == 3 {
+                    floatData.append(contentsOf: comps)
+                }
+            }
+        }
+        
+        guard dimension > 0 else {
+            print("Errore: LUT_3D_SIZE non trovato.")
+            return nil
+        }
+        
+        guard floatData.count == dimension * dimension * dimension * 3 else {
+            print("Errore: dati LUT non corretti. Previsti \(dimension*dimension*dimension*3), trovati \(floatData.count).")
+            return nil
+        }
+        
+        let cubeData = floatData.withUnsafeBufferPointer { Data(buffer: $0) }
+        
+        let filter = CIFilter(name: "CIColorCube")
+        filter?.setValue(dimension, forKey: "inputCubeDimension")
+        filter?.setValue(cubeData, forKey: "inputCubeData")
+        return filter
+    }
+    
+    func applyCurrentLUT(to image: CIImage) -> CIImage {
+        guard let filter = currentLUTFilter else { return image }
+        filter.setValue(image, forKey: kCIInputImageKey)
+        return filter.outputImage ?? image
+    }
+    
+    func selectLUT(named name: String) {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "cube") else {
+            print("❌ Errore: file LUT '\(name).cube' non trovato nel bundle.")
+            return
+        }
+        
+        do {
+            let data = try Data(contentsOf: url)
+            if let filter = lutFilterFromCubeData(data) {
+                currentLUTFilter = filter
+                print("✅ LUT '\(name)' caricato correttamente.")
+            } else {
+                print("❌ Errore: impossibile creare filtro da LUT '\(name)'.")
+            }
+        } catch {
+            print("❌ Errore caricamento file LUT: \(error)")
+        }
     }
     
     func setupCamera() {
@@ -93,6 +215,29 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
             
         } catch {
             print("Errore durante la configurazione della fotocamera: \(error)")
+            return
+        }
+        
+        // --- AGGIUNGI: Preview con filtro LUT ---
+        // Sostituisci la previewLayer con una CIImageView per mostrare la preview filtrata
+        // oppure usa un AVCaptureVideoDataOutput per processare i frame in tempo reale.
+        // Qui un esempio base con AVCaptureVideoDataOutput:
+
+        // Dopo aver configurato previewLayer:
+        // Rimuovi previewLayer, aggiungi previewImageView sopra
+        if previewImageView == nil {
+            previewImageView = UIImageView(frame: previewLayer.frame)
+            previewImageView.contentMode = .scaleAspectFill
+            view.addSubview(previewImageView)
+            view.bringSubviewToFront(previewImageView)
+        } else {
+            previewImageView.frame = previewLayer.frame
+        }
+        // Output video per filtrare i frame
+        let videoOutput = AVCaptureVideoDataOutput()
+        videoOutput.setSampleBufferDelegate(self, queue: DispatchQueue(label: "videoQueue"))
+        if captureSession.canAddOutput(videoOutput) {
+            captureSession.addOutput(videoOutput)
         }
     }
     
@@ -142,6 +287,23 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
             galleryButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -50),
             galleryButton.widthAnchor.constraint(equalToConstant: 50),
             galleryButton.heightAnchor.constraint(equalToConstant: 50)
+        ])
+
+        // Bottone per selezionare il filtro LUT
+        let lutButton = UIButton(type: .system)
+        lutButton.setTitle("Filtro", for: .normal)
+        lutButton.setTitleColor(.white, for: .normal)
+        lutButton.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        lutButton.layer.cornerRadius = 16
+        lutButton.translatesAutoresizingMaskIntoConstraints = false
+        lutButton.addTarget(self, action: #selector(showLUTSelection), for: .touchUpInside)
+        view.addSubview(lutButton)
+
+        NSLayoutConstraint.activate([
+            lutButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+            lutButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            lutButton.widthAnchor.constraint(equalToConstant: 70),
+            lutButton.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
 
@@ -354,7 +516,7 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     }
 
     @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition) else { return }
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else { return }
         if gesture.state == .began || gesture.state == .changed {
             let newZoomFactor = min(max(currentZoomFactor * gesture.scale, minZoomFactor), maxZoomFactor)
             do {
@@ -380,7 +542,7 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
             gesture.isEnabled = true
             return
         }
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition) else { return }
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else { return }
         let translation = gesture.translation(in: view)
         let delta = Float(-translation.y / 200) // Più swipe, più cambia
         let newBias = min(max(lastExposureTargetBias + delta, minExposureBias), maxExposureBias)
@@ -572,37 +734,25 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
             print("Errore durante l'elaborazione della foto: \(error)")
             return
         }
-        
-        if let photoData = photo.fileDataRepresentation() {
-            print("Foto catturata con successo")
-            // Salva la foto nella libreria
-            PHPhotoLibrary.requestAuthorization { status in
-                if status == .authorized {
-                    PHPhotoLibrary.shared().performChanges({
-                        let options = PHAssetResourceCreationOptions()
-                        let creationRequest = PHAssetCreationRequest.forAsset()
-                        creationRequest.addResource(with: .photo, data: photoData, options: options)
-                    }, completionHandler: { success, error in
-                        if success {
-                            print("Foto salvata con successo!")
-                        } else {
-                            print("Errore durante il salvataggio: \(String(describing: error))")
-                        }
-                    })
-                }
-            }
-            // Salva anche nella directory locale
-            savePhotoToAppGallery(photoData)
-        }
-    }
 
-    func savePhotoToAppGallery(_ data: Data) {
-        let fm = FileManager.default
-        let dir = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("AppGallery", isDirectory: true)
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
-        let filename = "IMG_\(Int(Date().timeIntervalSince1970)).jpg"
-        let url = dir.appendingPathComponent(filename)
-        try? data.write(to: url)
+        if let photoData = photo.fileDataRepresentation(),
+           let uiImage = UIImage(data: photoData) {
+            // Convert UIImage to CIImage
+            if let ciImage = CIImage(image: uiImage) {
+                let filteredImage = applyCurrentLUT(to: ciImage)
+                // Convert filtered CIImage back to UIImage
+                let context = CIContext()
+                if let cgImage = context.createCGImage(filteredImage, from: filteredImage.extent) {
+                    let finalImage = UIImage(cgImage: cgImage)
+                    UIImageWriteToSavedPhotosAlbum(finalImage, nil, nil, nil)
+                    print("✅ Foto filtrata salvata con successo!")
+                } else {
+                    print("❌ Errore durante la conversione dell'immagine filtrata.")
+                }
+            } else {
+                print("❌ Errore creando CIImage dalla foto")
+            }
+        }
     }
 
     @objc func openAppGallery() {
@@ -610,9 +760,56 @@ class ViewController: UIViewController, AVCapturePhotoCaptureDelegate {
         galleryVC.modalPresentationStyle = .fullScreen
         present(galleryVC, animated: true, completion: nil)
     }
+
+    @objc func showLUTSelection() {
+        let alert = UIAlertController(title: "Seleziona filtro", message: nil, preferredStyle: .actionSheet)
+        for name in lutNames {
+            alert.addAction(UIAlertAction(title: name, style: .default, handler: { [weak self] _ in
+                self?.selectLUT(named: name)
+            }))
+        }
+        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel, handler: nil))
+        if let popover = alert.popoverPresentationController {
+            popover.sourceView = self.view
+            popover.sourceRect = CGRect(x: self.view.bounds.width - 40, y: 60, width: 1, height: 1)
+        }
+        present(alert, animated: true, completion: nil)
+    }
+
+    private func debugLUTLoading(named name: String) {
+        if let filter = lutFilterFromCubeFile(named: name) {
+            print("LUT '\(name)' caricato correttamente.")
+        } else {
+            print("Errore nel caricamento del LUT '\(name)'.")
+        }
+    }
 }
 
 private struct AssociatedKeys {
     static var previewTapGesture = "previewTapGesture"
     // ...other keys...
+}
+
+extension ViewController: AVCaptureVideoDataOutputSampleBufferDelegate {
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        var ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+        
+        // Apply LUT filter to the live preview
+        if let filter = currentLUTFilter {
+            filter.setValue(ciImage, forKey: kCIInputImageKey)
+            if let outputImage = filter.outputImage {
+                ciImage = outputImage
+            }
+        }
+        
+        // Display the filtered image in the preview
+        DispatchQueue.global(qos: .userInitiated).async {
+            if let cgImage = self.ciContext.createCGImage(ciImage, from: ciImage.extent) {
+                DispatchQueue.main.async {
+                    self.previewImageView.image = UIImage(cgImage: cgImage)
+                }
+            }
+        }
+    }
 }

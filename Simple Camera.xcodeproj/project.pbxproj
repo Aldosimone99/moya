@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		A51081612DBE79F7006DAF3B /* TestRedBoost.cube in Resources */ = {isa = PBXBuildFile; fileRef = A51081602DBE79F7006DAF3B /* TestRedBoost.cube */; };
+		A51081632DBE7A1B006DAF3B /* Portra800.cube in Resources */ = {isa = PBXBuildFile; fileRef = A51081622DBE7A1B006DAF3B /* Portra800.cube */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		A5FEF03D2DA81AAC003CD280 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -24,6 +29,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A51081602DBE79F7006DAF3B /* TestRedBoost.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = TestRedBoost.cube; sourceTree = "<group>"; };
+		A51081622DBE7A1B006DAF3B /* Portra800.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = Portra800.cube; sourceTree = "<group>"; };
 		A5FEF0262DA81AA9003CD280 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Simple Camera.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5FEF03C2DA81AAC003CD280 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5FEF0462DA81AAC003CD280 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -92,6 +99,8 @@
 				A5FEF03F2DA81AAC003CD280 /* Simple CameraTests */,
 				A5FEF0492DA81AAC003CD280 /* Simple CameraUITests */,
 				A5FEF0272DA81AA9003CD280 /* Products */,
+				A51081602DBE79F7006DAF3B /* TestRedBoost.cube */,
+				A51081622DBE7A1B006DAF3B /* Portra800.cube */,
 			);
 			sourceTree = "<group>";
 		};
@@ -225,6 +234,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A51081612DBE79F7006DAF3B /* TestRedBoost.cube in Resources */,
+				A51081632DBE7A1B006DAF3B /* Portra800.cube in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

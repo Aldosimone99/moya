@@ -108,6 +108,69 @@ class AppGalleryViewController: UIViewController, UICollectionViewDelegate, UICo
         vc.present(activity, animated: true)
     }
 
+    @objc func applyFilterToCurrentImage(_ sender: UIButton) {
+        let index = sender.tag
+        guard let presentedVC = objc_getAssociatedObject(sender, &AssociatedKeys.presentedVC) as? UIViewController else { return }
+
+        // Show a menu to select the filter
+        let alert = UIAlertController(title: "Seleziona filtro", message: nil, preferredStyle: .actionSheet)
+        let lutOptions = ["Portra800", "TestRedBoost"] // Aggiunto "TestRedBoost"
+        for lutName in lutOptions {
+            alert.addAction(UIAlertAction(title: lutName, style: .default, handler: { [weak self] _ in
+                self?.modifyImage(at: index, withFilter: lutName) {
+                    // Reload the image in the full-screen view after applying the filter
+                    if let imageView = presentedVC.view.subviews.compactMap({ $0 as? UIImageView }).first,
+                       let updatedData = try? Data(contentsOf: self?.images[index] ?? URL(fileURLWithPath: "")) {
+                        imageView.image = UIImage(data: updatedData)
+                    }
+                }
+            }))
+        }
+        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel, handler: nil))
+        presentedVC.present(alert, animated: true, completion: nil)
+    }
+
+    func modifyImage(at index: Int, withFilter filterName: String, completion: (() -> Void)? = nil) {
+        let url = images[index]
+        guard let data = try? Data(contentsOf: url),
+              let ciImage = CIImage(data: data) else {
+            print("Errore: impossibile caricare l'immagine.")
+            return
+        }
+
+        // Load the LUT filter
+        guard let lutFilter = ViewController().lutFilterFromCubeFile(named: filterName) else {
+            print("Errore: impossibile caricare il filtro \(filterName).")
+            return
+        }
+
+        // Apply the LUT filter
+        lutFilter.setValue(ciImage, forKey: kCIInputImageKey)
+        if let outputImage = lutFilter.outputImage,
+           let cgImage = CIContext().createCGImage(outputImage, from: outputImage.extent) {
+            print("Filtro \(filterName) applicato correttamente.")
+            let modifiedImage = UIImage(cgImage: cgImage)
+            let modifiedData = modifiedImage.jpegData(compressionQuality: 1.0)
+
+            // Save the modified image
+            do {
+                try modifiedData?.write(to: url)
+                print("Immagine modificata salvata con successo.")
+            } catch {
+                print("Errore durante il salvataggio dell'immagine modificata: \(error)")
+            }
+
+            // Reload the gallery and update the UI
+            loadImages()
+            DispatchQueue.main.async {
+                self.collectionView.reloadData()
+                completion?()
+            }
+        } else {
+            print("Errore: impossibile applicare il filtro \(filterName).")
+        }
+    }
+
     func showFullScreenImage(url: URL, index: Int) {
         let vc = UIViewController()
         vc.view.backgroundColor = .black
@@ -186,6 +249,21 @@ class AppGalleryViewController: UIViewController, UICollectionViewDelegate, UICo
         share.addTarget(self, action: #selector(shareCurrentImageInFullScreen(_:)), for: .touchUpInside)
         objc_setAssociatedObject(share, &AssociatedKeys.presentedVC, vc, .OBJC_ASSOCIATION_ASSIGN)
         objc_setAssociatedObject(delete, &AssociatedKeys.presentedVC, vc, .OBJC_ASSOCIATION_ASSIGN)
+
+        // Bottone modifica
+        let modify = UIButton(type: .system)
+        modify.setTitle("Modifica", for: .normal)
+        modify.setTitleColor(.white, for: .normal)
+        modify.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
+        modify.translatesAutoresizingMaskIntoConstraints = false
+        modify.tag = index
+        vc.view.addSubview(modify)
+        NSLayoutConstraint.activate([
+            modify.bottomAnchor.constraint(equalTo: vc.view.safeAreaLayoutGuide.bottomAnchor, constant: -30),
+            modify.centerXAnchor.constraint(equalTo: vc.view.centerXAnchor)
+        ])
+        modify.addTarget(self, action: #selector(applyFilterToCurrentImage(_:)), for: .touchUpInside)
+        objc_setAssociatedObject(modify, &AssociatedKeys.presentedVC, vc, .OBJC_ASSOCIATION_ASSIGN)
 
         // Imposta il delegate per lo zoom
         (vc as? ZoomableImageViewController)?.imageView = imageView
