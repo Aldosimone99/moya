@@ -7,8 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A51081612DBE79F7006DAF3B /* TestRedBoost.cube in Resources */ = {isa = PBXBuildFile; fileRef = A51081602DBE79F7006DAF3B /* TestRedBoost.cube */; };
-		A51081632DBE7A1B006DAF3B /* Portra800.cube in Resources */ = {isa = PBXBuildFile; fileRef = A51081622DBE7A1B006DAF3B /* Portra800.cube */; };
+		A510818B2DC29963006DAF3B /* InvertTest.cube in Resources */ = {isa = PBXBuildFile; fileRef = A510818A2DC29963006DAF3B /* InvertTest.cube */; };
+		A510818F2DC29CF8006DAF3B /* try1.cube in Resources */ = {isa = PBXBuildFile; fileRef = A510818E2DC29CF8006DAF3B /* try1.cube */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -29,11 +29,11 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		A51081602DBE79F7006DAF3B /* TestRedBoost.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = TestRedBoost.cube; sourceTree = "<group>"; };
-		A51081622DBE7A1B006DAF3B /* Portra800.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = Portra800.cube; sourceTree = "<group>"; };
-		A5FEF0262DA81AA9003CD280 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Simple Camera.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		A5FEF03C2DA81AAC003CD280 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
-		A5FEF0462DA81AAC003CD280 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A510818A2DC29963006DAF3B /* InvertTest.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = InvertTest.cube; sourceTree = "<group>"; };
+		A510818E2DC29CF8006DAF3B /* try1.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = try1.cube; sourceTree = "<group>"; };
+		A5FEF0262DA81AA9003CD280 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; name = "Simple Camera.app"; path = "/Users/aldosimone/Documents/GitHub/simplecamera/build/Debug-iphoneos/Simple Camera.app"; sourceTree = "<absolute>"; };
+		A5FEF03C2DA81AAC003CD280 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; name = "Simple CameraTests.xctest"; path = "/Users/aldosimone/Documents/GitHub/simplecamera/build/Debug-iphoneos/Simple Camera.app/PlugIns/Simple CameraTests.xctest"; sourceTree = "<absolute>"; };
+		A5FEF0462DA81AAC003CD280 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; name = "Simple CameraUITests.xctest"; path = "/Users/aldosimone/Documents/GitHub/simplecamera/build/Debug-iphoneos/Simple CameraUITests-Runner.app/PlugIns/Simple CameraUITests.xctest"; sourceTree = "<absolute>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -98,20 +98,9 @@
 				A5FEF0282DA81AA9003CD280 /* Simple Camera */,
 				A5FEF03F2DA81AAC003CD280 /* Simple CameraTests */,
 				A5FEF0492DA81AAC003CD280 /* Simple CameraUITests */,
-				A5FEF0272DA81AA9003CD280 /* Products */,
-				A51081602DBE79F7006DAF3B /* TestRedBoost.cube */,
-				A51081622DBE7A1B006DAF3B /* Portra800.cube */,
+				A510818A2DC29963006DAF3B /* InvertTest.cube */,
+				A510818E2DC29CF8006DAF3B /* try1.cube */,
 			);
-			sourceTree = "<group>";
-		};
-		A5FEF0272DA81AA9003CD280 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				A5FEF0262DA81AA9003CD280 /* Simple Camera.app */,
-				A5FEF03C2DA81AAC003CD280 /* Simple CameraTests.xctest */,
-				A5FEF0462DA81AAC003CD280 /* Simple CameraUITests.xctest */,
-			);
-			name = Products;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -218,7 +207,7 @@
 			mainGroup = A5FEF01D2DA81AA9003CD280;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
-			productRefGroup = A5FEF0272DA81AA9003CD280 /* Products */;
+			productRefGroup = A5FEF01D2DA81AA9003CD280;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -234,8 +223,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A51081612DBE79F7006DAF3B /* TestRedBoost.cube in Resources */,
-				A51081632DBE7A1B006DAF3B /* Portra800.cube in Resources */,
+				A510818B2DC29963006DAF3B /* InvertTest.cube in Resources */,
+				A510818F2DC29CF8006DAF3B /* try1.cube in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
