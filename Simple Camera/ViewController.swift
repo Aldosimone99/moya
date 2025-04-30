@@ -17,12 +17,40 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
     
     var isApplyingLUT = false  // 🔥 Stato: filtro attivo o no?
     
+    // Nuovo enum per i filtri LUT disponibili
+    enum LUTType: String, CaseIterable {
+        case nessuno = "Nessuno"
+        case invert = "Inverti"
+        case try1 = "Try1"
+        // Aggiungi qui altri filtri LUT (aggiungi anche i file .cube nel bundle)
+        case cool = "Cool"
+        case warm = "Warm"
+    }
+
+    var currentLUT: LUTType = .nessuno
+
+    var backCamera: AVCaptureDevice? // Salva riferimento per focus/exposure
+
+    // Overlay per il quadrato di focus
+    var focusView: UIView?
+
+    // Variabili per slider esposizione verticale
+    var exposureSlider: UISlider?
+    var exposureValueLabel: UILabel?
+    var exposureIcon: UIImageView?
+    var exposureBar: UIView?
+    var lastExposureTargetBias: Float = 0.0
+
+    // Variabili per pan esposizione
+    var exposurePanGesture: UIPanGestureRecognizer?
+    var exposurePanStartValue: Float = 0.0
+
     override func viewDidLoad() {
         super.viewDidLoad()
         
         view.backgroundColor = .black
         setupCamera()
-        loadLUT()
+        loadLUT(type: currentLUT)
         
         // Bottone per attivare/disattivare il filtro
         let toggleFilterButton = UIButton(type: .system)
@@ -34,6 +62,17 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         toggleFilterButton.addTarget(self, action: #selector(toggleFilter), for: .touchUpInside)
         view.addSubview(toggleFilterButton)
         
+        // Bottone per cambiare filtro LUT
+        let filterButton = UIButton(type: .system)
+        filterButton.frame = CGRect(x: view.bounds.width - 170, y: view.bounds.height - 100, width: 150, height: 50)
+        filterButton.backgroundColor = .systemGray
+        filterButton.setTitle("Filtro: \(currentLUT.rawValue)", for: .normal)
+        filterButton.setTitleColor(.white, for: .normal)
+        filterButton.layer.cornerRadius = 10
+        filterButton.addTarget(self, action: #selector(changeFilter), for: .touchUpInside)
+        view.addSubview(filterButton)
+        self.filterButton = filterButton // salva riferimento per aggiornare titolo
+
         // Bottone per scattare foto: tutto bianco, stile iPhone Camera
         let buttonDiameter: CGFloat = 80
         let buttonY = view.bounds.height - buttonDiameter - 40
@@ -49,8 +88,79 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
 
         captureButton.addTarget(self, action: #selector(capturePhoto), for: .touchUpInside)
         view.addSubview(captureButton)
+        
+        // Gesture per tap-to-focus/exposure sulla preview
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
+        cameraView.isUserInteractionEnabled = true
+        cameraView.addGestureRecognizer(tapGesture)
+
+        // Crea il quadrato di focus (inizialmente nascosto)
+        let focusSize: CGFloat = 80
+        let focusView = UIView(frame: CGRect(x: 0, y: 0, width: focusSize, height: focusSize))
+        focusView.layer.borderColor = UIColor.yellow.cgColor
+        focusView.layer.borderWidth = 2
+        focusView.backgroundColor = .clear
+        focusView.isHidden = true
+        focusView.layer.cornerRadius = 8
+        self.focusView = focusView
+        cameraView.addSubview(focusView)
+        
+        // Barra esposizione verticale a destra (più piccola e più a destra)
+        let sliderHeight: CGFloat = 120
+        let sliderWidth: CGFloat = 28
+        let sliderX = view.bounds.width - sliderWidth - 10
+        let sliderY = cameraView.frame.midY - sliderHeight/2
+        let slider = UISlider(frame: CGRect(x: sliderX, y: sliderY, width: sliderHeight, height: sliderWidth))
+        slider.minimumValue = -2.0
+        slider.maximumValue = 2.0
+        slider.value = 0.0
+        slider.isHidden = true
+        slider.tintColor = .yellow
+        slider.transform = CGAffineTransform(rotationAngle: -.pi/2)
+        slider.addTarget(self, action: #selector(exposureSliderChanged(_:)), for: .valueChanged)
+        self.exposureSlider = slider
+        view.addSubview(slider)
+
+        // Piccola barra laterale gialla (più piccola e più a destra)
+        let barWidth: CGFloat = 3
+        let barHeight: CGFloat = sliderHeight
+        let barX = sliderX - 10
+        let barY = sliderY
+        let exposureBar = UIView(frame: CGRect(x: barX, y: barY, width: barWidth, height: barHeight))
+        exposureBar.backgroundColor = .yellow
+        exposureBar.layer.cornerRadius = barWidth / 2
+        exposureBar.isHidden = true
+        self.exposureBar = exposureBar
+        view.addSubview(exposureBar)
+
+        // Icona sole giallo (spostata accanto alla barra)
+        let iconSize: CGFloat = 20
+        let iconX = barX - iconSize - 4
+        let iconY = sliderY + sliderHeight/2 - iconSize/2
+        let exposureIcon = UIImageView(frame: CGRect(x: iconX, y: iconY, width: iconSize, height: iconSize))
+        let config = UIImage.SymbolConfiguration(pointSize: iconSize, weight: .regular)
+        exposureIcon.image = UIImage(systemName: "sun.max.fill", withConfiguration: config)
+        exposureIcon.tintColor = .yellow
+        exposureIcon.isHidden = true
+        self.exposureIcon = exposureIcon
+        view.addSubview(exposureIcon)
+
+        // Label per il valore esposizione (accanto al sole)
+        let label = UILabel(frame: CGRect(x: iconX - 38, y: iconY, width: 36, height: iconSize))
+        label.textColor = .yellow
+        label.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
+        label.textAlignment = .right
+        label.isHidden = true
+        label.text = "0.0"
+        self.exposureValueLabel = label
+        view.addSubview(label)
+
+        // Pan gesture per esposizione come su iPhone Camera
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
+        cameraView.addGestureRecognizer(pan)
+        self.exposurePanGesture = pan
     }
-    
+
     func setupCamera() {
         captureSession = AVCaptureSession()
         captureSession.sessionPreset = .photo
@@ -59,6 +169,7 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             print("⚠️ No camera available")
             return
         }
+        self.backCamera = backCamera // Salva riferimento
         
         do {
             let input = try AVCaptureDeviceInput(device: backCamera)
@@ -97,81 +208,120 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         }
     }
     
-func loadLUT() {
-    guard let lutURL = Bundle.main.url(forResource: "try1", withExtension: "cube") else {
-        print("⚠️ LUT file non trovato")
-        return
+    // Riferimento al bottone filtro per aggiornare il titolo
+    var filterButton: UIButton?
+
+    // Cambia filtro LUT ciclicamente
+    @objc func changeFilter() {
+        let all = LUTType.allCases
+        if let idx = all.firstIndex(of: currentLUT) {
+            let nextIdx = (idx + 1) % all.count
+            currentLUT = all[nextIdx]
+        } else {
+            currentLUT = .nessuno
+        }
+        filterButton?.setTitle("Filtro: \(currentLUT.rawValue)", for: .normal)
+        loadLUT(type: currentLUT)
+        print("🔄 Filtro selezionato: \(currentLUT.rawValue)")
     }
 
-    do {
-        let lutData = try Data(contentsOf: lutURL)
-        guard let stringContent = String(data: lutData, encoding: .utf8) else {
-            print("❌ Impossibile leggere il file LUT")
+    // Carica LUT in base al tipo selezionato
+    func loadLUT(type: LUTType) {
+        if type == .nessuno {
+            lutFilter = nil
+            print("🚫 Nessun filtro LUT selezionato")
+            return
+        }
+        let lutFileName: String
+        switch type {
+        case .invert:
+            lutFileName = "InvertTest"
+        case .try1:
+            lutFileName = "try1"
+        case .cool:
+            lutFileName = "cool"
+        case .warm:
+            lutFileName = "warm"
+        default:
+            lutFileName = "try1"
+        }
+        guard let lutURL = Bundle.main.url(forResource: lutFileName, withExtension: "cube") else {
+            print("⚠️ LUT file non trovato")
+            lutFilter = nil
             return
         }
 
-        var size = 0
-        var rows = [String]()
-        
-        for line in stringContent.components(separatedBy: .newlines) {
-            if line.starts(with: "LUT_3D_SIZE") {
-                if let s = Int(line.components(separatedBy: " ").last ?? "") {
-                    size = s
-                }
-            } else if !line.starts(with: "#") && !line.starts(with: "TITLE") && !line.isEmpty {
-                rows.append(line)
+        do {
+            let lutData = try Data(contentsOf: lutURL)
+            guard let stringContent = String(data: lutData, encoding: .utf8) else {
+                print("❌ Impossibile leggere il file LUT")
+                lutFilter = nil
+                return
             }
-        }
 
-        guard size > 0 else {
-            print("❌ Dimensione LUT non trovata o non valida")
-            return
-        }
-
-        var floatValues = [SIMD3<Float>]()
-        for row in rows {
-            let comps = row.split(separator: " ").compactMap { Float($0) }
-            if comps.count == 3 {
-                floatValues.append(SIMD3(comps[0], comps[1], comps[2]))
-            }
-        }
-
-        guard floatValues.count == size * size * size else {
-            print("❌ Numero di valori LUT errato")
-            return
-        }
-
-        // Core Image expects Blue (fastest), then Green, then Red (slowest)
-        var cubeData = [Float]()
-        for r in 0..<size {
-            for g in 0..<size {
-                for b in 0..<size {
-                    let index = b + g * size + r * size * size
-                    let color = floatValues[index]
-                    cubeData.append(contentsOf: [color.x, color.y, color.z, 1.0]) // RGBA, A=1.0
+            var size = 0
+            var rows = [String]()
+            
+            for line in stringContent.components(separatedBy: .newlines) {
+                if line.starts(with: "LUT_3D_SIZE") {
+                    if let s = Int(line.components(separatedBy: " ").last ?? "") {
+                        size = s
+                    }
+                } else if !line.starts(with: "#") && !line.starts(with: "TITLE") && !line.isEmpty {
+                    rows.append(line)
                 }
             }
+
+            guard size > 0 else {
+                print("❌ Dimensione LUT non trovata o non valida")
+                lutFilter = nil
+                return
+            }
+
+            var floatValues = [SIMD3<Float>]()
+            for row in rows {
+                let comps = row.split(separator: " ").compactMap { Float($0) }
+                if comps.count == 3 {
+                    floatValues.append(SIMD3(comps[0], comps[1], comps[2]))
+                }
+            }
+
+            guard floatValues.count == size * size * size else {
+                print("❌ Numero di valori LUT errato")
+                lutFilter = nil
+                return
+            }
+
+            // Core Image expects Blue (fastest), then Green, then Red (slowest)
+            var cubeData = [Float]()
+            for r in 0..<size {
+                for g in 0..<size {
+                    for b in 0..<size {
+                        let index = b + g * size + r * size * size
+                        let color = floatValues[index]
+                        cubeData.append(contentsOf: [color.x, color.y, color.z, 1.0]) // RGBA, A=1.0
+                    }
+                }
+            }
+
+            guard cubeData.count == size * size * size * 4 else {
+                print("❌ Dati LUT incompleti o errati")
+                lutFilter = nil
+                return
+            }
+
+            let data = Data(buffer: UnsafeBufferPointer(start: cubeData, count: cubeData.count))
+
+            lutFilter = CIFilter(name: "CIColorCube")
+            lutFilter?.setValue(size, forKey: "inputCubeDimension")
+            lutFilter?.setValue(data, forKey: "inputCubeData")
+
+            print("✅ LUT caricata correttamente con dimensione: \(size)")
+        } catch {
+            print("❌ Errore caricando LUT: \(error)")
+            lutFilter = nil
         }
-
-        guard cubeData.count == size * size * size * 4 else {
-            print("❌ Dati LUT incompleti o errati")
-            return
-        }
-
-        // Debug: print first few LUT entries
-        print("LUT sample:", cubeData.prefix(16))
-
-        let data = Data(buffer: UnsafeBufferPointer(start: cubeData, count: cubeData.count))
-
-        lutFilter = CIFilter(name: "CIColorCube")
-        lutFilter?.setValue(size, forKey: "inputCubeDimension")
-        lutFilter?.setValue(data, forKey: "inputCubeData")
-
-        print("✅ LUT caricata correttamente con dimensione: \(size)")
-    } catch {
-        print("❌ Errore caricando LUT: \(error)")
     }
-}
     
 func applyLUT(to image: CIImage) -> CIImage {
     guard let filter = lutFilter else {
@@ -255,5 +405,132 @@ func applyLUT(to image: CIImage) -> CIImage {
         } else {
             print("❌ Impossibile creare immagine finale")
         }
+    }
+    
+    @objc func handleTapToFocus(_ gesture: UITapGestureRecognizer) {
+        guard let cameraView = gesture.view else { return }
+        let point = gesture.location(in: cameraView)
+        let focusPoint = CGPoint(x: point.x / cameraView.bounds.width, y: point.y / cameraView.bounds.height)
+        guard let device = backCamera else { return }
+        do {
+            try device.lockForConfiguration()
+            if device.isFocusPointOfInterestSupported {
+                device.focusPointOfInterest = focusPoint
+                device.focusMode = .autoFocus
+            }
+            if device.isExposurePointOfInterestSupported {
+                device.exposurePointOfInterest = focusPoint
+                device.exposureMode = .continuousAutoExposure
+            }
+            // Mostra slider esposizione verticale, label, icona e barra
+            if let slider = self.exposureSlider,
+               let label = self.exposureValueLabel,
+               let icon = self.exposureIcon,
+               let bar = self.exposureBar {
+                slider.value = device.exposureTargetBias
+                lastExposureTargetBias = device.exposureTargetBias
+                slider.isHidden = false
+                label.text = String(format: "%.1f", slider.value)
+                label.isHidden = false
+                icon.isHidden = false
+                bar.isHidden = false
+                // Nascondi slider e label dopo 3 secondi senza interazione
+                NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
+                self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
+            }
+            device.unlockForConfiguration()
+            print("🔎 Focus/Exposure impostati su: \(focusPoint)")
+        } catch {
+            print("❌ Impossibile impostare focus/exposure: \(error)")
+        }
+
+        // Mostra il quadrato giallo dove si tocca
+        if let focusView = self.focusView {
+            let size = focusView.bounds.size
+            focusView.center = point
+            focusView.alpha = 1.0
+            focusView.isHidden = false
+
+            // Animazione: appare, poi scompare dopo 1 secondo
+            UIView.animate(withDuration: 0.2, animations: {
+                focusView.transform = CGAffineTransform(scaleX: 1.2, y: 1.2)
+            }) { _ in
+                UIView.animate(withDuration: 0.2, animations: {
+                    focusView.transform = .identity
+                }) { _ in
+                    UIView.animate(withDuration: 0.5, delay: 0.7, options: [], animations: {
+                        focusView.alpha = 0
+                    }, completion: { _ in
+                        focusView.isHidden = true
+                    })
+                }
+            }
+        }
+    }
+
+    @objc func handleExposurePan(_ gesture: UIPanGestureRecognizer) {
+        guard let device = backCamera else { return }
+        let translation = gesture.translation(in: cameraView)
+        switch gesture.state {
+        case .began:
+            exposurePanStartValue = exposureSlider?.value ?? device.exposureTargetBias
+            // Mostra slider, label, icona e barra se nascosti
+            if let slider = self.exposureSlider,
+               let label = self.exposureValueLabel,
+               let icon = self.exposureIcon,
+               let bar = self.exposureBar {
+                slider.value = device.exposureTargetBias
+                lastExposureTargetBias = device.exposureTargetBias
+                slider.isHidden = false
+                label.text = String(format: "%.1f", slider.value)
+                label.isHidden = false
+                icon.isHidden = false
+                bar.isHidden = false
+            }
+        case .changed:
+            let delta = Float(-translation.y / 100)
+            var newValue = exposurePanStartValue + delta
+            newValue = min(max(newValue, -2.0), 2.0)
+            exposureSlider?.value = newValue
+            exposureValueLabel?.text = String(format: "%.1f", newValue)
+            do {
+                try device.lockForConfiguration()
+                device.setExposureTargetBias(newValue, completionHandler: nil)
+                lastExposureTargetBias = newValue
+                device.unlockForConfiguration()
+            } catch {
+                print("❌ Impossibile regolare esposizione: \(error)")
+            }
+            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
+            self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
+        case .ended, .cancelled, .failed:
+            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
+            self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
+        default:
+            break
+        }
+    }
+
+    @objc func exposureSliderChanged(_ sender: UISlider) {
+        guard let device = backCamera else { return }
+        do {
+            try device.lockForConfiguration()
+            device.setExposureTargetBias(sender.value, completionHandler: nil)
+            lastExposureTargetBias = sender.value
+            device.unlockForConfiguration()
+            // Aggiorna label esposizione
+            exposureValueLabel?.text = String(format: "%.1f", sender.value)
+            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
+            self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
+        } catch {
+            print("❌ Impossibile regolare esposizione: \(error)")
+        }
+    }
+
+    @objc func hideExposureSlider() {
+        self.exposureSlider?.isHidden = true
+        self.exposureValueLabel?.isHidden = true
+        self.exposureIcon?.isHidden = true
+        self.exposureBar?.isHidden = true
     }
 }
