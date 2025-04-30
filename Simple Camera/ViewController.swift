@@ -34,13 +34,19 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         toggleFilterButton.addTarget(self, action: #selector(toggleFilter), for: .touchUpInside)
         view.addSubview(toggleFilterButton)
         
-        // Bottone per scattare foto
-        let captureButton = UIButton(type: .system)
-        captureButton.frame = CGRect(x: view.bounds.width - 170, y: view.bounds.height - 100, width: 150, height: 50)
-        captureButton.backgroundColor = .systemPink
-        captureButton.setTitle("Scatta Foto", for: .normal)
-        captureButton.setTitleColor(.white, for: .normal)
-        captureButton.layer.cornerRadius = 10
+        // Bottone per scattare foto: tutto bianco, stile iPhone Camera
+        let buttonDiameter: CGFloat = 80
+        let buttonY = view.bounds.height - buttonDiameter - 40
+        let buttonX = (view.bounds.width - buttonDiameter) / 2
+        let captureButton = UIButton(type: .custom)
+        captureButton.frame = CGRect(x: buttonX, y: buttonY, width: buttonDiameter, height: buttonDiameter)
+        captureButton.backgroundColor = .white
+        captureButton.layer.cornerRadius = buttonDiameter / 2
+        captureButton.layer.borderColor = UIColor.white.cgColor
+        captureButton.layer.borderWidth = 6
+        captureButton.layer.masksToBounds = true
+        // RIMUOVI innerCircle: bottone tutto bianco
+
         captureButton.addTarget(self, action: #selector(capturePhoto), for: .touchUpInside)
         view.addSubview(captureButton)
     }
@@ -65,11 +71,18 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             photoOutput = AVCapturePhotoOutput()
             if captureSession.canAddOutput(photoOutput) { captureSession.addOutput(photoOutput) }
             
-            cameraView = UIImageView(frame: view.bounds)
+            // Calcola frame 4:3 centrato verticalmente
+            let screenWidth = view.bounds.width
+            let previewWidth = screenWidth
+            let previewHeight = screenWidth * 4 / 3
+            let previewY = (view.bounds.height - previewHeight) / 2
+            let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
+            
+            cameraView = UIImageView(frame: previewFrame)
             cameraView.contentMode = .scaleAspectFill
-            cameraView.transform = CGAffineTransform(rotationAngle: .pi / 2) // Ruota la preview in verticale
+            cameraView.transform = .identity // Nessuna rotazione
             view.addSubview(cameraView)
-            view.sendSubviewToBack(cameraView) // Così i bottoni stanno sopra
+            view.sendSubviewToBack(cameraView)
 
             // Imposta l'orientamento della connessione video in portrait
             if let connection = videoOutput.connection(with: .video) {
@@ -180,12 +193,10 @@ func applyLUT(to image: CIImage) -> CIImage {
     
     // MARK: - Delegate frame live
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
         
         let finalCIImage: CIImage
-        
         if isApplyingLUT {
             finalCIImage = applyLUT(to: ciImage)
         } else {
@@ -194,7 +205,9 @@ func applyLUT(to image: CIImage) -> CIImage {
         
         if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
             DispatchQueue.main.async {
-                let image = UIImage(cgImage: cgImage, scale: 1.0, orientation: .left)
+                // Ruota la preview in portrait (verticale) e FLIPPA orizzontalmente per simulare la fotocamera iOS
+                let image = UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
+                // Flip orizzontale per preview (se serve, togli se non vuoi flip)
                 self.cameraView.image = image
             }
         }
@@ -235,7 +248,8 @@ func applyLUT(to image: CIImage) -> CIImage {
         }
         
         if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
-            let finalUIImage = UIImage(cgImage: cgImage, scale: 1.0, orientation: .left)
+            // Salva la foto in portrait (verticale)
+            let finalUIImage = UIImage(cgImage: cgImage, scale: 1.0, orientation: .right)
             UIImageWriteToSavedPhotosAlbum(finalUIImage, nil, nil, nil)
             print("✅ Foto salvata!")
         } else {
