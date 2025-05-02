@@ -17,14 +17,13 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
     
     var isApplyingLUT = false  // 🔥 Stato: filtro attivo o no?
     
-    // Nuovo enum per i filtri LUT disponibili
+    // Nuovo menu per i filtri LUT disponibili
     enum LUTType: String, CaseIterable {
         case nessuno = "Nessuno"
         case invert = "Inverti"
-        case try1 = "Try1"
-        // Aggiungi qui altri filtri LUT (aggiungi anche i file .cube nel bundle)
-        case cool = "Cool"
+        case Kodak400 = "Kodak400"
         case warm = "Warm"
+        case Ektar = "Ektar"
     }
 
     var currentLUT: LUTType = .nessuno
@@ -165,7 +164,14 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         captureSession = AVCaptureSession()
         captureSession.sessionPreset = .photo
         
-        guard let backCamera = AVCaptureDevice.default(for: .video) else {
+        // Rimuovi riferimento a currentCameraType
+        // let deviceType = currentCameraType
+        let discovery = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInWideAngleCamera],
+            mediaType: .video,
+            position: .back
+        )
+        guard let backCamera = discovery.devices.first else {
             print("⚠️ No camera available")
             return
         }
@@ -236,12 +242,12 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         switch type {
         case .invert:
             lutFileName = "InvertTest"
-        case .try1:
-            lutFileName = "try1"
-        case .cool:
-            lutFileName = "cool"
         case .warm:
             lutFileName = "warm"
+        case .Kodak400:
+            lutFileName = "kodak400"
+        case .Ektar:
+            lutFileName = "Try2"
         default:
             lutFileName = "try1"
         }
@@ -268,7 +274,7 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
                         size = s
                     }
                 } else if !line.starts(with: "#") && !line.starts(with: "TITLE") && !line.isEmpty {
-                    rows.append(line)
+                    rows.append(line.trimmingCharacters(in: .whitespaces))
                 }
             }
 
@@ -280,13 +286,15 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
 
             var floatValues = [SIMD3<Float>]()
             for row in rows {
-                let comps = row.split(separator: " ").compactMap { Float($0) }
+                let comps = row
+                    .split(whereSeparator: { $0.isWhitespace })
+                    .compactMap { Float($0) }
                 if comps.count == 3 {
                     floatValues.append(SIMD3(comps[0], comps[1], comps[2]))
                 }
             }
 
-            guard floatValues.count == size * size * size else {
+            guard floatValues.count >= size * size * size else {
                 print("❌ Numero di valori LUT errato")
                 lutFilter = nil
                 return
@@ -298,8 +306,10 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
                 for g in 0..<size {
                     for b in 0..<size {
                         let index = b + g * size + r * size * size
-                        let color = floatValues[index]
-                        cubeData.append(contentsOf: [color.x, color.y, color.z, 1.0]) // RGBA, A=1.0
+                        if index < floatValues.count {
+                            let color = floatValues[index]
+                            cubeData.append(contentsOf: [color.x, color.y, color.z, 1.0]) // RGBA, A=1.0
+                        }
                     }
                 }
             }
@@ -370,7 +380,28 @@ func applyLUT(to image: CIImage) -> CIImage {
         print(isApplyingLUT ? "🎨 Filtro applicato!" : "🚫 Filtro rimosso.")
     }
     
+    // MARK: - Flash animation
+    func showFlashAnimation() {
+        let flashView = UIView(frame: view.bounds)
+        flashView.backgroundColor = UIColor.white
+        flashView.alpha = 0
+        flashView.isUserInteractionEnabled = false
+        view.addSubview(flashView)
+        view.bringSubviewToFront(flashView)
+        UIView.animate(withDuration: 0.08, animations: {
+            flashView.alpha = 1
+        }) { _ in
+            UIView.animate(withDuration: 0.25, animations: {
+                flashView.alpha = 0
+            }, completion: { _ in
+                flashView.removeFromSuperview()
+            })
+        }
+    }
+    
     @objc func capturePhoto() {
+        // Animazione flash
+        showFlashAnimation()
         let settings = AVCapturePhotoSettings()
         photoOutput.capturePhoto(with: settings, delegate: self)
     }

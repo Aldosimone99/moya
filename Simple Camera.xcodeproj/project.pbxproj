@@ -8,7 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		A510818B2DC29963006DAF3B /* InvertTest.cube in Resources */ = {isa = PBXBuildFile; fileRef = A510818A2DC29963006DAF3B /* InvertTest.cube */; };
-		A510818F2DC29CF8006DAF3B /* try1.cube in Resources */ = {isa = PBXBuildFile; fileRef = A510818E2DC29CF8006DAF3B /* try1.cube */; };
+		A51081952DC4CE17006DAF3B /* kodak400.cube in Resources */ = {isa = PBXBuildFile; fileRef = A51081942DC4CE17006DAF3B /* kodak400.cube */; };
+		A51081A92DC50F17006DAF3B /* Try2.cube in Resources */ = {isa = PBXBuildFile; fileRef = A51081A82DC50F17006DAF3B /* Try2.cube */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -30,7 +31,8 @@
 
 /* Begin PBXFileReference section */
 		A510818A2DC29963006DAF3B /* InvertTest.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = InvertTest.cube; sourceTree = "<group>"; };
-		A510818E2DC29CF8006DAF3B /* try1.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = try1.cube; sourceTree = "<group>"; };
+		A51081942DC4CE17006DAF3B /* kodak400.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = kodak400.cube; sourceTree = "<group>"; };
+		A51081A82DC50F17006DAF3B /* Try2.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = Try2.cube; sourceTree = "<group>"; };
 		A5FEF0262DA81AA9003CD280 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; name = "Simple Camera.app"; path = "/Users/aldosimone/Documents/GitHub/simplecamera/build/Debug-iphoneos/Simple Camera.app"; sourceTree = "<absolute>"; };
 		A5FEF03C2DA81AAC003CD280 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; name = "Simple CameraTests.xctest"; path = "/Users/aldosimone/Documents/GitHub/simplecamera/build/Debug-iphoneos/Simple Camera.app/PlugIns/Simple CameraTests.xctest"; sourceTree = "<absolute>"; };
 		A5FEF0462DA81AAC003CD280 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; name = "Simple CameraUITests.xctest"; path = "/Users/aldosimone/Documents/GitHub/simplecamera/build/Debug-iphoneos/Simple CameraUITests-Runner.app/PlugIns/Simple CameraUITests.xctest"; sourceTree = "<absolute>"; };
@@ -99,7 +101,8 @@
 				A5FEF03F2DA81AAC003CD280 /* Simple CameraTests */,
 				A5FEF0492DA81AAC003CD280 /* Simple CameraUITests */,
 				A510818A2DC29963006DAF3B /* InvertTest.cube */,
-				A510818E2DC29CF8006DAF3B /* try1.cube */,
+				A51081942DC4CE17006DAF3B /* kodak400.cube */,
+				A51081A82DC50F17006DAF3B /* Try2.cube */,
 			);
 			sourceTree = "<group>";
 		};
@@ -223,8 +226,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A51081952DC4CE17006DAF3B /* kodak400.cube in Resources */,
 				A510818B2DC29963006DAF3B /* InvertTest.cube in Resources */,
-				A510818F2DC29CF8006DAF3B /* try1.cube in Resources */,
+				A51081A92DC50F17006DAF3B /* Try2.cube in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
