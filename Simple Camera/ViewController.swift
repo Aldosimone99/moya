@@ -411,8 +411,8 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             kCIInputSaturationKey: 0.0,
             kCIInputContrastKey: 1.5
         ])!.outputImage!
-        // Modula l'intensità della grana
-        let grainAlpha = CGFloat(amount / 100.0)
+        // Modula l'intensità della grana (ridotta per effetto più naturale)
+        let grainAlpha = CGFloat(amount / 100.0 * 0.4) // <--- riduci qui (0.4 = max 40% opacità)
         let grainImage = CIFilter(name: "CIColorMatrix", parameters: [
             kCIInputImageKey: monochrome,
             "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAlpha)
