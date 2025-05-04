@@ -37,6 +37,8 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
     var savePhotoButton: UIButton? // Button to save the processed photo
     var processedImage: UIImage? // Store the processed image for saving
 
+    var currentZoomFactor: CGFloat = 1.0
+
     override func viewDidLoad() {
         super.viewDidLoad()
         
@@ -182,6 +184,11 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         savePhotoButton.addTarget(self, action: #selector(savePhoto), for: .touchUpInside)
         view.addSubview(savePhotoButton)
         self.savePhotoButton = savePhotoButton
+
+        // Pinch to zoom sulla cameraView
+        let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+        cameraView.isUserInteractionEnabled = true
+        cameraView.addGestureRecognizer(pinchGesture)
     }
 
     func setupCamera() {
@@ -808,6 +815,26 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         UIImageWriteToSavedPhotosAlbum(imageToSave, nil, nil, nil)
         print("✅ Foto salvata con successo!")
         savePhotoButton?.isHidden = true // Hide the save button after saving
+    }
+
+    @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        guard let device = backCamera else { return }
+        switch gesture.state {
+        case .began:
+            currentZoomFactor = device.videoZoomFactor
+        case .changed:
+            var newZoom = currentZoomFactor * gesture.scale
+            newZoom = max(1.0, min(newZoom, device.activeFormat.videoMaxZoomFactor))
+            do {
+                try device.lockForConfiguration()
+                device.videoZoomFactor = newZoom
+                device.unlockForConfiguration()
+            } catch {
+                print("❌ Impossibile applicare zoom: \(error)")
+            }
+        default:
+            break
+        }
     }
 }
 
