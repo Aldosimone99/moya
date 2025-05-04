@@ -7,9 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A510818B2DC29963006DAF3B /* InvertTest.cube in Resources */ = {isa = PBXBuildFile; fileRef = A510818A2DC29963006DAF3B /* InvertTest.cube */; };
-		A51081952DC4CE17006DAF3B /* kodak400.cube in Resources */ = {isa = PBXBuildFile; fileRef = A51081942DC4CE17006DAF3B /* kodak400.cube */; };
-		A51081A92DC50F17006DAF3B /* Try2.cube in Resources */ = {isa = PBXBuildFile; fileRef = A51081A82DC50F17006DAF3B /* Try2.cube */; };
+		A56990022DC78B4D00459837 /* KodakPortra800.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990012DC78B4D00459837 /* KodakPortra800.xmp */; };
+		A56990042DC7ADB800459837 /* Kodak Ektar.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990032DC7ADB800459837 /* Kodak Ektar.xmp */; };
+		A56990062DC7AE5B00459837 /* Ilford HP5.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990052DC7AE5B00459837 /* Ilford HP5.xmp */; };
+		A56990082DC7BA4300459837 /* Film Base Preset.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990072DC7BA4300459837 /* Film Base Preset.xmp */; };
+		A569900C2DC7BAE500459837 /* CineStill800T.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A569900A2DC7BAE500459837 /* CineStill800T.xmp */; };
+		A569900D2DC7BAE500459837 /* CineStill800T2.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A569900B2DC7BAE500459837 /* CineStill800T2.xmp */; };
+		A569900E2DC7BAE500459837 /* CineStill400D.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990092DC7BAE500459837 /* CineStill400D.xmp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -30,12 +34,16 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		A510818A2DC29963006DAF3B /* InvertTest.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = InvertTest.cube; sourceTree = "<group>"; };
-		A51081942DC4CE17006DAF3B /* kodak400.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = kodak400.cube; sourceTree = "<group>"; };
-		A51081A82DC50F17006DAF3B /* Try2.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = Try2.cube; sourceTree = "<group>"; };
-		A5FEF0262DA81AA9003CD280 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; name = "Simple Camera.app"; path = "/Users/aldosimone/Documents/GitHub/simplecamera/build/Debug-iphoneos/Simple Camera.app"; sourceTree = "<absolute>"; };
-		A5FEF03C2DA81AAC003CD280 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; name = "Simple CameraTests.xctest"; path = "/Users/aldosimone/Documents/GitHub/simplecamera/build/Debug-iphoneos/Simple Camera.app/PlugIns/Simple CameraTests.xctest"; sourceTree = "<absolute>"; };
-		A5FEF0462DA81AAC003CD280 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; name = "Simple CameraUITests.xctest"; path = "/Users/aldosimone/Documents/GitHub/simplecamera/build/Debug-iphoneos/Simple CameraUITests-Runner.app/PlugIns/Simple CameraUITests.xctest"; sourceTree = "<absolute>"; };
+		A5698FE02DC639EB00459837 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Simple Camera.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5698FE22DC639EB00459837 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A56990012DC78B4D00459837 /* KodakPortra800.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakPortra800.xmp; sourceTree = "<group>"; };
+		A56990032DC7ADB800459837 /* Kodak Ektar.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Kodak Ektar.xmp"; sourceTree = "<group>"; };
+		A56990052DC7AE5B00459837 /* Ilford HP5.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Ilford HP5.xmp"; sourceTree = "<group>"; };
+		A56990072DC7BA4300459837 /* Film Base Preset.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Film Base Preset.xmp"; sourceTree = "<group>"; };
+		A56990092DC7BAE500459837 /* CineStill400D.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = CineStill400D.xmp; sourceTree = "<group>"; };
+		A569900A2DC7BAE500459837 /* CineStill800T.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = CineStill800T.xmp; sourceTree = "<group>"; };
+		A569900B2DC7BAE500459837 /* CineStill800T2.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = CineStill800T2.xmp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -100,9 +108,16 @@
 				A5FEF0282DA81AA9003CD280 /* Simple Camera */,
 				A5FEF03F2DA81AAC003CD280 /* Simple CameraTests */,
 				A5FEF0492DA81AAC003CD280 /* Simple CameraUITests */,
-				A510818A2DC29963006DAF3B /* InvertTest.cube */,
-				A51081942DC4CE17006DAF3B /* kodak400.cube */,
-				A51081A82DC50F17006DAF3B /* Try2.cube */,
+				A5698FE02DC639EB00459837 /* Simple Camera.app */,
+				A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */,
+				A5698FE22DC639EB00459837 /* Simple CameraUITests.xctest */,
+				A56990012DC78B4D00459837 /* KodakPortra800.xmp */,
+				A56990032DC7ADB800459837 /* Kodak Ektar.xmp */,
+				A56990052DC7AE5B00459837 /* Ilford HP5.xmp */,
+				A56990072DC7BA4300459837 /* Film Base Preset.xmp */,
+				A56990092DC7BAE500459837 /* CineStill400D.xmp */,
+				A569900A2DC7BAE500459837 /* CineStill800T.xmp */,
+				A569900B2DC7BAE500459837 /* CineStill800T2.xmp */,
 			);
 			sourceTree = "<group>";
 		};
@@ -128,7 +143,7 @@
 			packageProductDependencies = (
 			);
 			productName = "Simple Camera";
-			productReference = A5FEF0262DA81AA9003CD280 /* Simple Camera.app */;
+			productReference = A5698FE02DC639EB00459837 /* Simple Camera.app */;
 			productType = "com.apple.product-type.application";
 		};
 		A5FEF03B2DA81AAC003CD280 /* Simple CameraTests */ = {
@@ -151,7 +166,7 @@
 			packageProductDependencies = (
 			);
 			productName = "Simple CameraTests";
-			productReference = A5FEF03C2DA81AAC003CD280 /* Simple CameraTests.xctest */;
+			productReference = A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		A5FEF0452DA81AAC003CD280 /* Simple CameraUITests */ = {
@@ -174,7 +189,7 @@
 			packageProductDependencies = (
 			);
 			productName = "Simple CameraUITests";
-			productReference = A5FEF0462DA81AAC003CD280 /* Simple CameraUITests.xctest */;
+			productReference = A5698FE22DC639EB00459837 /* Simple CameraUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -226,9 +241,13 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A51081952DC4CE17006DAF3B /* kodak400.cube in Resources */,
-				A510818B2DC29963006DAF3B /* InvertTest.cube in Resources */,
-				A51081A92DC50F17006DAF3B /* Try2.cube in Resources */,
+				A56990022DC78B4D00459837 /* KodakPortra800.xmp in Resources */,
+				A569900C2DC7BAE500459837 /* CineStill800T.xmp in Resources */,
+				A569900D2DC7BAE500459837 /* CineStill800T2.xmp in Resources */,
+				A569900E2DC7BAE500459837 /* CineStill400D.xmp in Resources */,
+				A56990042DC7ADB800459837 /* Kodak Ektar.xmp in Resources */,
+				A56990082DC7BA4300459837 /* Film Base Preset.xmp in Resources */,
+				A56990062DC7AE5B00459837 /* Ilford HP5.xmp in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

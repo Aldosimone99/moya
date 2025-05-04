@@ -13,20 +13,10 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
     var cameraView: UIImageView!
     
     var ciContext = CIContext()
-    var lutFilter: CIFilter?
     
     var isApplyingLUT = false  // 🔥 Stato: filtro attivo o no?
     
-    // Nuovo menu per i filtri LUT disponibili
-    enum LUTType: String, CaseIterable {
-        case nessuno = "Nessuno"
-        case invert = "Inverti"
-        case Kodak400 = "Kodak400"
-        case warm = "Warm"
-        case Ektar = "Ektar"
-    }
-
-    var currentLUT: LUTType = .nessuno
+    var currentXMP: String = "KodakPortra800" // Default XMP filter name
 
     var backCamera: AVCaptureDevice? // Salva riferimento per focus/exposure
 
@@ -44,12 +34,14 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
     var exposurePanGesture: UIPanGestureRecognizer?
     var exposurePanStartValue: Float = 0.0
 
+    var savePhotoButton: UIButton? // Button to save the processed photo
+    var processedImage: UIImage? // Store the processed image for saving
+
     override func viewDidLoad() {
         super.viewDidLoad()
         
         view.backgroundColor = .black
         setupCamera()
-        loadLUT(type: currentLUT)
         
         // Bottone per attivare/disattivare il filtro
         let toggleFilterButton = UIButton(type: .system)
@@ -61,16 +53,16 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         toggleFilterButton.addTarget(self, action: #selector(toggleFilter), for: .touchUpInside)
         view.addSubview(toggleFilterButton)
         
-        // Bottone per cambiare filtro LUT
+        // Bottone per cambiare filtro XMP
         let filterButton = UIButton(type: .system)
         filterButton.frame = CGRect(x: view.bounds.width - 170, y: view.bounds.height - 100, width: 150, height: 50)
         filterButton.backgroundColor = .systemGray
-        filterButton.setTitle("Filtro: \(currentLUT.rawValue)", for: .normal)
+        filterButton.setTitle("Filtro: \(currentXMP)", for: .normal)
         filterButton.setTitleColor(.white, for: .normal)
         filterButton.layer.cornerRadius = 10
-        filterButton.addTarget(self, action: #selector(changeFilter), for: .touchUpInside)
+        filterButton.addTarget(self, action: #selector(changeXMPFilter), for: .touchUpInside)
         view.addSubview(filterButton)
-        self.filterButton = filterButton // salva riferimento per aggiornare titolo
+        self.filterButton = filterButton // Save reference to update title
 
         // Bottone per scattare foto: tutto bianco, stile iPhone Camera
         let buttonDiameter: CGFloat = 80
@@ -158,6 +150,38 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
         cameraView.addGestureRecognizer(pan)
         self.exposurePanGesture = pan
+
+        // --- AGGIUNTA: Carica immagine e applica XMP se disponibile
+        if let image = UIImage(named: "sampleImage") {
+            if let xmpURL = Bundle.main.url(forResource: "KodakPortra800", withExtension: "xmp"),
+               let edits = parseXMP(from: xmpURL) { // Unwrap optional here
+                if let editedImage = applyEdits(edits, to: image) {
+                    cameraView.image = editedImage
+                }
+            }
+        }
+
+        // Bottone per caricare foto e applicare filtro XMP
+        let loadPhotoButton = UIButton(type: .system)
+        loadPhotoButton.frame = CGRect(x: 20, y: view.bounds.height - 160, width: 150, height: 50)
+        loadPhotoButton.backgroundColor = .systemGreen
+        loadPhotoButton.setTitle("Carica Foto", for: .normal)
+        loadPhotoButton.setTitleColor(.white, for: .normal)
+        loadPhotoButton.layer.cornerRadius = 10
+        loadPhotoButton.addTarget(self, action: #selector(loadPhoto), for: .touchUpInside)
+        view.addSubview(loadPhotoButton)
+
+        // Bottone per salvare la foto
+        let savePhotoButton = UIButton(type: .system)
+        savePhotoButton.frame = CGRect(x: view.bounds.width - 170, y: view.bounds.height - 160, width: 150, height: 50)
+        savePhotoButton.backgroundColor = .systemOrange
+        savePhotoButton.setTitle("Salva Foto", for: .normal)
+        savePhotoButton.setTitleColor(.white, for: .normal)
+        savePhotoButton.layer.cornerRadius = 10
+        savePhotoButton.isHidden = true // Initially hidden
+        savePhotoButton.addTarget(self, action: #selector(savePhoto), for: .touchUpInside)
+        view.addSubview(savePhotoButton)
+        self.savePhotoButton = savePhotoButton
     }
 
     func setupCamera() {
@@ -217,148 +241,352 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
     // Riferimento al bottone filtro per aggiornare il titolo
     var filterButton: UIButton?
 
-    // Cambia filtro LUT ciclicamente
-    @objc func changeFilter() {
-        let all = LUTType.allCases
-        if let idx = all.firstIndex(of: currentLUT) {
-            let nextIdx = (idx + 1) % all.count
-            currentLUT = all[nextIdx]
+    // Cambia filtro XMP ciclicamente
+    @objc func changeXMPFilter() {
+        let availableXMPs = ["KodakPortra800", "Kodak Ektar", "Ilford HP5", "Film Base Preset", "CineStill400D", "CineStill800T", "CineStill800T2"]
+        if let currentIndex = availableXMPs.firstIndex(of: currentXMP) {
+            let nextIndex = (currentIndex + 1) % availableXMPs.count
+            currentXMP = availableXMPs[nextIndex]
         } else {
-            currentLUT = .nessuno
+            currentXMP = availableXMPs.first ?? "KodakPortra800"
         }
-        filterButton?.setTitle("Filtro: \(currentLUT.rawValue)", for: .normal)
-        loadLUT(type: currentLUT)
-        print("🔄 Filtro selezionato: \(currentLUT.rawValue)")
+        filterButton?.setTitle("Filtro: \(currentXMP)", for: .normal)
+        print("🔄 Filtro XMP selezionato: \(currentXMP)")
     }
 
-    // Carica LUT in base al tipo selezionato
-    func loadLUT(type: LUTType) {
-        if type == .nessuno {
-            lutFilter = nil
-            print("🚫 Nessun filtro LUT selezionato")
-            return
+    // Applica il filtro XMP al caricamento della foto
+    func applyXMPFilter(to image: UIImage) -> UIImage? {
+        guard let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
+              let edits = parseXMP(from: xmpURL) else {
+            print("⚠️ File XMP non trovato o non valido.")
+            return nil
         }
-        let lutFileName: String
-        switch type {
-        case .invert:
-            lutFileName = "InvertTest"
-        case .warm:
-            lutFileName = "warm"
-        case .Kodak400:
-            lutFileName = "kodak400"
-        case .Ektar:
-            lutFileName = "Try2"
-        default:
-            lutFileName = "try1"
-        }
-        guard let lutURL = Bundle.main.url(forResource: lutFileName, withExtension: "cube") else {
-            print("⚠️ LUT file non trovato")
-            lutFilter = nil
-            return
+        return applyEdits(edits, to: image)
+    }
+
+    // --- AGGIUNTA: Funzione applyEdits
+    func applyEdits(_ edits: LightroomEdit, to image: UIImage) -> UIImage? {
+        let ciImage = CIImage(image: image)
+        let context = CIContext()
+
+        var outputImage = ciImage
+
+        if let exposure = edits.exposure {
+            let exposureFilter = CIFilter.exposureAdjust()
+            exposureFilter.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
+            exposureFilter.setValue(Float(exposure), forKey: kCIInputEVKey) // Set EV value
+            outputImage = exposureFilter.outputImage
         }
 
+        if edits.contrast != nil || edits.saturation != nil {
+            let colorControls = CIFilter.colorControls()
+            colorControls.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
+            if let contrast = edits.contrast {
+                colorControls.setValue(Float(contrast / 25 + 1), forKey: kCIInputContrastKey) // Set contrast
+            }
+            if let saturation = edits.saturation {
+                colorControls.setValue(Float(saturation / 50 + 1), forKey: kCIInputSaturationKey) // Set saturation
+            }
+            outputImage = colorControls.outputImage
+        }
+
+        if let temperature = edits.temperature, let tint = edits.tint {
+            let tempAndTint = CIFilter.temperatureAndTint()
+            tempAndTint.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
+            tempAndTint.setValue(CIVector(x: CGFloat(temperature), y: CGFloat(tint)), forKey: "inputNeutral") // Set temperature and tint
+            outputImage = tempAndTint.outputImage
+        }
+
+        if let vibrance = edits.vibrance {
+            let vibranceFilter = CIFilter.vibrance()
+            vibranceFilter.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
+            vibranceFilter.setValue(Float(vibrance / 100), forKey: "inputAmount") // Set vibrance
+            outputImage = vibranceFilter.outputImage
+        }
+
+        // Grain (grana) dal preset
+        if let grainAmount = edits.grainAmount, grainAmount > 0, let outputImage = outputImage {
+            let grainSize = edits.grainSize ?? 50
+            let grainFrequency = edits.grainFrequency ?? 50
+            let grainCIImage = applyGrain(to: outputImage, amount: grainAmount, size: grainSize, frequency: grainFrequency)
+            if let cgImage = context.createCGImage(grainCIImage, from: grainCIImage.extent) {
+                return UIImage(cgImage: cgImage)
+            }
+            return nil
+        }
+
+        if let finalImage = outputImage,
+           let cgImage = context.createCGImage(finalImage, from: finalImage.extent) {
+            return UIImage(cgImage: cgImage)
+        }
+
+        return nil
+    }
+
+    // Apply XMP edits directly to a CIImage
+    func applyEditsToCIImage(_ edits: LightroomEdit, ciImage: CIImage) -> CIImage? {
+        var outputImage: CIImage? = ciImage
+
+        if let exposure = edits.exposure {
+            let exposureFilter = CIFilter.exposureAdjust()
+            exposureFilter.setValue(outputImage, forKey: kCIInputImageKey)
+            exposureFilter.setValue(Float(exposure), forKey: kCIInputEVKey)
+            outputImage = exposureFilter.outputImage
+        }
+
+        if edits.contrast != nil || edits.saturation != nil {
+            let colorControls = CIFilter.colorControls()
+            colorControls.setValue(outputImage, forKey: kCIInputImageKey)
+            if let contrast = edits.contrast {
+                colorControls.setValue(Float(contrast / 25 + 1), forKey: kCIInputContrastKey)
+            }
+            if let saturation = edits.saturation {
+                colorControls.setValue(Float(saturation / 50 + 1), forKey: kCIInputSaturationKey)
+            }
+            outputImage = colorControls.outputImage
+        }
+
+        if let temperature = edits.temperature, let tint = edits.tint {
+            let tempAndTint = CIFilter.temperatureAndTint()
+            tempAndTint.setValue(outputImage, forKey: kCIInputImageKey)
+            tempAndTint.setValue(CIVector(x: CGFloat(temperature), y: CGFloat(tint)), forKey: "inputNeutral")
+            outputImage = tempAndTint.outputImage
+        }
+
+        if let vibrance = edits.vibrance {
+            let vibranceFilter = CIFilter.vibrance()
+            vibranceFilter.setValue(outputImage, forKey: kCIInputImageKey)
+            vibranceFilter.setValue(Float(vibrance / 100), forKey: "inputAmount")
+            outputImage = vibranceFilter.outputImage
+        }
+
+        // Apply grayscale adjustments only for black-and-white filters
+        if currentXMP == "Ilford HP5", let bwMix = edits.bwMix {
+            let monochromeFilter = CIFilter(name: "CIColorMonochrome")!
+            monochromeFilter.setValue(outputImage, forKey: kCIInputImageKey)
+            monochromeFilter.setValue(CIColor(red: 0.7, green: 0.7, blue: 0.7), forKey: "inputColor")
+            monochromeFilter.setValue(1.0, forKey: "inputIntensity")
+            outputImage = monochromeFilter.outputImage
+
+            // Usa 1.0 se il valore è nil o zero
+            func safeBW(_ v: Double?) -> CGFloat {
+                if let v = v, v != 0 { return CGFloat(v) }
+                return 1.0
+            }
+
+            let r = safeBW(bwMix.red)
+            let g = safeBW(bwMix.green)
+            let b = safeBW(bwMix.blue)
+
+            let grayMixerFilter = CIFilter(name: "CIColorMatrix")!
+            grayMixerFilter.setValue(outputImage, forKey: kCIInputImageKey)
+            grayMixerFilter.setValue(CIVector(x: r, y: 0, z: 0, w: 0), forKey: "inputRVector")
+            grayMixerFilter.setValue(CIVector(x: 0, y: g, z: 0, w: 0), forKey: "inputGVector")
+            grayMixerFilter.setValue(CIVector(x: 0, y: 0, z: b, w: 0), forKey: "inputBVector")
+            grayMixerFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+            outputImage = grayMixerFilter.outputImage
+        }
+
+        // Grain (grana) dal preset
+        if let grainAmount = edits.grainAmount, grainAmount > 0 {
+            let grainSize = edits.grainSize ?? 50
+            let grainFrequency = edits.grainFrequency ?? 50
+            outputImage = outputImage.map { applyGrain(to: $0, amount: grainAmount, size: grainSize, frequency: grainFrequency) }
+        }
+
+        return outputImage
+    }
+
+    // Funzione per aggiungere grain (grana) a una CIImage
+    func applyGrain(to image: CIImage, amount: Double, size: Double, frequency: Double) -> CIImage {
+        // Crea rumore casuale
+        let noise = CIFilter(name: "CIRandomGenerator")!.outputImage!
+        // Scala la grana in base a size/frequency
+        let scale = CGFloat(1.0 + (100.0 - size) / 50.0) // più size è alto, meno scala
+        let transform = CGAffineTransform(scaleX: scale, y: scale)
+        let scaledNoise = noise.transformed(by: transform)
+        // Riduci a bianco/nero per simulare la grana
+        let monochrome = CIFilter(name: "CIColorControls", parameters: [
+            kCIInputImageKey: scaledNoise,
+            kCIInputSaturationKey: 0.0,
+            kCIInputContrastKey: 1.5
+        ])!.outputImage!
+        // Modula l'intensità della grana
+        let grainAlpha = CGFloat(amount / 100.0)
+        let grainImage = CIFilter(name: "CIColorMatrix", parameters: [
+            kCIInputImageKey: monochrome,
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAlpha)
+        ])!.outputImage!
+        // Crop alla dimensione dell'immagine originale
+        let croppedGrain = grainImage.cropped(to: image.extent)
+        // Blend grana sopra l'immagine originale
+        let blended = CIFilter(name: "CISoftLightBlendMode", parameters: [
+            kCIInputImageKey: croppedGrain,
+            kCIInputBackgroundImageKey: image
+        ])!.outputImage!
+        return blended
+    }
+
+    // MARK: - Parse XMP
+    func parseXMP(from url: URL) -> LightroomEdit? {
         do {
-            let lutData = try Data(contentsOf: lutURL)
-            guard let stringContent = String(data: lutData, encoding: .utf8) else {
-                print("❌ Impossibile leggere il file LUT")
-                lutFilter = nil
-                return
+            let data = try Data(contentsOf: url)
+            guard let xmpString = String(data: data, encoding: .utf8) else {
+                print("❌ Impossibile leggere il contenuto del file XMP.")
+                return nil
             }
 
-            var size = 0
-            var rows = [String]()
-            
-            for line in stringContent.components(separatedBy: .newlines) {
-                if line.starts(with: "LUT_3D_SIZE") {
-                    if let s = Int(line.components(separatedBy: " ").last ?? "") {
-                        size = s
-                    }
-                } else if !line.starts(with: "#") && !line.starts(with: "TITLE") && !line.isEmpty {
-                    rows.append(line.trimmingCharacters(in: .whitespaces))
-                }
-            }
+            // Debug: Log the XMP content
+            print("📄 Contenuto XMP:\n\(xmpString)")
 
-            guard size > 0 else {
-                print("❌ Dimensione LUT non trovata o non valida")
-                lutFilter = nil
-                return
-            }
+            // Extract values from the XMP string
+            let exposure = extractValue(from: xmpString, key: "Exposure2012")
+            let contrast = extractValue(from: xmpString, key: "Contrast2012")
+            let saturation = extractValue(from: xmpString, key: "Saturation")
+            let temperature = extractValue(from: xmpString, key: "Temperature")
+            let tint = extractValue(from: xmpString, key: "Tint")
+            let vibrance = extractValue(from: xmpString, key: "Vibrance")
+            let grainAmount = extractValue(from: xmpString, key: "GrainAmount")
+            let grainSize = extractValue(from: xmpString, key: "GrainSize")
+            let grainFrequency = extractValue(from: xmpString, key: "GrainFrequency")
+            let highlights = extractValue(from: xmpString, key: "Highlights2012")
+            let shadows = extractValue(from: xmpString, key: "Shadows2012")
+            let whites = extractValue(from: xmpString, key: "Whites2012")
+            let blacks = extractValue(from: xmpString, key: "Blacks2012")
+            let texture = extractValue(from: xmpString, key: "Texture")
+            let clarity = extractValue(from: xmpString, key: "Clarity2012")
+            let dehaze = extractValue(from: xmpString, key: "Dehaze")
+            let vignette = extractValue(from: xmpString, key: "PostCropVignetteAmount")
 
-            var floatValues = [SIMD3<Float>]()
-            for row in rows {
-                let comps = row
-                    .split(whereSeparator: { $0.isWhitespace })
-                    .compactMap { Float($0) }
-                if comps.count == 3 {
-                    floatValues.append(SIMD3(comps[0], comps[1], comps[2]))
-                }
-            }
+            // Black-and-white mix details (using GrayMixer keys)
+            let bwRed = extractValue(from: xmpString, key: "GrayMixerRed")
+            let bwOrange = extractValue(from: xmpString, key: "GrayMixerOrange")
+            let bwYellow = extractValue(from: xmpString, key: "GrayMixerYellow")
+            let bwGreen = extractValue(from: xmpString, key: "GrayMixerGreen")
+            let bwAqua = extractValue(from: xmpString, key: "GrayMixerAqua")
+            let bwBlue = extractValue(from: xmpString, key: "GrayMixerBlue")
+            let bwPurple = extractValue(from: xmpString, key: "GrayMixerPurple")
+            let bwMagenta = extractValue(from: xmpString, key: "GrayMixerMagenta")
 
-            guard floatValues.count >= size * size * size else {
-                print("❌ Numero di valori LUT errato")
-                lutFilter = nil
-                return
-            }
+            // Debug: Log the extracted values
+            print("""
+            🔍 Valori estratti:
+            Exposure: \(exposure ?? 0)
+            Contrast: \(contrast ?? 0)
+            Saturation: \(saturation ?? 0)
+            Temperature: \(temperature ?? 0)
+            Tint: \(tint ?? 0)
+            Vibrance: \(vibrance ?? 0)
+            Grain Amount: \(grainAmount ?? 0)
+            Grain Size: \(grainSize ?? 0)
+            Grain Frequency: \(grainFrequency ?? 0)
+            Highlights: \(highlights ?? 0)
+            Shadows: \(shadows ?? 0)
+            Whites: \(whites ?? 0)
+            Blacks: \(blacks ?? 0)
+            Texture: \(texture ?? 0)
+            Clarity: \(clarity ?? 0)
+            Dehaze: \(dehaze ?? 0)
+            Vignette: \(vignette ?? 0)
+            BW Red: \(bwRed ?? 0)
+            BW Orange: \(bwOrange ?? 0)
+            BW Yellow: \(bwYellow ?? 0)
+            BW Green: \(bwGreen ?? 0)
+            BW Aqua: \(bwAqua ?? 0)
+            BW Blue: \(bwBlue ?? 0)
+            BW Purple: \(bwPurple ?? 0)
+            BW Magenta: \(bwMagenta ?? 0)
+            """)
 
-            // Core Image expects Blue (fastest), then Green, then Red (slowest)
-            var cubeData = [Float]()
-            for r in 0..<size {
-                for g in 0..<size {
-                    for b in 0..<size {
-                        let index = b + g * size + r * size * size
-                        if index < floatValues.count {
-                            let color = floatValues[index]
-                            cubeData.append(contentsOf: [color.x, color.y, color.z, 1.0]) // RGBA, A=1.0
-                        }
-                    }
-                }
-            }
-
-            guard cubeData.count == size * size * size * 4 else {
-                print("❌ Dati LUT incompleti o errati")
-                lutFilter = nil
-                return
-            }
-
-            let data = Data(buffer: UnsafeBufferPointer(start: cubeData, count: cubeData.count))
-
-            lutFilter = CIFilter(name: "CIColorCube")
-            lutFilter?.setValue(size, forKey: "inputCubeDimension")
-            lutFilter?.setValue(data, forKey: "inputCubeData")
-
-            print("✅ LUT caricata correttamente con dimensione: \(size)")
+            return LightroomEdit(
+                exposure: exposure,
+                contrast: contrast,
+                saturation: saturation,
+                temperature: temperature,
+                tint: tint,
+                vibrance: vibrance,
+                grainAmount: grainAmount,
+                grainSize: grainSize,
+                grainFrequency: grainFrequency,
+                highlights: highlights,
+                shadows: shadows,
+                whites: whites,
+                blacks: blacks,
+                texture: texture,
+                clarity: clarity,
+                dehaze: dehaze,
+                vignette: vignette,
+                bwMix: BlackAndWhiteMix(
+                    red: bwRed,
+                    orange: bwOrange,
+                    yellow: bwYellow,
+                    green: bwGreen,
+                    aqua: bwAqua,
+                    blue: bwBlue,
+                    purple: bwPurple,
+                    magenta: bwMagenta
+                )
+            )
         } catch {
-            print("❌ Errore caricando LUT: \(error)")
-            lutFilter = nil
+            print("❌ Errore leggendo il file XMP: \(error)")
+            return nil
         }
     }
-    
-func applyLUT(to image: CIImage) -> CIImage {
-    guard let filter = lutFilter else {
-        print("⚠️ Nessun filtro LUT caricato")
-        return image
-    }
-    
-    filter.setValue(image, forKey: kCIInputImageKey)
-    let result = filter.outputImage
-    
-    if result == nil {
-        print("❌ Il filtro LUT non ha prodotto alcun output!")
-    } else {
-        print("✅ Il filtro LUT ha prodotto un'immagine")
+
+    // Helper function to extract values from the XMP string
+    func extractValue(from xmpString: String, key: String) -> Double? {
+        let pattern = "\(key)=\"([^\"]+)\""
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(xmpString.startIndex..<xmpString.endIndex, in: xmpString)
+        if let match = regex.firstMatch(in: xmpString, options: [], range: range),
+           let valueRange = Range(match.range(at: 1), in: xmpString) {
+            return Double(xmpString[valueRange])
+        }
+        return nil
     }
 
-    return result ?? image
-}
-    
+    // MARK: - LightroomEdit Struct
+    struct LightroomEdit {
+        var exposure: Double?
+        var contrast: Double?
+        var saturation: Double?
+        var temperature: Double?
+        var tint: Double?
+        var vibrance: Double?
+        var grainAmount: Double?
+        var grainSize: Double? // New field for grain size
+        var grainFrequency: Double? // New field for grain frequency
+        var highlights: Double? // New field for highlights
+        var shadows: Double? // New field for shadows
+        var whites: Double? // New field for whites
+        var blacks: Double? // New field for blacks
+        var texture: Double? // New field for texture
+        var clarity: Double? // New field for clarity
+        var dehaze: Double? // New field for dehaze
+        var vignette: Double? // New field for vignette
+        var bwMix: BlackAndWhiteMix? // New field for black-and-white mix
+    }
+
+    struct BlackAndWhiteMix {
+        var red: Double?
+        var orange: Double?
+        var yellow: Double?
+        var green: Double?
+        var aqua: Double?
+        var blue: Double?
+        var purple: Double?
+        var magenta: Double?
+    }
+
     // MARK: - Delegate frame live
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
         
         let finalCIImage: CIImage
-        if isApplyingLUT {
-            finalCIImage = applyLUT(to: ciImage)
+        if isApplyingLUT, let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
+           let edits = parseXMP(from: xmpURL) {
+            finalCIImage = applyEditsToCIImage(edits, ciImage: ciImage) ?? ciImage
         } else {
             finalCIImage = ciImage
         }
@@ -407,7 +635,6 @@ func applyLUT(to image: CIImage) -> CIImage {
     }
     
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        
         if let error = error {
             print("❌ Errore catturando la foto: \(error)")
             return
@@ -420,14 +647,15 @@ func applyLUT(to image: CIImage) -> CIImage {
             return
         }
         
-        let finalCIImage: CIImage
-        
-        if isApplyingLUT {
-            finalCIImage = applyLUT(to: ciImage)
-        } else {
-            finalCIImage = ciImage
+        var finalCIImage: CIImage = ciImage
+
+        if isApplyingLUT,
+           let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
+           let edits = parseXMP(from: xmpURL),
+           let filtered = applyEditsToCIImage(edits, ciImage: ciImage) {
+            finalCIImage = filtered
         }
-        
+
         if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
             // Salva la foto in portrait (verticale)
             let finalUIImage = UIImage(cgImage: cgImage, scale: 1.0, orientation: .right)
@@ -563,5 +791,66 @@ func applyLUT(to image: CIImage) -> CIImage {
         self.exposureValueLabel?.isHidden = true
         self.exposureIcon?.isHidden = true
         self.exposureBar?.isHidden = true
+    }
+
+    @objc func loadPhoto() {
+        let picker = UIImagePickerController()
+        picker.delegate = self
+        picker.sourceType = .photoLibrary
+        present(picker, animated: true, completion: nil)
+    }
+
+    @objc func savePhoto() {
+        guard let imageToSave = processedImage else {
+            print("❌ Nessuna immagine da salvare.")
+            return
+        }
+        UIImageWriteToSavedPhotosAlbum(imageToSave, nil, nil, nil)
+        print("✅ Foto salvata con successo!")
+        savePhotoButton?.isHidden = true // Hide the save button after saving
+    }
+}
+
+// MARK: - UIImagePickerControllerDelegate
+extension ViewController: UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
+        picker.dismiss(animated: true, completion: nil)
+        
+        guard let selectedImage = info[.originalImage] as? UIImage else {
+            print("❌ Impossibile caricare l'immagine selezionata.")
+            return
+        }
+        
+        if let editedImage = applyXMPFilter(to: selectedImage) {
+            cameraView.image = editedImage
+            processedImage = editedImage // Store the processed image
+            savePhotoButton?.isHidden = false // Show the save button
+            print("✅ Filtro XMP applicato con successo.")
+        } else {
+            print("❌ Impossibile applicare il filtro XMP.")
+        }
+    }
+    
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true, completion: nil)
+    }
+}
+
+// MARK: - Custom CIFilter Adjustments
+extension CIFilter {
+    static func exposureAdjust() -> CIFilter {
+        return CIFilter(name: "CIExposureAdjust")!
+    }
+
+    static func colorControls() -> CIFilter {
+        return CIFilter(name: "CIColorControls")!
+    }
+
+    static func temperatureAndTint() -> CIFilter {
+        return CIFilter(name: "CITemperatureAndTint")!
+    }
+
+    static func vibrance() -> CIFilter {
+        return CIFilter(name: "CIVibrance")!
     }
 }
