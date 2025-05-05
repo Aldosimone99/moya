@@ -39,32 +39,28 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
 
     var currentZoomFactor: CGFloat = 1.0
 
+    // Barra filtri stile VSCO
+    var filterCollectionView: UICollectionView?
+    // Inserisci "Nessun filtro" come primo elemento
+    let availableXMPs = ["Nessun filtro", "KodakPortra800", "Kodak Ektar", "Ilford HP5", "Film Base Preset", "CineStill400D", "CineStill800T", "CineStill800T2"]
+
     override func viewDidLoad() {
         super.viewDidLoad()
         
         view.backgroundColor = .black
         setupCamera()
         
-        // Bottone per attivare/disattivare il filtro
-        let toggleFilterButton = UIButton(type: .system)
-        toggleFilterButton.frame = CGRect(x: 20, y: view.bounds.height - 100, width: 150, height: 50)
-        toggleFilterButton.backgroundColor = .systemBlue
-        toggleFilterButton.setTitle("Applica filtro", for: .normal)
-        toggleFilterButton.setTitleColor(.white, for: .normal)
-        toggleFilterButton.layer.cornerRadius = 10
-        toggleFilterButton.addTarget(self, action: #selector(toggleFilter), for: .touchUpInside)
-        view.addSubview(toggleFilterButton)
-        
-        // Bottone per cambiare filtro XMP
-        let filterButton = UIButton(type: .system)
-        filterButton.frame = CGRect(x: view.bounds.width - 170, y: view.bounds.height - 100, width: 150, height: 50)
-        filterButton.backgroundColor = .systemGray
-        filterButton.setTitle("Filtro: \(currentXMP)", for: .normal)
-        filterButton.setTitleColor(.white, for: .normal)
-        filterButton.layer.cornerRadius = 10
-        filterButton.addTarget(self, action: #selector(changeXMPFilter), for: .touchUpInside)
-        view.addSubview(filterButton)
-        self.filterButton = filterButton // Save reference to update title
+        // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri VSCO ---
+        let showFiltersButton = UIButton(type: .system)
+        showFiltersButton.frame = CGRect(x: view.bounds.width - 80, y: view.bounds.height - 100, width: 60, height: 50)
+        showFiltersButton.backgroundColor = .systemGray
+        let filtersIcon = UIImage(systemName: "slider.horizontal.3")
+        showFiltersButton.setImage(filtersIcon, for: .normal)
+        showFiltersButton.tintColor = .white
+        showFiltersButton.layer.cornerRadius = 10
+        showFiltersButton.addTarget(self, action: #selector(toggleFilterBar), for: .touchUpInside)
+        view.addSubview(showFiltersButton)
+        self.showFiltersButton = showFiltersButton
 
         // Bottone per scattare foto: tutto bianco, stile iPhone Camera
         let buttonDiameter: CGFloat = 80
@@ -163,13 +159,18 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             }
         }
 
-        // Bottone per caricare foto e applicare filtro XMP
+        // --- SPOSTA E RENDI ROTONDO IL BOTTONE "Carica Foto" ---
+        let loadPhotoButtonDiameter: CGFloat = 60
+        let loadPhotoButtonY = view.bounds.height - loadPhotoButtonDiameter - 40
+        let loadPhotoButtonX: CGFloat = 20
         let loadPhotoButton = UIButton(type: .system)
-        loadPhotoButton.frame = CGRect(x: 20, y: view.bounds.height - 160, width: 150, height: 50)
+        loadPhotoButton.frame = CGRect(x: loadPhotoButtonX, y: loadPhotoButtonY, width: loadPhotoButtonDiameter, height: loadPhotoButtonDiameter)
         loadPhotoButton.backgroundColor = .systemGreen
-        loadPhotoButton.setTitle("Carica Foto", for: .normal)
-        loadPhotoButton.setTitleColor(.white, for: .normal)
-        loadPhotoButton.layer.cornerRadius = 10
+        loadPhotoButton.setTitle("", for: .normal)
+        let photoIcon = UIImage(systemName: "photo.on.rectangle.angled", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .medium))
+        loadPhotoButton.setImage(photoIcon, for: .normal)
+        loadPhotoButton.tintColor = .white
+        loadPhotoButton.layer.cornerRadius = loadPhotoButtonDiameter / 2
         loadPhotoButton.addTarget(self, action: #selector(loadPhoto), for: .touchUpInside)
         view.addSubview(loadPhotoButton)
 
@@ -189,6 +190,48 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
         cameraView.isUserInteractionEnabled = true
         cameraView.addGestureRecognizer(pinchGesture)
+
+        // --- SPOSTA LA PREVIEW PIU' IN ALTO PER LASCIARE SPAZIO ALLA BARRA FILTRI ---
+        let screenWidth = view.bounds.width
+        let previewWidth = screenWidth
+        let previewHeight = screenWidth * 4 / 3
+        let filterBarHeight: CGFloat = 110
+        // Sposta la preview più in alto per lasciare spazio alla barra filtri sotto
+        let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 - 10)
+        let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
+        cameraView = UIImageView(frame: previewFrame)
+        cameraView.contentMode = .scaleAspectFill
+        cameraView.transform = .identity
+        view.addSubview(cameraView)
+        view.sendSubviewToBack(cameraView)
+
+        // --- AGGIUNTA: Barra filtri stile VSCO ---
+        let filterBarY = cameraView.frame.maxY + 8
+        let filterBarFrame = CGRect(x: 0, y: filterBarY, width: view.bounds.width, height: filterBarHeight)
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.itemSize = CGSize(width: 70, height: 90)
+        layout.minimumLineSpacing = 12
+        layout.sectionInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        let collectionView = UICollectionView(frame: filterBarFrame, collectionViewLayout: layout)
+        collectionView.backgroundColor = UIColor(white: 0.1, alpha: 0.92)
+        collectionView.showsHorizontalScrollIndicator = false
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.isHidden = false // La barra filtri ora è sempre visibile
+        collectionView.register(FilterCell.self, forCellWithReuseIdentifier: "FilterCell")
+        self.filterCollectionView = collectionView
+        view.addSubview(collectionView)
+
+        // Gesture swipe up per mostrare la barra filtri
+        let swipeUp = UISwipeGestureRecognizer(target: self, action: #selector(showFilterBar))
+        swipeUp.direction = .up
+        cameraView.addGestureRecognizer(swipeUp)
+
+        // Gesture swipe down per nascondere la barra filtri
+        let swipeDown = UISwipeGestureRecognizer(target: self, action: #selector(hideFilterBar))
+        swipeDown.direction = .down
+        cameraView.addGestureRecognizer(swipeDown)
     }
 
     func setupCamera() {
@@ -245,10 +288,10 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         }
     }
     
-    // Riferimento al bottone filtro per aggiornare il titolo
-    var filterButton: UIButton?
+    // Sostituisci con riferimento al nuovo bottone toggle (se serve in futuro)
+    var showFiltersButton: UIButton?
 
-    // Cambia filtro XMP ciclicamente
+    // Cambia filtro XMP ciclicamente (ora non serve più, ma lasciamo per fallback)
     @objc func changeXMPFilter() {
         let availableXMPs = ["KodakPortra800", "Kodak Ektar", "Ilford HP5", "Film Base Preset", "CineStill400D", "CineStill800T", "CineStill800T2"]
         if let currentIndex = availableXMPs.firstIndex(of: currentXMP) {
@@ -257,7 +300,6 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         } else {
             currentXMP = availableXMPs.first ?? "KodakPortra800"
         }
-        filterButton?.setTitle("Filtro: \(currentXMP)", for: .normal)
         print("🔄 Filtro XMP selezionato: \(currentXMP)")
     }
 
@@ -608,13 +650,9 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         }
     }
     
-    @objc func toggleFilter(_ sender: UIButton) {
-        isApplyingLUT.toggle()
-        let newTitle = isApplyingLUT ? "Filtro Attivo" : "Senza Filtro"
-        sender.setTitle(newTitle, for: .normal)
-        print(isApplyingLUT ? "🎨 Filtro applicato!" : "🚫 Filtro rimosso.")
-    }
-    
+    // Rimuovi la funzione toggleFilter (non serve più)
+    // @objc func toggleFilter(_ sender: UIButton) { ... }
+
     // MARK: - Flash animation
     func showFlashAnimation() {
         let flashView = UIView(frame: view.bounds)
@@ -836,6 +874,92 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             break
         }
     }
+
+    // MARK: - Barra filtri VSCO
+    @objc func showFilterBar() {
+        filterCollectionView?.isHidden = false
+        view.bringSubviewToFront(filterCollectionView!)
+    }
+
+    @objc func hideFilterBar() {
+        filterCollectionView?.isHidden = true
+    }
+
+    @objc func toggleFilterBar() {
+        guard let filterBar = filterCollectionView else { return }
+        filterBar.isHidden.toggle()
+        if !filterBar.isHidden {
+            view.bringSubviewToFront(filterBar)
+        }
+    }
+}
+
+// MARK: - UICollectionViewDataSource & Delegate
+extension ViewController: UICollectionViewDataSource, UICollectionViewDelegate {
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        return availableXMPs.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "FilterCell", for: indexPath) as! FilterCell
+        let filterName = availableXMPs[indexPath.item]
+        cell.titleLabel.text = filterName
+
+        if indexPath.item == 0 {
+            // "Nessun filtro": mostra solo sampleImage senza filtro
+            cell.imageView.image = UIImage(named: "sampleImage")
+        } else if let sample = UIImage(named: "sampleImage"),
+                  let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp"),
+                  let edits = parseXMP(from: xmpURL),
+                  let preview = applyEdits(edits, to: sample) {
+            cell.imageView.image = preview
+        } else {
+            cell.imageView.image = UIImage(named: "sampleImage")
+        }
+        // Evidenzia il filtro attivo
+        let isActive = (currentXMP == filterName) || (indexPath.item == 0 && !isApplyingLUT)
+        cell.layer.borderWidth = isActive ? 2 : 0
+        cell.layer.borderColor = UIColor.systemYellow.cgColor
+        cell.layer.cornerRadius = 12
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        if indexPath.item == 0 {
+            // Nessun filtro
+            isApplyingLUT = false
+        } else {
+            currentXMP = availableXMPs[indexPath.item]
+            isApplyingLUT = true
+        }
+        filterCollectionView?.reloadData()
+        print("🔄 Filtro XMP selezionato: \(isApplyingLUT ? currentXMP : "nessuno")")
+        // Aggiorna preview subito
+        if let sampleBuffer = videoOutput?.connection(with: .video) {
+            // Forza refresh preview: basta chiamare setNeedsDisplay o lasciare che arrivi il prossimo frame
+        }
+    }
+}
+
+// MARK: - FilterCell (custom cell per barra filtri)
+class FilterCell: UICollectionViewCell {
+    let imageView = UIImageView()
+    let titleLabel = UILabel()
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        imageView.contentMode = .scaleAspectFill
+        imageView.clipsToBounds = true
+        imageView.layer.cornerRadius = 8
+        imageView.frame = CGRect(x: 5, y: 5, width: frame.width-10, height: frame.width-10)
+        addSubview(imageView)
+        titleLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        titleLabel.textColor = .white
+        titleLabel.textAlignment = .center
+        titleLabel.frame = CGRect(x: 0, y: frame.width, width: frame.width, height: 22)
+        addSubview(titleLabel)
+        backgroundColor = UIColor(white: 0.2, alpha: 1)
+    }
+    required init?(coder: NSCoder) { fatalError() }
 }
 
 // MARK: - UIImagePickerControllerDelegate
