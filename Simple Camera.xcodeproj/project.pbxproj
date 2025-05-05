@@ -14,6 +14,9 @@
 		A569900C2DC7BAE500459837 /* CineStill800T.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A569900A2DC7BAE500459837 /* CineStill800T.xmp */; };
 		A569900D2DC7BAE500459837 /* CineStill800T2.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A569900B2DC7BAE500459837 /* CineStill800T2.xmp */; };
 		A569900E2DC7BAE500459837 /* CineStill400D.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990092DC7BAE500459837 /* CineStill400D.xmp */; };
+		A56990152DC8C38600459837 /* Ilford OrthoPlus.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990132DC8C38600459837 /* Ilford OrthoPlus.xmp */; };
+		A56990162DC8C38600459837 /* Ilford SFX200.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990142DC8C38600459837 /* Ilford SFX200.xmp */; };
+		A56990182DC8C3BA00459837 /* KodakGold200.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990172DC8C3BA00459837 /* KodakGold200.xmp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,6 +47,9 @@
 		A56990092DC7BAE500459837 /* CineStill400D.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = CineStill400D.xmp; sourceTree = "<group>"; };
 		A569900A2DC7BAE500459837 /* CineStill800T.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = CineStill800T.xmp; sourceTree = "<group>"; };
 		A569900B2DC7BAE500459837 /* CineStill800T2.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = CineStill800T2.xmp; sourceTree = "<group>"; };
+		A56990132DC8C38600459837 /* Ilford OrthoPlus.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Ilford OrthoPlus.xmp"; sourceTree = "<group>"; };
+		A56990142DC8C38600459837 /* Ilford SFX200.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Ilford SFX200.xmp"; sourceTree = "<group>"; };
+		A56990172DC8C3BA00459837 /* KodakGold200.xmp */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakGold200.xmp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -118,6 +124,9 @@
 				A56990092DC7BAE500459837 /* CineStill400D.xmp */,
 				A569900A2DC7BAE500459837 /* CineStill800T.xmp */,
 				A569900B2DC7BAE500459837 /* CineStill800T2.xmp */,
+				A56990132DC8C38600459837 /* Ilford OrthoPlus.xmp */,
+				A56990142DC8C38600459837 /* Ilford SFX200.xmp */,
+				A56990172DC8C3BA00459837 /* KodakGold200.xmp */,
 			);
 			sourceTree = "<group>";
 		};
@@ -242,12 +251,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				A56990022DC78B4D00459837 /* KodakPortra800.xmp in Resources */,
+				A56990182DC8C3BA00459837 /* KodakGold200.xmp in Resources */,
 				A569900C2DC7BAE500459837 /* CineStill800T.xmp in Resources */,
 				A569900D2DC7BAE500459837 /* CineStill800T2.xmp in Resources */,
 				A569900E2DC7BAE500459837 /* CineStill400D.xmp in Resources */,
 				A56990042DC7ADB800459837 /* Kodak Ektar.xmp in Resources */,
 				A56990082DC7BA4300459837 /* Film Base Preset.xmp in Resources */,
 				A56990062DC7AE5B00459837 /* Ilford HP5.xmp in Resources */,
+				A56990152DC8C38600459837 /* Ilford OrthoPlus.xmp in Resources */,
+				A56990162DC8C38600459837 /* Ilford SFX200.xmp in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

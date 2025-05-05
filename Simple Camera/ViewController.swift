@@ -41,8 +41,20 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
 
     // Barra filtri stile VSCO
     var filterCollectionView: UICollectionView?
-    // Inserisci "Nessun filtro" come primo elemento
-    let availableXMPs = ["Nessun filtro", "KodakPortra800", "Kodak Ektar", "Ilford HP5", "Film Base Preset", "CineStill400D", "CineStill800T", "CineStill800T2"]
+    // Inserisci "Nessun filtro" come primo elemento e aggiungi tutti i filtri che hai nel bundle
+    let availableXMPs = [
+        "Nessun filtro",
+        "KodakPortra800",
+        "Kodak Ektar",
+        "KodakGold200",
+        "Ilford HP5",
+        "Ilford OrthoPlus",
+        "Ilford SFX200",
+        "Film Base Preset",
+        "CineStill400D",
+        "CineStill800T",
+        "CineStill800T2"
+    ]
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -293,7 +305,7 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
 
     // Cambia filtro XMP ciclicamente (ora non serve più, ma lasciamo per fallback)
     @objc func changeXMPFilter() {
-        let availableXMPs = ["KodakPortra800", "Kodak Ektar", "Ilford HP5", "Film Base Preset", "CineStill400D", "CineStill800T", "CineStill800T2"]
+        let availableXMPs = ["KodakPortra800", "Kodak Ektar", "KodakGold200", "Ilford HP5", "Ilford OrthoPlus", "IlfordSFX200", "Film Base Preset", "CineStill400D", "CineStill800T", "CineStill800T2"]
         if let currentIndex = availableXMPs.firstIndex(of: currentXMP) {
             let nextIndex = (currentIndex + 1) % availableXMPs.count
             currentXMP = availableXMPs[nextIndex]
@@ -409,31 +421,101 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             outputImage = vibranceFilter.outputImage
         }
 
-        // Apply grayscale adjustments only for black-and-white filters
-        if currentXMP == "Ilford HP5", let bwMix = edits.bwMix {
-            let monochromeFilter = CIFilter(name: "CIColorMonochrome")!
-            monochromeFilter.setValue(outputImage, forKey: kCIInputImageKey)
-            monochromeFilter.setValue(CIColor(red: 0.7, green: 0.7, blue: 0.7), forKey: "inputColor")
-            monochromeFilter.setValue(1.0, forKey: "inputIntensity")
-            outputImage = monochromeFilter.outputImage
+        // --- AGGIUNTA: Clarity (approssimato con UnsharpMask) ---
+        if let clarity = edits.clarity, clarity != 0 {
+            let clarityFilter = CIFilter(name: "CIUnsharpMask")!
+            clarityFilter.setValue(outputImage, forKey: kCIInputImageKey)
+            clarityFilter.setValue(abs(clarity) / 60.0, forKey: kCIInputIntensityKey) // meno intenso
+            clarityFilter.setValue(2.5, forKey: kCIInputRadiusKey)
+            outputImage = clarityFilter.outputImage
+        }
 
-            // Usa 1.0 se il valore è nil o zero
-            func safeBW(_ v: Double?) -> CGFloat {
-                if let v = v, v != 0 { return CGFloat(v) }
-                return 1.0
+        // --- AGGIUNTA: Dehaze (approssimato con CIHazeRemoval se disponibile) ---
+        if let dehaze = edits.dehaze, dehaze != 0, let hazeFilter = CIFilter(name: "CIHazeRemoval") {
+            hazeFilter.setValue(outputImage, forKey: kCIInputImageKey)
+            hazeFilter.setValue(dehaze / 200.0, forKey: "inputAmount") // meno intenso
+            outputImage = hazeFilter.outputImage
+        }
+
+        // --- AGGIUNTA: Texture (approssimato con Sharpen o Blur) ---
+        if let texture = edits.texture, texture != 0 {
+            if texture > 0 {
+                let sharpen = CIFilter(name: "CISharpenLuminance")!
+                sharpen.setValue(outputImage, forKey: kCIInputImageKey)
+                sharpen.setValue(texture / 300.0, forKey: kCIInputSharpnessKey) // meno intenso
+                outputImage = sharpen.outputImage
+            } else {
+                let blur = CIFilter(name: "CIGaussianBlur")!
+                blur.setValue(outputImage, forKey: kCIInputImageKey)
+                blur.setValue(abs(texture) / 200.0, forKey: kCIInputRadiusKey) // meno intenso
+                outputImage = blur.outputImage
             }
+        }
 
-            let r = safeBW(bwMix.red)
-            let g = safeBW(bwMix.green)
-            let b = safeBW(bwMix.blue)
+        // --- AGGIUNTA: Sharpening ---
+        if let sharpness = edits.sharpness, sharpness > 0 {
+            let sharpen = CIFilter(name: "CISharpenLuminance")!
+            sharpen.setValue(outputImage, forKey: kCIInputImageKey)
+            sharpen.setValue(sharpness / 400.0, forKey: kCIInputSharpnessKey) // meno intenso
+            outputImage = sharpen.outputImage
+        }
 
-            let grayMixerFilter = CIFilter(name: "CIColorMatrix")!
-            grayMixerFilter.setValue(outputImage, forKey: kCIInputImageKey)
-            grayMixerFilter.setValue(CIVector(x: r, y: 0, z: 0, w: 0), forKey: "inputRVector")
-            grayMixerFilter.setValue(CIVector(x: 0, y: g, z: 0, w: 0), forKey: "inputGVector")
-            grayMixerFilter.setValue(CIVector(x: 0, y: 0, z: b, w: 0), forKey: "inputBVector")
-            grayMixerFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
-            outputImage = grayMixerFilter.outputImage
+        // --- AGGIUNTA: Noise Reduction (solo luminanza) ---
+        if let luminanceSmoothing = edits.luminanceSmoothing, luminanceSmoothing > 0 {
+            let noise = CIFilter(name: "CINoiseReduction")!
+            noise.setValue(outputImage, forKey: kCIInputImageKey)
+            noise.setValue(luminanceSmoothing / 200.0, forKey: "inputNoiseLevel") // meno intenso
+            noise.setValue(0.40, forKey: "inputSharpness")
+            outputImage = noise.outputImage
+        }
+
+        // --- AGGIUNTA: Tone Curve (solo canale RGB, approssimato) ---
+        // Nota: questa è una versione semplificata, per curve più complesse serve una LUT custom
+        if let highlights = edits.highlights, let shadows = edits.shadows {
+            let curve = CIFilter(name: "CIToneCurve")!
+            curve.setValue(outputImage, forKey: kCIInputImageKey)
+            // Mappa highlights/shadows [-100,100] in [0,1]
+            let shadowVal = CGFloat(0.0 + max(min(shadows, 100), -100) / 200.0)
+            let highlightVal = CGFloat(1.0 + max(min(highlights, 100), -100) / 200.0)
+            curve.setValue(CIVector(x: 0, y: shadowVal), forKey: "inputPoint0")
+            curve.setValue(CIVector(x: 0.25, y: 0.25), forKey: "inputPoint1")
+            curve.setValue(CIVector(x: 0.5, y: 0.5), forKey: "inputPoint2")
+            curve.setValue(CIVector(x: 0.75, y: 0.75), forKey: "inputPoint3")
+            curve.setValue(CIVector(x: 1, y: highlightVal), forKey: "inputPoint4")
+            outputImage = curve.outputImage
+        }
+
+        // Apply grayscale adjustments only for black-and-white filters
+        if ["Ilford HP5", "Ilford OrthoPlus", "Ilford SFX200"].contains(currentXMP), let bwMix = edits.bwMix {
+            // Forza la conversione in bianco e nero puro con CIColorControls (saturation 0)
+            let bwFilter = CIFilter(name: "CIColorControls")!
+            bwFilter.setValue(outputImage, forKey: kCIInputImageKey)
+            bwFilter.setValue(0.0, forKey: kCIInputSaturationKey)
+            outputImage = bwFilter.outputImage
+
+            // Applica il mixer SOLO se NON è OrthoPlus e NON è SFX200
+            if currentXMP != "Ilford OrthoPlus" && currentXMP != "Ilford SFX200" {
+                let hasMixer = [bwMix.red, bwMix.green, bwMix.blue].contains { ($0 ?? 0) != 0 }
+                if hasMixer {
+                    // Usa 1.0 se il valore è nil o zero
+                    func safeBW(_ v: Double?) -> CGFloat {
+                        if let v = v, v != 0 { return CGFloat(v) }
+                        return 1.0
+                    }
+
+                    let r = safeBW(bwMix.red)
+                    let g = safeBW(bwMix.green)
+                    let b = safeBW(bwMix.blue)
+
+                    let grayMixerFilter = CIFilter(name: "CIColorMatrix")!
+                    grayMixerFilter.setValue(outputImage, forKey: kCIInputImageKey)
+                    grayMixerFilter.setValue(CIVector(x: r, y: 0, z: 0, w: 0), forKey: "inputRVector")
+                    grayMixerFilter.setValue(CIVector(x: 0, y: g, z: 0, w: 0), forKey: "inputGVector")
+                    grayMixerFilter.setValue(CIVector(x: 0, y: 0, z: b, w: 0), forKey: "inputBVector")
+                    grayMixerFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+                    outputImage = grayMixerFilter.outputImage
+                }
+            }
         }
 
         // Grain (grana) dal preset
@@ -461,7 +543,7 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             kCIInputContrastKey: 1.5
         ])!.outputImage!
         // Modula l'intensità della grana (ridotta per effetto più naturale)
-        let grainAlpha = CGFloat(amount / 100.0 * 0.4) // <--- riduci qui (0.4 = max 40% opacità)
+        let grainAlpha = CGFloat(amount / 300.0) // meno opacità (max 33%)
         let grainImage = CIFilter(name: "CIColorMatrix", parameters: [
             kCIInputImageKey: monochrome,
             "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAlpha)
@@ -506,7 +588,49 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             let clarity = extractValue(from: xmpString, key: "Clarity2012")
             let dehaze = extractValue(from: xmpString, key: "Dehaze")
             let vignette = extractValue(from: xmpString, key: "PostCropVignetteAmount")
-
+            // New: parametric curve
+            let parametricShadows = extractValue(from: xmpString, key: "ParametricShadows")
+            let parametricDarks = extractValue(from: xmpString, key: "ParametricDarks")
+            let parametricLights = extractValue(from: xmpString, key: "ParametricLights")
+            let parametricHighlights = extractValue(from: xmpString, key: "ParametricHighlights")
+            let parametricShadowSplit = extractValue(from: xmpString, key: "ParametricShadowSplit")
+            let parametricMidtoneSplit = extractValue(from: xmpString, key: "ParametricMidtoneSplit")
+            let parametricHighlightSplit = extractValue(from: xmpString, key: "ParametricHighlightSplit")
+            // New: sharpening
+            let sharpness = extractValue(from: xmpString, key: "Sharpness")
+            let sharpenRadius = extractValue(from: xmpString, key: "SharpenRadius")
+            let sharpenDetail = extractValue(from: xmpString, key: "SharpenDetail")
+            let sharpenEdgeMasking = extractValue(from: xmpString, key: "SharpenEdgeMasking")
+            // New: noise reduction
+            let luminanceSmoothing = extractValue(from: xmpString, key: "LuminanceSmoothing")
+            let colorNoiseReduction = extractValue(from: xmpString, key: "ColorNoiseReduction")
+            let colorNoiseReductionDetail = extractValue(from: xmpString, key: "ColorNoiseReductionDetail")
+            let colorNoiseReductionSmoothness = extractValue(from: xmpString, key: "ColorNoiseReductionSmoothness")
+            // New: split toning
+            let splitToningShadowHue = extractValue(from: xmpString, key: "SplitToningShadowHue")
+            let splitToningShadowSaturation = extractValue(from: xmpString, key: "SplitToningShadowSaturation")
+            let splitToningHighlightHue = extractValue(from: xmpString, key: "SplitToningHighlightHue")
+            let splitToningHighlightSaturation = extractValue(from: xmpString, key: "SplitToningHighlightSaturation")
+            let splitToningBalance = extractValue(from: xmpString, key: "SplitToningBalance")
+            // New: color grading
+            let colorGradeMidtoneHue = extractValue(from: xmpString, key: "ColorGradeMidtoneHue")
+            let colorGradeMidtoneSat = extractValue(from: xmpString, key: "ColorGradeMidtoneSat")
+            let colorGradeShadowLum = extractValue(from: xmpString, key: "ColorGradeShadowLum")
+            let colorGradeMidtoneLum = extractValue(from: xmpString, key: "ColorGradeMidtoneLum")
+            let colorGradeHighlightLum = extractValue(from: xmpString, key: "ColorGradeHighlightLum")
+            let colorGradeBlending = extractValue(from: xmpString, key: "ColorGradeBlending")
+            let colorGradeGlobalHue = extractValue(from: xmpString, key: "ColorGradeGlobalHue")
+            let colorGradeGlobalSat = extractValue(from: xmpString, key: "ColorGradeGlobalSat")
+            let colorGradeGlobalLum = extractValue(from: xmpString, key: "ColorGradeGlobalLum")
+            // New: shadow tint
+            let shadowTint = extractValue(from: xmpString, key: "ShadowTint")
+            // New: HSL
+            let redHue = extractValue(from: xmpString, key: "RedHue")
+            let redSaturation = extractValue(from: xmpString, key: "RedSaturation")
+            let greenHue = extractValue(from: xmpString, key: "GreenHue")
+            let greenSaturation = extractValue(from: xmpString, key: "GreenSaturation")
+            let blueHue = extractValue(from: xmpString, key: "BlueHue")
+            let blueSaturation = extractValue(from: xmpString, key: "BlueSaturation")
             // Black-and-white mix details (using GrayMixer keys)
             let bwRed = extractValue(from: xmpString, key: "GrayMixerRed")
             let bwOrange = extractValue(from: xmpString, key: "GrayMixerOrange")
@@ -537,6 +661,42 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             Clarity: \(clarity ?? 0)
             Dehaze: \(dehaze ?? 0)
             Vignette: \(vignette ?? 0)
+            ParametricShadows: \(parametricShadows ?? 0)
+            ParametricDarks: \(parametricDarks ?? 0)
+            ParametricLights: \(parametricLights ?? 0)
+            ParametricHighlights: \(parametricHighlights ?? 0)
+            ParametricShadowSplit: \(parametricShadowSplit ?? 0)
+            ParametricMidtoneSplit: \(parametricMidtoneSplit ?? 0)
+            ParametricHighlightSplit: \(parametricHighlightSplit ?? 0)
+            Sharpness: \(sharpness ?? 0)
+            SharpenRadius: \(sharpenRadius ?? 0)
+            SharpenDetail: \(sharpenDetail ?? 0)
+            SharpenEdgeMasking: \(sharpenEdgeMasking ?? 0)
+            LuminanceSmoothing: \(luminanceSmoothing ?? 0)
+            ColorNoiseReduction: \(colorNoiseReduction ?? 0)
+            ColorNoiseReductionDetail: \(colorNoiseReductionDetail ?? 0)
+            ColorNoiseReductionSmoothness: \(colorNoiseReductionSmoothness ?? 0)
+            SplitToningShadowHue: \(splitToningShadowHue ?? 0)
+            SplitToningShadowSaturation: \(splitToningShadowSaturation ?? 0)
+            SplitToningHighlightHue: \(splitToningHighlightHue ?? 0)
+            SplitToningHighlightSaturation: \(splitToningHighlightSaturation ?? 0)
+            SplitToningBalance: \(splitToningBalance ?? 0)
+            ColorGradeMidtoneHue: \(colorGradeMidtoneHue ?? 0)
+            ColorGradeMidtoneSat: \(colorGradeMidtoneSat ?? 0)
+            ColorGradeShadowLum: \(colorGradeShadowLum ?? 0)
+            ColorGradeMidtoneLum: \(colorGradeMidtoneLum ?? 0)
+            ColorGradeHighlightLum: \(colorGradeHighlightLum ?? 0)
+            ColorGradeBlending: \(colorGradeBlending ?? 0)
+            ColorGradeGlobalHue: \(colorGradeGlobalHue ?? 0)
+            ColorGradeGlobalSat: \(colorGradeGlobalSat ?? 0)
+            ColorGradeGlobalLum: \(colorGradeGlobalLum ?? 0)
+            ShadowTint: \(shadowTint ?? 0)
+            RedHue: \(redHue ?? 0)
+            RedSaturation: \(redSaturation ?? 0)
+            GreenHue: \(greenHue ?? 0)
+            GreenSaturation: \(greenSaturation ?? 0)
+            BlueHue: \(blueHue ?? 0)
+            BlueSaturation: \(blueSaturation ?? 0)
             BW Red: \(bwRed ?? 0)
             BW Orange: \(bwOrange ?? 0)
             BW Yellow: \(bwYellow ?? 0)
@@ -565,6 +725,42 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
                 clarity: clarity,
                 dehaze: dehaze,
                 vignette: vignette,
+                parametricShadows: parametricShadows,
+                parametricDarks: parametricDarks,
+                parametricLights: parametricLights,
+                parametricHighlights: parametricHighlights,
+                parametricShadowSplit: parametricShadowSplit,
+                parametricMidtoneSplit: parametricMidtoneSplit,
+                parametricHighlightSplit: parametricHighlightSplit,
+                sharpness: sharpness,
+                sharpenRadius: sharpenRadius,
+                sharpenDetail: sharpenDetail,
+                sharpenEdgeMasking: sharpenEdgeMasking,
+                luminanceSmoothing: luminanceSmoothing,
+                colorNoiseReduction: colorNoiseReduction,
+                colorNoiseReductionDetail: colorNoiseReductionDetail,
+                colorNoiseReductionSmoothness: colorNoiseReductionSmoothness,
+                splitToningShadowHue: splitToningShadowHue,
+                splitToningShadowSaturation: splitToningShadowSaturation,
+                splitToningHighlightHue: splitToningHighlightHue,
+                splitToningHighlightSaturation: splitToningHighlightSaturation,
+                splitToningBalance: splitToningBalance,
+                colorGradeMidtoneHue: colorGradeMidtoneHue,
+                colorGradeMidtoneSat: colorGradeMidtoneSat,
+                colorGradeShadowLum: colorGradeShadowLum,
+                colorGradeMidtoneLum: colorGradeMidtoneLum,
+                colorGradeHighlightLum: colorGradeHighlightLum,
+                colorGradeBlending: colorGradeBlending,
+                colorGradeGlobalHue: colorGradeGlobalHue,
+                colorGradeGlobalSat: colorGradeGlobalSat,
+                colorGradeGlobalLum: colorGradeGlobalLum,
+                shadowTint: shadowTint,
+                redHue: redHue,
+                redSaturation: redSaturation,
+                greenHue: greenHue,
+                greenSaturation: greenSaturation,
+                blueHue: blueHue,
+                blueSaturation: blueSaturation,
                 bwMix: BlackAndWhiteMix(
                     red: bwRed,
                     orange: bwOrange,
@@ -613,6 +809,42 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         var clarity: Double? // New field for clarity
         var dehaze: Double? // New field for dehaze
         var vignette: Double? // New field for vignette
+        var parametricShadows: Double? // New field for parametric shadows
+        var parametricDarks: Double? // New field for parametric darks
+        var parametricLights: Double? // New field for parametric lights
+        var parametricHighlights: Double? // New field for parametric highlights
+        var parametricShadowSplit: Double? // New field for parametric shadow split
+        var parametricMidtoneSplit: Double? // New field for parametric midtone split
+        var parametricHighlightSplit: Double? // New field for parametric highlight split
+        var sharpness: Double? // New field for sharpness
+        var sharpenRadius: Double? // New field for sharpen radius
+        var sharpenDetail: Double? // New field for sharpen detail
+        var sharpenEdgeMasking: Double? // New field for sharpen edge masking
+        var luminanceSmoothing: Double? // New field for luminance smoothing
+        var colorNoiseReduction: Double? // New field for color noise reduction
+        var colorNoiseReductionDetail: Double? // New field for color noise reduction detail
+        var colorNoiseReductionSmoothness: Double? // New field for color noise reduction smoothness
+        var splitToningShadowHue: Double? // New field for split toning shadow hue
+        var splitToningShadowSaturation: Double? // New field for split toning shadow saturation
+        var splitToningHighlightHue: Double? // New field for split toning highlight hue
+        var splitToningHighlightSaturation: Double? // New field for split toning highlight saturation
+        var splitToningBalance: Double? // New field for split toning balance
+        var colorGradeMidtoneHue: Double? // New field for color grade midtone hue
+        var colorGradeMidtoneSat: Double? // New field for color grade midtone saturation
+        var colorGradeShadowLum: Double? // New field for color grade shadow luminance
+        var colorGradeMidtoneLum: Double? // New field for color grade midtone luminance
+        var colorGradeHighlightLum: Double? // New field for color grade highlight luminance
+        var colorGradeBlending: Double? // New field for color grade blending
+        var colorGradeGlobalHue: Double? // New field for color grade global hue
+        var colorGradeGlobalSat: Double? // New field for color grade global saturation
+        var colorGradeGlobalLum: Double? // New field for color grade global luminance
+        var shadowTint: Double? // New field for shadow tint
+        var redHue: Double? // New field for red hue
+        var redSaturation: Double? // New field for red saturation
+        var greenHue: Double? // New field for green hue
+        var greenSaturation: Double? // New field for green saturation
+        var blueHue: Double? // New field for blue hue
+        var blueSaturation: Double? // New field for blue saturation
         var bwMix: BlackAndWhiteMix? // New field for black-and-white mix
     }
 
