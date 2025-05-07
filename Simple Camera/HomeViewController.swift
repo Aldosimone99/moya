@@ -11,9 +11,9 @@ class HomeViewController: UIViewController {
         // Sfondo scuro per l'interfaccia
         view.backgroundColor = UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 1.0)
         
-        // Titolo principale dell'app
+        // Titolo principale dell'app - MODIFICATO
         let titleLabel = UILabel()
-        titleLabel.text = "Simple Camera"
+        titleLabel.text = "MOYA"  // Cambiato da "Simple Camera" a "MOYA"
         titleLabel.textColor = .white
         titleLabel.font = UIFont.systemFont(ofSize: 32, weight: .bold)
         titleLabel.textAlignment = .center
@@ -52,7 +52,7 @@ class HomeViewController: UIViewController {
         
         // Crediti
         let creditsLabel = UILabel()
-        creditsLabel.text = "v1.0 - Sviluppata da Aldosimone"
+        creditsLabel.text = "MOYA v1.0 - Sviluppata da Aldosimone"  
         creditsLabel.textColor = UIColor.lightGray
         creditsLabel.font = UIFont.systemFont(ofSize: 12)
         creditsLabel.textAlignment = .center
