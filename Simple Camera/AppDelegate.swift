@@ -9,17 +9,26 @@ import UIKit
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
-
+    
     var window: UIWindow?
+    // Flag per tenere traccia se lo splash è già stato mostrato
+    static var splashScreenAlreadyShown = false
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         
-        // Crea la finestra principale
+        // Crea una nuova finestra con le dimensioni dello schermo
         window = UIWindow(frame: UIScreen.main.bounds)
         
-        // Imposta HomeViewController come schermata iniziale
-        window?.rootViewController = HomeViewController()
+        // Mostra direttamente la HomeViewController se lo splash è già stato mostrato
+        if AppDelegate.splashScreenAlreadyShown {
+            window?.rootViewController = HomeViewController()
+        } else {
+            // Altrimenti mostra lo splash screen
+            window?.rootViewController = LaunchScreenViewController()
+            AppDelegate.splashScreenAlreadyShown = true
+        }
         
+        // Rendi la finestra visibile
         window?.makeKeyAndVisible()
         
         return true
