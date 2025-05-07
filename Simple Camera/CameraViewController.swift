@@ -2,7 +2,7 @@ import UIKit
 import AVFoundation
 import CoreImage
 
-class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
+class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
     
     var captureSession: AVCaptureSession!
     var videoOutput: AVCaptureVideoDataOutput!
@@ -41,20 +41,61 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
 
     // Barra filtri stile VSCO
     var filterCollectionView: UICollectionView?
-    // Inserisci "Nessun filtro" come primo elemento e aggiungi tutti i filtri che hai nel bundle
-    let availableXMPs = [
-        "Nessun filtro",
-        "KodakPortra800",
-        "Kodak Ektar",
-        "KodakGold200",
-        "Ilford HP5",
-        "Ilford OrthoPlus",
-        "Ilford SFX200",
-        "Film Base Preset",
-        "CineStill400D",
-        "CineStill800T",
-        "CineStill800T2"
+    
+    // Dizionario che mappa nomi completi dei filtri alle loro abbreviazioni per la UI
+    let filterAbbreviations: [String: String] = [
+        "Nessun filtro": "Originale",
+        "KodakPortra800": "KP800",
+        "Kodak Ektar": "K.Ektar",
+        "KodakGold200": "KG200",
+        "KodakPortra400": "KP400",
+        "Kodak Sunset": "K.Sunset",
+        "CineStill400D": "CS400D",
+        "CineStill800T": "CS800T",
+        "CineStill800T2": "CS800T2",
+        "Film Base Preset": "FilmBase",
+        "Fuji Superia 400 Base": "FS400B",
+        "Fuji Superia 400 Color": "FS400C",
+        "Ilford HP5": "HP5",
+        "Ilford OrthoPlus": "Ortho+",
+        "Ilford SFX200": "SFX200",
+        "LomoChrome 92": "LC92",
+        "LomoChrome Metropolis": "LCMetro",
+        "LomoChrome MetropolisCold": "LCMetroC"
     ]
+    
+    // Inserisci "Nessun filtro" come primo elemento e aggiungi tutti i filtri che hai nel bundle in ordine alfabetico
+    let availableXMPs = {
+        // Lista non ordinata di tutti i filtri disponibili
+        let allFilters = [
+            "KodakPortra800",
+            "Kodak Ektar",
+            "KodakGold200",
+            "KodakPortra400",
+            "Kodak Sunset",
+            "CineStill400D",
+            "CineStill800T",
+            "CineStill800T2",
+            "Film Base Preset",
+            "Fuji Superia 400 Base",
+            "Fuji Superia 400 Color",
+            "Ilford HP5",
+            "Ilford OrthoPlus",
+            "Ilford SFX200",
+            "LomoChrome 92",
+            "LomoChrome Metropolis",
+            "LomoChrome MetropolisCold"
+        ]
+        
+        // Ordina alfabeticamente tutti i filtri
+        let sortedFilters = allFilters.sorted()
+        
+        // Aggiungi "Nessun filtro" come primo elemento
+        var finalFilters = ["Nessun filtro"]
+        finalFilters.append(contentsOf: sortedFilters)
+        
+        return finalFilters
+    }()
 
     var availableCameras: [AVCaptureDevice] = []
     var currentCameraIndex: Int = 0
@@ -65,12 +106,30 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
 
     var isFrontCamera = false // Flag per tenere traccia della fotocamera attuale
 
+    // Proprietà per decidere se avviare direttamente con i filtri film
+    var startWithFilmFilter = false
+    
+    // Aggiungi un bottone per tornare alla home
+    var backButton: UIButton?
+
     override func viewDidLoad() {
         super.viewDidLoad()
         
         view.backgroundColor = .black
         setupCamera()
         
+        // --- AGGIUNGI: Bottone per tornare alla home ---
+        let backButton = UIButton(type: .system)
+        backButton.frame = CGRect(x: 20, y: 40, width: 44, height: 44)
+        backButton.backgroundColor = UIColor.systemGray.withAlphaComponent(0.7)
+        backButton.layer.cornerRadius = 22
+        let backIcon = UIImage(systemName: "xmark")
+        backButton.setImage(backIcon, for: .normal)
+        backButton.tintColor = .white
+        backButton.addTarget(self, action: #selector(dismissCamera), for: .touchUpInside)
+        view.addSubview(backButton)
+        self.backButton = backButton
+
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri VSCO ---
         let showFiltersButton = UIButton(type: .system)
         showFiltersButton.frame = CGRect(x: view.bounds.width - 80, y: view.bounds.height - 100, width: 60, height: 50)
@@ -231,9 +290,10 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         let filterBarFrame = CGRect(x: 0, y: filterBarY, width: view.bounds.width, height: filterBarHeight)
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
-        layout.itemSize = CGSize(width: 70, height: 90)
-        layout.minimumLineSpacing = 12
-        layout.sectionInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        // Aumenta ancora di più la larghezza delle celle per mostrare nomi più lunghi
+        layout.itemSize = CGSize(width: 120, height: 100)
+        layout.minimumLineSpacing = 10
+        layout.sectionInset = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
         let collectionView = UICollectionView(frame: filterBarFrame, collectionViewLayout: layout)
         collectionView.backgroundColor = UIColor(white: 0.1, alpha: 0.92)
         collectionView.showsHorizontalScrollIndicator = false
@@ -275,6 +335,20 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         
         // Creare i bottoni di zoom
         createZoomButtons(y: zoomButtonsY, spacing: zoomButtonsSpacing, height: zoomButtonsHeight)
+
+        // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
+        if startWithFilmFilter {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self.showFilterBar()
+                self.isApplyingLUT = true
+            }
+        }
+    }
+
+    @objc func dismissCamera() {
+        // Ferma la sessione della fotocamera prima di uscire
+        captureSession?.stopRunning()
+        dismiss(animated: true)
     }
 
     func setupCamera() {
@@ -316,7 +390,7 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
             // Categorizza le fotocamere disponibili
             var hasUltraWide = false
             var hasWide = false
-            var hasTelephoto5x = false
+            var hasTelephoto = false
             
             for camera in availableCameras {
                 switch camera.deviceType {
@@ -325,10 +399,7 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
                 case .builtInWideAngleCamera:
                     hasWide = true
                 case .builtInTelephotoCamera:
-                    // Controlla se è iPhone 15 Pro Max con telephoto 5x
-                    if UIDevice.current.name.contains("iPhone 15 Pro Max") {
-                        hasTelephoto5x = true
-                    }
+                    hasTelephoto = true
                 default:
                     break
                 }
@@ -345,9 +416,15 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
                 availableZoomFactors.append(1.0)
             }
             
-            if hasTelephoto5x {
+            // Aggiungiamo sempre l'opzione 5x se c'è una telephoto, 
+            // indipendentemente dal modello di iPhone
+            if hasTelephoto {
                 availableZoomFactors.append(5.0)
             }
+            
+            // Debug info
+            print("📱 Fotocamere disponibili: UltraWide: \(hasUltraWide), Wide: \(hasWide), Telephoto: \(hasTelephoto)")
+            print("📱 Fattori zoom disponibili: \(availableZoomFactors)")
             
             // Assicurati che ci sia almeno un valore
             if availableZoomFactors.isEmpty {
@@ -1282,21 +1359,24 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
         var availableZooms: [CGFloat] = [1.0] // 1x è sempre disponibile
         
         // Determina quali zoom sono disponibili in base alle fotocamere
-        if !isFrontCamera {
+        if (!isFrontCamera) {
             let cameraTypes = availableCameras.map { $0.deviceType }
             
             if cameraTypes.contains(.builtInUltraWideCamera) {
                 availableZooms.append(0.5)
             }
             
-            // Controlliamo se c'è telephoto sul dispositivo e se è un iPhone 15 Pro Max (ha il 5x)
-            if cameraTypes.contains(.builtInTelephotoCamera) && UIDevice.current.name.contains("iPhone 15 Pro Max") {
+            // Aggiungi sempre 5x se c'è una telephoto, indipendentemente dal modello
+            if cameraTypes.contains(.builtInTelephotoCamera) {
                 availableZooms.append(5.0)
             }
             
             // Ordina in modo crescente: 0.5x, 1x, 5x
             availableZooms.sort()
         }
+        
+        // Debug dei valori
+        print("🔍 Bottoni di zoom da creare: \(availableZooms)")
         
         // Aggiorna l'array delle zoom disponibili
         availableZoomFactors = availableZooms
@@ -1492,7 +1572,7 @@ class ViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDele
 }
 
 // MARK: - UICollectionViewDataSource & Delegate
-extension ViewController: UICollectionViewDataSource, UICollectionViewDelegate {
+extension CameraViewController: UICollectionViewDataSource, UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         return availableXMPs.count
     }
@@ -1500,7 +1580,7 @@ extension ViewController: UICollectionViewDataSource, UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "FilterCell", for: indexPath) as! FilterCell
         let filterName = availableXMPs[indexPath.item]
-        cell.titleLabel.text = filterName
+        cell.titleLabel.text = filterAbbreviations[filterName] ?? filterName
 
         if indexPath.item == 0 {
             // "Nessun filtro": mostra solo sampleImage senza filtro
@@ -1542,25 +1622,43 @@ extension ViewController: UICollectionViewDataSource, UICollectionViewDelegate {
 class FilterCell: UICollectionViewCell {
     let imageView = UIImageView()
     let titleLabel = UILabel()
+    
     override init(frame: CGRect) {
         super.init(frame: frame)
+        
+        // Configurazione imageView
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
         imageView.layer.cornerRadius = 8
-        imageView.frame = CGRect(x: 5, y: 5, width: frame.width-10, height: frame.width-10)
+        // Ridimensiona leggermente l'immagine per lasciare più spazio all'etichetta
+        let imageSize = frame.width - 10
+        imageView.frame = CGRect(x: 5, y: 5, width: imageSize, height: imageSize - 10)
         addSubview(imageView)
-        titleLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        
+        // Configurazione migliorata per titleLabel
+        titleLabel.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
         titleLabel.textColor = .white
         titleLabel.textAlignment = .center
-        titleLabel.frame = CGRect(x: 0, y: frame.width, width: frame.width, height: 22)
+        titleLabel.numberOfLines = 2 // Permette al testo di andare su due righe
+        titleLabel.adjustsFontSizeToFitWidth = true // Ridimensiona il testo se necessario
+        titleLabel.minimumScaleFactor = 0.8 // Fino all'80% della dimensione originale
+        // Posiziona l'etichetta sotto l'immagine con più spazio
+        titleLabel.frame = CGRect(x: 2, y: imageView.frame.maxY + 2, width: frame.width - 4, height: 34)
+        // Aggiungi uno sfondo semitrasparente per migliorare la leggibilità
+        titleLabel.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        titleLabel.layer.cornerRadius = 4
+        titleLabel.layer.masksToBounds = true
         addSubview(titleLabel)
+        
+        // Sfondo della cella
         backgroundColor = UIColor(white: 0.2, alpha: 1)
     }
+    
     required init?(coder: NSCoder) { fatalError() }
 }
 
 // MARK: - UIImagePickerControllerDelegate
-extension ViewController: UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+extension CameraViewController: UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
         picker.dismiss(animated: true, completion: nil)
         
