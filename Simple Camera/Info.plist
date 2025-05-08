@@ -21,5 +21,15 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- Aggiunta delle informazioni sui font personalizzati -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>PlayfairDisplay-Bold.ttf</string>
+		<string>PlayfairDisplay-Regular.ttf</string>
+		<string>PlayfairDisplay-Italic.ttf</string>
+	</array>
+	<!-- Aggiunti i permessi necessari per accedere alla galleria -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare</string>
 </dict>
 </plist>

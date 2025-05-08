@@ -120,12 +120,8 @@ class LaunchScreenViewController: UIViewController {
         
         // Verifica se siamo stati aggiunti come controller figlio di HomeViewController
         if let homeVC = self.parent as? HomeViewController {
-            // Prepara la HomeViewController per il fade in
-            // Nascondiamo l'UI della HomeViewController per farla apparire dopo
-            homeVC.prepareForFadeIn()
-            
-            // Animazione di dissolvenza più lunga e fluida
-            UIView.animate(withDuration: 1.2, delay: 0, options: [.curveEaseInOut]) {
+            // Animazione di dissolvenza fluida
+            UIView.animate(withDuration: 1.0, delay: 0, options: [.curveEaseInOut]) {
                 self.view.alpha = 0
             } completion: { _ in
                 // Rimuovi completamente il launch screen dalla gerarchia delle view
@@ -133,14 +129,12 @@ class LaunchScreenViewController: UIViewController {
                 self.view.removeFromSuperview()
                 self.removeFromParent()
                 
-                // Inizializza l'interfaccia di HomeViewController se esiste il metodo
-                if homeVC.responds(to: #selector(HomeViewController.fadeInUI)) {
-                    homeVC.perform(#selector(HomeViewController.fadeInUI))
-                }
+                // La HomeViewController è già stata inizializzata nel viewDidLoad(),
+                // non c'è bisogno di chiamare altri metodi
             }
         } else {
             // Comportamento standard se non siamo un controller figlio
-            // Animazione di dissolvenza più fluida
+            // Animazione di dissolvenza fluida
             UIView.animate(withDuration: 0.8, delay: 0, options: [.curveEaseOut]) {
                 self.view.alpha = 0
             } completion: { _ in
