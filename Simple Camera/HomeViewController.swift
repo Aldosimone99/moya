@@ -117,24 +117,22 @@ fileprivate struct TabBarView: View {
         .padding(.horizontal, 60)
     }
     
-    // Nuovo stile di pulsante per l'indicatore Home - aumentato le dimensioni
+    // Nuovo stile di pulsante per l'indicatore Home - senza testo
     private func homeButton(isActive: Bool) -> some View {
         VStack(spacing: 4) {
             ZStack {
                 Circle()
                     .foregroundColor(isActive ? activeColor : Color(MOYAColors.buttons))
-                    .frame(width: 56, height: 56) // Aumentato da 50 a 56
+                    .frame(width: 56, height: 56)
                 
                 Image(systemName: "house.fill")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .foregroundColor(isActive ? Color.white : Color(MOYAColors.background))
-                    .frame(width: 24, height: 24) // Aumentato da 20 a 24
+                    .frame(width: 24, height: 24)
             }
             
-            Text("Home")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(isActive ? activeColor : inactiveColor)
+            // Rimosso il testo "Home" sotto l'icona
         }
         .frame(maxWidth: .infinity)
     }
@@ -164,6 +162,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     private var selectedTab = 1 // Impostiamo il tab iniziale su Home (ora indice 1)
     private var customTabBarController: UIHostingController<TabBarView>?
+    private var actionBarController: UIHostingController<ActionBarView>?
+    
+    // Modalità di selezione
+    private var isSelectionMode = false
+    private var selectedImageIndex: Int? = nil
     
     // Aggiunta proprietà per la collezione di foto e le immagini selezionate
     private var collectionView: UICollectionView!
@@ -218,12 +221,17 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     // Chiave per UserDefaults
     private let userDefaultsKey = "selectedImagesData"
     
+    // Componenti per la visualizzazione ingrandita
+    private var previewImageView: UIImageView?
+    private var previewBackground: UIView?
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         loadSavedImages()
         setupUI()
         setupTabBar()
         setupCollectionView()
+        setupLongPressGesture() // Aggiungiamo il riconoscitore di pressione lunga
     }
     
     private func setupUI() {
@@ -301,6 +309,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.register(ImageCell.self, forCellWithReuseIdentifier: "ImageCell")
         collectionView.contentInsetAdjustmentBehavior = .always // Assicura che il contenuto rispetti i safe area
+        collectionView.showsVerticalScrollIndicator = false // Nasconde la barra di scorrimento verticale
         view.addSubview(collectionView)
         
         // Aggiungi contraints per posizionare la collezione
@@ -310,6 +319,115 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             collectionView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110) // Aumentato da -100 a -110
         ])
+    }
+    
+    // Nuovo metodo per configurare il gestore della pressione prolungata
+    private func setupLongPressGesture() {
+        let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress))
+        longPressGesture.minimumPressDuration = 0.5 // Mezzo secondo di pressione
+        longPressGesture.delaysTouchesBegan = true
+        collectionView.addGestureRecognizer(longPressGesture)
+    }
+    
+    // Gestore per la pressione prolungata
+    @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+        let point = gesture.location(in: collectionView)
+        
+        if let indexPath = collectionView.indexPathForItem(at: point), 
+           let image = selectedImages[indexPath.item].image {
+            
+            switch gesture.state {
+            case .began:
+                // Quando inizia la pressione, mostra l'anteprima ingrandita
+                showLargePreview(for: image, at: point)
+                
+                // Fornisci feedback tattile
+                let generator = UIImpactFeedbackGenerator(style: .medium)
+                generator.impactOccurred()
+                
+            case .changed:
+                // Se l'utente sposta il dito, aggiorna la posizione dell'anteprima
+                updateLargePreviewPosition(to: point)
+                
+            case .ended, .cancelled:
+                // Quando la pressione termina, rimuovi l'anteprima
+                hideLargePreview()
+                
+            default:
+                break
+            }
+        }
+    }
+    
+    // Mostra l'anteprima ingrandita
+    private func showLargePreview(for image: UIImage, at point: CGPoint) {
+        // Crea lo sfondo semi-trasparente
+        let background = UIView(frame: view.bounds)
+        background.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        view.addSubview(background)
+        
+        // Crea una vista immagine ingrandita
+        let imageView = UIImageView(image: image)
+        imageView.contentMode = .scaleAspectFit
+        imageView.clipsToBounds = true
+        imageView.layer.cornerRadius = 12
+        
+        // Calcola le dimensioni ottimali mantenendo l'aspect ratio
+        let screenWidth = view.bounds.width * 0.85
+        let screenHeight = view.bounds.height * 0.85
+        let imageRatio = image.size.width / image.size.height
+        let screenRatio = screenWidth / screenHeight
+        
+        var imageSize: CGSize
+        if imageRatio > screenRatio {
+            // Immagine più larga dello schermo
+            imageSize = CGSize(width: screenWidth, height: screenWidth / imageRatio)
+        } else {
+            // Immagine più alta dello schermo
+            imageSize = CGSize(width: screenHeight * imageRatio, height: screenHeight)
+        }
+        
+        // Posiziona al centro dello schermo
+        imageView.frame = CGRect(
+            x: (view.bounds.width - imageSize.width) / 2,
+            y: (view.bounds.height - imageSize.height) / 2,
+            width: imageSize.width,
+            height: imageSize.height
+        )
+        
+        // Aggiungi un'animazione di scala
+        imageView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
+        
+        // Aggiungi alla view
+        view.addSubview(imageView)
+        
+        // Salva riferimenti per successivo aggiornamento/rimozione
+        previewImageView = imageView
+        previewBackground = background
+        
+        // Anima l'ingrandimento
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut], animations: {
+            imageView.transform = .identity
+            background.alpha = 1.0
+        })
+    }
+    
+    // Aggiorna la posizione dell'anteprima ingrandita
+    private func updateLargePreviewPosition(to point: CGPoint) {
+        // Opzionale: puoi aggiungere codice qui per far seguire l'anteprima al dito
+    }
+    
+    // Nasconde l'anteprima ingrandita
+    private func hideLargePreview() {
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn], animations: {
+            self.previewImageView?.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
+            self.previewBackground?.alpha = 0
+        }, completion: { _ in
+            self.previewImageView?.removeFromSuperview()
+            self.previewBackground?.removeFromSuperview()
+            self.previewImageView = nil
+            self.previewBackground = nil
+        })
     }
     
     private func tabSelected(index: Int) {
@@ -447,11 +565,212 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             return CGSize(width: itemWidth, height: 300)
         }
     }
+    
+    // MARK: - UICollectionViewDelegate - Gestione selezione foto
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        guard let image = selectedImages[indexPath.item].image else { return }
+        
+        if isSelectionMode {
+            // Deseleziona se stai toccando la stessa immagine
+            if selectedImageIndex == indexPath.item {
+                selectedImageIndex = nil
+                isSelectionMode = false
+                updateActionBar(visible: false)
+                collectionView.deselectItem(at: indexPath, animated: true)
+                if let cell = collectionView.cellForItem(at: indexPath) as? ImageCell {
+                    cell.setSelected(false)
+                }
+            } else {
+                // Deseleziona la precedente cella selezionata
+                if let previousIndex = selectedImageIndex, 
+                   let previousCell = collectionView.cellForItem(at: IndexPath(item: previousIndex, section: 0)) as? ImageCell {
+                    previousCell.setSelected(false)
+                }
+                
+                // Seleziona la nuova cella
+                selectedImageIndex = indexPath.item
+                if let cell = collectionView.cellForItem(at: indexPath) as? ImageCell {
+                    cell.setSelected(true)
+                }
+                updateActionBar(visible: true)
+            }
+        } else {
+            // Entra in modalità selezione
+            isSelectionMode = true
+            selectedImageIndex = indexPath.item
+            if let cell = collectionView.cellForItem(at: indexPath) as? ImageCell {
+                cell.setSelected(true)
+            }
+            updateActionBar(visible: true)
+        }
+    }
+    
+    // Nuovo metodo per aggiornare la barra delle azioni
+    private func updateActionBar(visible: Bool) {
+        if visible {
+            showActionBar()
+        } else {
+            hideActionBar()
+            // Ripristina la tab bar normale
+            customTabBarController?.view.isHidden = false
+        }
+    }
+    
+    // Mostra la barra delle azioni
+    private func showActionBar() {
+        // Nascondi la tab bar normale
+        customTabBarController?.view.isHidden = true
+        
+        // Rimuovi la precedente barra delle azioni se esiste
+        actionBarController?.view.removeFromSuperview()
+        actionBarController?.removeFromParent()
+        
+        // Crea la barra delle azioni
+        let actionBar = ActionBarView(
+            onEdit: { [weak self] in self?.editSelectedImage() },
+            onShare: { [weak self] in self?.shareSelectedImage() },
+            onDelete: { [weak self] in self?.deleteSelectedImage() },
+            onCancel: { [weak self] in self?.cancelSelection() }
+        )
+        
+        // Crea un hosting controller per la barra delle azioni
+        let hostingController = UIHostingController(rootView: actionBar)
+        actionBarController = hostingController
+        
+        // Configura il controller
+        hostingController.view.backgroundColor = .clear
+        hostingController.view.isOpaque = false
+        
+        // Aggiungi il controller come figlio
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+        
+        // Configura il layout
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 95)
+        ])
+        
+        // Anima l'apparizione
+        hostingController.view.alpha = 0
+        UIView.animate(withDuration: 0.4) { // Leggermente più lenta
+            hostingController.view.alpha = 1
+        }
+    }
+    
+    // Nascondi la barra delle azioni con animazione ulteriormente ottimizzata
+    private func hideActionBar() {
+        // Preparazione: assicurati che la tab bar standard sia ancora nascosta
+        customTabBarController?.view.isHidden = true
+        customTabBarController?.view.alpha = 0
+        
+        // Fade-out più veloce della barra delle azioni
+        UIView.animate(withDuration: 0.3, animations: { // Ridotta ulteriormente da 0.5 a 0.3 secondi
+            self.actionBarController?.view.alpha = 0
+        }, completion: { _ in
+            // Rimuovi la barra delle azioni dalla vista
+            self.actionBarController?.view.removeFromSuperview()
+            self.actionBarController?.removeFromParent()
+            self.actionBarController = nil
+            
+            // Attendi un tempo minimo prima di mostrare la tab bar standard
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { // Ridotto da 0.3 a 0.15
+                // Prepara la tab bar standard mantenendola invisibile
+                self.customTabBarController?.view.isHidden = false
+                self.customTabBarController?.view.alpha = 0
+                
+                // Animazione più veloce di fade-in per la tab bar standard
+                UIView.animate(withDuration: 0.25, delay: 0.0, options: [.curveEaseIn], animations: { // Ridotta da 0.4 a 0.25, delay rimosso
+                    self.customTabBarController?.view.alpha = 1
+                })
+            }
+        })
+    }
+    
+    // Azioni per la barra delle azioni
+    private func editSelectedImage() {
+        guard let index = selectedImageIndex, let image = selectedImages[index].image else { return }
+        
+        // Qui puoi implementare la logica per modificare l'immagine
+        // Per ora, mostriamo semplicemente l'immagine a schermo intero
+        let imageViewer = FullScreenImageViewController(image: image)
+        imageViewer.modalPresentationStyle = .fullScreen
+        present(imageViewer, animated: true)
+        
+        // Resetta la selezione
+        cancelSelection()
+    }
+    
+    private func shareSelectedImage() {
+        guard let index = selectedImageIndex, let image = selectedImages[index].image else { return }
+        
+        // Implementazione della condivisione
+        let activityVC = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        present(activityVC, animated: true)
+    }
+    
+    private func deleteSelectedImage() {
+        guard let index = selectedImageIndex else { return }
+        
+        // Chiedi conferma prima di eliminare
+        let alert = UIAlertController(
+            title: "Elimina immagine",
+            message: "Sei sicuro di voler eliminare questa immagine?",
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Elimina", style: .destructive) { [weak self] _ in
+            guard let self = self else { return }
+            
+            // Rimuovi l'immagine dall'array
+            self.selectedImages.remove(at: index)
+            
+            // Salva le modifiche
+            self.saveImages()
+            
+            // Aggiorna la collezione
+            self.collectionView.reloadData()
+            
+            // Esci dalla modalità selezione
+            self.cancelSelection()
+        })
+        
+        present(alert, animated: true)
+    }
+    
+    private func cancelSelection() {
+        // Deseleziona l'immagine corrente
+        if let index = selectedImageIndex, 
+           let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? ImageCell {
+            cell.setSelected(false)
+        }
+        
+        // Resetta lo stato
+        selectedImageIndex = nil
+        isSelectionMode = false
+        
+        // Nascondi la barra delle azioni
+        updateActionBar(visible: false)
+    }
 }
 
 // Cella personalizzata per mostrare le immagini nella collezione
 class ImageCell: UICollectionViewCell {
     private let imageView = UIImageView()
+    private let selectionBorder = UIView()
+    private let checkmarkIcon = UIImageView()
+    
+    override var isSelected: Bool {
+        didSet {
+            setSelected(isSelected)
+        }
+    }
     
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -482,12 +801,46 @@ class ImageCell: UICollectionViewCell {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(imageView)
         
+        // Crea il bordo di selezione - Migliorato per maggiore visibilità
+        selectionBorder.backgroundColor = .clear
+        selectionBorder.layer.borderColor = MOYAColors.uiElements.cgColor
+        selectionBorder.layer.borderWidth = 5 // Aumentato da 3 a 5
+        selectionBorder.layer.cornerRadius = 10
+        selectionBorder.isHidden = true
+        selectionBorder.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Aggiungo un effetto di glow al bordo per aumentare la visibilità
+        selectionBorder.layer.shadowColor = MOYAColors.uiElements.cgColor
+        selectionBorder.layer.shadowOffset = .zero
+        selectionBorder.layer.shadowRadius = 4
+        selectionBorder.layer.shadowOpacity = 0.5
+        contentView.addSubview(selectionBorder)
+        
+        // Crea l'icona di selezione - ingrandita
+        checkmarkIcon.image = UIImage(systemName: "checkmark.circle.fill")
+        checkmarkIcon.tintColor = MOYAColors.uiElements
+        checkmarkIcon.contentMode = .scaleAspectFit
+        checkmarkIcon.isHidden = true
+        checkmarkIcon.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(checkmarkIcon)
+        
         // Layout constraints
         NSLayoutConstraint.activate([
             imageView.topAnchor.constraint(equalTo: contentView.topAnchor),
             imageView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             imageView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            imageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+            imageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            
+            selectionBorder.topAnchor.constraint(equalTo: contentView.topAnchor),
+            selectionBorder.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            selectionBorder.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            selectionBorder.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            
+            // Ingrandisco l'icona di checkmark e la posiziono meglio
+            checkmarkIcon.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+            checkmarkIcon.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8),
+            checkmarkIcon.widthAnchor.constraint(equalToConstant: 30), // Aumentato da 24 a 30
+            checkmarkIcon.heightAnchor.constraint(equalToConstant: 30) // Aumentato da 24 a 30
         ])
     }
     
@@ -496,9 +849,106 @@ class ImageCell: UICollectionViewCell {
         imageView.image = image
     }
     
+    func setSelected(_ selected: Bool) {
+        selectionBorder.isHidden = !selected
+        checkmarkIcon.isHidden = !selected
+        
+        // Aggiungi un'animazione più pronunciata per enfatizzare la selezione
+        if selected {
+            UIView.animate(withDuration: 0.3) { // Animazione leggermente più lunga
+                self.transform = CGAffineTransform(scaleX: 0.95, y: 0.95) // Più evidente
+            }
+        } else {
+            UIView.animate(withDuration: 0.3) {
+                self.transform = .identity
+            }
+        }
+    }
+    
     override func prepareForReuse() {
         super.prepareForReuse()
         imageView.image = nil
+    }
+}
+
+// Vista SwiftUI per la barra delle azioni
+fileprivate struct ActionBarView: View {
+    var onEdit: () -> Void
+    var onShare: () -> Void
+    var onDelete: () -> Void
+    var onCancel: () -> Void
+    
+    var body: some View {
+        ZStack {
+            HStack {
+                // Pulsante Annulla - posizionato a sinistra con padding
+                Button(action: onCancel) {
+                    VStack(spacing: 6) {
+                        Image(systemName: "xmark.circle")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 28, height: 28) // Ingrandito
+                        Text("Annulla")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundColor(Color(MOYAColors.uiElements))
+                }
+                .padding(.leading, 10)
+                .frame(width: 70)
+                
+                Spacer()
+                
+                // Contenitore centrale per i pulsanti di azione
+                HStack(spacing: 30) { // Aumentato spacing
+                    // Pulsante Modifica
+                    Button(action: onEdit) {
+                        VStack(spacing: 6) {
+                            Image(systemName: "pencil")
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 26, height: 26) // Ingrandito
+                            Text("Modifica")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundColor(Color(MOYAColors.uiElements))
+                    }
+                    
+                    // Pulsante Condividi
+                    Button(action: onShare) {
+                        VStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.up")
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 26, height: 26) // Ingrandito
+                            Text("Condividi")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundColor(Color(MOYAColors.uiElements))
+                    }
+                    
+                    // Pulsante Elimina
+                    Button(action: onDelete) {
+                        VStack(spacing: 6) {
+                            Image(systemName: "trash")
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 26, height: 26) // Ingrandito
+                            Text("Elimina")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundColor(Color.red)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                
+                Spacer()
+            }
+            .padding(.vertical, 10)
+        }
+        .frame(height: 75)
+        .background(Color(MOYAColors.buttons.withAlphaComponent(0.2)))
+        .cornerRadius(37.5)
+        .padding(.horizontal, 26)
     }
 }
 
