@@ -325,7 +325,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private func setupLongPressGesture() {
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress))
         longPressGesture.minimumPressDuration = 0.5 // Mezzo secondo di pressione
-        longPressGesture.delaysTouchesBegan = true
+        longPressGesture.delaysTouchesBegan = false // Cambiato da true a false
+        longPressGesture.delaysTouchesEnded = true  // Aggiungiamo questa proprietà
+        longPressGesture.cancelsTouchesInView = false // Non cancelliamo altri tocchi
         collectionView.addGestureRecognizer(longPressGesture)
     }
     
@@ -333,44 +335,49 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
         let point = gesture.location(in: collectionView)
         
-        if let indexPath = collectionView.indexPathForItem(at: point), 
-           let image = selectedImages[indexPath.item].image {
-            
-            switch gesture.state {
-            case .began:
+        switch gesture.state {
+        case .began:
+            // Solo quando inizia la pressione, verifichiamo se c'è un'immagine e la mostriamo
+            if let indexPath = collectionView.indexPathForItem(at: point),
+               let image = selectedImages[indexPath.item].image {
                 // Quando inizia la pressione, mostra l'anteprima ingrandita
-                showLargePreview(for: image, at: point)
+                showLargePreview(for: image)
                 
                 // Fornisci feedback tattile
                 let generator = UIImpactFeedbackGenerator(style: .medium)
                 generator.impactOccurred()
-                
-            case .changed:
-                // Se l'utente sposta il dito, aggiorna la posizione dell'anteprima
-                updateLargePreviewPosition(to: point)
-                
-            case .ended, .cancelled:
-                // Quando la pressione termina, rimuovi l'anteprima
-                hideLargePreview()
-                
-            default:
-                break
             }
+            
+        case .ended, .cancelled, .failed:
+            // Quando la pressione termina, rimuovi l'anteprima
+            hideLargePreview()
+            
+        case .changed:
+            // Se il dito si è spostato, non facciamo nulla per evitare conflitti con lo scroll
+            break
+            
+        default:
+            break
         }
     }
     
-    // Mostra l'anteprima ingrandita
-    private func showLargePreview(for image: UIImage, at point: CGPoint) {
+    // Mostra l'anteprima ingrandita (rimuoviamo il parametro point inutilizzato)
+    private func showLargePreview(for image: UIImage) {
         // Crea lo sfondo semi-trasparente
         let background = UIView(frame: view.bounds)
         background.backgroundColor = UIColor.black.withAlphaComponent(0.7)
         view.addSubview(background)
+        
+        // Aggiungiamo un tap gesture per chiudere l'anteprima quando l'utente tocca
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissPreview))
+        background.addGestureRecognizer(tapGesture)
         
         // Crea una vista immagine ingrandita
         let imageView = UIImageView(image: image)
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
         imageView.layer.cornerRadius = 12
+        imageView.isUserInteractionEnabled = false // L'immagine non deve ricevere tocchi
         
         // Calcola le dimensioni ottimali mantenendo l'aspect ratio
         let screenWidth = view.bounds.width * 0.85
@@ -399,7 +406,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         imageView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
         
         // Aggiungi alla view
-        view.addSubview(imageView)
+        background.addSubview(imageView) // Mettiamo l'immagine come subview del background
         
         // Salva riferimenti per successivo aggiornamento/rimozione
         previewImageView = imageView
@@ -408,13 +415,12 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Anima l'ingrandimento
         UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut], animations: {
             imageView.transform = .identity
-            background.alpha = 1.0
         })
     }
     
-    // Aggiorna la posizione dell'anteprima ingrandita
-    private func updateLargePreviewPosition(to point: CGPoint) {
-        // Opzionale: puoi aggiungere codice qui per far seguire l'anteprima al dito
+    // Nuovo metodo per gestire il tap sul background
+    @objc private func dismissPreview() {
+        hideLargePreview()
     }
     
     // Nasconde l'anteprima ingrandita
@@ -521,8 +527,19 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             // Codifica l'array di ImageItem e salvalo in UserDefaults
             let data = try JSONEncoder().encode(selectedImages)
             UserDefaults.standard.set(data, forKey: userDefaultsKey)
+            UserDefaults.standard.synchronize() // Forza la sincronizzazione immediata
+            print("✅ Dati immagini salvati con successo in UserDefaults")
         } catch {
-            print("Errore nel salvare le immagini: \(error)")
+            print("❌ Errore nel salvare le immagini: \(error)")
+            
+            // Mostra un alert in caso di errore di salvataggio
+            let alert = UIAlertController(
+                title: "Errore di salvataggio",
+                message: "Non è stato possibile salvare le modifiche. Dettaglio: \(error.localizedDescription)",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
         }
     }
     
@@ -696,14 +713,87 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private func editSelectedImage() {
         guard let index = selectedImageIndex, let image = selectedImages[index].image else { return }
         
-        // Qui puoi implementare la logica per modificare l'immagine
-        // Per ora, mostriamo semplicemente l'immagine a schermo intero
-        let imageViewer = FullScreenImageViewController(image: image)
-        imageViewer.modalPresentationStyle = .fullScreen
-        present(imageViewer, animated: true)
+        // IMPORTANTE: Salva l'indice in una variabile locale per evitare problemi di cancellazione
+        let editingIndex = index
         
-        // Resetta la selezione
-        cancelSelection()
+        // Crea un controller per l'editing delle foto
+        let editVC = PhotoEditViewController(image: image)
+        
+        // Configura il callback per quando l'immagine viene modificata
+        editVC.onImageEdited = { [weak self] editedImage in
+            guard let self = self else { return }
+            
+            // Usa l'indice salvato localmente invece di selectedImageIndex
+            // che potrebbe essere già stato resettato a nil
+            let originalPath = self.selectedImages[editingIndex].imagePath
+            
+            // Salva direttamente l'immagine sul disco senza creare un nuovo ImageItem
+            if self.saveImageToDisk(editedImage, at: originalPath) {
+                // Crea un nuovo ImageItem con l'immagine modificata e lo stesso path
+                let newImageItem = ImageItem(image: editedImage, savePath: originalPath)
+                
+                // Sostituisci l'immagine nell'array
+                self.selectedImages[editingIndex] = newImageItem
+                
+                // Forza il salvataggio immediato in UserDefaults
+                self.saveImages()
+                
+                // Log di debug per confermare il salvataggio
+                print("✅ Immagine modificata salvata con successo al path: \(originalPath)")
+                
+                // Aggiorna la visualizzazione
+                DispatchQueue.main.async {
+                    self.collectionView.reloadItems(at: [IndexPath(item: editingIndex, section: 0)])
+                }
+            } else {
+                print("❌ Errore nel salvare l'immagine modificata")
+                // Mostra un errore all'utente
+                let alert = UIAlertController(
+                    title: "Errore di salvataggio",
+                    message: "Non è stato possibile salvare l'immagine modificata.",
+                    preferredStyle: .alert
+                )
+                alert.addAction(UIAlertAction(title: "OK", style: .default))
+                DispatchQueue.main.async {
+                    self.present(alert, animated: true)
+                }
+            }
+        }
+        
+        // Presenta il controller di modifica a schermo intero
+        editVC.modalPresentationStyle = .fullScreen
+        present(editVC, animated: true)
+        
+        // Manteniamo la selezione attiva fino a quando l'utente non torna indietro
+        // NON chiamiamo più cancelSelection() qui
+    }
+    
+    // Nuovo metodo per salvare direttamente l'immagine su disco
+    private func saveImageToDisk(_ image: UIImage, at path: String) -> Bool {
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let fileURL = documentsDirectory.appendingPathComponent(path)
+        
+        // Assicurati che il percorso esista
+        do {
+            // Crea la directory se necessario
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            
+            // Converti l'immagine in dati JPEG
+            if let data = image.jpegData(compressionQuality: 0.8) {
+                // Scrivi i dati su disco
+                try data.write(to: fileURL)
+                return true
+            } else {
+                print("❌ Errore: Impossibile convertire l'immagine in dati JPEG")
+                return false
+            }
+        } catch {
+            print("❌ Errore nel salvare l'immagine: \(error)")
+            return false
+        }
     }
     
     private func shareSelectedImage() {

@@ -1,6 +1,75 @@
 import UIKit
 import AVFoundation
 import CoreImage
+import SwiftUI
+
+// Add this extension at the top of the file, before the class definition
+extension CGFloat {
+    var clean: String {
+        let intVal = Int(self)
+        if self == CGFloat(intVal) { return "\(intVal)" }
+        return String(format: "%.1f", self)
+    }
+}
+
+// MARK: - FiltersBarView for CameraViewController - Renamed to avoid conflict
+fileprivate struct CameraFiltersBarView: View {
+    let filters: [String]
+    let abbreviations: [String: String]
+    let filterPreviews: [UIImage]
+    @Binding var selectedIndex: Int
+    let onFilterSelected: (Int) -> Void
+    
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 15) {
+                ForEach(0..<filters.count, id: \.self) { index in
+                    CameraFilterItemView(
+                        name: abbreviations[filters[index]] ?? filters[index],
+                        preview: filterPreviews[index],
+                        isSelected: selectedIndex == index
+                    )
+                    .onTapGesture {
+                        selectedIndex = index
+                        onFilterSelected(index)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .frame(height: 100)
+        .background(Color(MOYAColors.texture.withAlphaComponent(0.85)))
+        .cornerRadius(15)
+    }
+}
+
+// Renamed to avoid conflict
+fileprivate struct CameraFilterItemView: View {
+    let name: String
+    let preview: UIImage
+    let isSelected: Bool
+    
+    var body: some View {
+        VStack {
+            // Miniatura del filtro con la preview effettiva
+            Image(uiImage: preview)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 60, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(isSelected ? Color(MOYAColors.uiElements) : Color.clear, lineWidth: 3)
+                )
+            
+            // Nome del filtro
+            Text(name)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(isSelected ? Color(MOYAColors.uiElements) : Color(MOYAColors.mainText))
+                .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+}
 
 class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
     
@@ -112,37 +181,54 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Aggiungi un bottone per tornare alla home
     var backButton: UIButton?
 
+    // Nuova proprietà per il FiltersBarView SwiftUI hosting controller
+    private var filtersBarHostingController: UIHostingController<CameraFiltersBarView>?
+    
+    // Nuova proprietà per tenere traccia dell'indice del filtro selezionato
+    private var selectedFilterIndex = 0
+
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        view.backgroundColor = .black
+        // Cambiamo lo sfondo per utilizzare il colore MOYA
+        view.backgroundColor = MOYAColors.background
         setupCamera()
         
-        // --- AGGIUNGI: Bottone per tornare alla home ---
+        // --- AGGIUNGI: Bottone per tornare alla home con stile MOYA ---
         let backButton = UIButton(type: .system)
-        backButton.frame = CGRect(x: 20, y: 40, width: 44, height: 44)
-        backButton.backgroundColor = UIColor.systemGray.withAlphaComponent(0.7)
+        backButton.frame = CGRect(x: 20, y: 44, width: 44, height: 44)
+        backButton.backgroundColor = MOYAColors.uiElements
         backButton.layer.cornerRadius = 22
         let backIcon = UIImage(systemName: "xmark")
         backButton.setImage(backIcon, for: .normal)
         backButton.tintColor = .white
         backButton.addTarget(self, action: #selector(dismissCamera), for: .touchUpInside)
+        // Aggiungi ombra per migliorare la visibilità
+        backButton.layer.shadowColor = UIColor.black.cgColor
+        backButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        backButton.layer.shadowRadius = 4
+        backButton.layer.shadowOpacity = 0.25
         view.addSubview(backButton)
         self.backButton = backButton
 
-        // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri VSCO ---
+        // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
         let showFiltersButton = UIButton(type: .system)
-        showFiltersButton.frame = CGRect(x: view.bounds.width - 80, y: view.bounds.height - 100, width: 60, height: 50)
-        showFiltersButton.backgroundColor = .systemGray
+        showFiltersButton.frame = CGRect(x: view.bounds.width - 70, y: view.bounds.height - 100, width: 50, height: 50)
+        showFiltersButton.backgroundColor = MOYAColors.uiElements
         let filtersIcon = UIImage(systemName: "slider.horizontal.3")
         showFiltersButton.setImage(filtersIcon, for: .normal)
         showFiltersButton.tintColor = .white
-        showFiltersButton.layer.cornerRadius = 10
+        showFiltersButton.layer.cornerRadius = 25 // Rendiamolo circolare
         showFiltersButton.addTarget(self, action: #selector(toggleFilterBar), for: .touchUpInside)
+        // Aggiungi ombra per migliorare la visibilità
+        showFiltersButton.layer.shadowColor = UIColor.black.cgColor
+        showFiltersButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        showFiltersButton.layer.shadowRadius = 4
+        showFiltersButton.layer.shadowOpacity = 0.25
         view.addSubview(showFiltersButton)
         self.showFiltersButton = showFiltersButton
 
-        // Bottone per scattare foto: tutto bianco, stile iPhone Camera
+        // Bottone per scattare foto: tutto bianco, stile MOYA ma mantenendo il design circolare
         let buttonDiameter: CGFloat = 80
         let buttonY = view.bounds.height - buttonDiameter - 40
         let buttonX = (view.bounds.width - buttonDiameter) / 2
@@ -150,11 +236,15 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         captureButton.frame = CGRect(x: buttonX, y: buttonY, width: buttonDiameter, height: buttonDiameter)
         captureButton.backgroundColor = .white
         captureButton.layer.cornerRadius = buttonDiameter / 2
-        captureButton.layer.borderColor = UIColor.white.cgColor
+        captureButton.layer.borderColor = MOYAColors.texture.cgColor
         captureButton.layer.borderWidth = 6
         captureButton.layer.masksToBounds = true
-        // RIMUOVI innerCircle: bottone tutto bianco
-
+        // Aggiungi ombra per effetto in rilievo
+        captureButton.layer.shadowColor = UIColor.black.cgColor
+        captureButton.layer.shadowOffset = CGSize(width: 0, height: 3)
+        captureButton.layer.shadowRadius = 5
+        captureButton.layer.shadowOpacity = 0.3
+        
         captureButton.addTarget(self, action: #selector(capturePhoto), for: .touchUpInside)
         view.addSubview(captureButton)
         
@@ -163,10 +253,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         cameraView.isUserInteractionEnabled = true
         cameraView.addGestureRecognizer(tapGesture)
 
-        // Crea il quadrato di focus (inizialmente nascosto)
+        // Crea il quadrato di focus (inizialmente nascosto) con stile MOYA
         let focusSize: CGFloat = 80
         let focusView = UIView(frame: CGRect(x: 0, y: 0, width: focusSize, height: focusSize))
-        focusView.layer.borderColor = UIColor.yellow.cgColor
+        focusView.layer.borderColor = MOYAColors.uiElements.cgColor
         focusView.layer.borderWidth = 2
         focusView.backgroundColor = .clear
         focusView.isHidden = true
@@ -174,7 +264,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         self.focusView = focusView
         cameraView.addSubview(focusView)
         
-        // Barra esposizione verticale a destra (più piccola e più a destra)
+        // Barra esposizione verticale con stile MOYA
         let sliderHeight: CGFloat = 120
         let sliderWidth: CGFloat = 28
         let sliderX = view.bounds.width - sliderWidth - 10
@@ -184,39 +274,39 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         slider.maximumValue = 2.0
         slider.value = 0.0
         slider.isHidden = true
-        slider.tintColor = .yellow
+        slider.tintColor = MOYAColors.uiElements
         slider.transform = CGAffineTransform(rotationAngle: -.pi/2)
         slider.addTarget(self, action: #selector(exposureSliderChanged(_:)), for: .valueChanged)
         self.exposureSlider = slider
         view.addSubview(slider)
 
-        // Piccola barra laterale gialla (più piccola e più a destra)
+        // Piccola barra laterale con stile MOYA
         let barWidth: CGFloat = 3
         let barHeight: CGFloat = sliderHeight
         let barX = sliderX - 10
         let barY = sliderY
         let exposureBar = UIView(frame: CGRect(x: barX, y: barY, width: barWidth, height: barHeight))
-        exposureBar.backgroundColor = .yellow
+        exposureBar.backgroundColor = MOYAColors.uiElements
         exposureBar.layer.cornerRadius = barWidth / 2
         exposureBar.isHidden = true
         self.exposureBar = exposureBar
         view.addSubview(exposureBar)
 
-        // Icona sole giallo (spostata accanto alla barra)
+        // Icona sole con colore MOYA
         let iconSize: CGFloat = 20
         let iconX = barX - iconSize - 4
         let iconY = sliderY + sliderHeight/2 - iconSize/2
         let exposureIcon = UIImageView(frame: CGRect(x: iconX, y: iconY, width: iconSize, height: iconSize))
         let config = UIImage.SymbolConfiguration(pointSize: iconSize, weight: .regular)
         exposureIcon.image = UIImage(systemName: "sun.max.fill", withConfiguration: config)
-        exposureIcon.tintColor = .yellow
+        exposureIcon.tintColor = MOYAColors.uiElements
         exposureIcon.isHidden = true
         self.exposureIcon = exposureIcon
         view.addSubview(exposureIcon)
 
-        // Label per il valore esposizione (accanto al sole)
+        // Label per il valore esposizione con stile MOYA
         let label = UILabel(frame: CGRect(x: iconX - 38, y: iconY, width: 36, height: iconSize))
-        label.textColor = .yellow
+        label.textColor = MOYAColors.uiElements
         label.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
         label.textAlignment = .right
         label.isHidden = true
@@ -224,44 +314,45 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         self.exposureValueLabel = label
         view.addSubview(label)
 
-        // Pan gesture per esposizione come su iPhone Camera
+        // Pan gesture per esposizione 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
         cameraView.addGestureRecognizer(pan)
         self.exposurePanGesture = pan
 
-        // --- AGGIUNTA: Carica immagine e applica XMP se disponibile
-        if let image = UIImage(named: "sampleImage") {
-            if let xmpURL = Bundle.main.url(forResource: "KodakPortra800", withExtension: "xmp"),
-               let edits = parseXMP(from: xmpURL) { // Unwrap optional here
-                if let editedImage = applyEdits(edits, to: image) {
-                    cameraView.image = editedImage
-                }
-            }
-        }
-
-        // --- SPOSTA E RENDI ROTONDO IL BOTTONE "Carica Foto" ---
+        // --- SPOSTA E RENDI ROTONDO IL BOTTONE "Carica Foto" con stile MOYA ---
         let loadPhotoButtonDiameter: CGFloat = 60
         let loadPhotoButtonY = view.bounds.height - loadPhotoButtonDiameter - 40
         let loadPhotoButtonX: CGFloat = 20
         let loadPhotoButton = UIButton(type: .system)
         loadPhotoButton.frame = CGRect(x: loadPhotoButtonX, y: loadPhotoButtonY, width: loadPhotoButtonDiameter, height: loadPhotoButtonDiameter)
-        loadPhotoButton.backgroundColor = .systemGreen
+        loadPhotoButton.backgroundColor = MOYAColors.uiElements
         loadPhotoButton.setTitle("", for: .normal)
         let photoIcon = UIImage(systemName: "photo.on.rectangle.angled", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .medium))
         loadPhotoButton.setImage(photoIcon, for: .normal)
         loadPhotoButton.tintColor = .white
         loadPhotoButton.layer.cornerRadius = loadPhotoButtonDiameter / 2
+        // Aggiungi ombra per migliorare la visibilità
+        loadPhotoButton.layer.shadowColor = UIColor.black.cgColor
+        loadPhotoButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        loadPhotoButton.layer.shadowRadius = 4
+        loadPhotoButton.layer.shadowOpacity = 0.25
         loadPhotoButton.addTarget(self, action: #selector(loadPhoto), for: .touchUpInside)
         view.addSubview(loadPhotoButton)
 
-        // Bottone per salvare la foto
+        // Bottone per salvare la foto con stile MOYA
         let savePhotoButton = UIButton(type: .system)
         savePhotoButton.frame = CGRect(x: view.bounds.width - 170, y: view.bounds.height - 160, width: 150, height: 50)
-        savePhotoButton.backgroundColor = .systemOrange
+        savePhotoButton.backgroundColor = MOYAColors.uiElements
         savePhotoButton.setTitle("Salva Foto", for: .normal)
         savePhotoButton.setTitleColor(.white, for: .normal)
-        savePhotoButton.layer.cornerRadius = 10
+        savePhotoButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
+        savePhotoButton.layer.cornerRadius = 15
         savePhotoButton.isHidden = true // Initially hidden
+        // Aggiungi ombra per migliorare la visibilità
+        savePhotoButton.layer.shadowColor = UIColor.black.cgColor
+        savePhotoButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        savePhotoButton.layer.shadowRadius = 4
+        savePhotoButton.layer.shadowOpacity = 0.25
         savePhotoButton.addTarget(self, action: #selector(savePhoto), for: .touchUpInside)
         view.addSubview(savePhotoButton)
         self.savePhotoButton = savePhotoButton
@@ -275,7 +366,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let screenWidth = view.bounds.width
         let previewWidth = screenWidth
         let previewHeight = screenWidth * 4 / 3
-        let filterBarHeight: CGFloat = 110
+        let filterBarHeight: CGFloat = 120 // Aumentiamo leggermente
         // Sposta la preview più in alto per lasciare spazio alla barra filtri sotto
         let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 - 10)
         let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
@@ -285,24 +376,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(cameraView)
         view.sendSubviewToBack(cameraView)
 
-        // --- AGGIUNTA: Barra filtri stile VSCO ---
-        let filterBarY = cameraView.frame.maxY + 8
-        let filterBarFrame = CGRect(x: 0, y: filterBarY, width: view.bounds.width, height: filterBarHeight)
-        let layout = UICollectionViewFlowLayout()
-        layout.scrollDirection = .horizontal
-        // Aumenta ancora di più la larghezza delle celle per mostrare nomi più lunghi
-        layout.itemSize = CGSize(width: 120, height: 100)
-        layout.minimumLineSpacing = 10
-        layout.sectionInset = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        let collectionView = UICollectionView(frame: filterBarFrame, collectionViewLayout: layout)
-        collectionView.backgroundColor = UIColor(white: 0.1, alpha: 0.92)
-        collectionView.showsHorizontalScrollIndicator = false
-        collectionView.dataSource = self
-        collectionView.delegate = self
-        collectionView.isHidden = true // La barra filtri ora è nascosta all'avvio
-        collectionView.register(FilterCell.self, forCellWithReuseIdentifier: "FilterCell")
-        self.filterCollectionView = collectionView
-        view.addSubview(collectionView)
+        // --- MODIFICA: Sostituisci la barra filtri UICollectionView con FiltersBarView SwiftUI ---
+        setupFiltersBarSwiftUI()
 
         // Gesture swipe up per mostrare la barra filtri
         let swipeUp = UISwipeGestureRecognizer(target: self, action: #selector(showFilterBar))
@@ -314,26 +389,28 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         swipeDown.direction = .down
         cameraView.addGestureRecognizer(swipeDown)
 
-        // --- AGGIUNGI: Bottone switch camera ---
+        // --- AGGIUNGI: Bottone switch camera con stile MOYA ---
         let switchButton = UIButton(type: .system)
-        switchButton.frame = CGRect(x: 20, y: 40, width: 44, height: 44)
-        switchButton.backgroundColor = UIColor.systemGray.withAlphaComponent(0.7)
+        switchButton.frame = CGRect(x: view.bounds.width - 64, y: 44, width: 44, height: 44)
+        switchButton.backgroundColor = MOYAColors.uiElements
         switchButton.layer.cornerRadius = 22
         let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera")
         switchButton.setImage(switchIcon, for: .normal)
         switchButton.tintColor = .white
+        // Aggiungi ombra per migliorare la visibilità
+        switchButton.layer.shadowColor = UIColor.black.cgColor
+        switchButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        switchButton.layer.shadowRadius = 4
+        switchButton.layer.shadowOpacity = 0.25
         switchButton.addTarget(self, action: #selector(switchCamera), for: .touchUpInside)
         view.addSubview(switchButton)
-
-        // Rimuoviamo il vecchio bottone zoom dalla parte superiore dell'app
-        // Il vecchio bottone verrà sostituito dai nuovi bottoni in stile iOS
         
-        // --- CREA: Container per i bottoni di zoom ---
+        // --- CREA: Container per i bottoni di zoom con stile MOYA ---
         let zoomButtonsHeight: CGFloat = 30
         let zoomButtonsSpacing: CGFloat = 20
         let zoomButtonsY = view.bounds.height - buttonDiameter - 40 - zoomButtonsHeight - 30
         
-        // Creare i bottoni di zoom
+        // Creare i bottoni di zoom con stile MOYA
         createZoomButtons(y: zoomButtonsY, spacing: zoomButtonsSpacing, height: zoomButtonsHeight)
 
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
@@ -530,14 +607,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         var outputImage = ciImage
 
         if let exposure = edits.exposure {
-            let exposureFilter = CIFilter.exposureAdjust()
+            let exposureFilter = CIFilter(name: "CIExposureAdjust")!
             exposureFilter.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
             exposureFilter.setValue(Float(exposure), forKey: kCIInputEVKey) // Set EV value
             outputImage = exposureFilter.outputImage
         }
 
         if edits.contrast != nil || edits.saturation != nil {
-            let colorControls = CIFilter.colorControls()
+            let colorControls = CIFilter(name: "CIColorControls")!
             colorControls.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
             if let contrast = edits.contrast {
                 colorControls.setValue(Float(contrast / 25 + 1), forKey: kCIInputContrastKey) // Set contrast
@@ -549,14 +626,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
 
         if let temperature = edits.temperature, let tint = edits.tint {
-            let tempAndTint = CIFilter.temperatureAndTint()
+            let tempAndTint = CIFilter(name: "CITemperatureAndTint")!
             tempAndTint.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
             tempAndTint.setValue(CIVector(x: CGFloat(temperature), y: CGFloat(tint)), forKey: "inputNeutral") // Set temperature and tint
             outputImage = tempAndTint.outputImage
         }
 
         if let vibrance = edits.vibrance {
-            let vibranceFilter = CIFilter.vibrance()
+            let vibranceFilter = CIFilter(name: "CIVibrance")!
             vibranceFilter.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
             vibranceFilter.setValue(Float(vibrance / 100), forKey: "inputAmount") // Set vibrance
             outputImage = vibranceFilter.outputImage
@@ -586,14 +663,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         var outputImage: CIImage? = ciImage
 
         if let exposure = edits.exposure {
-            let exposureFilter = CIFilter.exposureAdjust()
+            let exposureFilter = CIFilter(name: "CIExposureAdjust")!
             exposureFilter.setValue(outputImage, forKey: kCIInputImageKey)
             exposureFilter.setValue(Float(exposure), forKey: kCIInputEVKey)
             outputImage = exposureFilter.outputImage
         }
 
         if edits.contrast != nil || edits.saturation != nil {
-            let colorControls = CIFilter.colorControls()
+            let colorControls = CIFilter(name: "CIColorControls")!
             colorControls.setValue(outputImage, forKey: kCIInputImageKey)
             if let contrast = edits.contrast {
                 colorControls.setValue(Float(contrast / 25 + 1), forKey: kCIInputContrastKey)
@@ -605,14 +682,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
 
         if let temperature = edits.temperature, let tint = edits.tint {
-            let tempAndTint = CIFilter.temperatureAndTint()
+            let tempAndTint = CIFilter(name: "CITemperatureAndTint")!
             tempAndTint.setValue(outputImage, forKey: kCIInputImageKey)
             tempAndTint.setValue(CIVector(x: CGFloat(temperature), y: CGFloat(tint)), forKey: "inputNeutral")
             outputImage = tempAndTint.outputImage
         }
 
         if let vibrance = edits.vibrance {
-            let vibranceFilter = CIFilter.vibrance()
+            let vibranceFilter = CIFilter(name: "CIVibrance")!
             vibranceFilter.setValue(outputImage, forKey: kCIInputImageKey)
             vibranceFilter.setValue(Float(vibrance / 100), forKey: "inputAmount")
             outputImage = vibranceFilter.outputImage
@@ -1313,16 +1390,16 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // MARK: - Barra filtri VSCO
     @objc func showFilterBar() {
-        filterCollectionView?.isHidden = false
-        view.bringSubviewToFront(filterCollectionView!)
+        filtersBarHostingController?.view.isHidden = false
+        view.bringSubviewToFront(filtersBarHostingController!.view)
     }
 
     @objc func hideFilterBar() {
-        filterCollectionView?.isHidden = true
+        filtersBarHostingController?.view.isHidden = true
     }
 
     @objc func toggleFilterBar() {
-        guard let filterBar = filterCollectionView else { return }
+        guard let filterBar = filtersBarHostingController?.view else { return }
         filterBar.isHidden.toggle()
         if !filterBar.isHidden {
             view.bringSubviewToFront(filterBar)
@@ -1347,7 +1424,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
     }
 
-    // Nuova funzione per creare i bottoni zoom in stile iOS
+    // Nuovo metodo per creare i bottoni zoom in stile MOYA
     private func createZoomButtons(y: CGFloat, spacing: CGFloat, height: CGFloat) {
         // Rimuovi eventuali bottoni esistenti
         for button in zoomButtons {
@@ -1375,9 +1452,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             availableZooms.sort()
         }
         
-        // Debug dei valori
-        print("🔍 Bottoni di zoom da creare: \(availableZooms)")
-        
         // Aggiorna l'array delle zoom disponibili
         availableZoomFactors = availableZooms
         
@@ -1393,21 +1467,27 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let totalWidth = CGFloat(totalButtons) * buttonWidth + CGFloat(totalButtons - 1) * spacing
         let startX = (view.bounds.width - totalWidth) / 2
         
-        // Crea un bottone per ogni zoom disponibile
+        // Crea un bottone per ogni zoom disponibile con stile MOYA
         for (index, zoom) in availableZoomFactors.enumerated() {
             let button = UIButton(type: .system)
             let x = startX + CGFloat(index) * (buttonWidth + spacing)
             button.frame = CGRect(x: x, y: y, width: buttonWidth, height: height)
             
-            // Stile del bottone
-            button.backgroundColor = (index == currentZoomIndex) ? .white : UIColor.black.withAlphaComponent(0.6)
+            // Stile del bottone MOYA
+            button.backgroundColor = (index == currentZoomIndex) ? MOYAColors.uiElements : UIColor.black.withAlphaComponent(0.6)
             button.layer.cornerRadius = height / 2
             button.setTitle("\(zoom.clean)×", for: .normal)
-            button.setTitleColor((index == currentZoomIndex) ? .black : .white, for: .normal)
+            button.setTitleColor((index == currentZoomIndex) ? .white : .white, for: .normal)
             button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
             
+            // Aggiungi ombra per migliorare la visibilità
+            button.layer.shadowColor = UIColor.black.cgColor
+            button.layer.shadowOffset = CGSize(width: 0, height: 1)
+            button.layer.shadowRadius = 2
+            button.layer.shadowOpacity = 0.25
+            
             // Aggiungi l'azione
-            button.tag = index // Memorizza l'indice come tag
+            button.tag = index
             button.addTarget(self, action: #selector(zoomButtonTapped(_:)), for: .touchUpInside)
             
             view.addSubview(button)
@@ -1447,17 +1527,18 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // Imposta il nuovo indice di zoom
         let newIndex = sender.tag
         if newIndex != currentZoomIndex && newIndex < availableZoomFactors.count {
-            // Aggiorna lo stile dei bottoni
+            // Aggiorna lo stile dei bottoni con colori MOYA
             for (index, button) in zoomButtons.enumerated() {
                 if index == newIndex {
-                    button.backgroundColor = .white
-                    button.setTitleColor(.black, for: .normal)
+                    button.backgroundColor = MOYAColors.uiElements
+                    button.setTitleColor(.white, for: .normal)
                 } else {
                     button.backgroundColor = UIColor.black.withAlphaComponent(0.6)
                     button.setTitleColor(.white, for: .normal)
                 }
             }
             
+            // ...resto del codice esistente...
             currentZoomIndex = newIndex
             let targetZoom = availableZoomFactors[newIndex]
             
@@ -1569,92 +1650,98 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             })
         })
     }
-}
-
-// MARK: - UICollectionViewDataSource & Delegate
-extension CameraViewController: UICollectionViewDataSource, UICollectionViewDelegate {
-    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        return availableXMPs.count
+    
+    // Nuovo metodo per configurare la barra dei filtri SwiftUI
+    private func setupFiltersBarSwiftUI() {
+        // Genera le anteprime dei filtri
+        let filterPreviews = generateFilterPreviews()
+        
+        // Crea la vista SwiftUI per la barra dei filtri - Fixed binding creation
+        let filtersBarView = CameraFiltersBarView(
+            filters: availableXMPs,
+            abbreviations: filterAbbreviations,
+            filterPreviews: filterPreviews,
+            selectedIndex: Binding<Int>(
+                get: { self.selectedFilterIndex },
+                set: { self.selectedFilterIndex = $0 }
+            ),
+            onFilterSelected: { [weak self] index in
+                self?.applyFilter(at: index)
+            }
+        )
+        
+        // Crea l'hosting controller per la vista SwiftUI
+        let hostingController = UIHostingController(rootView: filtersBarView)
+        filtersBarHostingController = hostingController
+        
+        // Configura l'hosting controller
+        hostingController.view.backgroundColor = .clear
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true // Nascosto inizialmente
+        
+        // Aggiungi alla gerarchia delle view
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+        
+        // Posiziona la barra dei filtri
+        let filterBarY = cameraView.frame.maxY + 8
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
+            hostingController.view.topAnchor.constraint(equalTo: view.topAnchor, constant: filterBarY),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 120)
+        ])
     }
-
-    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "FilterCell", for: indexPath) as! FilterCell
-        let filterName = availableXMPs[indexPath.item]
-        cell.titleLabel.text = filterAbbreviations[filterName] ?? filterName
-
-        if indexPath.item == 0 {
-            // "Nessun filtro": mostra solo sampleImage senza filtro
-            cell.imageView.image = UIImage(named: "sampleImage")
-        } else if let sample = UIImage(named: "sampleImage"),
-                  let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp"),
-                  let edits = parseXMP(from: xmpURL),
-                  let preview = applyEdits(edits, to: sample) {
-            cell.imageView.image = preview
-        } else {
-            cell.imageView.image = UIImage(named: "sampleImage")
+    
+    // Genera le miniature per i filtri
+    private func generateFilterPreviews() -> [UIImage] {
+        var previews: [UIImage] = []
+        
+        // Crea una miniatura più piccola dell'immagine di esempio
+        let sampleImage = UIImage(named: "sampleImage") ?? UIImage()
+        let thumbSize = CGSize(width: 60, height: 60)
+        let renderer = UIGraphicsImageRenderer(size: thumbSize)
+        let thumbnail = renderer.image { ctx in
+            sampleImage.draw(in: CGRect(origin: .zero, size: thumbSize))
         }
-        // Evidenzia il filtro attivo
-        let isActive = (currentXMP == filterName) || (indexPath.item == 0 && !isApplyingLUT)
-        cell.layer.borderWidth = isActive ? 2 : 0
-        cell.layer.borderColor = UIColor.systemYellow.cgColor
-        cell.layer.cornerRadius = 12
-        return cell
+        
+        // Genera un'anteprima per ogni filtro
+        for filterName in availableXMPs {
+            if filterName == "Nessun filtro" {
+                previews.append(thumbnail) // Immagine originale per "Nessun filtro"
+            } else if let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp"),
+                      let edits = parseXMP(from: xmpURL),
+                      let filtered = applyEdits(edits, to: thumbnail) {
+                previews.append(filtered)
+            } else {
+                // Se non riesce ad applicare il filtro, usa l'immagine originale
+                previews.append(thumbnail)
+            }
+        }
+        
+        return previews
     }
-
-    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        if indexPath.item == 0 {
-            // Nessun filtro
+    
+    // Nuovo metodo per applicare il filtro selezionato
+    private func applyFilter(at index: Int) {
+        selectedFilterIndex = index
+        let selectedFilter = availableXMPs[index]
+        
+        if selectedFilter == "Nessun filtro" {
             isApplyingLUT = false
         } else {
-            currentXMP = availableXMPs[indexPath.item]
+            currentXMP = selectedFilter
             isApplyingLUT = true
         }
-        filterCollectionView?.reloadData()
+        
         print("🔄 Filtro XMP selezionato: \(isApplyingLUT ? currentXMP : "nessuno")")
-        // Aggiorna preview subito
-        if let sampleBuffer = videoOutput?.connection(with: .video) {
-            // Forza refresh preview: basta chiamare setNeedsDisplay o lasciare che arrivi il prossimo frame
+        
+        // Aggiorniamo preview subito
+        if let connection = videoOutput?.connection(with: .video) {
+            // Forza refresh preview
         }
     }
-}
-
-// MARK: - FilterCell (custom cell per barra filtri)
-class FilterCell: UICollectionViewCell {
-    let imageView = UIImageView()
-    let titleLabel = UILabel()
-    
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        
-        // Configurazione imageView
-        imageView.contentMode = .scaleAspectFill
-        imageView.clipsToBounds = true
-        imageView.layer.cornerRadius = 8
-        // Ridimensiona leggermente l'immagine per lasciare più spazio all'etichetta
-        let imageSize = frame.width - 10
-        imageView.frame = CGRect(x: 5, y: 5, width: imageSize, height: imageSize - 10)
-        addSubview(imageView)
-        
-        // Configurazione migliorata per titleLabel
-        titleLabel.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
-        titleLabel.textColor = .white
-        titleLabel.textAlignment = .center
-        titleLabel.numberOfLines = 2 // Permette al testo di andare su due righe
-        titleLabel.adjustsFontSizeToFitWidth = true // Ridimensiona il testo se necessario
-        titleLabel.minimumScaleFactor = 0.8 // Fino all'80% della dimensione originale
-        // Posiziona l'etichetta sotto l'immagine con più spazio
-        titleLabel.frame = CGRect(x: 2, y: imageView.frame.maxY + 2, width: frame.width - 4, height: 34)
-        // Aggiungi uno sfondo semitrasparente per migliorare la leggibilità
-        titleLabel.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        titleLabel.layer.cornerRadius = 4
-        titleLabel.layer.masksToBounds = true
-        addSubview(titleLabel)
-        
-        // Sfondo della cella
-        backgroundColor = UIColor(white: 0.2, alpha: 1)
-    }
-    
-    required init?(coder: NSCoder) { fatalError() }
 }
 
 // MARK: - UIImagePickerControllerDelegate
@@ -1679,32 +1766,5 @@ extension CameraViewController: UIImagePickerControllerDelegate, UINavigationCon
     
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
         picker.dismiss(animated: true, completion: nil)
-    }
-}
-
-// MARK: - Custom CIFilter Adjustments
-extension CIFilter {
-    static func exposureAdjust() -> CIFilter {
-        return CIFilter(name: "CIExposureAdjust")!
-    }
-
-    static func colorControls() -> CIFilter {
-        return CIFilter(name: "CIColorControls")!
-    }
-
-    static func temperatureAndTint() -> CIFilter {
-        return CIFilter(name: "CITemperatureAndTint")!
-    }
-
-    static func vibrance() -> CIFilter {
-        return CIFilter(name: "CIVibrance")!
-    }
-}
-
-private extension CGFloat {
-    var clean: String {
-        let intVal = Int(self)
-        if self == CGFloat(intVal) { return "\(intVal)" }
-        return String(format: "%.1f", self)
     }
 }
