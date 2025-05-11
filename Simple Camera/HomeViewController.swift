@@ -158,7 +158,7 @@ fileprivate struct TabBarView: View {
     }
 }
 
-class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UICollectionViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UICollectionViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, CameraViewControllerDelegate {
     
     private var selectedTab = 1 // Impostiamo il tab iniziale su Home (ora indice 1)
     private var customTabBarController: UIHostingController<TabBarView>?
@@ -455,6 +455,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     @objc private func openCamera() {
         let cameraVC = CameraViewController()
+        // Imposta l'homeVC come delegato del cameraVC
+        cameraVC.delegate = self
         cameraVC.modalPresentationStyle = .fullScreen
         present(cameraVC, animated: true)
     }
@@ -847,6 +849,30 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Nascondi la barra delle azioni
         updateActionBar(visible: false)
+    }
+    
+    // Implementazione del metodo del delegato CameraViewControllerDelegate
+    func didCaptureImage(_ image: UIImage) {
+        // Crea un nuovo ImageItem con l'immagine scattata
+        let imageItem = ImageItem(image: image)
+        
+        // Aggiungi la nuova immagine all'INIZIO dell'array (in alto nella collection)
+        selectedImages.insert(imageItem, at: 0)
+        
+        // Salva le immagini aggiornate in UserDefaults
+        saveImages()
+        
+        // Aggiorna la collezione di immagini
+        DispatchQueue.main.async {
+            self.collectionView.reloadData()
+            
+            // Animazione dello scroll all'inizio della collezione (opzionale)
+            if !self.selectedImages.isEmpty {
+                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), 
+                                               at: .top,
+                                               animated: true)
+            }
+        }
     }
 }
 

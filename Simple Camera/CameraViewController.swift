@@ -3,6 +3,11 @@ import AVFoundation
 import CoreImage
 import SwiftUI
 
+// Nuovo protocollo per comunicare le foto scattate alla HomeViewController
+protocol CameraViewControllerDelegate: AnyObject {
+    func didCaptureImage(_ image: UIImage)
+}
+
 // Add this extension at the top of the file, before the class definition
 extension CGFloat {
     var clean: String {
@@ -73,6 +78,9 @@ fileprivate struct CameraFilterItemView: View {
 
 class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
     
+    // Aggiungi il delegato
+    weak var delegate: CameraViewControllerDelegate?
+    
     var captureSession: AVCaptureSession!
     var videoOutput: AVCaptureVideoDataOutput!
     var photoOutput: AVCapturePhotoOutput!
@@ -111,61 +119,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Barra filtri stile VSCO
     var filterCollectionView: UICollectionView?
     
-    // Dizionario che mappa nomi completi dei filtri alle loro abbreviazioni per la UI
-    let filterAbbreviations: [String: String] = [
-        "Nessun filtro": "Originale",
-        "KodakPortra800": "KP800",
-        "Kodak Ektar": "K.Ektar",
-        "KodakGold200": "KG200",
-        "KodakPortra400": "KP400",
-        "Kodak Sunset": "K.Sunset",
-        "CineStill400D": "CS400D",
-        "CineStill800T": "CS800T",
-        "CineStill800T2": "CS800T2",
-        "Film Base Preset": "FilmBase",
-        "Fuji Superia 400 Base": "FS400B",
-        "Fuji Superia 400 Color": "FS400C",
-        "Ilford HP5": "HP5",
-        "Ilford OrthoPlus": "Ortho+",
-        "Ilford SFX200": "SFX200",
-        "LomoChrome 92": "LC92",
-        "LomoChrome Metropolis": "LCMetro",
-        "LomoChrome MetropolisCold": "LCMetroC"
-    ]
-    
-    // Inserisci "Nessun filtro" come primo elemento e aggiungi tutti i filtri che hai nel bundle in ordine alfabetico
-    let availableXMPs = {
-        // Lista non ordinata di tutti i filtri disponibili
-        let allFilters = [
-            "KodakPortra800",
-            "Kodak Ektar",
-            "KodakGold200",
-            "KodakPortra400",
-            "Kodak Sunset",
-            "CineStill400D",
-            "CineStill800T",
-            "CineStill800T2",
-            "Film Base Preset",
-            "Fuji Superia 400 Base",
-            "Fuji Superia 400 Color",
-            "Ilford HP5",
-            "Ilford OrthoPlus",
-            "Ilford SFX200",
-            "LomoChrome 92",
-            "LomoChrome Metropolis",
-            "LomoChrome MetropolisCold"
-        ]
-        
-        // Ordina alfabeticamente tutti i filtri
-        let sortedFilters = allFilters.sorted()
-        
-        // Aggiungi "Nessun filtro" come primo elemento
-        var finalFilters = ["Nessun filtro"]
-        finalFilters.append(contentsOf: sortedFilters)
-        
-        return finalFilters
-    }()
-
     var availableCameras: [AVCaptureDevice] = []
     var currentCameraIndex: Int = 0
     var availableZoomFactors: [CGFloat] = [1.0]
@@ -186,6 +139,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Nuova proprietà per tenere traccia dell'indice del filtro selezionato
     private var selectedFilterIndex = 0
+    
+    // Riferimento al FiltersManager
+    private let filtersManager = FiltersManager.shared
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -592,11 +548,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Applica il filtro XMP al caricamento della foto
     func applyXMPFilter(to image: UIImage) -> UIImage? {
         guard let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
-              let edits = parseXMP(from: xmpURL) else {
+              let edits = filtersManager.parseXMP(from: xmpURL) else {
             print("⚠️ File XMP non trovato o non valido.")
             return nil
         }
-        return applyEdits(edits, to: image)
+        return filtersManager.applyXMPEdits(edits, to: image)
     }
 
     // --- AGGIUNTA: Funzione applyEdits
@@ -1146,23 +1102,39 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
         
         let finalCIImage: CIImage
-        if isApplyingLUT, let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
-           let edits = parseXMP(from: xmpURL) {
-            finalCIImage = applyEditsToCIImage(edits, ciImage: processedImage) ?? processedImage
+        if isApplyingLUT, 
+           let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp") {
+            // Log debug per filtro applicato
+            if !isProcessingFrame {
+                isProcessingFrame = true
+                print("🎞️ Applicazione filtro dal vivo: \(currentXMP)")
+            }
+            
+            if let edits = filtersManager.parseXMP(from: xmpURL),
+               let filtered = filtersManager.applyEditsToCIImage(edits, ciImage: processedImage, currentXMP: currentXMP) {
+                finalCIImage = filtered
+            } else {
+                // Log di errore se il filtro non può essere applicato
+                print("❌ Impossibile applicare filtro \(currentXMP) all'immagine")
+                finalCIImage = processedImage
+            }
         } else {
             finalCIImage = processedImage
         }
         
         if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
             DispatchQueue.main.async {
-                // Ruota la preview in portrait (verticale) e FLIPPA orizzontalmente per simulare la fotocamera iOS
+                // Ruota la preview in portrait (verticale)
                 let image = UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
-                // Flip orizzontale per preview (se serve, togli se non vuoi flip)
                 self.cameraView.image = image
+                self.isProcessingFrame = false
             }
         }
     }
     
+    // Flag per evitare troppi log durante il processing del frame
+    private var isProcessingFrame = false
+
     // Rimuovi la funzione toggleFilter (non serve più)
     // @objc func toggleFilter(_ sender: UIButton) { ... }
 
@@ -1217,7 +1189,15 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
             // Salva la foto in portrait (verticale)
             let finalUIImage = UIImage(cgImage: cgImage, scale: 1.0, orientation: .right)
+            
+            // Salva nella galleria del dispositivo
             UIImageWriteToSavedPhotosAlbum(finalUIImage, nil, nil, nil)
+            
+            // Invia l'immagine al delegato (HomeViewController) per mostrarla anche nella home
+            DispatchQueue.main.async {
+                self.delegate?.didCaptureImage(finalUIImage)
+            }
+            
             print("✅ Foto salvata!")
         } else {
             print("❌ Impossibile creare immagine finale")
@@ -1654,12 +1634,13 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Nuovo metodo per configurare la barra dei filtri SwiftUI
     private func setupFiltersBarSwiftUI() {
         // Genera le anteprime dei filtri
-        let filterPreviews = generateFilterPreviews()
+        let sampleImage = UIImage(named: "sampleImage") ?? UIImage()
+        let filterPreviews = filtersManager.generateFilterPreviews(for: sampleImage)
         
         // Crea la vista SwiftUI per la barra dei filtri - Fixed binding creation
         let filtersBarView = CameraFiltersBarView(
-            filters: availableXMPs,
-            abbreviations: filterAbbreviations,
+            filters: filtersManager.availableFilters,
+            abbreviations: filtersManager.filterAbbreviations,
             filterPreviews: filterPreviews,
             selectedIndex: Binding<Int>(
                 get: { self.selectedFilterIndex },
@@ -1694,52 +1675,38 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         ])
     }
     
-    // Genera le miniature per i filtri
-    private func generateFilterPreviews() -> [UIImage] {
-        var previews: [UIImage] = []
-        
-        // Crea una miniatura più piccola dell'immagine di esempio
-        let sampleImage = UIImage(named: "sampleImage") ?? UIImage()
-        let thumbSize = CGSize(width: 60, height: 60)
-        let renderer = UIGraphicsImageRenderer(size: thumbSize)
-        let thumbnail = renderer.image { ctx in
-            sampleImage.draw(in: CGRect(origin: .zero, size: thumbSize))
-        }
-        
-        // Genera un'anteprima per ogni filtro
-        for filterName in availableXMPs {
-            if filterName == "Nessun filtro" {
-                previews.append(thumbnail) // Immagine originale per "Nessun filtro"
-            } else if let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp"),
-                      let edits = parseXMP(from: xmpURL),
-                      let filtered = applyEdits(edits, to: thumbnail) {
-                previews.append(filtered)
-            } else {
-                // Se non riesce ad applicare il filtro, usa l'immagine originale
-                previews.append(thumbnail)
-            }
-        }
-        
-        return previews
-    }
-    
     // Nuovo metodo per applicare il filtro selezionato
     private func applyFilter(at index: Int) {
         selectedFilterIndex = index
-        let selectedFilter = availableXMPs[index]
+        let selectedFilter = filtersManager.availableFilters[index]
         
-        if selectedFilter == "Nessun filtro" {
+        print("🔍 Tentativo di applicare filtro: \(selectedFilter) (indice \(index))")
+        
+        if (selectedFilter == "Nessun filtro") {
             isApplyingLUT = false
+            print("❌ Filtro disattivato")
         } else {
             currentXMP = selectedFilter
             isApplyingLUT = true
+            
+            // Verifica l'esistenza del file XMP
+            if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp") {
+                print("✅ File XMP trovato: \(xmpURL.lastPathComponent)")
+            } else {
+                print("❌ File XMP non trovato: \(currentXMP).xmp")
+            }
         }
         
         print("🔄 Filtro XMP selezionato: \(isApplyingLUT ? currentXMP : "nessuno")")
         
-        // Aggiorniamo preview subito
+        // Forza refresh della preview
         if let connection = videoOutput?.connection(with: .video) {
-            // Forza refresh preview
+            // Aggiorna subito l'interfaccia utente
+            DispatchQueue.main.async {
+                // Fornisci feedback tattile
+                let generator = UIImpactFeedbackGenerator(style: .light)
+                generator.impactOccurred()
+            }
         }
     }
 }
@@ -1754,7 +1721,9 @@ extension CameraViewController: UIImagePickerControllerDelegate, UINavigationCon
             return
         }
         
-        if let editedImage = applyXMPFilter(to: selectedImage) {
+        if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
+           let edits = filtersManager.parseXMP(from: xmpURL),
+           let editedImage = filtersManager.applyXMPEdits(edits, to: selectedImage) {
             cameraView.image = editedImage
             processedImage = editedImage // Store the processed image
             savePhotoButton?.isHidden = false // Show the save button
