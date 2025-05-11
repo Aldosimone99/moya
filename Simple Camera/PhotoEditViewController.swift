@@ -12,8 +12,15 @@ class PhotoEditViewController: UIViewController {
     private var imageView: UIImageView!
     private var filtersBarController: UIHostingController<FiltersBarView>?
     private var toolsBarController: UIHostingController<ToolsBarView>?
+    private var cropOptionsBarController: UIHostingController<CropOptionsBarView>? // Nuovo controller per le opzioni di ritaglio
     private var applyButton: UIButton!
     private var cancelButton: UIButton!
+    
+    // Aggiungi il bottone ripristina
+    private var resetButton: UIButton!
+    
+    // Aggiungi controller per la nuova barra inferiore
+    private var editModesBarController: UIHostingController<EditModesBarView>?
     
     // Segmented control per la selezione della modalità di editing
     private var editModeSegmentedControl: UISegmentedControl!
@@ -171,11 +178,14 @@ class PhotoEditViewController: UIViewController {
         // Configura l'ImageView
         setupImageView()
         
-        // Configura il segmented control per le modalità di modifica
-        setupSegmentedControl()
-        
         // Configura i pulsanti principali
         setupButtons()
+        
+        // Aggiungi il bottone per ripristinare
+        setupResetButton()
+        
+        // Configura la nuova barra modalità in basso
+        setupEditModesBar()
         
         // Configura la barra dei filtri (nascosta inizialmente se non è la modalità selezionata)
         setupFiltersBar()
@@ -203,6 +213,11 @@ class PhotoEditViewController: UIViewController {
             // Lascia spazio in basso per i controlli
             imageView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -150)
         ])
+        
+        // Aggiungi tap gesture recognizer per interagire con l'immagine durante il ritaglio
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleImageTap(_:)))
+        imageView.isUserInteractionEnabled = true
+        imageView.addGestureRecognizer(tapGesture)
     }
     
     private func setupSegmentedControl() {
@@ -263,6 +278,52 @@ class PhotoEditViewController: UIViewController {
         ])
     }
     
+    // Nuovo metodo per configurare il pulsante di ripristino
+    private func setupResetButton() {
+        resetButton = UIButton(type: .system)
+        resetButton.setImage(UIImage(systemName: "arrow.counterclockwise"), for: .normal)
+        resetButton.tintColor = MOYAColors.uiElements
+        resetButton.backgroundColor = MOYAColors.texture
+        resetButton.layer.cornerRadius = 20
+        resetButton.translatesAutoresizingMaskIntoConstraints = false
+        resetButton.addTarget(self, action: #selector(resetButtonTapped), for: .touchUpInside)
+        view.addSubview(resetButton)
+        
+        NSLayoutConstraint.activate([
+            resetButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 15),
+            resetButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            resetButton.widthAnchor.constraint(equalToConstant: 40),
+            resetButton.heightAnchor.constraint(equalToConstant: 40)
+        ])
+    }
+    
+    // Nuovo metodo per configurare la barra inferiore delle modalità di editing
+    private func setupEditModesBar() {
+        let editModesView = EditModesBarView(
+            selectedMode: Binding<EditMode>(
+                get: { self.currentEditMode },
+                set: { self.currentEditMode = $0; self.updateUIForCurrentMode() }
+            )
+        )
+        
+        let hostingController = UIHostingController(rootView: editModesView)
+        editModesBarController = hostingController
+        
+        hostingController.view.backgroundColor = .clear
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+        
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -20),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 60)
+        ])
+    }
+    
     // MARK: - Edit Mode Management
     
     @objc private func editModeChanged(_ sender: UISegmentedControl) {
@@ -277,6 +338,9 @@ class PhotoEditViewController: UIViewController {
         toolsBarController?.view.isHidden = true
         hideCropControls()
         
+        // Aggiorna l'aspetto della barra inferiore per evidenziare la modalità corrente
+        // (implementato tramite binding nella UI SwiftUI)
+        
         // Mostra i controlli appropriati per la modalità corrente
         switch currentEditMode {
         case .crop:
@@ -290,6 +354,58 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - Crop Mode
     
+    // Aggiungiamo la struttura AspectRatio per gestire i rapporti di aspetto del ritaglio
+    enum AspectRatio: String, CaseIterable, Identifiable {
+        case free = "Libero"
+        case square = "1:1"
+        case portrait = "4:5"
+        case landscape = "5:4"
+        case standard = "4:3"
+        case widescreen = "16:9"
+        
+        var id: String { self.rawValue }
+        
+        // Icona per ciascun rapporto di aspetto
+        var iconName: String {
+            switch self {
+            case .free: return "crop"
+            case .square: return "square"
+            case .portrait: return "rectangle.portrait"
+            case .landscape: return "rectangle"
+            case .standard: return "rectangle.compress.vertical"
+            case .widescreen: return "rectangle.arrowtriangle.2.outward"
+            }
+        }
+        
+        // Restituisce il valore numerico del rapporto di aspetto
+        var ratio: CGFloat? {
+            switch self {
+            case .free: return nil
+            case .square: return 1.0
+            case .portrait: return 4.0/5.0
+            case .landscape: return 5.0/4.0
+            case .standard: return 4.0/3.0
+            case .widescreen: return 16.0/9.0
+            }
+        }
+    }
+    
+    // Aggiungiamo le proprietà per il ritaglio
+    private var currentAspectRatio: AspectRatio = .free
+    private var cropAngle: CGFloat = 0.0
+    
+    // Proprietà aggiuntive per il ritaglio
+    private var cropStartPoint: CGPoint?
+    private var initialCropFrame: CGRect?
+    private var cropEdgeInsets = UIEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+    private var isResizingCrop = false
+    private var resizeDirection: ResizeDirection = .none
+
+    // Enum per la direzione di ridimensionamento
+    enum ResizeDirection {
+        case none, topLeft, topRight, bottomLeft, bottomRight, top, left, bottom, right
+    }
+
     private func setupCropControls() {
         // Crea un overlay per il ritaglio
         cropOverlayView = UIView(frame: imageView.bounds)
@@ -297,17 +413,18 @@ class PhotoEditViewController: UIViewController {
         cropOverlayView?.isUserInteractionEnabled = true
         cropOverlayView?.isHidden = true
         
-        // Aggiungi gesti pan e pinch per il ritaglio
-        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleCropPan(_:)))
-        cropOverlayView?.addGestureRecognizer(panGesture)
-        
         // Aggiungi la vista di ritaglio sopra l'immagine
         if let cropOverlay = cropOverlayView {
             imageView.addSubview(cropOverlay)
         }
         
         // Vista per la griglia di ritaglio
-        cropGridView = UIView(frame: CGRect(x: 50, y: 50, width: 200, height: 200))
+        let initialCropSize = CGSize(width: imageView.bounds.width * 0.8, height: imageView.bounds.height * 0.8)
+        let initialCropOrigin = CGPoint(
+            x: (imageView.bounds.width - initialCropSize.width) / 2,
+            y: (imageView.bounds.height - initialCropSize.height) / 2
+        )
+        cropGridView = UIView(frame: CGRect(origin: initialCropOrigin, size: initialCropSize))
         cropGridView?.layer.borderColor = UIColor.white.cgColor
         cropGridView?.layer.borderWidth = 1.0
         cropGridView?.backgroundColor = .clear
@@ -316,9 +433,353 @@ class PhotoEditViewController: UIViewController {
         // Aggiungi la griglia all'overlay
         if let gridView = cropGridView, let overlayView = cropOverlayView {
             overlayView.addSubview(gridView)
+            
+            // Aggiungi una maschera per l'overlay che mostri l'area di ritaglio
+            setupCropOverlayMask()
+        }
+        
+        // Aggiungi le linee della griglia 3x3 (regola dei terzi)
+        setupCropGridLines()
+        
+        // Aggiungi i controlli di ridimensionamento agli angoli
+        setupCropResizeControls()
+        
+        // Aggiungi i gesti per il ritaglio
+        setupCropGestures()
+        
+        // Imposta la barra delle opzioni di ritaglio
+        setupCropOptionsBar()
+    }
+
+    private func setupCropOverlayMask() {
+        guard let cropOverlayView = cropOverlayView, let cropGridView = cropGridView else { return }
+        
+        // Crea una funzione per aggiornare la maschera
+        updateCropOverlayMask()
+    }
+
+    private func updateCropOverlayMask() {
+        guard let cropOverlayView = cropOverlayView, let cropGridView = cropGridView else { return }
+        
+        let path = UIBezierPath(rect: cropOverlayView.bounds)
+        let cropRect = cropGridView.frame
+        let transparentPath = UIBezierPath(rect: cropRect)
+        path.append(transparentPath)
+        path.usesEvenOddFillRule = true
+        
+        let maskLayer = CAShapeLayer()
+        maskLayer.path = path.cgPath
+        maskLayer.fillRule = .evenOdd
+        maskLayer.fillColor = UIColor.black.withAlphaComponent(0.5).cgColor
+        
+        // Rimuovi tutti i layer precedenti
+        cropOverlayView.layer.sublayers?.removeAll(where: { $0 is CAShapeLayer })
+        cropOverlayView.layer.addSublayer(maskLayer)
+    }
+
+    // Aggiungi controlli di ridimensionamento agli angoli
+    private func setupCropResizeControls() {
+        guard let cropGridView = cropGridView else { return }
+        
+        // Rimuovi eventuali controlli esistenti
+        for view in cropGridView.subviews where view.tag >= 100 && view.tag <= 108 {
+            view.removeFromSuperview()
+        }
+        
+        // Dimensione del controllo di ridimensionamento
+        let controlSize: CGFloat = 20
+        
+        // Posizioni dei controlli (TL, TR, BL, BR, T, L, B, R)
+        let positions = [
+            CGPoint(x: 0, y: 0), // Top-Left
+            CGPoint(x: cropGridView.bounds.width, y: 0), // Top-Right
+            CGPoint(x: 0, y: cropGridView.bounds.height), // Bottom-Left
+            CGPoint(x: cropGridView.bounds.width, y: cropGridView.bounds.height), // Bottom-Right
+            CGPoint(x: cropGridView.bounds.width/2, y: 0), // Top
+            CGPoint(x: 0, y: cropGridView.bounds.height/2), // Left
+            CGPoint(x: cropGridView.bounds.width/2, y: cropGridView.bounds.height), // Bottom
+            CGPoint(x: cropGridView.bounds.width, y: cropGridView.bounds.height/2) // Right
+        ]
+        
+        // Crea controlli di ridimensionamento agli angoli e bordi
+        for (index, position) in positions.enumerated() {
+            let resizeControl = UIView(frame: CGRect(
+                x: position.x - controlSize/2,
+                y: position.y - controlSize/2,
+                width: controlSize,
+                height: controlSize
+            ))
+            resizeControl.backgroundColor = .clear
+            resizeControl.tag = 100 + index // Tag per identificare ogni controllo
+            
+            // Aggiungi un indicatore visivo
+            let indicator = UIView(frame: CGRect(x: 4, y: 4, width: 12, height: 12))
+            indicator.backgroundColor = .white
+            indicator.layer.cornerRadius = 6
+            indicator.layer.masksToBounds = true
+            resizeControl.addSubview(indicator)
+            
+            cropGridView.addSubview(resizeControl)
         }
     }
-    
+
+    private func setupCropGestures() {
+        guard let cropGridView = cropGridView else { return }
+        
+        // Rimuovi i gesture recognizer esistenti
+        cropGridView.gestureRecognizers?.forEach { cropGridView.removeGestureRecognizer($0) }
+        
+        // Gesture per spostare il riquadro di ritaglio
+        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleCropPan(_:)))
+        cropGridView.addGestureRecognizer(panGesture)
+        
+        // Gesture per ridimensionare dagli angoli
+        for i in 0..<8 {
+            if let resizeControl = cropGridView.viewWithTag(100 + i) {
+                let resizePan = UIPanGestureRecognizer(target: self, action: #selector(handleResizePan(_:)))
+                resizeControl.addGestureRecognizer(resizePan)
+                resizeControl.isUserInteractionEnabled = true
+            }
+        }
+    }
+
+    @objc private func handleCropPan(_ gesture: UIPanGestureRecognizer) {
+        guard let gridView = cropGridView, let overlayView = cropOverlayView else { return }
+        
+        switch gesture.state {
+        case .began:
+            cropStartPoint = gridView.center
+        
+        case .changed:
+            guard let startPoint = cropStartPoint else { return }
+            
+            let translation = gesture.translation(in: overlayView)
+            
+            // Calcola la nuova posizione
+            var newCenter = CGPoint(
+                x: startPoint.x + translation.x,
+                y: startPoint.y + translation.y
+            )
+            
+            // Limita il ritaglio all'interno dell'immagine
+            let halfWidth = gridView.bounds.width / 2
+            let halfHeight = gridView.bounds.height / 2
+            
+            newCenter.x = max(halfWidth, min(newCenter.x, overlayView.bounds.width - halfWidth))
+            newCenter.y = max(halfHeight, min(newCenter.y, overlayView.bounds.height - halfHeight))
+            
+            gridView.center = newCenter
+            
+            // Aggiorna la maschera dell'overlay
+            updateCropOverlayMask()
+            
+        case .ended, .cancelled:
+            cropStartPoint = nil
+            
+            // Fornisci feedback aptico
+            let feedbackGenerator = UIImpactFeedbackGenerator(style: .light)
+            feedbackGenerator.impactOccurred()
+            
+        default:
+            break
+        }
+    }
+
+    @objc private func handleResizePan(_ gesture: UIPanGestureRecognizer) {
+        guard let resizeControl = gesture.view,
+              let gridView = resizeControl.superview,
+              let overlayView = gridView.superview else { return }
+        
+        let resizeControlTag = resizeControl.tag - 100
+        
+        switch gesture.state {
+        case .began:
+            initialCropFrame = gridView.frame
+            
+            // Determina la direzione di ridimensionamento in base al tag
+            switch resizeControlTag {
+            case 0: resizeDirection = .topLeft
+            case 1: resizeDirection = .topRight
+            case 2: resizeDirection = .bottomLeft
+            case 3: resizeDirection = .bottomRight
+            case 4: resizeDirection = .top
+            case 5: resizeDirection = .left
+            case 6: resizeDirection = .bottom
+            case 7: resizeDirection = .right
+            default: resizeDirection = .none
+            }
+            
+            isResizingCrop = true
+            
+        case .changed:
+            guard let initialFrame = initialCropFrame, isResizingCrop else { return }
+            
+            let translation = gesture.translation(in: overlayView)
+            
+            var newFrame = initialFrame
+            
+            // Applica il ridimensionamento in base alla direzione
+            switch resizeDirection {
+            case .topLeft:
+                newFrame.origin.x += translation.x
+                newFrame.origin.y += translation.y
+                newFrame.size.width -= translation.x
+                newFrame.size.height -= translation.y
+                
+            case .topRight:
+                newFrame.origin.y += translation.y
+                newFrame.size.width += translation.x
+                newFrame.size.height -= translation.y
+                
+            case .bottomLeft:
+                newFrame.origin.x += translation.x
+                newFrame.size.width -= translation.x
+                newFrame.size.height += translation.y
+                
+            case .bottomRight:
+                newFrame.size.width += translation.x
+                newFrame.size.height += translation.y
+                
+            case .top:
+                newFrame.origin.y += translation.y
+                newFrame.size.height -= translation.y
+                
+            case .left:
+                newFrame.origin.x += translation.x
+                newFrame.size.width -= translation.x
+                
+            case .bottom:
+                newFrame.size.height += translation.y
+                
+            case .right:
+                newFrame.size.width += translation.x
+                
+            case .none:
+                break
+            }
+            
+            // Assicurati che il frame rispetti le dimensioni minime
+            let minSize: CGFloat = 60
+            if newFrame.size.width >= minSize && newFrame.size.height >= minSize {
+                // Assicurati che il ritaglio rimanga all'interno dell'immagine
+                let imageFrame = overlayView.bounds
+                
+                if newFrame.minX < 0 {
+                    newFrame.origin.x = 0
+                    newFrame.size.width = initialFrame.maxX
+                }
+                if newFrame.minY < 0 {
+                    newFrame.origin.y = 0
+                    newFrame.size.height = initialFrame.maxY
+                }
+                if newFrame.maxX > imageFrame.width {
+                    newFrame.size.width = imageFrame.width - newFrame.minX
+                }
+                if newFrame.maxY > imageFrame.height {
+                    newFrame.size.height = imageFrame.height - newFrame.minY
+                }
+                
+                // Se è stato impostato un rapporto di aspetto specifico, mantienilo
+                if currentAspectRatio != .free, let ratio = currentAspectRatio.ratio {
+                    // Calcola le nuove dimensioni rispettando il rapporto
+                    let newWidth: CGFloat
+                    let newHeight: CGFloat
+                    
+                    switch resizeDirection {
+                    case .topLeft, .bottomLeft, .left:
+                        // Se stiamo trascinando da sinistra, calcola l'altezza basata sulla larghezza
+                        newWidth = newFrame.width
+                        newHeight = newWidth / ratio
+                        
+                        // Aggiorna il frame
+                        if resizeDirection == .topLeft {
+                            newFrame.origin.y = initialFrame.maxY - newHeight
+                        } else if resizeDirection == .left {
+                            let centerY = initialFrame.midY
+                            newFrame.origin.y = centerY - newHeight / 2
+                        }
+                        newFrame.size.height = newHeight
+                        
+                    case .topRight, .bottomRight, .right:
+                        // Se stiamo trascinando da destra, calcola l'altezza basata sulla larghezza
+                        newWidth = newFrame.width
+                        newHeight = newWidth / ratio
+                        
+                        // Aggiorna il frame
+                        if resizeDirection == .topRight {
+                            newFrame.origin.y = initialFrame.maxY - newHeight
+                        } else if resizeDirection == .right {
+                            let centerY = initialFrame.midY
+                            newFrame.origin.y = centerY - newHeight / 2
+                        }
+                        newFrame.size.height = newHeight
+                        
+                    case .top, .bottom:
+                        // Se stiamo trascinando dall'alto o dal basso, calcola la larghezza basata sull'altezza
+                        newHeight = newFrame.height
+                        newWidth = newHeight * ratio
+                        
+                        // Centra orizzontalmente
+                        let centerX = initialFrame.midX
+                        newFrame.origin.x = centerX - newWidth / 2
+                        newFrame.size.width = newWidth
+                        
+                    default:
+                        break
+                    }
+                }
+                
+                gridView.frame = newFrame
+                
+                // Aggiorna la posizione dei controlli di ridimensionamento
+                updateResizeControlsPosition()
+                
+                // Aggiorna la maschera dell'overlay
+                updateCropOverlayMask()
+                
+                // Aggiorna le linee della griglia
+                setupCropGridLines()
+            }
+            
+        case .ended, .cancelled:
+            isResizingCrop = false
+            initialCropFrame = nil
+            resizeDirection = .none
+            
+            // Fornisci feedback aptico
+            let feedbackGenerator = UIImpactFeedbackGenerator(style: .light)
+            feedbackGenerator.impactOccurred()
+            
+        default:
+            break
+        }
+    }
+
+    private func updateResizeControlsPosition() {
+        guard let cropGridView = cropGridView else { return }
+        
+        let controlSize: CGFloat = 20
+        
+        // Posizioni dei controlli (TL, TR, BL, BR, T, L, B, R)
+        let positions = [
+            CGPoint(x: 0, y: 0), // Top-Left
+            CGPoint(x: cropGridView.bounds.width, y: 0), // Top-Right
+            CGPoint(x: 0, y: cropGridView.bounds.height), // Bottom-Left
+            CGPoint(x: cropGridView.bounds.width, y: cropGridView.bounds.height), // Bottom-Right
+            CGPoint(x: cropGridView.bounds.width/2, y: 0), // Top
+            CGPoint(x: 0, y: cropGridView.bounds.height/2), // Left
+            CGPoint(x: cropGridView.bounds.width/2, y: cropGridView.bounds.height), // Bottom
+            CGPoint(x: cropGridView.bounds.width, y: cropGridView.bounds.height/2) // Right
+        ]
+        
+        // Aggiorna la posizione di ogni controllo
+        for (index, position) in positions.enumerated() {
+            if let control = cropGridView.viewWithTag(100 + index) {
+                control.center = position
+            }
+        }
+    }
+
     private func showCropControls() {
         if cropOverlayView == nil {
             setupCropControls()
@@ -326,52 +787,325 @@ class PhotoEditViewController: UIViewController {
         
         cropOverlayView?.isHidden = false
         cropGridView?.isHidden = false
+        cropOptionsBarController?.view.isHidden = false
         isCropping = true
+        
+        // Aggiorna le dimensioni della griglia in base al rapporto di aspetto selezionato
+        updateCropGridForAspectRatio()
     }
     
     private func hideCropControls() {
         cropOverlayView?.isHidden = true
         cropGridView?.isHidden = true
+        cropOptionsBarController?.view.isHidden = true
         isCropping = false
     }
     
-    @objc private func handleCropPan(_ gesture: UIPanGestureRecognizer) {
-        guard let gridView = cropGridView else { return }
-        
-        switch gesture.state {
-        case .began:
-            // Salva la posizione iniziale
-            break
-        case .changed:
-            // Sposta la griglia di ritaglio
-            let translation = gesture.translation(in: imageView)
-            gridView.center = CGPoint(
-                x: gridView.center.x + translation.x,
-                y: gridView.center.y + translation.y
-            )
-            gesture.setTranslation(.zero, in: imageView)
-        case .ended:
-            // Applica il ritaglio
-            break
-        default:
-            break
-        }
+    // Imposta il rapporto di aspetto e aggiorna la griglia
+    private func setAspectRatio(_ ratio: AspectRatio) {
+        currentAspectRatio = ratio
+        updateCropGridForAspectRatio()
     }
     
-    private func applyCrop() {
+    // Aggiorna la griglia di ritaglio in base al rapporto di aspetto selezionato
+    private func updateCropGridForAspectRatio() {
+        guard let gridView = cropGridView, let overlayView = cropOverlayView else { return }
+        
+        // Ottieni le dimensioni dell'immagine visualizzata
+        let imageFrame = imageView.bounds
+        let imageSize = imageFrame.size
+        
+        // Calcola le dimensioni della griglia in base al rapporto di aspetto
+        var gridSize = CGSize(width: imageSize.width * 0.8, height: imageSize.height * 0.8)
+        
+        if let ratio = currentAspectRatio.ratio {
+            // Se è specificato un rapporto, adatta la larghezza o altezza
+            if ratio > 1.0 { // Più largo che alto
+                gridSize.height = gridSize.width / ratio
+            } else { // Più alto che largo o quadrato
+                gridSize.width = gridSize.height * ratio
+            }
+        }
+        
+        // Assicurati che la griglia resti all'interno dell'immagine
+        gridSize.width = min(gridSize.width, imageSize.width * 0.95)
+        gridSize.height = min(gridSize.height, imageSize.height * 0.95)
+        
+        // Centra la griglia sull'immagine
+        let gridOrigin = CGPoint(
+            x: (imageSize.width - gridSize.width) / 2,
+            y: (imageSize.height - gridSize.height) / 2
+        )
+        
+        // Aggiorna il frame della griglia
+        gridView.frame = CGRect(origin: gridOrigin, size: gridSize)
+        
+        // Aggiorna le linee della griglia
+        setupCropGridLines()
+    }
+    
+    // Ruota l'immagine di 90 gradi in senso orario
+    private func rotateCropImage() {
+        // Creiamo un'animazione quando ruotiamo
+        UIView.animate(withDuration: 0.3, animations: {
+            self.cropAngle += .pi/2
+            self.imageView.transform = self.imageView.transform.rotated(by: .pi/2)
+        }, completion: { _ in
+            // Aggiorna l'immagine attuale con quella ruotata
+            let rotatedImage = self.rotateImage(self.currentImage, byDegrees: 90)
+            self.currentImage = rotatedImage
+            self.imageView.transform = .identity
+            self.imageView.image = rotatedImage
+            
+            // Riapplica tutti i filtri e le modifiche sull'immagine ruotata
+            self.applyAllAdjustments()
+        })
+    }
+    
+    // Capovolge l'immagine orizzontalmente
+    private func flipImageHorizontally() {
+        UIView.animate(withDuration: 0.3, animations: {
+            self.imageView.transform = self.imageView.transform.scaledBy(x: -1, y: 1)
+        }, completion: { _ in
+            // Aggiorna l'immagine attuale con quella capovolta
+            let flippedImage = self.flipImage(self.currentImage, horizontal: true)
+            self.currentImage = flippedImage
+            self.imageView.transform = .identity
+            self.imageView.image = flippedImage
+            
+            // Riapplica tutti i filtri e le modifiche sull'immagine capovolta
+            self.applyAllAdjustments()
+        })
+    }
+    
+    // Capovolge l'immagine verticalmente
+    private func flipImageVertically() {
+        UIView.animate(withDuration: 0.3, animations: {
+            self.imageView.transform = self.imageView.transform.scaledBy(x: 1, y: -1)
+        }, completion: { _ in
+            // Aggiorna l'immagine attuale con quella capovolta
+            let flippedImage = self.flipImage(self.currentImage, horizontal: false)
+            self.currentImage = flippedImage
+            self.imageView.transform = .identity
+            self.imageView.image = flippedImage
+            
+            // Riapplica tutti i filtri e le modifiche sull'immagine capovolta
+            self.applyAllAdjustments()
+        })
+    }
+    
+    // Helper: Ruota un'immagine di un certo angolo in gradi
+    private func rotateImage(_ image: UIImage, byDegrees degrees: CGFloat) -> UIImage {
+        let radians = degrees * .pi / 180.0
+        let rotationTransform = CGAffineTransform(rotationAngle: radians)
+        
+        let rotatedSize = CGRect(origin: .zero, size: image.size)
+            .applying(rotationTransform)
+            .integral.size
+        
+        UIGraphicsBeginImageContextWithOptions(rotatedSize, false, image.scale)
+        if let context = UIGraphicsGetCurrentContext() {
+            context.translateBy(x: rotatedSize.width / 2, y: rotatedSize.height / 2)
+            context.rotate(by: radians)
+            context.scaleBy(x: 1.0, y: -1.0)
+            
+            let origin = CGPoint(x: -image.size.width / 2, y: -image.size.height / 2)
+            let rect = CGRect(origin: origin, size: image.size)
+            
+            if let cgImage = image.cgImage {
+                context.draw(cgImage, in: rect)
+            }
+        }
+        
+        let rotatedImage = UIGraphicsGetImageFromCurrentImageContext() ?? image
+        UIGraphicsEndImageContext()
+        
+        return rotatedImage
+    }
+    
+    // Helper: Capovolge un'immagine orizzontalmente o verticalmente
+    private func flipImage(_ image: UIImage, horizontal: Bool) -> UIImage {
+        UIGraphicsBeginImageContextWithOptions(image.size, false, image.scale)
+        
+        let context = UIGraphicsGetCurrentContext()!
+        context.translateBy(x: horizontal ? image.size.width : 0, y: horizontal ? 0 : image.size.height)
+        context.scaleBy(x: horizontal ? -1 : 1, y: horizontal ? 1 : -1)
+        
+        if let cgImage = image.cgImage {
+            context.draw(cgImage, in: CGRect(origin: .zero, size: image.size))
+        }
+        
+        let flippedImage = UIGraphicsGetImageFromCurrentImageContext() ?? image
+        UIGraphicsEndImageContext()
+        
+        return flippedImage
+    }
+    
+    @objc private func applyCrop() {
         guard let gridView = cropGridView, isCropping else { return }
         
-        // Converti le coordinate della griglia nel sistema di coordinate dell'immagine
-        let cropRect = gridView.frame
-        
-        // Da qui, dovresti convertire cropRect nelle coordinate dell'immagine
-        // e ritagliare l'immagine
-        
-        // Per ora, diamo solo feedback che il ritaglio è stato applicato
+        // Feedback aptico
         let feedbackGenerator = UIImpactFeedbackGenerator(style: .medium)
         feedbackGenerator.impactOccurred()
+        
+        // Converti le coordinate della griglia nel sistema di coordinate dell'immagine
+        let imageViewRect = imageView.bounds
+        let gridRect = gridView.frame
+        
+        // Calcola il rapporto tra la dimensione dell'immagine visualizzata e quella reale
+        let scaleX = currentImage.size.width / imageViewRect.width
+        let scaleY = currentImage.size.height / imageViewRect.height
+        
+        // Calcola il rettangolo di ritaglio nelle coordinate dell'immagine reale
+        let cropX = gridRect.origin.x * scaleX
+        let cropY = gridRect.origin.y * scaleY
+        let cropWidth = gridRect.size.width * scaleX
+        let cropHeight = gridRect.size.height * scaleY
+        
+        let cropRect = CGRect(x: cropX, y: cropY, width: cropWidth, height: cropHeight)
+        
+        // Esegui il ritaglio dell'immagine
+        if let cgImage = currentImage.cgImage,
+           let croppedCGImage = cgImage.cropping(to: cropRect) {
+            
+            // Crea una nuova immagine ritagliata
+            let croppedImage = UIImage(cgImage: croppedCGImage, scale: currentImage.scale, orientation: .up)
+            
+            // Aggiorna l'immagine corrente
+            currentImage = croppedImage
+            imageView.image = croppedImage
+            
+            // Pre-cache l'immagine ritagliata per le modifiche future
+            if let cgImage = croppedImage.cgImage {
+                baseImageForAdjustment = CIImage(cgImage: cgImage)
+            }
+            
+            // Nascondi i controlli di ritaglio
+            hideCropControls()
+            
+            // Mostra il dialogo di decisione post-modifica
+            showPostEditOptions()
+            
+            // Mostra un toast di successo
+            showToast(message: "Ritaglio applicato")
+        }
     }
-    
+
+    private func showToast(message: String) {
+        let toastLabel = UILabel()
+        toastLabel.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        toastLabel.textColor = UIColor.white
+        toastLabel.textAlignment = .center
+        toastLabel.font = UIFont.systemFont(ofSize: 16)
+        toastLabel.text = message
+        toastLabel.alpha = 0.0
+        toastLabel.layer.cornerRadius = 10
+        toastLabel.clipsToBounds = true
+        
+        let toastWidth: CGFloat = 200
+        let toastHeight: CGFloat = 40
+        let toastX = (view.frame.size.width - toastWidth) / 2
+        let toastY = view.frame.size.height - 150
+        
+        toastLabel.frame = CGRect(x: toastX, y: toastY, width: toastWidth, height: toastHeight)
+        view.addSubview(toastLabel)
+        
+        UIView.animate(withDuration: 0.5, delay: 0.0, options: .curveEaseOut, animations: {
+            toastLabel.alpha = 1.0
+        }, completion: { _ in
+            UIView.animate(withDuration: 0.5, delay: 1.0, options: .curveEaseIn, animations: {
+                toastLabel.alpha = 0.0
+            }, completion: { _ in
+                toastLabel.removeFromSuperview()
+            })
+        })
+    }
+
+    // Aggiunge le linee della griglia per la regola dei terzi
+    private func setupCropGridLines() {
+        guard let gridView = cropGridView else { return }
+        
+        // Rimuovi eventuali linee esistenti
+        gridView.subviews.forEach { 
+            if $0.tag >= 200 && $0.tag <= 205 {
+                $0.removeFromSuperview()
+            }
+        }
+        
+        // Crea linee orizzontali (regola dei terzi)
+        for i in 1...2 {
+            let lineView = UIView()
+            lineView.backgroundColor = UIColor.white.withAlphaComponent(0.7)
+            lineView.tag = 200 + i
+            lineView.translatesAutoresizingMaskIntoConstraints = false
+            gridView.addSubview(lineView)
+            
+            let yPosition = gridView.bounds.height / 3.0 * CGFloat(i)
+            
+            NSLayoutConstraint.activate([
+                lineView.leadingAnchor.constraint(equalTo: gridView.leadingAnchor),
+                lineView.trailingAnchor.constraint(equalTo: gridView.trailingAnchor),
+                lineView.centerYAnchor.constraint(equalTo: gridView.topAnchor, constant: yPosition),
+                lineView.heightAnchor.constraint(equalToConstant: 0.5)
+            ])
+        }
+        
+        // Crea linee verticali (regola dei terzi)
+        for i in 1...2 {
+            let lineView = UIView()
+            lineView.backgroundColor = UIColor.white.withAlphaComponent(0.7)
+            lineView.tag = 203 + i
+            lineView.translatesAutoresizingMaskIntoConstraints = false
+            gridView.addSubview(lineView)
+            
+            let xPosition = gridView.bounds.width / 3.0 * CGFloat(i)
+            
+            NSLayoutConstraint.activate([
+                lineView.topAnchor.constraint(equalTo: gridView.topAnchor),
+                lineView.bottomAnchor.constraint(equalTo: gridView.bottomAnchor),
+                lineView.centerXAnchor.constraint(equalTo: gridView.leadingAnchor, constant: xPosition),
+                lineView.widthAnchor.constraint(equalToConstant: 0.5)
+            ])
+        }
+    }
+
+    // Configura la barra delle opzioni di ritaglio
+    private func setupCropOptionsBar() {
+        // Crea la vista SwiftUI per le opzioni di ritaglio
+        let cropOptionsView = CropOptionsBarView(
+            selectedRatio: Binding<AspectRatio>(
+                get: { self.currentAspectRatio },
+                set: { self.setAspectRatio($0) }
+            ),
+            onRotate: { self.rotateCropImage() },
+            onFlipHorizontal: { self.flipImageHorizontally() },
+            onFlipVertical: { self.flipImageVertically() },
+            onApplyCrop: { self.applyCrop() }
+        )
+        
+        // Crea l'hosting controller
+        let hostingController = UIHostingController(rootView: cropOptionsView)
+        cropOptionsBarController = hostingController
+        
+        // Configura l'hosting controller
+        hostingController.view.backgroundColor = .clear
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true // Nascosto inizialmente
+        
+        // Aggiungi alla gerarchia delle view
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+        
+        // Posiziona la barra delle opzioni
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -20),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+        ])
+    }
+
     // MARK: - Filters Mode
     
     private func setupFiltersBar() {
@@ -383,7 +1117,10 @@ class PhotoEditViewController: UIViewController {
             filters: availableFilters,
             abbreviations: filterAbbreviations,
             filterPreviews: filterPreviews,
-            selectedIndex: selectedFilterIndex,
+            selectedIndex: Binding<Int>(
+                get: { self.selectedFilterIndex },
+                set: { self.selectedFilterIndex = $0 }
+            ),
             onFilterSelected: { [weak self] index in
                 self?.applyFilter(at: index)
             }
@@ -394,9 +1131,9 @@ class PhotoEditViewController: UIViewController {
         filtersBarController = hostingController
         
         // Configura l'hosting controller
-        hostingController.view.backgroundColor = .clear
+        hostingController.view.backgroundColor = UIColor.clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.isHidden = true // Nascosto inizialmente
+        hostingController.view.isHidden = true // Assicurati che sia nascosto inizialmente
         
         // Aggiungi alla gerarchia delle view
         addChild(hostingController)
@@ -852,27 +1589,55 @@ class PhotoEditViewController: UIViewController {
         
         // Crea una miniatura più piccola dell'immagine originale
         let thumbSize = CGSize(width: 60, height: 60)
-        let renderer = UIGraphicsImageRenderer(size: thumbSize)
-        let thumbnail = renderer.image { ctx in
-            originalImage.draw(in: CGRect(origin: .zero, size: thumbSize))
+        
+        // Calcola le dimensioni mantenendo l'aspect ratio
+        let imageAspect = originalImage.size.width / originalImage.size.height
+        var drawSize: CGSize
+        var drawPoint: CGPoint
+        
+        if imageAspect > 1 { // Immagine più larga che alta
+            drawSize = CGSize(width: thumbSize.width, height: thumbSize.width / imageAspect)
+            drawPoint = CGPoint(x: 0, y: (thumbSize.height - drawSize.height) / 2)
+        } else { // Immagine più alta che larga o quadrata
+            drawSize = CGSize(width: thumbSize.height * imageAspect, height: thumbSize.height)
+            drawPoint = CGPoint(x: (thumbSize.width - drawSize.width) / 2, y: 0)
         }
         
-        // Genera un'anteprima per ogni filtro
-        for filterName in availableFilters {
-            if filterName == "Nessun filtro" {
-                previews.append(thumbnail) // Immagine originale per "Nessun filtro"
-            } else if let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp"),
-                      let edits = parseXMP(from: xmpURL),
-                      let filtered = applyXMPEdits(edits, to: thumbnail) {
-                previews.append(filtered)
+        // Crea una miniatura originale
+        let originalThumbnail = createThumbnailPreserving(from: originalImage, fitSize: thumbSize, drawSize: drawSize, drawPoint: drawPoint)
+        previews.append(originalThumbnail)
+        
+        // Genera un'anteprima per ogni filtro (evita il primo che è "Nessun filtro")
+        for (index, filterName) in availableFilters.enumerated() {
+            if index == 0 { continue } // Saltiamo "Nessun filtro" perché abbiamo già aggiunto originalThumbnail
+            
+            if let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp"),
+               let edits = parseXMP(from: xmpURL),
+               let filteredImage = applyXMPEdits(edits, to: originalImage) {
+                
+                // Crea una miniatura dal filtro
+                let filteredThumbnail = createThumbnailPreserving(from: filteredImage, fitSize: thumbSize, drawSize: drawSize, drawPoint: drawPoint)
+                previews.append(filteredThumbnail)
             } else {
-                // Se non riesce ad applicare il filtro, usa l'immagine originale
-                previews.append(thumbnail)
-                print("⚠️ Warning: Failed to generate preview for filter: \(filterName)")
+                // Se il filtro fallisce, usa la miniatura originale
+                previews.append(originalThumbnail)
             }
         }
         
         return previews
+    }
+    
+    // Nuovo metodo per creare miniature che mantengono l'aspect ratio
+    private func createThumbnailPreserving(from image: UIImage, fitSize: CGSize, drawSize: CGSize, drawPoint: CGPoint) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: fitSize)
+        return renderer.image { ctx in
+            // Riempimento sfondo con colore di sfondo
+            UIColor.black.setFill()
+            ctx.fill(CGRect(origin: .zero, size: fitSize))
+            
+            // Disegna l'immagine mantenendo l'aspect ratio
+            image.draw(in: CGRect(origin: drawPoint, size: drawSize))
+        }
     }
     
     // Add these new model structures to match CameraViewController
@@ -1467,6 +2232,145 @@ class PhotoEditViewController: UIViewController {
     private func checkImageOrientation(_ image: UIImage, message: String) {
         print("📷 \(message) - Orientation: \(image.imageOrientation.rawValue), Size: \(image.size)")
     }
+    
+    // MARK: - Image Interaction
+    
+    // Handler per il tap sull'immagine
+    @objc private func handleImageTap(_ gesture: UITapGestureRecognizer) {
+        // Gestiamo il tocco sull'immagine durante il ritaglio
+        if currentEditMode == .crop && isCropping {
+            let location = gesture.location(in: imageView)
+            
+            // Verifica se il tocco è all'interno del riquadro di ritaglio
+            if let cropGridView = cropGridView, cropGridView.frame.contains(location) {
+                // Il tocco è all'interno, mostra un'indicazione visiva
+                flashCropGrid()
+            } else {
+                // Il tocco è all'esterno, centriamo il grid lì
+                adjustCropGridToLocation(location)
+            }
+        }
+    }
+    
+    // Effetto visivo per il riquadro di ritaglio
+    private func flashCropGrid() {
+        guard let gridView = cropGridView else { return }
+        
+        // Salva il colore originale del bordo
+        let originalColor = gridView.layer.borderColor
+        
+        // Cambia il colore per un flash
+        gridView.layer.borderColor = UIColor.white.cgColor
+        
+        // Ripristina dopo un breve periodo
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            UIView.animate(withDuration: 0.2) {
+                self.cropGridView?.layer.borderColor = originalColor
+            }
+        }
+        
+        // Fornisci feedback aptico
+        let feedback = UIImpactFeedbackGenerator(style: .light)
+        feedback.impactOccurred()
+    }
+    
+    // Sposta il grid di ritaglio nella posizione toccata
+    private func adjustCropGridToLocation(_ location: CGPoint) {
+        guard let gridView = cropGridView, let overlayView = cropOverlayView else { return }
+        
+        // Calcola la nuova posizione mantenendo il grid all'interno dei limiti
+        let halfWidth = gridView.bounds.width / 2
+        let halfHeight = gridView.bounds.height / 2
+        
+        // Nuova posizione centrata sul tocco
+        let newCenterX = max(halfWidth, min(location.x, overlayView.bounds.width - halfWidth))
+        let newCenterY = max(halfHeight, min(location.y, overlayView.bounds.height - halfHeight))
+        
+        // Anima lo spostamento
+        UIView.animate(withDuration: 0.3, animations: {
+            gridView.center = CGPoint(x: newCenterX, y: newCenterY)
+        }) { _ in
+            // Aggiorna la maschera dell'overlay
+            self.updateCropOverlayMask()
+        }
+        
+        // Feedback aptico
+        let feedback = UIImpactFeedbackGenerator(style: .medium)
+        feedback.impactOccurred()
+    }
+    
+    // MARK: - Reset Button
+    
+    @objc private func resetButtonTapped() {
+        // Chiedi conferma prima di ripristinare
+        let alert = UIAlertController(
+            title: "Ripristina immagine",
+            message: "Vuoi ripristinare l'immagine allo stato originale? Tutte le modifiche saranno perse.",
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Ripristina", style: .destructive) { [weak self] _ in
+            guard let self = self else { return }
+            
+            // Ripristina l'immagine originale
+            self.currentImage = self.originalImage
+            self.imageView.image = self.originalImage
+            
+            // Ricrea il base image per gli aggiustamenti futuri
+            if let cgImage = self.originalImage.cgImage {
+                self.baseImageForAdjustment = CIImage(cgImage: cgImage)
+            }
+            
+            // Resetta tutti i valori
+            self.exposureValue = 0.0
+            self.contrastValue = 0.0
+            self.saturationValue = 0.0
+            self.sharpnessValue = 0.0
+            self.grainAmountValue = 0.0
+            
+            // Resetta il filtro
+            self.currentXMP = "Nessun filtro"
+            self.selectedFilterIndex = 0
+            
+            // Fornisci feedback aptico
+            let generator = UIImpactFeedbackGenerator(style: .medium)
+            generator.impactOccurred()
+            
+            // Mostra toast di conferma
+            self.showToast(message: "Immagine ripristinata")
+        })
+        
+        present(alert, animated: true)
+    }
+    
+    // MARK: - Post Edit Options
+    
+    // Nuovo metodo per mostrare le opzioni dopo la modifica
+    private func showPostEditOptions() {
+        // Crea un UIAlertController con le opzioni
+        let actionSheet = UIAlertController(
+            title: "Modifica completata",
+            message: "Cosa vuoi fare con questa immagine?",
+            preferredStyle: .actionSheet
+        )
+        
+        // Opzioni disponibili
+        actionSheet.addAction(UIAlertAction(title: "Continua a modificare", style: .default) { [weak self] _ in
+            // Passa alla modalità filtri
+            self?.currentEditMode = .filters
+            self?.updateUIForCurrentMode()
+        })
+        
+        actionSheet.addAction(UIAlertAction(title: "Salva modifiche", style: .default) { [weak self] _ in
+            self?.applyButtonTapped()
+        })
+        
+        actionSheet.addAction(UIAlertAction(title: "Annulla", style: .cancel))
+        
+        // Mostra l'action sheet
+        present(actionSheet, animated: true)
+    }
 }
 
 // MARK: - FiltersBarView
@@ -1475,7 +2379,7 @@ struct FiltersBarView: View {
     let filters: [String]
     let abbreviations: [String: String]
     let filterPreviews: [UIImage]
-    @State var selectedIndex: Int
+    @Binding var selectedIndex: Int
     let onFilterSelected: (Int) -> Void
     
     var body: some View {
@@ -1484,7 +2388,7 @@ struct FiltersBarView: View {
                 ForEach(0..<filters.count, id: \.self) { index in
                     FilterItemView(
                         name: abbreviations[filters[index]] ?? filters[index],
-                        preview: filterPreviews[index],
+                        preview: index < filterPreviews.count ? filterPreviews[index] : filterPreviews.first!,
                         isSelected: selectedIndex == index
                     )
                     .onTapGesture {
@@ -1496,7 +2400,8 @@ struct FiltersBarView: View {
             .padding(.horizontal, 20)
         }
         .frame(height: 100)
-        .background(Color(MOYAColors.buttons.withAlphaComponent(0.2)))
+        .background(Color(MOYAColors.texture.withAlphaComponent(0.85)))
+        .cornerRadius(15)
     }
 }
 
@@ -1806,5 +2711,172 @@ struct ToolsBarView: View {
         formatter.maximumFractionDigits = 2
         formatter.minimumFractionDigits = 0
         return formatter.string(from: NSNumber(value: value)) ?? "0"
+    }
+}
+
+// MARK: - CropOptionsBarView
+struct CropOptionsBarView: View {
+    @Binding var selectedRatio: PhotoEditViewController.AspectRatio
+    let onRotate: () -> Void
+    let onFlipHorizontal: () -> Void
+    let onFlipVertical: () -> Void
+    let onApplyCrop: () -> Void // Aggiungi il callback per applicare il ritaglio
+    
+    var body: some View {
+        ZStack {
+            VStack(spacing: 8) {
+                // Riga superiore: pulsanti azione e applica
+                HStack(spacing: 25) {
+                    // Pulsante rotazione
+                    Button(action: onRotate) {
+                        VStack(spacing: 4) {
+                            Image(systemName: "rotate.right")
+                                .font(.system(size: 22))
+                            Text("Ruota")
+                                .font(.system(size: 12))
+                        }
+                    }
+                    .foregroundColor(Color(MOYAColors.uiElements))
+                    
+                    // Pulsante capovolgi orizzontalmente
+                    Button(action: onFlipHorizontal) {
+                        VStack(spacing: 4) {
+                            Image(systemName: "arrow.left.and.right.square")
+                                .font(.system(size: 22))
+                            Text("Orizzontale")
+                                .font(.system(size: 12))
+                        }
+                    }
+                    .foregroundColor(Color(MOYAColors.uiElements))
+                    
+                    // Pulsante capovolgi verticalmente
+                    Button(action: onFlipVertical) {
+                        VStack(spacing: 4) {
+                            Image(systemName: "arrow.up.and.down.square")
+                                .font(.system(size: 22))
+                            Text("Verticale")
+                                .font(.system(size: 12))
+                        }
+                    }
+                    .foregroundColor(Color(MOYAColors.uiElements))
+                    
+                    Spacer()
+                    
+                    // Pulsante applica ritaglio
+                    Button(action: onApplyCrop) {
+                        Text("Applica Ritaglio")
+                            .font(.system(size: 16, weight: .medium))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(Color(MOYAColors.uiElements))
+                            .foregroundColor(.white)
+                            .cornerRadius(8)
+                    }
+                }
+                .padding(.horizontal, 20)
+                
+                // Riga inferiore: opzioni proporzioni
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 20) {
+                        ForEach(PhotoEditViewController.AspectRatio.allCases) { ratio in
+                            Button(action: {
+                                selectedRatio = ratio
+                            }) {
+                                VStack(spacing: 4) {
+                                    Image(systemName: ratio.iconName)
+                                        .font(.system(size: 20))
+                                        .foregroundColor(selectedRatio == ratio ? 
+                                                        Color(MOYAColors.uiElements) : 
+                                                        Color(UIColor.lightGray))
+                                    
+                                    Text(ratio.rawValue)
+                                        .font(.system(size: 12))
+                                        .foregroundColor(selectedRatio == ratio ? 
+                                                        Color(MOYAColors.uiElements) : 
+                                                        Color(UIColor.lightGray))
+                                }
+                                .padding(.vertical, 4)
+                                .padding(.horizontal, 8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(selectedRatio == ratio ? 
+                                             Color(MOYAColors.uiElements).opacity(0.1) : Color(UIColor.clear))
+                                )
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+            }
+            .padding(.vertical, 8)
+        }
+        .frame(height: 100)
+        .background(Color(MOYAColors.buttons.withAlphaComponent(0.2)))
+        .cornerRadius(15)
+    }
+}
+
+// MARK: - Struttura per la barra inferiore delle modalità di editing
+struct EditModesBarView: View {
+    @Binding var selectedMode: PhotoEditViewController.EditMode
+    
+    var body: some View {
+        HStack(spacing: 30) {
+            Spacer()
+            
+            // Pulsante "Ritaglia"
+            Button(action: {
+                selectedMode = .crop
+            }) {
+                VStack(spacing: 5) {
+                    Image(systemName: "crop")
+                        .font(.system(size: 24))
+                    Text("Ritaglia")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .foregroundColor(selectedMode == .crop ? 
+                                Color(MOYAColors.uiElements) : 
+                                Color(MOYAColors.uiElements.withAlphaComponent(0.6)))
+            }
+            
+            Spacer()
+            
+            // Pulsante "Filtri"
+            Button(action: {
+                selectedMode = .filters
+            }) {
+                VStack(spacing: 5) {
+                    Image(systemName: "camera.filters")
+                        .font(.system(size: 24))
+                    Text("Filtri")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .foregroundColor(selectedMode == .filters ? 
+                                Color(MOYAColors.uiElements) : 
+                                Color(MOYAColors.uiElements.withAlphaComponent(0.6)))
+            }
+            
+            Spacer()
+            
+            // Pulsante "Strumenti"
+            Button(action: {
+                selectedMode = .tools
+            }) {
+                VStack(spacing: 5) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 24))
+                    Text("Strumenti")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .foregroundColor(selectedMode == .tools ? 
+                                Color(MOYAColors.uiElements) : 
+                                Color(MOYAColors.uiElements.withAlphaComponent(0.6)))
+            }
+            
+            Spacer()
+        }
+        .padding(.vertical, 10)
+        .background(Color(MOYAColors.texture.withAlphaComponent(0.9)))
+        .cornerRadius(15)
     }
 }
