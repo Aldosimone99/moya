@@ -874,6 +874,126 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             }
         }
     }
+    
+    func openPhotoEditFromGallery(_ image: UIImage) {
+        // Cerca se questa è un'immagine modificata precedentemente
+        let identifier = checkIfPhotoWasEdited(image)
+        
+        let photoEditor = PhotoEditViewController(image: image, identifier: identifier)
+        
+        // Aggiungi un pulsante di ripristino se l'immagine è stata modificata precedentemente
+        if let photoId = identifier, canRestoreOriginal(photoId) {
+            photoEditor.showRestoreButton = true
+            photoEditor.onRestoreRequested = { [weak self] in
+                self?.restoreOriginalPhoto(withIdentifier: photoId)
+            }
+        }
+        
+        photoEditor.onImageEdited = { [weak self] editedImage in
+            // Gestisci l'immagine modificata
+            self?.refreshLatestPhotos()
+        }
+        
+        photoEditor.modalPresentationStyle = .fullScreen
+        present(photoEditor, animated: true)
+    }
+    
+    // Controlla se questa foto è stata modificata in precedenza
+    private func checkIfPhotoWasEdited(_ image: UIImage) -> String? {
+        // Implementazione semplificata: confrontare hash o dati dell'immagine con quelle salvate
+        // In una implementazione reale, potrebbe usare i metadati o un algoritmo di confronto immagini
+        let editedPhotos = UserDefaults.standard.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
+        
+        // Per ora restituiamo un esempio di identificatore
+        // Questo è un placeholder - in una implementazione reale dovresti usare
+        // un meccanismo per confrontare le immagini o i loro identificatori
+        return nil // Per ora sempre nil (implementazione vera da completare)
+    }
+    
+    private func canRestoreOriginal(_ identifier: String) -> Bool {
+        let fileManager = FileManager.default
+        guard let documentDirectory = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return false
+        }
+        
+        let originalImagesDirectory = documentDirectory.appendingPathComponent("OriginalImages")
+        let filePath = originalImagesDirectory.appendingPathComponent("\(identifier).jpg")
+        
+        return fileManager.fileExists(atPath: filePath.path)
+    }
+    
+    private func restoreOriginalPhoto(withIdentifier identifier: String) {
+        let fileManager = FileManager.default
+        guard let documentDirectory = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return
+        }
+        
+        let originalImagesDirectory = documentDirectory.appendingPathComponent("OriginalImages")
+        let filePath = originalImagesDirectory.appendingPathComponent("\(identifier).jpg")
+        
+        if fileManager.fileExists(atPath: filePath.path),
+           let originalImage = UIImage(contentsOfFile: filePath.path) {
+            // Salva l'immagine originale nella libreria foto
+            UIImageWriteToSavedPhotosAlbum(originalImage, nil, nil, nil)
+            
+            // Aggiorna l'UI
+            refreshLatestPhotos()
+            
+            // Mostra un messaggio di conferma
+            showToast(message: "Foto originale ripristinata")
+        }
+    }
+    
+    // MARK: - Helper Methods
+
+    // Add the missing refreshLatestPhotos method
+    private func refreshLatestPhotos() {
+        // Reload saved images data
+        loadSavedImages()
+        
+        // Update UI
+        DispatchQueue.main.async {
+            self.collectionView.reloadData()
+            
+            // Scroll to top if there are images
+            if !self.selectedImages.isEmpty {
+                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), 
+                                               at: .top,
+                                               animated: true)
+            }
+        }
+    }
+
+    // Add the missing showToast method
+    private func showToast(message: String) {
+        let toastLabel = UILabel()
+        toastLabel.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        toastLabel.textColor = UIColor.white
+        toastLabel.textAlignment = .center
+        toastLabel.font = UIFont.systemFont(ofSize: 16)
+        toastLabel.text = message
+        toastLabel.alpha = 0.0
+        toastLabel.layer.cornerRadius = 10
+        toastLabel.clipsToBounds = true
+        
+        let toastWidth: CGFloat = 250
+        let toastHeight: CGFloat = 40
+        let toastX = (view.frame.size.width - toastWidth) / 2
+        let toastY = view.frame.size.height - 150
+        
+        toastLabel.frame = CGRect(x: toastX, y: toastY, width: toastWidth, height: toastHeight)
+        view.addSubview(toastLabel)
+        
+        UIView.animate(withDuration: 0.5, delay: 0.0, options: .curveEaseOut, animations: {
+            toastLabel.alpha = 1.0
+        }, completion: { _ in
+            UIView.animate(withDuration: 0.5, delay: 1.5, options: .curveEaseIn, animations: {
+                toastLabel.alpha = 0.0
+            }, completion: { _ in
+                toastLabel.removeFromSuperview()
+            })
+        })
+    }
 }
 
 // Cella personalizzata per mostrare le immagini nella collezione

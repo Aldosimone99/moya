@@ -45,6 +45,7 @@
 		A56990682DD23FCF00459837 /* KodakGold200.cube in Resources */ = {isa = PBXBuildFile; fileRef = A56990672DD23FCF00459837 /* KodakGold200.cube */; };
 		A569906E2DD241E600459837 /* KodakPortra800.cube in Resources */ = {isa = PBXBuildFile; fileRef = A569906D2DD241E600459837 /* KodakPortra800.cube */; };
 		A56990702DD2426400459837 /* KodakPortra400.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A569906F2DD2426400459837 /* KodakPortra400.xmp */; };
+		A56990722DD2A25000459837 /* Kodak Ektar.cube in Resources */ = {isa = PBXBuildFile; fileRef = A56990712DD2A25000459837 /* Kodak Ektar.cube */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -106,6 +107,7 @@
 		A56990672DD23FCF00459837 /* KodakGold200.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakGold200.cube; sourceTree = "<group>"; };
 		A569906D2DD241E600459837 /* KodakPortra800.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakPortra800.cube; sourceTree = "<group>"; };
 		A569906F2DD2426400459837 /* KodakPortra400.xmp */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = KodakPortra400.xmp; sourceTree = "<group>"; };
+		A56990712DD2A25000459837 /* Kodak Ektar.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Kodak Ektar.cube"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -177,6 +179,7 @@
 				A56990032DC7ADB800459837 /* Kodak Ektar.xmp */,
 				A56990052DC7AE5B00459837 /* Ilford HP5.xmp */,
 				A56990072DC7BA4300459837 /* Film Base Preset.xmp */,
+				A56990712DD2A25000459837 /* Kodak Ektar.cube */,
 				A56990092DC7BAE500459837 /* CineStill400D.xmp */,
 				A569900A2DC7BAE500459837 /* CineStill800T.xmp */,
 				A569900B2DC7BAE500459837 /* CineStill800T2.xmp */,
@@ -346,6 +349,7 @@
 				A56990542DD23E9C00459837 /* LomoChrome MetropolisCold.xmp in Resources */,
 				A56990552DD23E9C00459837 /* CineStill800T2.xmp in Resources */,
 				A56990562DD23E9C00459837 /* CineStill400D.xmp in Resources */,
+				A56990722DD2A25000459837 /* Kodak Ektar.cube in Resources */,
 				A56990572DD23E9C00459837 /* Ilford SFX200.xmp in Resources */,
 				A56990582DD23E9C00459837 /* LomoChrome Metropolis.xmp in Resources */,
 				A56990592DD23E9C00459837 /* Ilford HP5.xmp in Resources */,

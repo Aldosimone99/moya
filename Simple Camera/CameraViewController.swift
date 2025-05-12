@@ -275,25 +275,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         cameraView.addGestureRecognizer(pan)
         self.exposurePanGesture = pan
 
-        // --- SPOSTA E RENDI ROTONDO IL BOTTONE "Carica Foto" con stile MOYA ---
-        let loadPhotoButtonDiameter: CGFloat = 60
-        let loadPhotoButtonY = view.bounds.height - loadPhotoButtonDiameter - 40
-        let loadPhotoButtonX: CGFloat = 20
-        let loadPhotoButton = UIButton(type: .system)
-        loadPhotoButton.frame = CGRect(x: loadPhotoButtonX, y: loadPhotoButtonY, width: loadPhotoButtonDiameter, height: loadPhotoButtonDiameter)
-        loadPhotoButton.backgroundColor = MOYAColors.uiElements
-        loadPhotoButton.setTitle("", for: .normal)
-        let photoIcon = UIImage(systemName: "photo.on.rectangle.angled", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .medium))
-        loadPhotoButton.setImage(photoIcon, for: .normal)
-        loadPhotoButton.tintColor = .white
-        loadPhotoButton.layer.cornerRadius = loadPhotoButtonDiameter / 2
-        // Aggiungi ombra per migliorare la visibilità
-        loadPhotoButton.layer.shadowColor = UIColor.black.cgColor
-        loadPhotoButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        loadPhotoButton.layer.shadowRadius = 4
-        loadPhotoButton.layer.shadowOpacity = 0.25
-        loadPhotoButton.addTarget(self, action: #selector(loadPhoto), for: .touchUpInside)
-        view.addSubview(loadPhotoButton)
+        // --- RIMUOVO IL PULSANTE CARICA FOTO ---
+        // let loadPhotoButtonDiameter: CGFloat = 60
+        // let loadPhotoButtonY = view.bounds.height - loadPhotoButtonDiameter - 40
+        // let loadPhotoButtonX: CGFloat = 20
+        // let loadPhotoButton = UIButton(type: .system)
+        // ...codice rimosso...
 
         // Bottone per salvare la foto con stile MOYA
         let savePhotoButton = UIButton(type: .system)
@@ -1102,16 +1089,40 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
         
         let finalCIImage: CIImage
-        if isApplyingLUT, 
-           let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp") {
+        if isApplyingLUT {
             // Log debug per filtro applicato
             if !isProcessingFrame {
                 isProcessingFrame = true
                 print("🎞️ Applicazione filtro dal vivo: \(currentXMP)")
             }
             
-            if let edits = filtersManager.parseXMP(from: xmpURL),
-               let filtered = filtersManager.applyEditsToCIImage(edits, ciImage: processedImage, currentXMP: currentXMP) {
+            // Verifica se si tratta del filtro KodakPortra800 per usare il CUBE
+            if currentXMP == "KodakPortra800" && KodakPortra800Filter.shared.isCUBEFileAvailable {
+                // Crea UIImage temporanea da processare con il filtro CUBE
+                if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent),
+                   let filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: UIImage(cgImage: cgImage)),
+                   let filteredCIImage = CIImage(image: filteredImage) {
+                    finalCIImage = filteredCIImage
+                } else {
+                    finalCIImage = processedImage
+                    print("❌ Impossibile applicare filtro CUBE KodakPortra800 all'immagine")
+                }
+            }
+            // Aggiungi caso per Kodak Ektar
+            else if currentXMP == "Kodak Ektar" && KodakEktarFilter.shared.isCUBEFileAvailable {
+                // Crea UIImage temporanea da processare con il filtro CUBE
+                if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent),
+                   let filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: UIImage(cgImage: cgImage)),
+                   let filteredCIImage = CIImage(image: filteredImage) {
+                    finalCIImage = filteredCIImage
+                } else {
+                    finalCIImage = processedImage
+                    print("❌ Impossibile applicare filtro CUBE Kodak Ektar all'immagine")
+                }
+            }
+            else if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
+                  let edits = filtersManager.parseXMP(from: xmpURL),
+                  let filtered = filtersManager.applyEditsToCIImage(edits, ciImage: processedImage, currentXMP: currentXMP) {
                 finalCIImage = filtered
             } else {
                 // Log di errore se il filtro non può essere applicato
@@ -1171,37 +1182,46 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
         
         guard let photoData = photo.fileDataRepresentation(),
-              let uiImage = UIImage(data: photoData),
-              let ciImage = CIImage(image: uiImage) else {
+              let uiImage = UIImage(data: photoData) else {
             print("❌ Errore convertendo la foto")
             return
         }
         
-        var finalCIImage: CIImage = ciImage
+        var finalImage = uiImage
 
-        if isApplyingLUT,
-           let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
-           let edits = parseXMP(from: xmpURL),
-           let filtered = applyEditsToCIImage(edits, ciImage: ciImage) {
-            finalCIImage = filtered
-        }
-
-        if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
-            // Salva la foto in portrait (verticale)
-            let finalUIImage = UIImage(cgImage: cgImage, scale: 1.0, orientation: .right)
-            
-            // Salva nella galleria del dispositivo
-            UIImageWriteToSavedPhotosAlbum(finalUIImage, nil, nil, nil)
-            
-            // Invia l'immagine al delegato (HomeViewController) per mostrarla anche nella home
-            DispatchQueue.main.async {
-                self.delegate?.didCaptureImage(finalUIImage)
+        if isApplyingLUT {
+            // Verifica se si tratta del filtro KodakPortra800 per usare il CUBE
+            if currentXMP == "KodakPortra800" && KodakPortra800Filter.shared.isCUBEFileAvailable {
+                if let filtered = KodakPortra800Filter.shared.applyKodakPortra800(to: uiImage) {
+                    finalImage = filtered
+                }
             }
-            
-            print("✅ Foto salvata!")
-        } else {
-            print("❌ Impossibile creare immagine finale")
+            // Aggiungi caso per Kodak Ektar
+            else if currentXMP == "Kodak Ektar" && KodakEktarFilter.shared.isCUBEFileAvailable {
+                if let filtered = KodakEktarFilter.shared.applyKodakEktar(to: uiImage) {
+                    finalImage = filtered
+                }
+            }
+            else if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
+                    let edits = parseXMP(from: xmpURL),
+                    let filtered = applyEditsToCIImage(edits, ciImage: CIImage(image: uiImage)!),
+                   let cgImage = ciContext.createCGImage(filtered, from: filtered.extent) {
+                finalImage = UIImage(cgImage: cgImage)
+            }
         }
+
+        // Salva la foto in portrait (verticale)
+        let finalUIImage = UIImage(cgImage: finalImage.cgImage!, scale: 1.0, orientation: .right)
+        
+        // Salva nella galleria del dispositivo
+        UIImageWriteToSavedPhotosAlbum(finalUIImage, nil, nil, nil)
+        
+        // Invia l'immagine al delegato (HomeViewController) per mostrarla anche nella home
+        DispatchQueue.main.async {
+            self.delegate?.didCaptureImage(finalUIImage)
+        }
+        
+        print("✅ Foto salvata!")
     }
     
     @objc func handleTapToFocus(_ gesture: UITapGestureRecognizer) {
@@ -1372,17 +1392,28 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     @objc func showFilterBar() {
         filtersBarHostingController?.view.isHidden = false
         view.bringSubviewToFront(filtersBarHostingController!.view)
+        
+        // Nascondi i bottoni zoom quando la barra filtri è visibile
+        for button in zoomButtons {
+            button.isHidden = true
+        }
     }
 
     @objc func hideFilterBar() {
         filtersBarHostingController?.view.isHidden = true
+        
+        // Mostra di nuovo i bottoni zoom quando la barra filtri è nascosta
+        for button in zoomButtons {
+            button.isHidden = false
+        }
     }
 
     @objc func toggleFilterBar() {
         guard let filterBar = filtersBarHostingController?.view else { return }
-        filterBar.isHidden.toggle()
-        if !filterBar.isHidden {
-            view.bringSubviewToFront(filterBar)
+        if (filterBar.isHidden) {
+            showFilterBar()
+        } else {
+            hideFilterBar()
         }
     }
 
@@ -1689,15 +1720,27 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             currentXMP = selectedFilter
             isApplyingLUT = true
             
-            // Verifica l'esistenza del file XMP
-            if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp") {
+            // Verifica se è KodakPortra800 e se il file CUBE è disponibile
+            if selectedFilter == "KodakPortra800" && KodakPortra800Filter.shared.isCUBEFileAvailable {
+                print("✅ File CUBE KodakPortra800 trovato e verrà utilizzato")
+            }
+            // Verifica se è KodakGold200 e se il file CUBE è disponibile
+            else if selectedFilter == "KodakGold200" && KodakGoldFilter.shared.isCUBEFileAvailable {
+                print("✅ File CUBE KodakGold200 trovato e caricato")
+            }
+            // Aggiungi verifica per Kodak Ektar
+            else if selectedFilter == "Kodak Ektar" && KodakEktarFilter.shared.isCUBEFileAvailable {
+                print("✅ File CUBE Kodak Ektar trovato e caricato")
+            }
+            // In caso contrario, verifica l'esistenza del file XMP
+            else if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp") {
                 print("✅ File XMP trovato: \(xmpURL.lastPathComponent)")
             } else {
                 print("❌ File XMP non trovato: \(currentXMP).xmp")
             }
         }
         
-        print("🔄 Filtro XMP selezionato: \(isApplyingLUT ? currentXMP : "nessuno")")
+        print("🔄 Filtro selezionato: \(isApplyingLUT ? currentXMP : "nessuno")")
         
         // Forza refresh della preview
         if let connection = videoOutput?.connection(with: .video) {

@@ -77,6 +77,14 @@ class PhotoEditViewController: UIViewController {
     private var filterDebugView: UITextView?
     private var isDebugViewVisible = true // Imposta su false per la produzione
     
+    // Aggiungi proprietà per l'identificatore univoco della foto
+    private var photoIdentifier: String?
+    
+    // Proprietà per il pulsante di ripristino
+    var showRestoreButton = false
+    var onRestoreRequested: (() -> Void)?
+    private var restoreButton: UIButton?
+    
     // MARK: - Initialization
     
     init(image: UIImage) {
@@ -109,6 +117,12 @@ class PhotoEditViewController: UIViewController {
     
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+    
+    // Nuovo metodo per l'inizializzazione con foto ed identificatore
+    convenience init(image: UIImage, identifier: String?) {
+        self.init(image: image)
+        self.photoIdentifier = identifier
     }
     
     // MARK: - Lifecycle
@@ -186,6 +200,29 @@ class PhotoEditViewController: UIViewController {
             applyButton.widthAnchor.constraint(equalToConstant: 120),
             applyButton.heightAnchor.constraint(equalToConstant: 44)
         ])
+        
+        // Aggiungi il pulsante di ripristino se richiesto
+        if showRestoreButton {
+            restoreButton = UIButton(type: .system)
+            restoreButton?.setTitle("Ripristina originale", for: .normal)
+            restoreButton?.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
+            restoreButton?.setTitleColor(.white, for: .normal)
+            restoreButton?.backgroundColor = UIColor.systemRed
+            restoreButton?.layer.cornerRadius = 10
+            restoreButton?.addTarget(self, action: #selector(restoreButtonTapped), for: .touchUpInside)
+            restoreButton?.translatesAutoresizingMaskIntoConstraints = false
+            
+            if let restoreButton = restoreButton {
+                view.addSubview(restoreButton)
+                
+                NSLayoutConstraint.activate([
+                    restoreButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                    restoreButton.bottomAnchor.constraint(equalTo: applyButton.topAnchor, constant: -10),
+                    restoreButton.widthAnchor.constraint(equalToConstant: 200),
+                    restoreButton.heightAnchor.constraint(equalToConstant: 40)
+                ])
+            }
+        }
     }
 
     private func setupImageView() {
@@ -362,7 +399,13 @@ class PhotoEditViewController: UIViewController {
     
     private func setupFiltersBar() {
         // Usa solo filtri disponibili (no XMP)
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra800"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra800", "Kodak Ektar"]
+        
+        // DEBUG: Verifica disponibilità dei filtri CUBE
+        print("🧪 DEBUG disponibilità filtri:")
+        print("- KodakGold200: \(KodakGoldFilter.shared.isCUBEFileAvailable)")
+        print("- KodakPortra800: \(KodakPortra800Filter.shared.isCUBEFileAvailable)")
+        print("- Kodak Ektar: \(KodakEktarFilter.shared.isCUBEFileAvailable)")
         
         // Crea anteprime
         var filterPreviews: [UIImage] = [originalImage] // Prima immagine: originale
@@ -734,11 +777,20 @@ class PhotoEditViewController: UIViewController {
     
     private func applyFilter(at index: Int) {
         selectedFilterIndex = index
-        let filterName = availableFilters[index]
+        
+        // Ottieni il filtro selezionato dall'array usato nella UI della barra filtri
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra800", "Kodak Ektar"]
+        
+        // Assicuriamoci che l'indice sia valido
+        guard index < availableFiltersNoXMP.count else {
+            print("❌ Indice filtro non valido: \(index)")
+            return
+        }
+        
+        let filterName = availableFiltersNoXMP[index]
         
         // Aggiungi log di debug
         print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
-        print("🧩 Filtri disponibili: \(availableFilters)")
         
         if filterName == "Nessun filtro" {
             // Ripristina l'immagine originale senza filtri
@@ -847,6 +899,57 @@ class PhotoEditViewController: UIViewController {
                     }
                 }
             }
+        } else if filterName == "Kodak Ektar" && KodakEktarFilter.shared.isCUBEFileAvailable {
+            // Utilizzo del filtro Kodak Ektar con file CUBE
+            
+            // Mostra un indicatore di caricamento
+            let loadingView = showLoadingIndicator()
+            
+            // Log aggiuntivo per debug
+            print("🎞️ Inizio applicazione filtro Kodak Ektar...")
+            print("✅ File CUBE disponibile: \(KodakEktarFilter.shared.isCUBEFileAvailable)")
+            
+            // Applica il filtro in background
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else {
+                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
+                    return
+                }
+                
+                // Applica il filtro CUBE Kodak Ektar
+                if let filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage) {
+                    // Applica grana aggiuntiva se necessario
+                    let finalImage = self.grainAmountValue > 0 
+                        ? KodakEktarFilter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
+                        : filteredImage
+                    
+                    // Torna al thread principale per aggiornare l'UI
+                    DispatchQueue.main.async {
+                        // Aggiorna l'immagine visualizzata
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
+                        self.currentXMP = filterName
+                        
+                        // Rimuovi l'indicatore di caricamento
+                        loadingView.removeFromSuperview()
+                        
+                        // Fornisci feedback aptico
+                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                        generator.impactOccurred()
+                        
+                        // Aggiorna la vista di debug con i parametri del filtro
+                        self.updateFilterDebugInfo("Kodak Ektar (CUBE)\n\nUtilizzato il file LUT direttamente")
+                        
+                        print("✅ Filtro Kodak Ektar da CUBE applicato con successo")
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        loadingView.removeFromSuperview()
+                        self.showToast(message: "Impossibile applicare il filtro Kodak Ektar")
+                        print("❌ Filtro CUBE Kodak Ektar fallito")
+                    }
+                }
+            }
         } else {
             // Per tutti gli altri filtri, mostra un messaggio che informa che sono temporaneamente non disponibili
             showToast(message: "Filtro temporaneamente non disponibile")
@@ -865,20 +968,75 @@ class PhotoEditViewController: UIViewController {
         let loadingIndicator = showLoadingIndicator()
         
         // Crea una copia dell'immagine per evitare problemi di riferimento
-        // L'immagine verrà salvata anche se il controller verrà chiuso
         let finalImage = self.currentImage.copy() as! UIImage
         
         // Esegui il salvataggio in background per evitare blocchi UI
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            
+            // Genera un identificatore univoco se non esiste
+            let identifier = self.photoIdentifier ?? UUID().uuidString
+            
+            // Salva l'immagine originale in Documents directory se non è già salvata
+            self.saveOriginalImage(self.originalImage, withIdentifier: identifier)
+            
+            // Salva i metadati per collegare la foto modificata all'originale
+            self.saveEditMetadata(identifier: identifier)
+            
             // Callback per notificare l'immagine modificata
             DispatchQueue.main.async {
                 loadingIndicator.removeFromSuperview()
-                self?.showSaveSuccessToast {
-                    self?.onImageEdited?(finalImage)
-                    self?.dismiss(animated: true, completion: nil)
+                self.showSaveSuccessToast {
+                    self.onImageEdited?(finalImage)
+                    self.dismiss(animated: true, completion: nil)
                 }
             }
         }
+    }
+    
+    // Salva l'immagine originale per poterla recuperare in futuro
+    private func saveOriginalImage(_ image: UIImage, withIdentifier identifier: String) {
+        let fileManager = FileManager.default
+        guard let documentDirectory = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return
+        }
+        
+        let originalImagesDirectory = documentDirectory.appendingPathComponent("OriginalImages")
+        
+        // Crea la directory se non esiste
+        if (!fileManager.fileExists(atPath: originalImagesDirectory.path)) {
+            try? fileManager.createDirectory(at: originalImagesDirectory, withIntermediateDirectories: true)
+        }
+        
+        // Percorso del file per l'immagine originale
+        let filePath = originalImagesDirectory.appendingPathComponent("\(identifier).jpg")
+        
+        // Salva solo se il file non esiste già
+        if (!fileManager.fileExists(atPath: filePath.path)) {
+            if let imageData = image.jpegData(compressionQuality: 0.95) {
+                try? imageData.write(to: filePath)
+                print("✅ Immagine originale salvata: \(filePath.lastPathComponent)")
+            }
+        }
+    }
+    
+    // Salva i metadati dell'editing per collegare la foto modificata all'originale
+    private func saveEditMetadata(identifier: String) {
+        let defaults = UserDefaults.standard
+        var editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
+        
+        // Aggiorna o crea i metadati della foto
+        editedPhotos[identifier] = [
+            "date": Date().timeIntervalSince1970,
+            "filter": currentXMP,
+            "exposure": exposureValue,
+            "contrast": contrastValue,
+            "saturation": saturationValue,
+            "sharpness": sharpnessValue,
+            "grain": grainAmountValue
+        ]
+        
+        defaults.set(editedPhotos, forKey: "EditedPhotos")
     }
     
     // MARK: - UI Feedback Helpers
@@ -1157,6 +1315,23 @@ class PhotoEditViewController: UIViewController {
         
         return "\(name): \(value)\n"
     }
+    
+    @objc private func restoreButtonTapped() {
+        // Mostra un alert di conferma
+        let alert = UIAlertController(
+            title: "Ripristina originale",
+            message: "Sei sicuro di voler ripristinare la foto originale? Questa azione non può essere annullata.",
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Ripristina", style: .destructive) { [weak self] _ in
+            self?.onRestoreRequested?()
+            self?.dismiss(animated: true)
+        })
+        
+        present(alert, animated: true)
+    }
 }
 
 // MARK: - FiltersBarView
@@ -1403,13 +1578,7 @@ struct ToolsBarView: View {
                 get: { self.exposureValue },
                 set: { newValue in 
                     self.exposureValue = newValue
-                    
-                    // Only send updates if we're not updating too frequently
-                    let now = Date()
-                    if now.timeIntervalSince(self.lastUpdateTime) >= self.updateThreshold {
-                        self.lastUpdateTime = now
-                        self.onExposureChanged(newValue)
-                    }
+                    self.onExposureChanged(newValue)
                 }
             )
         case .contrast:
@@ -1417,12 +1586,7 @@ struct ToolsBarView: View {
                 get: { self.contrastValue },
                 set: { newValue in 
                     self.contrastValue = newValue
-                    
-                    let now = Date()
-                    if now.timeIntervalSince(self.lastUpdateTime) >= self.updateThreshold {
-                        self.lastUpdateTime = now
-                        self.onContrastChanged(newValue)
-                    }
+                    self.onContrastChanged(newValue)
                 }
             )
         case .saturation:
@@ -1430,12 +1594,7 @@ struct ToolsBarView: View {
                 get: { self.saturationValue },
                 set: { newValue in 
                     self.saturationValue = newValue
-                    
-                    let now = Date()
-                    if now.timeIntervalSince(self.lastUpdateTime) >= self.updateThreshold {
-                        self.lastUpdateTime = now
-                        self.onSaturationChanged(newValue)
-                    }
+                    self.onSaturationChanged(newValue)
                 }
             )
         case .sharpness:
@@ -1443,12 +1602,7 @@ struct ToolsBarView: View {
                 get: { self.sharpnessValue },
                 set: { newValue in 
                     self.sharpnessValue = newValue
-                    
-                    let now = Date()
-                    if now.timeIntervalSince(self.lastUpdateTime) >= self.updateThreshold {
-                        self.lastUpdateTime = now
-                        self.onSharpnessChanged(newValue)
-                    }
+                    self.onSharpnessChanged(newValue)
                 }
             )
         case .grain:
@@ -1456,12 +1610,7 @@ struct ToolsBarView: View {
                 get: { self.grainValue },
                 set: { newValue in 
                     self.grainValue = newValue
-                    
-                    let now = Date()
-                    if now.timeIntervalSince(self.lastUpdateTime) >= self.updateThreshold {
-                        self.lastUpdateTime = now
-                        self.onGrainChanged(newValue)
-                    }
+                    self.onGrainChanged(newValue)
                 }
             )
         }
