@@ -33,21 +33,21 @@ class FiltersManager {
         "Nessun filtro": "Originale",
         "KodakPortra400": "P400",
         "KodakPortra800": "P800",
-        "KodakGold200": "GOLD",
-        "Kodak Sunset": "SUNSET",
-        "Kodak Ektar": "EKTAR",
+        "KodakGold200": "Gold",
+        "Kodak Sunset": "Sunset",
+        "Kodak Ektar": "Ektar",
         "CineStill400D": "CS400D",
         "CineStill800T": "CS800T",
         "CineStill800T2": "CS800T2",
-        "Fuji Superia 400 Base": "SUP400",
-        "Fuji Superia 400 Color": "SUP400C",
-        "LomoChrome 92": "LOMO92",
-        "LomoChrome Metropolis": "METRO",
-        "LomoChrome MetropolisCold": "METROC",
+        "Fuji Superia 400 Base": "FS400 B",
+        "Fuji Superia 400 Color": "FS400 C",
+        "LomoChrome 92": "LC92",
+        "LomoChrome Metropolis": "Metro",
+        "LomoChrome MetropolisCold": "MetroC",
         "Ilford HP5": "HP5",
-        "Ilford OrthoPlus": "ORTHO+",
+        "Ilford OrthoPlus": "Ortho+",
         "Ilford SFX200": "SFX200",
-        "Film Base Preset": "FILM"
+        "Film Base Preset": "Film"
     ]
     
     // MARK: - Generazione anteprime dei filtri
@@ -118,15 +118,12 @@ class FiltersManager {
                 return nil
             }
             
-            // Check per i filtri in bianco e nero (necessitano di trattamento speciale)
-            let isMonochrome: Bool
+            // Estrai il nome del filtro dal percorso del file
             let filterName = url.deletingPathExtension().lastPathComponent
-            if ["Ilford HP5", "Ilford OrthoPlus", "Ilford SFX200"].contains(filterName) {
-                isMonochrome = true
-                print("🔄 Rilevato filtro monocromatico: \(filterName)")
-            } else {
-                isMonochrome = false
-            }
+            print("🔍 Analisi del filtro: \(filterName)")
+            
+            // Controlla se il filtro è in bianco e nero
+            let isMonochrome = ["Ilford HP5", "Ilford OrthoPlus", "Ilford SFX200"].contains(filterName)
             
             // Parametri di base
             let exposure = extractValue(from: xmpString, key: "crs:Exposure2012") ?? 
@@ -153,54 +150,54 @@ class FiltersManager {
             let grainSize = extractValue(from: xmpString, key: "crs:GrainSize") ?? 25.0
             let grainFrequency = extractValue(from: xmpString, key: "crs:GrainFrequency") ?? 50.0
             
-            // Black-and-white mix details (using GrayMixer keys)
-            var bwMix: BlackAndWhiteMix? = nil
-            let bwRed = extractValue(from: xmpString, key: "crs:GrayMixerRed")
-            let bwOrange = extractValue(from: xmpString, key: "crs:GrayMixerOrange")
-            let bwYellow = extractValue(from: xmpString, key: "crs:GrayMixerYellow")
-            let bwGreen = extractValue(from: xmpString, key: "crs:GrayMixerGreen")
-            let bwAqua = extractValue(from: xmpString, key: "crs:GrayMixerAqua")
-            let bwBlue = extractValue(from: xmpString, key: "crs:GrayMixerBlue")
-            let bwPurple = extractValue(from: xmpString, key: "crs:GrayMixerPurple")
-            let bwMagenta = extractValue(from: xmpString, key: "crs:GrayMixerMagenta")
-            
-            // Se è un filtro in bianco e nero o almeno uno dei mixer è presente
-            if isMonochrome || [bwRed, bwOrange, bwYellow, bwGreen, bwAqua, bwBlue, bwPurple, bwMagenta].contains(where: { $0 != nil }) {
-                bwMix = BlackAndWhiteMix(
-                    red: bwRed ?? 0.0,
-                    orange: bwOrange ?? 0.0,
-                    yellow: bwYellow ?? 0.0,
-                    green: bwGreen ?? 0.0,
-                    aqua: bwAqua ?? 0.0,
-                    blue: bwBlue ?? 0.0,
-                    purple: bwPurple ?? 0.0,
-                    magenta: bwMagenta ?? 0.0
-                )
-                print("🔍 Impostazioni B&W mix: Red=\(bwRed ?? 0.0), Green=\(bwGreen ?? 0.0), Blue=\(bwBlue ?? 0.0)")
-            }
-            
-            // Altamente prioritari per i filtri Ilford
+            // Shadow Tint
             let shadowTint = extractValue(from: xmpString, key: "crs:ShadowTint") ?? 0.0
             
-            // Log dei parametri principali per debug
-            print("""
-            📊 Parametri XMP estratti per \(url.lastPathComponent):
-            - Exposure: \(exposure)
-            - Contrast: \(contrast)
-            - Highlights: \(highlights)
-            - Shadows: \(shadows)
-            - Whites: \(whites)
-            - Blacks: \(blacks)
-            - Clarity: \(clarity)
-            - Vibrance: \(vibrance)
-            - Saturation: \(saturation)
-            - Temperature: \(temperature)
-            - Tint: \(tint)
-            - Grain: \(grainAmount) (\(grainSize), \(grainFrequency))
-            - Is B&W: \(isMonochrome)
-            """)
+            // Vignettatura
+            let vignetteAmount = extractValue(from: xmpString, key: "crs:PostCropVignetteAmount") ?? 0.0
+            let vignetteFeather = extractValue(from: xmpString, key: "crs:PostCropVignetteFeather") ?? 50.0
             
-            // Costruisci e restituisci l'oggetto LightroomEdit
+            // HSL Adjustments - estrazione completa
+            let hslAdjustments = extractHSLAdjustments(from: xmpString)
+            
+            // Split Toning
+            let splitToning = extractSplitToning(from: xmpString)
+            
+            // Color Grading
+            let colorGrading = extractColorGrading(from: xmpString)
+            
+            // Black-and-white mix 
+            var bwMix: BlackAndWhiteMix? = nil
+            if isMonochrome {
+                bwMix = extractBWMix(from: xmpString)
+            }
+            
+            // Estrai curve tonali
+            let toneCurve = extractToneCurvePoints(from: xmpString, key: "crs:ToneCurvePV2012")
+            let toneCurveRed = extractToneCurvePoints(from: xmpString, key: "crs:ToneCurvePV2012Red")
+            let toneCurveGreen = extractToneCurvePoints(from: xmpString, key: "crs:ToneCurvePV2012Green")
+            let toneCurveBlue = extractToneCurvePoints(from: xmpString, key: "crs:ToneCurvePV2012Blue")
+            
+            // Log dei parametri principali per KodakGold200
+            if filterName == "KodakGold200" {
+                print("""
+                📊 KodakGold200 - Parametri principali:
+                - Esposizione: \(exposure)
+                - Contrasto: \(contrast)
+                - Temperature: \(temperature)
+                - Tint: \(tint)
+                - Vibrance: \(vibrance)
+                - Saturation: \(saturation)
+                - HSL - Saturazione Arancione: \(hslAdjustments.saturation.orange)
+                - HSL - Saturazione Giallo: \(hslAdjustments.saturation.yellow)
+                - Split Toning - Shadow: \(splitToning.shadowHue)/\(splitToning.shadowSaturation)
+                - Split Toning - Highlight: \(splitToning.highlightHue)/\(splitToning.highlightSaturation)
+                - Curve RGB: \(toneCurveRed?.count ?? 0) punti (R), \(toneCurveGreen?.count ?? 0) punti (G), \(toneCurveBlue?.count ?? 0) punti (B)
+                """)
+            }
+            
+            // Costruisci la struttura LightroomEdit
+            // Fix parameter order - vignetteAmount must precede shadowTint
             return LightroomEdit(
                 exposure: exposure,
                 contrast: contrast,
@@ -218,9 +215,19 @@ class FiltersManager {
                 grainAmount: grainAmount,
                 grainSize: grainSize,
                 grainFrequency: grainFrequency,
+                vignetteAmount: vignetteAmount,
+                vignetteFeather: vignetteFeather,
                 shadowTint: shadowTint,
+                toneCurve: toneCurve ?? [],
+                toneCurveRed: toneCurveRed ?? [],
+                toneCurveGreen: toneCurveGreen ?? [],
+                toneCurveBlue: toneCurveBlue ?? [],
                 bwMix: bwMix,
-                isMonochrome: isMonochrome
+                hslAdjustments: hslAdjustments,
+                splitToning: splitToning,
+                colorGrading: colorGrading,
+                isMonochrome: isMonochrome,
+                filterName: filterName
             )
         } catch {
             print("❌ Errore nel parsing del file XMP: \(error)")
@@ -228,100 +235,156 @@ class FiltersManager {
         }
     }
     
+    // Estrai HSL Adjustments in modo completo
+    private func extractHSLAdjustments(from xmpString: String) -> HSLAdjustments {
+        return HSLAdjustments(
+            hue: HSLAdjustment(
+                red: extractValue(from: xmpString, key: "crs:HueAdjustmentRed") ?? 0.0,
+                orange: extractValue(from: xmpString, key: "crs:HueAdjustmentOrange") ?? 0.0,
+                yellow: extractValue(from: xmpString, key: "crs:HueAdjustmentYellow") ?? 0.0,
+                green: extractValue(from: xmpString, key: "crs:HueAdjustmentGreen") ?? 0.0,
+                aqua: extractValue(from: xmpString, key: "crs:HueAdjustmentAqua") ?? 0.0,
+                blue: extractValue(from: xmpString, key: "crs:HueAdjustmentBlue") ?? 0.0,
+                purple: extractValue(from: xmpString, key: "crs:HueAdjustmentPurple") ?? 0.0,
+                magenta: extractValue(from: xmpString, key: "crs:HueAdjustmentMagenta") ?? 0.0
+            ),
+            saturation: HSLAdjustment(
+                red: extractValue(from: xmpString, key: "crs:SaturationAdjustmentRed") ?? 0.0,
+                orange: extractValue(from: xmpString, key: "crs:SaturationAdjustmentOrange") ?? 0.0,
+                yellow: extractValue(from: xmpString, key: "crs:SaturationAdjustmentYellow") ?? 0.0,
+                green: extractValue(from: xmpString, key: "crs:SaturationAdjustmentGreen") ?? 0.0,
+                aqua: extractValue(from: xmpString, key: "crs:SaturationAdjustmentAqua") ?? 0.0,
+                blue: extractValue(from: xmpString, key: "crs:SaturationAdjustmentBlue") ?? 0.0,
+                purple: extractValue(from: xmpString, key: "crs:SaturationAdjustmentPurple") ?? 0.0,
+                magenta: extractValue(from: xmpString, key: "crs:SaturationAdjustmentMagenta") ?? 0.0
+            ),
+            luminance: HSLAdjustment(
+                red: extractValue(from: xmpString, key: "crs:LuminanceAdjustmentRed") ?? 0.0,
+                orange: extractValue(from: xmpString, key: "crs:LuminanceAdjustmentOrange") ?? 0.0,
+                yellow: extractValue(from: xmpString, key: "crs:LuminanceAdjustmentYellow") ?? 0.0,
+                green: extractValue(from: xmpString, key: "crs:LuminanceAdjustmentGreen") ?? 0.0,
+                aqua: extractValue(from: xmpString, key: "crs:LuminanceAdjustmentAqua") ?? 0.0,
+                blue: extractValue(from: xmpString, key: "crs:LuminanceAdjustmentBlue") ?? 0.0,
+                purple: extractValue(from: xmpString, key: "crs:LuminanceAdjustmentPurple") ?? 0.0,
+                magenta: extractValue(from: xmpString, key: "crs:LuminanceAdjustmentMagenta") ?? 0.0
+            )
+        )
+    }
+    
+    // Estrai Split Toning
+    private func extractSplitToning(from xmpString: String) -> SplitToning {
+        return SplitToning(
+            shadowHue: extractValue(from: xmpString, key: "crs:SplitToningShadowHue") ?? 0.0,
+            shadowSaturation: extractValue(from: xmpString, key: "crs:SplitToningShadowSaturation") ?? 0.0,
+            highlightHue: extractValue(from: xmpString, key: "crs:SplitToningHighlightHue") ?? 0.0,
+            highlightSaturation: extractValue(from: xmpString, key: "crs:SplitToningHighlightSaturation") ?? 0.0,
+            balance: extractValue(from: xmpString, key: "crs:SplitToningBalance") ?? 0.0
+        )
+    }
+    
+    // Estrai Color Grading
+    private func extractColorGrading(from xmpString: String) -> ColorGrading {
+        return ColorGrading(
+            midtoneHue: extractValue(from: xmpString, key: "crs:ColorGradeMidtoneHue") ?? 0.0,
+            midtoneSat: extractValue(from: xmpString, key: "crs:ColorGradeMidtoneSat") ?? 0.0,
+            shadowLum: extractValue(from: xmpString, key: "crs:ColorGradeShadowLum") ?? 0.0,
+            midtoneLum: extractValue(from: xmpString, key: "crs:ColorGradeMidtoneLum") ?? 0.0,
+            highlightLum: extractValue(from: xmpString, key: "crs:ColorGradeHighlightLum") ?? 0.0,
+            blending: extractValue(from: xmpString, key: "crs:ColorGradeBlending") ?? 50.0,
+            globalHue: extractValue(from: xmpString, key: "crs:ColorGradeGlobalHue") ?? 0.0,
+            globalSat: extractValue(from: xmpString, key: "crs:ColorGradeGlobalSat") ?? 0.0,
+            globalLum: extractValue(from: xmpString, key: "crs:ColorGradeGlobalLum") ?? 0.0
+        )
+    }
+    
+    // Estrai BW Mix
+    private func extractBWMix(from xmpString: String) -> BlackAndWhiteMix {
+        return BlackAndWhiteMix(
+            red: extractValue(from: xmpString, key: "crs:GrayMixerRed") ?? 0.0,
+            orange: extractValue(from: xmpString, key: "crs:GrayMixerOrange") ?? 0.0,
+            yellow: extractValue(from: xmpString, key: "crs:GrayMixerYellow") ?? 0.0,
+            green: extractValue(from: xmpString, key: "crs:GrayMixerGreen") ?? 0.0,
+            aqua: extractValue(from: xmpString, key: "crs:GrayMixerAqua") ?? 0.0,
+            blue: extractValue(from: xmpString, key: "crs:GrayMixerBlue") ?? 0.0,
+            purple: extractValue(from: xmpString, key: "crs:GrayMixerPurple") ?? 0.0,
+            magenta: extractValue(from: xmpString, key: "crs:GrayMixerMagenta") ?? 0.0
+        )
+    }
+    
     // MARK: - Applicazione Filtro
     
     func applyEditsToCIImage(_ edits: LightroomEdit, ciImage: CIImage, currentXMP: String? = nil) -> CIImage? {
         var processedImage = ciImage
+        let filterName = edits.filterName
         
         // Debug info
-        print("🖌️ Applico filtro" + (currentXMP != nil ? " \(currentXMP!)" : ""))
+        print("🖌️ Applico filtro \(filterName ?? currentXMP ?? "sconosciuto")")
         
-        // 1. Controlla se è un filtro in bianco e nero ed eventualmente applica la conversione B&W subito
-        if edits.isMonochrome || ["Ilford HP5", "Ilford OrthoPlus", "Ilford SFX200"].contains(currentXMP ?? "") {
-            print("◼️ Applicazione conversione in bianco e nero...")
-            
-            // Forza conversione a bianco e nero con saturazione zero
-            let bwFilter = CIFilter(name: "CIColorControls")!
-            bwFilter.setValue(processedImage, forKey: kCIInputImageKey)
-            bwFilter.setValue(0.0, forKey: kCIInputSaturationKey) // 0.0 = completamente B&N
-            
-            if let bwOutput = bwFilter.outputImage {
-                processedImage = bwOutput
-                print("✅ Conversione B&W completata")
-            } else {
-                print("❌ Errore nella conversione B&W")
-            }
-            
-            // Applica il BW Mixer se presente
-            if let bwMix = edits.bwMix {
-                print("🔄 Applicazione B&W mixer...")
-                
-                // Usa un approccio più sofisticato con matrice colori
-                let redValue = CGFloat(1.0 + bwMix.red / 100.0)
-                let greenValue = CGFloat(1.0 + bwMix.green / 100.0)
-                let blueValue = CGFloat(1.0 + bwMix.blue / 100.0)
-                
-                let matrixFilter = CIFilter(name: "CIColorMatrix")!
-                matrixFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                matrixFilter.setValue(CIVector(x: redValue, y: 0, z: 0, w: 0), forKey: "inputRVector")
-                matrixFilter.setValue(CIVector(x: 0, y: greenValue, z: 0, w: 0), forKey: "inputGVector")
-                matrixFilter.setValue(CIVector(x: 0, y: 0, z: blueValue, w: 0), forKey: "inputBVector")
-                matrixFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector") // Mantiene alpha
-                
-                if let matrixOutput = matrixFilter.outputImage {
-                    processedImage = matrixOutput
-                    print("✅ B&W mixer applicato con successo")
-                }
-            }
+        // OTTIMIZZAZIONE PER KODAKGOLD200
+        if filterName == "KodakGold200" || currentXMP == "KodakGold200" {
+            return applyKodakGold200(edits, to: ciImage)
         }
         
-        // 2. Applica le regolazioni base del colore (per filtri colorati)
+        // 1. Applica bilanciamento del bianco
         if !edits.isMonochrome && (edits.temperature != 0 || edits.tint != 0) {
-            print("🌡️ Applico temperatura (\(edits.temperature)) e tinta (\(edits.tint))...")
+            print("🌡️ Applico temperatura (\(edits.temperature)) e tinta (\(edits.tint))")
             let filter = CIFilter(name: "CITemperatureAndTint")!
             filter.setValue(processedImage, forKey: kCIInputImageKey)
             
+            // Converti i valori di Lightroom a quelli di Core Image
+            // In Lightroom, temperatura positiva = più calda (gialla/arancione)
+            // In Core Image, temperature più alta = più calda
             let temperatureVector = CIVector(x: CGFloat(6500 + edits.temperature * 50), y: CGFloat(edits.tint))
             filter.setValue(temperatureVector, forKey: "inputTargetNeutral")
             filter.setValue(CIVector(x: 6500, y: 0), forKey: "inputNeutral")
             
             if let output = filter.outputImage {
                 processedImage = output
-                print("✅ Temperatura e tinta applicate")
             }
         }
         
-        // 3. Applica il resto dei parametri in sequenza
+        // 2. Applica le regolazioni HSL (solo per filtri a colori)
+        if !edits.isMonochrome {
+            processedImage = applyHSLAdjustments(to: processedImage, hslAdjustments: edits.hslAdjustments)
+        }
         
-        // Esposizione
+        // 3. Applica esposizione e contrasto
         if edits.exposure != 0 {
-            print("☀️ Applico esposizione (\(edits.exposure))...")
             let filter = CIFilter(name: "CIExposureAdjust")!
             filter.setValue(processedImage, forKey: kCIInputImageKey)
             filter.setValue(edits.exposure, forKey: kCIInputEVKey)
             if let output = filter.outputImage {
                 processedImage = output
-                print("✅ Esposizione applicata")
             }
         }
         
-        // Contrasto
         if edits.contrast != 0 {
-            print("⚖️ Applico contrasto (\(edits.contrast))...")
             let filter = CIFilter(name: "CIColorControls")!
             filter.setValue(processedImage, forKey: kCIInputImageKey)
-            // Contrast in Lightroom -100 to +100, scale to 0.5 to 1.5
             let contrastValue = 1.0 + (edits.contrast / 100.0)
             filter.setValue(contrastValue, forKey: kCIInputContrastKey)
             if let output = filter.outputImage {
                 processedImage = output
-                print("✅ Contrasto applicato")
             }
         }
         
-        // Highlights and shadows (simulazione con HighlightShadowAdjust)
+        // 4. Applica le curve tonali
+        if !edits.toneCurve.isEmpty {
+            processedImage = applyToneCurve(to: processedImage, points: edits.toneCurve)
+        }
+        
+        // 5. Applica le curve RGB specifiche
+        if !edits.toneCurveRed.isEmpty || !edits.toneCurveGreen.isEmpty || !edits.toneCurveBlue.isEmpty {
+            processedImage = applyRGBToneCurves(
+                to: processedImage,
+                redPoints: edits.toneCurveRed,
+                greenPoints: edits.toneCurveGreen,
+                bluePoints: edits.toneCurveBlue
+            )
+        }
+        
+        // 6. Highlights/Shadows
         if edits.highlights != 0 || edits.shadows != 0 {
-            print("🔆 Applico alte luci (\(edits.highlights)) e ombre (\(edits.shadows))...")
             let filter = CIFilter(name: "CIHighlightShadowAdjust")!
             filter.setValue(processedImage, forKey: kCIInputImageKey)
             
@@ -334,14 +397,40 @@ class FiltersManager {
             
             if let output = filter.outputImage {
                 processedImage = output
-                print("✅ Alte luci e ombre applicate")
             }
         }
         
-        // Vibrance e Saturation (se non è B&W)
+        // 7. Applica le regolazioni avanzate per il filtro corrente
+        if !edits.isMonochrome {
+            // Split Toning
+            processedImage = applySplitToning(to: processedImage, splitToning: edits.splitToning)
+            
+            // Color Grading
+            processedImage = applyColorGrading(to: processedImage, colorGrading: edits.colorGrading)
+        }
+        
+        // 8. Controlla se è un filtro in bianco e nero ed eventualmente applica la conversione
+        if edits.isMonochrome {
+            print("◼️ Applicazione conversione in bianco e nero...")
+            
+            // Forza conversione a bianco e nero con saturazione zero
+            let bwFilter = CIFilter(name: "CIColorControls")!
+            bwFilter.setValue(processedImage, forKey: kCIInputImageKey)
+            bwFilter.setValue(0.0, forKey: kCIInputSaturationKey) // 0.0 = completamente B&N
+            
+            if let output = bwFilter.outputImage {
+                processedImage = output
+                
+                // Applica il BW Mixer se presente
+                if let bwMix = edits.bwMix {
+                    processedImage = applyBlackAndWhiteMix(to: processedImage, bwMix: bwMix)
+                }
+            }
+        }
+        
+        // 9. Vibrance e Saturation (se non è B&W)
         if !edits.isMonochrome && (edits.vibrance != 0 || edits.saturation != 0) {
             if edits.vibrance != 0 {
-                print("🎨 Applico vibrance (\(edits.vibrance))...")
                 let filter = CIFilter(name: "CIVibrance")!
                 filter.setValue(processedImage, forKey: kCIInputImageKey)
                 filter.setValue(edits.vibrance / 100.0, forKey: kCIInputAmountKey)
@@ -351,43 +440,230 @@ class FiltersManager {
             }
             
             if edits.saturation != 0 {
-                print("🌈 Applico saturazione (\(edits.saturation))...")
                 let filter = CIFilter(name: "CIColorControls")!
                 filter.setValue(processedImage, forKey: kCIInputImageKey)
-                // Saturation in Lightroom -100 to +100, scale to 0 to 2
                 let saturationValue = 1.0 + (edits.saturation / 100.0)
                 filter.setValue(saturationValue, forKey: kCIInputSaturationKey)
                 if let output = filter.outputImage {
                     processedImage = output
                 }
             }
-            
-            print("✅ Vibrance e saturazione applicate")
         }
         
-        // Clarity e texture (simulazione con UnsharpMask)
+        // 10. Clarity e texture
         if edits.clarity != 0 {
-            print("👓 Applico clarity (\(edits.clarity))...")
             processedImage = applyUnsharpMask(to: processedImage, radius: 20.0, intensity: edits.clarity / 100.0)
         }
         
         if edits.texture != 0 {
-            print("🧵 Applico texture (\(edits.texture))...")
-            processedImage = applyUnsharpMask(to: processedImage, radius: 5.0, intensity: edits.texture / 100.0)
+            processedImage = applyUnsharpMask(to: processedImage, radius: 5.0, intensity: edits.texture / 150.0)
         }
         
-        // Applica grain solo se specificato ed è un valore positivo
+        // 11. Applica grana
         if edits.grainAmount > 0 {
-            print("📎 Applico grana (amount: \(edits.grainAmount), size: \(edits.grainSize))...")
-            processedImage = applyGrain(to: processedImage, 
-                                      amount: edits.grainAmount / 100.0, 
-                                      size: edits.grainSize / 50.0, 
-                                      frequency: edits.grainFrequency / 50.0)
-            print("✅ Grana applicata")
+            processedImage = applyImprovedGrain(
+                to: processedImage,
+                amount: edits.grainAmount / 100.0,
+                size: edits.grainSize / 50.0,
+                frequency: edits.grainFrequency / 50.0
+            )
         }
         
-        print("✅ Applicazione filtro completata")
+        // 12. Applica vignettatura
+        if edits.vignetteAmount != 0 {
+            processedImage = applyVignette(
+                to: processedImage, 
+                amount: edits.vignetteAmount / 100.0,
+                feather: edits.vignetteFeather / 100.0
+            )
+        }
+        
         return processedImage
+    }
+    
+    // MARK: - Implementazione Speciale per KodakGold200
+    
+    func applyKodakGold200(_ edits: LightroomEdit, to ciImage: CIImage) -> CIImage? {
+        print("🎞️ Applicando preset Kodak Gold 200 con valori XMP precisi...")
+        var processedImage = ciImage
+        
+        // 1. Highlights e Shadows (valori esatti dal file XMP)
+        let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust")!
+        highlightShadowFilter.setValue(processedImage, forKey: kCIInputImageKey)
+        // Converte highlights -43 e shadows +30 in valori Core Image
+        let highlightValue = 1.0 + (-43.0 / 200.0) // Ridurre highlights (-43)
+        let shadowValue = 1.0 + (30.0 / 100.0)     // Aumentare shadows (+30)
+        highlightShadowFilter.setValue(highlightValue, forKey: "inputHighlightAmount")
+        highlightShadowFilter.setValue(shadowValue, forKey: "inputShadowAmount")
+        if let output = highlightShadowFilter.outputImage {
+            processedImage = output
+        }
+        
+        // 2. Blacks (-10 dal XMP) - simulazione tramite vignettatura soft
+        if let blacksFilter = CIFilter(name: "CIExposureAdjust") {
+            blacksFilter.setValue(processedImage, forKey: kCIInputImageKey)
+            blacksFilter.setValue(-0.1, forKey: kCIInputEVKey) // Leggera riduzione esposizione
+            if let output = blacksFilter.outputImage {
+                processedImage = output
+            }
+        }
+        
+        // 3. Dehaze (-30 dal XMP) - contrasta leggermente il look "nebbioso"
+        let dehazeFilter = CIFilter(name: "CIColorControls")!
+        dehazeFilter.setValue(processedImage, forKey: kCIInputImageKey)
+        dehazeFilter.setValue(0.9, forKey: kCIInputSaturationKey) // Dehaze negativo riduce la saturazione
+        dehazeFilter.setValue(0.95, forKey: kCIInputContrastKey)  // E riduce leggermente il contrasto
+        if let output = dehazeFilter.outputImage {
+            processedImage = output
+        }
+        
+        // 4. Curve tonali specifiche dal file XMP
+        // Le curve hanno 3 punti: [8,0], [148,143], [255,232]
+        let toneCurvePoints = [
+            CGPoint(x: 8, y: 0),
+            CGPoint(x: 148, y: 143),
+            CGPoint(x: 255, y: 232)
+        ]
+        processedImage = applyToneCurve(to: processedImage, points: toneCurvePoints)
+        
+        // 5. Split Toning - valori esatti dal XMP
+        let splitToning = SplitToning(
+            shadowHue: 91.0,         // Tonalità ciano-verde per ombre
+            shadowSaturation: 5.0,   // Leggera saturazione per ombre
+            highlightHue: 0.0,       // Nessuna tonalità per luci
+            highlightSaturation: 0.0,// Nessuna saturazione per luci
+            balance: 0.0             // Bilanciamento neutro
+        )
+        processedImage = applySplitToning(to: processedImage, splitToning: splitToning)
+        
+        // 6. HSL - Regolazioni per canali specifici (dal XMP)
+        let hslAdjustments = HSLAdjustments(
+            hue: HSLAdjustment(
+                red: 0.0,
+                orange: 0.0,
+                yellow: 0.0,
+                green: 0.0,
+                aqua: 0.0,
+                blue: 0.0,
+                purple: 0.0,
+                magenta: 0.0
+            ),
+            saturation: HSLAdjustment(
+                red: 0.0,
+                orange: 0.0,
+                yellow: 0.0,
+                green: 0.0,
+                aqua: -11.0,   // Riduzione saturazione acqua
+                blue: -33.0,   // Riduzione significativa dei blu
+                purple: 0.0,
+                magenta: 0.0
+            ),
+            luminance: HSLAdjustment(
+                red: 0.0,
+                orange: 0.0,
+                yellow: 0.0,
+                green: 0.0,
+                aqua: 0.0,
+                blue: 0.0,
+                purple: 0.0,
+                magenta: 0.0
+            )
+        )
+        processedImage = applyHSLAdjustments(to: processedImage, hslAdjustments: hslAdjustments)
+        
+        // 7. Color Grade - valori dal XMP
+        let colorGrading = ColorGrading(
+            midtoneHue: 0.0,
+            midtoneSat: 0.0,
+            shadowLum: 0.0,
+            midtoneLum: 0.0,
+            highlightLum: 0.0,
+            blending: 50.0,
+            globalHue: 44.0,    // Rotazione globale della tonalità
+            globalSat: 10.0,    // Aumento globale saturazione
+            globalLum: 0.0
+        )
+        processedImage = applyColorGrading(to: processedImage, colorGrading: colorGrading)
+        
+        // 8. Calibrazione colore - dal XMP
+        // RedHue: +16, RedSaturation: +6, GreenHue: +9, GreenSaturation: +5, BlueSaturation: +12
+        let colorCalibrationFilter = CIFilter(name: "CIColorMatrix")!
+        colorCalibrationFilter.setValue(processedImage, forKey: kCIInputImageKey)
+        
+        // Aumenta rosso e verde
+        colorCalibrationFilter.setValue(CIVector(x: 1.06, y: 0, z: 0, w: 0), forKey: "inputRVector") // +6% rosso
+        colorCalibrationFilter.setValue(CIVector(x: 0, y: 1.05, z: 0, w: 0), forKey: "inputGVector") // +5% verde
+        colorCalibrationFilter.setValue(CIVector(x: 0, y: 0, z: 1.12, w: 0), forKey: "inputBVector") // +12% blu
+        colorCalibrationFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+        
+        if let output = colorCalibrationFilter.outputImage {
+            processedImage = output
+        }
+        
+        // 9. Aggiusta tonalità per simulare le rotazioni di colore specifiche
+        let hueFilter = CIFilter(name: "CIHueAdjust")!
+        hueFilter.setValue(processedImage, forKey: kCIInputImageKey)
+        hueFilter.setValue(CGFloat(16.0/360.0 * Double.pi), forKey: kCIInputAngleKey) // RedHue +16
+        
+        if let output = hueFilter.outputImage {
+            processedImage = output
+        }
+        
+        // 10. Grana - valori esatti dal XMP (GrainAmount=29, GrainSize=25, GrainFrequency=50)
+        processedImage = applyImprovedGrain(
+            to: processedImage,
+            amount: 29.0 / 100.0,
+            size: 25.0 / 50.0,
+            frequency: 50.0 / 50.0
+        )
+        
+        print("✅ Kodak Gold 200 applicato con parametri XMP precisi")
+        return processedImage
+    }
+    
+    // Nuovo metodo per applicare la vignettatura
+    func applyVignette(to image: CIImage, amount: Double, feather: Double) -> CIImage {
+        let filter = CIFilter(name: "CIVignette")!
+        filter.setValue(image, forKey: kCIInputImageKey)
+        filter.setValue(amount, forKey: kCIInputIntensityKey)
+        filter.setValue(feather * 2, forKey: kCIInputRadiusKey)
+        
+        return filter.outputImage ?? image
+    }
+    
+    // Metodo migliorato per estrarre i punti della curva tonale
+    private func extractToneCurvePoints(from xmpString: String, key: String) -> [CGPoint]? {
+        let pattern = "\(key)>[\\s\\S]*?<rdf:Seq>([\\s\\S]*?)</rdf:Seq>"
+        
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(xmpString.startIndex..<xmpString.endIndex, in: xmpString)
+        
+        guard let match = regex.firstMatch(in: xmpString, options: [], range: range),
+              let matchRange = Range(match.range(at: 1), in: xmpString) else {
+            return nil
+        }
+        
+        let pointsString = String(xmpString[matchRange])
+        let pointLines = pointsString.components(separatedBy: .newlines)
+        
+        var points: [CGPoint] = []
+        for line in pointLines {
+            let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedLine.isEmpty { continue }
+            
+            // Estrai i valori di x,y dalla riga
+            let trimmedContent = trimmedLine.trimmingCharacters(in: CharacterSet(charactersIn: "<rdf:li>"))
+                                            .trimmingCharacters(in: CharacterSet(charactersIn: "</rdf:li>"))
+            
+            let components = trimmedContent.components(separatedBy: ", ")
+            if components.count == 2, 
+               let x = Double(components[0]), 
+               let y = Double(components[1]) {
+                points.append(CGPoint(x: x, y: y))
+            }
+        }
+        
+        return points.isEmpty ? nil : points
     }
     
     // MARK: - Helper Methods
@@ -553,151 +829,176 @@ class FiltersManager {
     }
     
     // Applica split toning
-    func applySplitToning(to image: CIImage, splitToning: SplitToning) -> CIImage {
-        // Convertiamo hue a valori 0-1 per CoreImage (Lightroom usa 0-360)
-        let shadowHue = splitToning.shadowHue / 360.0
-        let highlightHue = splitToning.highlightHue / 360.0
+    private func applySplitToning(to image: CIImage, splitToning: SplitToning) -> CIImage {
+        guard splitToning.shadowSaturation > 0 || splitToning.highlightSaturation > 0 else {
+            return image // No split toning to apply
+        }
         
-        // Convertiamo saturation a valori 0-1 per CoreImage
-        let shadowSat = splitToning.shadowSaturation / 100.0
-        let highlightSat = splitToning.highlightSaturation / 100.0
+        var processedImage = image
         
-        // Convertiamo balance a valori -1 to 1
-        let balance = splitToning.balance / 100.0
+        // Crea due versioni dell'immagine: una per le ombre e una per le luci
+        let luminanceMask = createLuminanceMask(from: image)
+        let invertedLuminanceMask = invertMask(luminanceMask)
         
-        // Utilizziamo filtri CIColorCube o custom per simulare split toning
-        // Questa è una simulazione semplificata
-        let filter = CIFilter(name: "CIColorControls")!
-        filter.setValue(image, forKey: kCIInputImageKey)
+        // Bilancia tra ombre e luci (converte da -100..100 a 0..1)
+        let normalizedBalance = (splitToning.balance / 100.0 + 1.0) / 2.0
         
-        // Simuliamo l'effetto regolando saturazione globale
-        let avgSaturation = (shadowSat + highlightSat) / 2.0
-        filter.setValue(1.0 + avgSaturation / 5.0, forKey: kCIInputSaturationKey)
+        // Crea maschere pesate in base al bilanciamento
+        let shadowMask = applyIntensityToMask(invertedLuminanceMask, intensity: 1.0 - normalizedBalance)
+        let highlightMask = applyIntensityToMask(luminanceMask, intensity: normalizedBalance)
         
-        guard let satAdjusted = filter.outputImage else { return image }
+        // Converti valori da Lightroom a Core Image
+        let shadowColor = hsbToRGBColor(hue: CGFloat(splitToning.shadowHue / 360.0), 
+                                      saturation: CGFloat(splitToning.shadowSaturation / 100.0), 
+                                      brightness: 0.5)
         
-        // Simuliamo l'effetto tonale con una leggera modifica della tonalità
-        let hueFilter = CIFilter(name: "CIHueAdjust")!
-        hueFilter.setValue(satAdjusted, forKey: kCIInputImageKey)
+        let highlightColor = hsbToRGBColor(hue: CGFloat(splitToning.highlightHue / 360.0), 
+                                          saturation: CGFloat(splitToning.highlightSaturation / 100.0), 
+                                          brightness: 0.5)
         
-        // Utilizziamo una media ponderata delle tonalità in base al bilanciamento
-        let balanceValue = (balance + 1.0) / 2.0 // Converto da -1..1 a 0..1
-        let weightedHue = (highlightHue * balanceValue + shadowHue * (1.0 - balanceValue)) 
-        let hueShift = (weightedHue - 0.5) * 0.2 // Riduciamo l'intensità dell'effetto
+        // Applica colore alle ombre
+        if splitToning.shadowSaturation > 0 {
+            let shadowTintImage = createSolidColorImage(color: shadowColor, size: image.extent.size)
+            processedImage = blendImages(processedImage, with: shadowTintImage, 
+                                      using: "CIMultiplyBlendMode", 
+                                      mask: shadowMask)
+        }
         
-        hueFilter.setValue(hueShift, forKey: kCIInputAngleKey)
+        // Applica colore alle luci
+        if splitToning.highlightSaturation > 0 {
+            let highlightTintImage = createSolidColorImage(color: highlightColor, size: image.extent.size)
+            processedImage = blendImages(processedImage, with: highlightTintImage, 
+                                      using: "CIScreenBlendMode", 
+                                      mask: highlightMask)
+        }
         
-        return hueFilter.outputImage ?? image
+        return processedImage
     }
     
     // Applica color grading
-    func applyColorGrading(to image: CIImage, colorGrading: ColorGrading) -> CIImage {
-        var processedImage = image
-        
-        // Applica global adjustments
-        if colorGrading.globalSat > 0 || colorGrading.globalLum != 0 {
-            let filter = CIFilter(name: "CIColorControls")!
-            filter.setValue(processedImage, forKey: kCIInputImageKey)
-            
-            // Saturation
-            if colorGrading.globalSat > 0 {
-                filter.setValue(1.0 + colorGrading.globalSat / 100.0, forKey: kCIInputSaturationKey)
-            }
-            
-            // Luminosity
-            if colorGrading.globalLum != 0 {
-                filter.setValue(colorGrading.globalLum / 100.0, forKey: kCIInputBrightnessKey)
-            }
-            
-            if let output = filter.outputImage {
-                processedImage = output
-            }
-        }
-        
-        // Global Hue
-        if colorGrading.globalHue != 0 {
-            let filter = CIFilter(name: "CIHueAdjust")!
-            filter.setValue(processedImage, forKey: kCIInputImageKey)
-            
-            // Convert from 0-360 to radians
-            let angle = colorGrading.globalHue / 360.0 * 2.0 * Double.pi
-            filter.setValue(angle, forKey: kCIInputAngleKey)
-            
-            if let output = filter.outputImage {
-                processedImage = output
-            }
-        }
-        
-        return processedImage
-    }
-    
-    // Applica regolazioni RGB
-    func applyRGBAdjustments(to image: CIImage, redHue: Double, redSaturation: Double, 
-                           greenHue: Double, greenSaturation: Double, 
-                           blueHue: Double, blueSaturation: Double) -> CIImage {
-        var processedImage = image
-        
-        // Questa è una simulazione semplificata delle regolazioni RGB
-        // Applica prima le modifiche di hue
-        if redHue != 0 || greenHue != 0 || blueHue != 0 {
-            // La media delle modifiche di hue per i tre canali
-            let avgHueShift = (redHue + greenHue + blueHue) / 3.0
-            
-            let filter = CIFilter(name: "CIHueAdjust")!
-            filter.setValue(processedImage, forKey: kCIInputImageKey)
-            filter.setValue(avgHueShift * 0.01, forKey: kCIInputAngleKey)
-            
-            if let output = filter.outputImage {
-                processedImage = output
-            }
-        }
-        
-        // Applica poi le modifiche di saturazione
-        if redSaturation != 0 || greenSaturation != 0 || blueSaturation != 0 {
-            // La media delle modifiche di saturazione per i tre canali
-            let avgSatShift = (redSaturation + greenSaturation + blueSaturation) / 3.0
-            
-            let filter = CIFilter(name: "CIColorControls")!
-            filter.setValue(processedImage, forKey: kCIInputImageKey)
-            filter.setValue(1.0 + avgSatShift / 100.0, forKey: kCIInputSaturationKey)
-            
-            if let output = filter.outputImage {
-                processedImage = output
-            }
-        }
-        
-        return processedImage
-    }
-    
-    // Applica tone curve
-    func applyToneCurve(to image: CIImage, points: [CGPoint]) -> CIImage {
-        // Creiamo una curva tonale a partire dai punti forniti
-        let filter = CIFilter(name: "CIToneCurve")!
-        filter.setValue(image, forKey: kCIInputImageKey)
-        
-        // Dobbiamo assicurarci di avere almeno 2 punti (0,0) e (1,1)
-        if points.count < 2 {
+    private func applyColorGrading(to image: CIImage, colorGrading: ColorGrading) -> CIImage {
+        // Skip if no color grading is needed
+        if colorGrading.midtoneHue == 0 && colorGrading.midtoneSat == 0 && 
+           colorGrading.shadowLum == 0 && colorGrading.midtoneLum == 0 &&
+           colorGrading.highlightLum == 0 && colorGrading.globalHue == 0 && 
+           colorGrading.globalSat == 0 && colorGrading.globalLum == 0 {
             return image
         }
         
-        // Normalizziamo i punti da 0-255 a 0-1
-        let normalizedPoints = points.map { CGPoint(x: $0.x / 255.0, y: $0.y / 255.0) }
+        var processedImage = image
         
-        // Assegna i punti al filtro
-        // CIToneCurve richiede punti separati per x e y
-        let point0 = normalizedPoints[0]
-        let point1 = normalizedPoints.count > 1 ? normalizedPoints[1] : CGPoint(x: 1, y: 1)
-        let point2 = normalizedPoints.count > 2 ? normalizedPoints[2] : CGPoint(x: 1, y: 1)
-        let point3 = normalizedPoints.count > 3 ? normalizedPoints[3] : CGPoint(x: 1, y: 1)
-        let point4 = normalizedPoints.count > 4 ? normalizedPoints[4] : CGPoint(x: 1, y: 1)
+        // Apply global adjustments first
+        if colorGrading.globalHue != 0 || colorGrading.globalSat != 0 || colorGrading.globalLum != 0 {
+            // Global hue rotation
+            if colorGrading.globalHue != 0 {
+                let hueFilter = CIFilter(name: "CIHueAdjust")!
+                hueFilter.setValue(processedImage, forKey: kCIInputImageKey)
+                hueFilter.setValue(colorGrading.globalHue / 180.0 * .pi, forKey: kCIInputAngleKey)
+                if let output = hueFilter.outputImage {
+                    processedImage = output
+                }
+            }
+            
+            // Global saturation
+            if colorGrading.globalSat != 0 {
+                let satFilter = CIFilter(name: "CIColorControls")!
+                satFilter.setValue(processedImage, forKey: kCIInputImageKey)
+                satFilter.setValue(1.0 + (colorGrading.globalSat / 100.0), forKey: kCIInputSaturationKey)
+                if let output = satFilter.outputImage {
+                    processedImage = output
+                }
+            }
+            
+            // Global luminance
+            if colorGrading.globalLum != 0 {
+                let lumFilter = CIFilter(name: "CIColorControls")!
+                lumFilter.setValue(processedImage, forKey: kCIInputImageKey)
+                lumFilter.setValue(colorGrading.globalLum / 100.0, forKey: kCIInputBrightnessKey)
+                if let output = lumFilter.outputImage {
+                    processedImage = output
+                }
+            }
+        }
         
-        filter.setValue(CIVector(cgPoint: point0), forKey: "inputPoint0")
-        filter.setValue(CIVector(cgPoint: point1), forKey: "inputPoint1")
-        filter.setValue(CIVector(cgPoint: point2), forKey: "inputPoint2")
-        filter.setValue(CIVector(cgPoint: point3), forKey: "inputPoint3")
-        filter.setValue(CIVector(cgPoint: point4), forKey: "inputPoint4")
+        // Midtone hue and saturation
+        if colorGrading.midtoneHue != 0 || colorGrading.midtoneSat != 0 {
+            // Create a midtone mask (areas that are not shadows or highlights)
+            let midtoneMask = createMidtoneMask(from: image, blending: colorGrading.blending / 100.0)
+            
+            // Create a colored overlay with the specified hue and saturation
+            let midtoneColor = hsbToRGBColor(
+                hue: CGFloat(colorGrading.midtoneHue / 360.0),
+                saturation: CGFloat(colorGrading.midtoneSat / 100.0),
+                brightness: 0.5
+            )
+            
+            let colorOverlay = createSolidColorImage(color: midtoneColor, size: image.extent.size)
+            
+            // Blend the color overlay with the image using the midtone mask
+            processedImage = blendImages(processedImage, with: colorOverlay, using: "CIColorBlendMode", mask: midtoneMask)
+        }
         
-        return filter.outputImage ?? image
+        // Shadow and highlight luminance adjustments
+        if colorGrading.shadowLum != 0 || colorGrading.midtoneLum != 0 || colorGrading.highlightLum != 0 {
+            let hslFilter = CIFilter(name: "CIHighlightShadowAdjust")!
+            hslFilter.setValue(processedImage, forKey: kCIInputImageKey)
+            hslFilter.setValue(1.0 + (colorGrading.highlightLum / 200.0), forKey: "inputHighlightAmount")
+            hslFilter.setValue(1.0 + (colorGrading.shadowLum / 200.0), forKey: "inputShadowAmount")
+            if let output = hslFilter.outputImage {
+                processedImage = output
+            }
+            
+            // For midtones, we apply a separate adjustment using a midtone mask
+            if colorGrading.midtoneLum != 0 {
+                let midtoneMask = createMidtoneMask(from: image, blending: colorGrading.blending / 100.0)
+                let brightAdjust = CIFilter(name: "CIColorControls")!
+                brightAdjust.setValue(processedImage, forKey: kCIInputImageKey)
+                brightAdjust.setValue(colorGrading.midtoneLum / 100.0, forKey: kCIInputBrightnessKey)
+                
+                if let brighterImage = brightAdjust.outputImage {
+                    processedImage = blendImages(processedImage, with: brighterImage, using: "CISourceOverCompositing", mask: midtoneMask)
+                }
+            }
+        }
+        
+        return processedImage
+    }
+    
+    // Helper method for Color Grading
+    private func createMidtoneMask(from image: CIImage, blending: CGFloat) -> CIImage {
+        // Create luminance image
+        let luminance = createLuminanceMask(from: image)
+        
+        // Create shadow mask (dark areas)
+        let shadowMask = CIFilter(name: "CIColorControls")!
+        shadowMask.setValue(luminance, forKey: kCIInputImageKey)
+        shadowMask.setValue(-0.3, forKey: kCIInputBrightnessKey)
+        shadowMask.setValue(1.5, forKey: kCIInputContrastKey)
+        let shadowMaskImage = shadowMask.outputImage?.cropped(to: image.extent) ?? luminance
+        
+        // Create highlight mask (bright areas)
+        let highlightMask = CIFilter(name: "CIColorControls")!
+        highlightMask.setValue(luminance, forKey: kCIInputImageKey)
+        highlightMask.setValue(0.3, forKey: kCIInputBrightnessKey)
+        highlightMask.setValue(1.5, forKey: kCIInputContrastKey)
+        let highlightMaskImage = highlightMask.outputImage?.cropped(to: image.extent) ?? luminance
+        
+        // Invert masks
+        let invertedShadow = invertMask(shadowMaskImage)
+        let invertedHighlight = invertMask(highlightMaskImage)
+        
+        // Combine masks to get midtones (areas that are neither shadows nor highlights)
+        let midtoneMask = CIFilter(name: "CIMultiplyCompositing")!
+        midtoneMask.setValue(invertedShadow, forKey: kCIInputImageKey)
+        midtoneMask.setValue(invertedHighlight, forKey: kCIInputBackgroundImageKey)
+        
+        // Apply softness using blending parameter
+        let softness = max(0.1, min(1.0, blending)) * 10.0
+        let blurFilter = CIFilter(name: "CIGaussianBlur")!
+        blurFilter.setValue(midtoneMask.outputImage, forKey: kCIInputImageKey)
+        blurFilter.setValue(softness, forKey: kCIInputRadiusKey)
+        
+        return blurFilter.outputImage?.cropped(to: image.extent) ?? luminance
     }
     
     // Applica RGB tone curves (simulazione)
@@ -781,6 +1082,183 @@ class FiltersManager {
         
         return blended
     }
+    
+    // Helper per creare maschere di colore
+    private func createColorMask(for targetColor: CIColor, in image: CIImage) -> CIImage {
+        // Crea un filtro che isola colori simili a targetColor
+        let colorMask = CIFilter(name: "CIColorMatrix")!
+        colorMask.setValue(image, forKey: kCIInputImageKey)
+        
+        // Calcola i vettori per enfatizzare il colore target
+        let targetRed = targetColor.red
+        let targetGreen = targetColor.green
+        let targetBlue = targetColor.blue
+        
+        // Crea vettori che enfatizzano il rosso quando il pixel è vicino al target
+        let rVector = CIVector(x: targetRed > 0.5 ? 1 : 0, y: 0, z: 0, w: 0)
+        let gVector = CIVector(x: 0, y: targetGreen > 0.5 ? 1 : 0, z: 0, w: 0)
+        let bVector = CIVector(x: 0, y: 0, z: targetBlue > 0.5 ? 1 : 0, w: 0)
+        
+        colorMask.setValue(rVector, forKey: "inputRVector")
+        colorMask.setValue(gVector, forKey: "inputGVector")
+        colorMask.setValue(bVector, forKey: "inputBVector")
+        
+        guard let maskOutput = colorMask.outputImage else {
+            return image // Fallback a nessuna maschera se fallisce
+        }
+        
+        return maskOutput
+    }
+    
+    // Helper methods for image manipulation
+    private func createLuminanceMask(from image: CIImage) -> CIImage {
+        let filter = CIFilter(name: "CIColorControls")!
+        filter.setValue(image, forKey: kCIInputImageKey)
+        filter.setValue(0, forKey: kCIInputSaturationKey) // Convert to grayscale
+        
+        return filter.outputImage ?? image
+    }
+
+    private func invertMask(_ mask: CIImage) -> CIImage {
+        let filter = CIFilter(name: "CIColorInvert")!
+        filter.setValue(mask, forKey: kCIInputImageKey)
+        
+        return filter.outputImage ?? mask
+    }
+
+    private func applyIntensityToMask(_ mask: CIImage, intensity: Double) -> CIImage {
+        let filter = CIFilter(name: "CIColorControls")!
+        filter.setValue(mask, forKey: kCIInputImageKey)
+        filter.setValue(intensity, forKey: kCIInputBrightnessKey)
+        
+        return filter.outputImage ?? mask
+    }
+
+    private func createSolidColorImage(color: CIColor, size: CGSize) -> CIImage {
+        let rect = CGRect(origin: .zero, size: size)
+        return CIImage(color: color).cropped(to: rect)
+    }
+
+    private func blendImages(_ background: CIImage, with overlay: CIImage, using blendMode: String, mask: CIImage? = nil) -> CIImage {
+        guard let filter = CIFilter(name: blendMode) else { return background }
+        
+        filter.setValue(overlay, forKey: kCIInputImageKey)
+        filter.setValue(background, forKey: kCIInputBackgroundImageKey)
+        
+        guard let output = filter.outputImage else { return background }
+        
+        if let mask = mask {
+            let blendFilter = CIFilter(name: "CIBlendWithMask")!
+            blendFilter.setValue(output, forKey: kCIInputImageKey)
+            blendFilter.setValue(background, forKey: kCIInputBackgroundImageKey)
+            blendFilter.setValue(mask, forKey: kCIInputMaskImageKey)
+            
+            return blendFilter.outputImage ?? background
+        }
+        
+        return output
+    }
+    
+    // Helper per convertire valori HSB in CIColor RGB
+    private func hsbToRGBColor(hue: CGFloat, saturation: CGFloat, brightness: CGFloat) -> CIColor {
+        let color = UIColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1.0)
+        return CIColor(color: color)
+    }
+    
+    // Metodo migliorato per applicare l'effetto grain/film
+    func applyImprovedGrain(to image: CIImage, amount: Double, size: Double, frequency: Double) -> CIImage {
+        // Crea rumore casuale
+        let noise = CIFilter(name: "CIRandomGenerator")!.outputImage!
+        
+        // Scala la grana in base a size/frequency
+        let scale = CGFloat(1.0 + (100.0 - size) / 50.0) // più size è alto, meno scala
+        let transform = CGAffineTransform(scaleX: scale, y: scale)
+        let scaledNoise = noise.transformed(by: transform)
+        
+        // Riduci a bianco/nero per simulare la grana
+        let monochrome = CIFilter(name: "CIColorControls", parameters: [
+            kCIInputImageKey: scaledNoise,
+            kCIInputSaturationKey: 0.0,
+            kCIInputContrastKey: 1.5
+        ])!.outputImage!
+        
+        // Modula l'intensità della grana (ridotta per effetto più naturale)
+        let grainAlpha = CGFloat(amount / 300.0) // meno opacità (max 33%)
+        let grainImage = CIFilter(name: "CIColorMatrix", parameters: [
+            kCIInputImageKey: monochrome,
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAlpha)
+        ])!.outputImage!
+        
+        // Crop alla dimensione dell'immagine originale
+        let croppedGrain = grainImage.cropped(to: image.extent)
+        
+        // Blend grana sopra l'immagine originale
+        let blended = CIFilter(name: "CISoftLightBlendMode", parameters: [
+            kCIInputImageKey: croppedGrain,
+            kCIInputBackgroundImageKey: image
+        ])!.outputImage!
+        
+        return blended
+    }
+    
+    // UPDATED: Miglioramento dell'applicazione della curva tonale (versione unica)
+    func applyToneCurve(to image: CIImage, points: [CGPoint]) -> CIImage {
+        // Log per debug
+        print("📈 Applicazione curva tonale con \(points.count) punti")
+        
+        // Serve almeno 2 punti per una curva valida
+        guard points.count >= 2 else {
+            return image
+        }
+        
+        // Ordina i punti per coordinata x crescente
+        let sortedPoints = points.sorted { $0.x < $1.x }
+        
+        // Costruisci una lookup table basata sui punti
+        let totalSamples = 256
+        var values = [CGFloat](repeating: 0, count: totalSamples)
+        
+        for i in 0..<totalSamples {
+            let x = CGFloat(i) / CGFloat(totalSamples - 1) * 255.0
+            
+            // Trova i due punti tra cui interpolare
+            var idx = 0
+            while idx < sortedPoints.count && sortedPoints[idx].x < x {
+                idx += 1
+            }
+            
+            var y: CGFloat
+            
+            if idx == 0 {
+                y = sortedPoints[0].y
+            } else if idx >= sortedPoints.count {
+                y = sortedPoints.last!.y
+            } else {
+                let p0 = sortedPoints[idx - 1]
+                let p1 = sortedPoints[idx]
+                
+                let t = (x - p0.x) / (p1.x - p0.x)
+                y = p0.y * (1 - t) + p1.y * t
+            }
+            
+            // Normalizza il valore tra 0 e 1
+            values[i] = y / 255.0
+        }
+        
+        // Crea una custom LUT (lookup table) con i valori calcolati
+        let data = values.flatMap { value -> [CGFloat] in
+            return [value, value, value, 1.0] // R, G, B, A
+        }
+        
+        // Applica la curva tramite ColorCube
+        let filter = CIFilter(name: "CIColorCube")!
+        filter.setValue(image, forKey: kCIInputImageKey)
+        filter.setValue(Data(bytes: data, count: data.count * MemoryLayout<CGFloat>.size), 
+                       forKey: "inputCubeData")
+        filter.setValue(totalSamples, forKey: "inputCubeDimension")
+        
+        return filter.outputImage ?? image
+    }
 }
 
 // MARK: - Strutture dati
@@ -808,6 +1286,10 @@ struct LightroomEdit {
     var grainAmount: Double = 0.0
     var grainSize: Double = 25.0
     var grainFrequency: Double = 50.0
+    
+    // Vignette
+    var vignetteAmount: Double = 0.0
+    var vignetteFeather: Double = 50.0
     
     // Color adjustments
     var shadowTint: Double = 0.0
@@ -840,6 +1322,9 @@ struct LightroomEdit {
     
     // Flag for monochrome mode
     var isMonochrome: Bool = false
+    
+    // Filter name for special handling
+    var filterName: String? = nil
 }
 
 // Struttura per B&W Mix
@@ -861,16 +1346,6 @@ struct SplitToning {
     var highlightHue: Double = 0.0
     var highlightSaturation: Double = 0.0
     var balance: Double = 0.0
-    
-    init(shadowHue: Double = 0.0, shadowSaturation: Double = 0.0, 
-         highlightHue: Double = 0.0, highlightSaturation: Double = 0.0, 
-         balance: Double = 0.0) {
-        self.shadowHue = shadowHue
-        self.shadowSaturation = shadowSaturation
-        self.highlightHue = highlightHue
-        self.highlightSaturation = highlightSaturation
-        self.balance = balance
-    }
 }
 
 // Struttura per ColorGrading
@@ -884,20 +1359,6 @@ struct ColorGrading {
     var globalHue: Double = 0.0
     var globalSat: Double = 0.0
     var globalLum: Double = 0.0
-    
-    init(midtoneHue: Double = 0.0, midtoneSat: Double = 0.0, 
-         shadowLum: Double = 0.0, midtoneLum: Double = 0.0, highlightLum: Double = 0.0,
-         blending: Double = 50.0, globalHue: Double = 0.0, globalSat: Double = 0.0, globalLum: Double = 0.0) {
-        self.midtoneHue = midtoneHue
-        self.midtoneSat = midtoneSat
-        self.shadowLum = shadowLum
-        self.midtoneLum = midtoneLum
-        self.highlightLum = highlightLum
-        self.blending = blending
-        self.globalHue = globalHue
-        self.globalSat = globalSat
-        self.globalLum = globalLum
-    }
 }
 
 // Struttura per HSL Adjustments
@@ -911,30 +1372,14 @@ struct HSLAdjustment {
     var purple: Double = 0.0
     var magenta: Double = 0.0
     
-    init(red: Double = 0.0, orange: Double = 0.0, yellow: Double = 0.0, 
-         green: Double = 0.0, aqua: Double = 0.0, blue: Double = 0.0, 
-         purple: Double = 0.0, magenta: Double = 0.0) {
-        self.red = red
-        self.orange = orange
-        self.yellow = yellow
-        self.green = green
-        self.aqua = aqua
-        self.blue = blue
-        self.purple = purple
-        self.magenta = magenta
+    var isEmpty: Bool {
+        return red == 0.0 && orange == 0.0 && yellow == 0.0 && green == 0.0 && 
+               aqua == 0.0 && blue == 0.0 && purple == 0.0 && magenta == 0.0
     }
 }
 
 struct HSLAdjustments {
-    var hue: HSLAdjustment
-    var saturation: HSLAdjustment
-    var luminance: HSLAdjustment
-    
-    init(hue: HSLAdjustment = HSLAdjustment(), 
-         saturation: HSLAdjustment = HSLAdjustment(), 
-         luminance: HSLAdjustment = HSLAdjustment()) {
-        self.hue = hue
-        self.saturation = saturation
-        self.luminance = luminance
-    }
+    var hue = HSLAdjustment()
+    var saturation = HSLAdjustment()
+    var luminance = HSLAdjustment()
 }

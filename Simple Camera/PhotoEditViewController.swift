@@ -361,12 +361,20 @@ class PhotoEditViewController: UIViewController {
     // MARK: - Filters Mode
     
     private func setupFiltersBar() {
-        // Genera le anteprime dei filtri
-        let filterPreviews = filtersManager.generateFilterPreviews(for: currentImage)
+        // Usa solo filtri disponibili (no XMP)
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra800"]
+        
+        // Crea anteprime
+        var filterPreviews: [UIImage] = [originalImage] // Prima immagine: originale
+        
+        // Aggiunge placeholder per gli altri filtri
+        for _ in 1..<availableFiltersNoXMP.count {
+            filterPreviews.append(originalImage)
+        }
         
         // Crea la vista SwiftUI per la barra dei filtri
         let filtersBarView = FiltersBarView(
-            filters: availableFilters,
+            filters: availableFiltersNoXMP,
             abbreviations: filtersManager.filterAbbreviations,
             filterPreviews: filterPreviews,
             selectedIndex: Binding<Int>(
@@ -745,69 +753,104 @@ class PhotoEditViewController: UIViewController {
             // Aggiorna la vista di debug
             updateFilterDebugInfo("Nessun filtro selezionato")
             
-        } else {
+        } else if filterName == "KodakGold200" && KodakGoldFilter.shared.isCUBEFileAvailable {
+            // Utilizzo del filtro KodakGold con file CUBE
+            
             // Mostra un indicatore di caricamento
             let loadingView = showLoadingIndicator()
             
-            // Applica il filtro selezionato in background
+            // Applica il filtro in background
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else { 
+                guard let self = self else {
                     DispatchQueue.main.async { loadingView.removeFromSuperview() }
-                    return 
+                    return
                 }
                 
-                // Verifica che il file XMP esista
-                if let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp") {
-                    print("✅ File XMP trovato: \(xmpURL.lastPathComponent)")
+                // Applica il filtro CUBE KodakGold200
+                if let filteredImage = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage) {
+                    // Applica grana aggiuntiva se necessario
+                    let finalImage = self.grainAmountValue > 0 
+                        ? KodakGoldFilter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
+                        : filteredImage
                     
-                    if let edits = self.filtersManager.parseXMP(from: xmpURL) {
-                        print("✅ XMP parsato correttamente")
+                    // Torna al thread principale per aggiornare l'UI
+                    DispatchQueue.main.async {
+                        // Aggiorna l'immagine visualizzata
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
+                        self.currentXMP = filterName
                         
-                        if let filteredImage = self.filtersManager.applyXMPEdits(edits, to: self.originalImage) {
-                            // Successo: torna al thread principale per aggiornare l'UI
-                            DispatchQueue.main.async {
-                                // Aggiorna l'immagine visualizzata
-                                self.currentImage = filteredImage
-                                self.imageView.image = filteredImage
-                                self.currentXMP = filterName
-                                
-                                // Rimuovi l'indicatore di caricamento
-                                loadingView.removeFromSuperview()
-                                
-                                // Fornisci feedback aptico
-                                let generator = UIImpactFeedbackGenerator(style: .medium)
-                                generator.impactOccurred()
-                                
-                                // Aggiorna la vista di debug con i parametri del filtro
-                                self.updateFilterDebugInfo()
-                                
-                                print("✅ Filtro applicato con successo: \(filterName)")
-                            }
-                        } else {
-                            // Errore nell'applicazione del filtro
-                            DispatchQueue.main.async {
-                                loadingView.removeFromSuperview()
-                                self.showToast(message: "Impossibile applicare il filtro")
-                                print("❌ Impossibile applicare il filtro: fallimento in applyXMPEdits")
-                            }
-                        }
-                    } else {
-                        // Errore nel parsing XMP
-                        DispatchQueue.main.async {
-                            loadingView.removeFromSuperview()
-                            self.showToast(message: "Impossibile analizzare il filtro")
-                            print("❌ Impossibile analizzare il file XMP")
-                        }
+                        // Rimuovi l'indicatore di caricamento
+                        loadingView.removeFromSuperview()
+                        
+                        // Fornisci feedback aptico
+                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                        generator.impactOccurred()
+                        
+                        // Aggiorna la vista di debug con i parametri del filtro
+                        self.updateFilterDebugInfo("KodakGold200 (CUBE)\n\nUtilizzato il file LUT direttamente")
+                        
+                        print("✅ Filtro KodakGold200 da CUBE applicato con successo")
                     }
                 } else {
-                    // File XMP non trovato
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
-                        self.showToast(message: "File filtro non trovato")
-                        print("❌ File XMP non trovato per: \(filterName)")
+                        self.showToast(message: "Impossibile applicare il filtro")
+                        print("❌ Filtro CUBE KodakGold200 fallito")
                     }
                 }
             }
+        } else if filterName == "KodakPortra800" && KodakPortra800Filter.shared.isCUBEFileAvailable {
+            // Utilizzo del filtro KodakPortra800 con file CUBE
+            
+            // Mostra un indicatore di caricamento
+            let loadingView = showLoadingIndicator()
+            
+            // Applica il filtro in background
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else {
+                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
+                    return
+                }
+                
+                // Applica il filtro CUBE KodakPortra800
+                if let filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage) {
+                    // Applica grana aggiuntiva se necessario
+                    let finalImage = self.grainAmountValue > 0 
+                        ? KodakPortra800Filter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
+                        : filteredImage
+                    
+                    // Torna al thread principale per aggiornare l'UI
+                    DispatchQueue.main.async {
+                        // Aggiorna l'immagine visualizzata
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
+                        self.currentXMP = filterName
+                        
+                        // Rimuovi l'indicatore di caricamento
+                        loadingView.removeFromSuperview()
+                        
+                        // Fornisci feedback aptico
+                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                        generator.impactOccurred()
+                        
+                        // Aggiorna la vista di debug con i parametri del filtro
+                        self.updateFilterDebugInfo("KodakPortra800 (CUBE)\n\nUtilizzato il file LUT direttamente")
+                        
+                        print("✅ Filtro KodakPortra800 da CUBE applicato con successo")
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        loadingView.removeFromSuperview()
+                        self.showToast(message: "Impossibile applicare il filtro")
+                        print("❌ Filtro CUBE KodakPortra800 fallito")
+                    }
+                }
+            }
+        } else {
+            // Per tutti gli altri filtri, mostra un messaggio che informa che sono temporaneamente non disponibili
+            showToast(message: "Filtro temporaneamente non disponibile")
+            print("⚠️ Filtro XMP disabilitato: \(filterName)")
         }
     }
     
@@ -1089,41 +1132,10 @@ class PhotoEditViewController: UIViewController {
         
         var debugText = "Filtro: \(currentXMP)\n\n"
         
-        // Aggiungi informazioni sui parametri del filtro attivo
-        if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
-           let edits = filtersManager.parseXMP(from: xmpURL) {
-            
-            debugText += formatDebugValue("Exposure", edits.exposure)
-            debugText += formatDebugValue("Contrast", edits.contrast)
-            debugText += formatDebugValue("Saturation", edits.saturation)
-            debugText += formatDebugValue("Temperature", edits.temperature)
-            debugText += formatDebugValue("Tint", edits.tint)
-            debugText += formatDebugValue("Vibrance", edits.vibrance)
-            debugText += formatDebugValue("Grain Amount", edits.grainAmount)
-            debugText += formatDebugValue("Grain Size", edits.grainSize)
-            debugText += formatDebugValue("Grain Freq.", edits.grainFrequency)
-            debugText += formatDebugValue("Highlights", edits.highlights)
-            debugText += formatDebugValue("Shadows", edits.shadows)
-            debugText += formatDebugValue("Whites", edits.whites)
-            debugText += formatDebugValue("Blacks", edits.blacks)
-            debugText += formatDebugValue("Texture", edits.texture)
-            debugText += formatDebugValue("Clarity", edits.clarity)
-            debugText += formatDebugValue("Dehaze", edits.dehaze)
-            
-            // Aggiungi info sul mixer B&W solo se pertinente
-            if let bwMix = edits.bwMix {
-                debugText += "\nB&W Mix:\n"
-                debugText += formatDebugValue("Red", bwMix.red)
-                debugText += formatDebugValue("Green", bwMix.green)
-                debugText += formatDebugValue("Blue", bwMix.blue)
-            }
-            
-            // Aggiungi info sugli slider modificati dall'utente
-            debugText += "\nModificato:\n"
-            debugText += formatDebugValue("Exp. Utente", exposureValue, nonZeroOnly: true)
-            debugText += formatDebugValue("Contr. Utente", contrastValue, nonZeroOnly: true)
-            debugText += formatDebugValue("Satur. Utente", saturationValue, nonZeroOnly: true)
-            debugText += formatDebugValue("Sharp. Utente", sharpnessValue, nonZeroOnly: true)
+        // Controllo se è un filtro CUBE
+        if currentXMP == "KodakGold200" || currentXMP == "KodakPortra800" {
+            debugText += "Filtro CUBE applicato direttamente\n\n"
+            debugText += "Modificato:\n"
             debugText += formatDebugValue("Grain Utente", grainAmountValue, nonZeroOnly: true)
         } else {
             debugText += "Nessun parametro disponibile"
