@@ -99,15 +99,15 @@ class IlfordHP5Filter {
             let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
             
             // Skip comments and empty lines
-            if trimmedLine.isEmpty || trimmedLine.hasPrefix("#") {
+            if (trimmedLine.isEmpty || trimmedLine.hasPrefix("#")) {
                 continue
             }
             
             // Extract LUT size
-            if trimmedLine.hasPrefix("LUT_3D_SIZE") {
+            if (trimmedLine.hasPrefix("LUT_3D_SIZE")) {
                 let components = trimmedLine.components(separatedBy: .whitespaces)
-                if components.count >= 2, let dim = Int(components[1]) {
-                    dimension = dim
+                if (components.count >= 2 && Int(components[1]) != nil) {
+                    dimension = Int(components[1])!
                     print("📊 Parsed LUT dimension: \(dimension)")
                 }
                 continue
@@ -117,20 +117,17 @@ class IlfordHP5Filter {
             let components = trimmedLine.components(separatedBy: .whitespaces)
                 .filter { !$0.isEmpty }
             
-            if components.count >= 3,
-               let r = Float(components[0]),
-               let g = Float(components[1]),
-               let b = Float(components[2]) {
-                values.append(contentsOf: [r, g, b, 1.0]) // RGBA with alpha=1
+            if (components.count >= 3 && Float(components[0]) != nil && Float(components[1]) != nil && Float(components[2]) != nil) {
+                values.append(contentsOf: [Float(components[0])!, Float(components[1])!, Float(components[2])!, 1.0]) // RGBA with alpha=1
             }
         }
         
         // Check if we have the expected number of values
         let expectedCount = dimension * dimension * dimension * 4
-        if values.count == expectedCount {
+        if (values.count == expectedCount) {
             let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.size)
             return (dimension, data)
-        } else if !values.isEmpty {
+        } else if (!values.isEmpty) {
             print("⚠️ Incorrect number of values in CUBE file: expected \(expectedCount), got \(values.count)")
         }
         
@@ -144,10 +141,10 @@ class IlfordHP5Filter {
         guard isCUBEFileAvailable,
               let ciImage = CIImage(image: image) else {
             print("❌ Cannot apply Ilford HP5 filter, CUBE file not available or invalid input")
-            if !isCUBEFileAvailable {
+            if (!isCUBEFileAvailable) {
                 print("   - CUBE file not available")
             }
-            if CIImage(image: image) == nil {
+            if (CIImage(image: image) == nil) {
                 print("   - Cannot create CIImage from input")
             }
             return nil
@@ -161,7 +158,7 @@ class IlfordHP5Filter {
         let isLargeImage = imageSize.width > maxDimension || imageSize.height > maxDimension
         
         let processImage: CIImage
-        if isLargeImage {
+        if (isLargeImage) {
             print("⚠️ Input image is large (\(imageSize.width)x\(imageSize.height)), downsizing for processing...")
             let scale = maxDimension / max(imageSize.width, imageSize.height)
             processImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
@@ -191,7 +188,6 @@ class IlfordHP5Filter {
     }
     
     // Helper method to apply the filter with a specific cube dimension
-    // Reimplementato seguendo l'approccio di KodakPortra800 per risultati meno contrastati
     private func applyIlfordWithCubeDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage, originalSize: CGSize) -> UIImage? {
         // Create a new filter instance with the specified dimension
         guard let filter = CIFilter(name: "CIColorCube"),
@@ -214,15 +210,19 @@ class IlfordHP5Filter {
         // Se il contentrasto è troppo alto, ridurlo
         let adjustedImage = adjustContrast(outputCIImage, factor: 0.85) // Riduzione del contrasto
         
+        // Aggiungi grana direttamente qui - tipica di Ilford HP5
+        let grainIntensity: Float = 0.5 // Valore fisso per simulare la grana tipica della HP5
+        let imageWithGrain = applyGrainToCIImage(adjustedImage, amount: grainIntensity)
+        
         // If the image was resized, scale it back up
         let finalCIImage: CIImage
-        if ciImage.extent.size != originalSize {
+        if (ciImage.extent.size != originalSize) {
             print("🔍 Scaling filtered image back to original dimensions...")
             let scaleX = originalSize.width / ciImage.extent.width
             let scaleY = originalSize.height / ciImage.extent.height
-            finalCIImage = adjustedImage.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+            finalCIImage = imageWithGrain.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
         } else {
-            finalCIImage = adjustedImage
+            finalCIImage = imageWithGrain
         }
         
         // Render with optimized settings
@@ -239,12 +239,11 @@ class IlfordHP5Filter {
     }
     
     // Fallback filter that simulates Ilford HP5 look using standard CIFilters
-    // Versione meno contrastata per risultati più naturali
     private func applyBWFallbackFilter(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
         var processedImage = ciImage
         
-        // 1. Converti in B&W con contrasto moderato (stile Kodak Portra ma B&W)
-        if let bwFilter = CIFilter(name: "CIPhotoEffectMono") { // Usa Mono invece di Noir per meno contrasto
+        // 1. Converti in B&W con contrasto moderato
+        if let bwFilter = CIFilter(name: "CIPhotoEffectMono") {
             bwFilter.setValue(processedImage, forKey: kCIInputImageKey)
             if let output = bwFilter.outputImage {
                 processedImage = output
@@ -254,9 +253,9 @@ class IlfordHP5Filter {
         // 2. Regola il contrasto e luminosità per similare HP5 ma più naturale
         if let adjustFilter = CIFilter(name: "CIColorControls") {
             adjustFilter.setValue(processedImage, forKey: kCIInputImageKey)
-            adjustFilter.setValue(0.95, forKey: kCIInputContrastKey) // Contrasto più moderato
-            adjustFilter.setValue(0.0, forKey: kCIInputSaturationKey) // Mantieni B&W
-            adjustFilter.setValue(0.05, forKey: kCIInputBrightnessKey) // Leggero aumento di luminosità
+            adjustFilter.setValue(0.95, forKey: kCIInputContrastKey)
+            adjustFilter.setValue(0.0, forKey: kCIInputSaturationKey)
+            adjustFilter.setValue(0.05, forKey: kCIInputBrightnessKey)
             if let output = adjustFilter.outputImage {
                 processedImage = output
             }
@@ -265,7 +264,7 @@ class IlfordHP5Filter {
         // 3. Aggiungi una leggera tonalità seppia per avere l'effetto pellicola
         if let sepiaFilter = CIFilter(name: "CISepiaTone") {
             sepiaFilter.setValue(processedImage, forKey: kCIInputImageKey)
-            sepiaFilter.setValue(0.1, forKey: kCIInputIntensityKey) // Intensità minima
+            sepiaFilter.setValue(0.1, forKey: kCIInputIntensityKey)
             if let output = sepiaFilter.outputImage {
                 processedImage = output
             }
@@ -274,15 +273,79 @@ class IlfordHP5Filter {
         // 4. Aggiungi una vignetta più sottile
         if let vignetteFilter = CIFilter(name: "CIVignette") {
             vignetteFilter.setValue(processedImage, forKey: kCIInputImageKey)
-            vignetteFilter.setValue(1.0, forKey: kCIInputRadiusKey) // Raggio maggiore = vignetta più graduale
-            vignetteFilter.setValue(0.2, forKey: kCIInputIntensityKey) // Intensità ridotta
+            vignetteFilter.setValue(1.0, forKey: kCIInputRadiusKey)
+            vignetteFilter.setValue(0.2, forKey: kCIInputIntensityKey)
             if let output = vignetteFilter.outputImage {
                 processedImage = output
             }
         }
         
+        // 5. Aggiungi grana pronunciata caratteristica dell'Ilford HP5
+        let grainIntensity: Float = 0.6 // Grana più intensa nel fallback per simulare meglio l'HP5
+        processedImage = applyGrainToCIImage(processedImage, amount: grainIntensity)
+        
         // Create the final image
         return renderFinalImage(from: processedImage, with: originalImage)
+    }
+    
+    // Nuovo metodo helper per applicare la grana direttamente alle CIImage
+    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
+        // Create a random noise generator
+        guard let noiseFilter = CIFilter(name: "CIRandomGenerator"),
+              let noiseImage = noiseFilter.outputImage else {
+            return image
+        }
+        
+        // Grana più naturale tipica dell'Ilford HP5
+        let noiseScale = 1.3 // Aumentato per grana più fine e naturale
+        let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
+        let croppedNoise = scaledNoise.cropped(to: image.extent)
+        
+        // Regola il contrasto del rumore per una grana visibile ma non eccessiva
+        guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
+            return image
+        }
+        
+        grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
+        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
+        grayNoiseFilter.setValue(1.2, forKey: kCIInputContrastKey) // Ridotto per grana più naturale
+        grayNoiseFilter.setValue(-0.05, forKey: kCIInputBrightnessKey) // Meno scuro per un effetto più sottile
+        
+        guard let grayNoise = grayNoiseFilter.outputImage else {
+            return image
+        }
+        
+        // Riduzione dell'intensità della grana per un effetto più naturale
+        let grainAmount = max(0.0, min(0.7, CGFloat(amount) / 3.0)) // Rimosso il boost fisso e ridotto il massimo
+        
+        guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
+            return image
+        }
+        
+        alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
+        alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
+        
+        guard let alphaGrain = alphaFilter.outputImage else {
+            return image
+        }
+        
+        // Usa SoftLight per un effetto grana più sottile e naturale
+        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else { // Cambiato a SoftLight per effetto più naturale
+            return image
+        }
+        
+        blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
+        blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
+        
+        guard let blendedImage = blendFilter.outputImage else {
+            return image
+        }
+        
+        // Rimuovo il secondo passaggio di grana che intensificava troppo l'effetto
+        return blendedImage
     }
     
     // Helper method to render the final image with proper color management
@@ -326,7 +389,7 @@ class IlfordHP5Filter {
         }
     }
 
-    // Enhanced grain function for HP5 film - Versione meno intensa e più naturale
+    // Enhanced grain function for HP5 film - versione con grana più naturale
     func enhanceWithGrain(image: UIImage, amount: Float) -> UIImage? {
         guard let ciImage = CIImage(image: image) else {
             return nil
@@ -341,28 +404,27 @@ class IlfordHP5Filter {
             return nil
         }
         
-        // Scale and crop the noise to match the target image
-        // HP5 has fine grain but we reduce its intensity
-        let noiseScale = 1.8 // Increased scale for finer grain
+        // Grana più naturale tipica della Ilford HP5
+        let noiseScale = 1.5 // Aumentato per grana più fine
         let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
         let croppedNoise = scaledNoise.cropped(to: ciImage.extent)
         
-        // Convert the noise to grayscale with lower contrast for softer grain
+        // Riduzione del contrasto del rumore per un effetto più naturale
         guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
             return nil
         }
         
         grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey) // Desaturate completely
-        grayNoiseFilter.setValue(1.0, forKey: kCIInputContrastKey) // Lower contrast for softer grain
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputBrightnessKey) // Neutral brightness
+        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
+        grayNoiseFilter.setValue(1.1, forKey: kCIInputContrastKey) // Ridotto per un effetto più naturale
+        grayNoiseFilter.setValue(-0.02, forKey: kCIInputBrightnessKey) // Ridotto per grana meno marcata
         
         guard let grayNoise = grayNoiseFilter.outputImage else {
             return nil
         }
         
-        // Adjust grain opacity based on amount (0-1) - make it more subtle
-        let grainAmount = max(0.0, min(1.0, CGFloat(amount) / 6.0)) // Decreased strength
+        // Riduzione dell'intensità della grana per un effetto più naturale
+        let grainAmount = max(0.0, min(0.7, CGFloat(amount) / 3.0)) // Rimosso il boost fisso e ridotto il massimo
         
         // Apply an alpha to the grain
         guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
@@ -379,14 +441,15 @@ class IlfordHP5Filter {
             return nil
         }
         
-        // Use soft light blend mode instead of overlay for more subtle effect
-        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
+        // Usa SoftLight per un effetto grana più sottile e naturale
+        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else { // Cambiato a SoftLight per effetto più naturale
             return nil
         }
         
         blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
         blendFilter.setValue(ciImage, forKey: kCIInputBackgroundImageKey)
         
+        // Ottieni l'immagine risultante dal blend filter (mancava questa riga)
         guard let blendedImage = blendFilter.outputImage else {
             return nil
         }

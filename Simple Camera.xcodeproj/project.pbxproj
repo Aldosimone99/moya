@@ -46,7 +46,7 @@
 		A569906E2DD241E600459837 /* KodakPortra800.cube in Resources */ = {isa = PBXBuildFile; fileRef = A569906D2DD241E600459837 /* KodakPortra800.cube */; };
 		A56990702DD2426400459837 /* KodakPortra400.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A569906F2DD2426400459837 /* KodakPortra400.xmp */; };
 		A5FFE73B2DD2C1F20082AC10 /* Kodak Ektar.cube in Resources */ = {isa = PBXBuildFile; fileRef = A5FFE73A2DD2C1F20082AC10 /* Kodak Ektar.cube */; };
-		A5FFE7412DD35D9B0082AC10 /* Ilford HP5.cube in Resources */ = {isa = PBXBuildFile; fileRef = A5FFE7402DD35D9B0082AC10 /* Ilford HP5.cube */; };
+		A5FFE7432DD368AC0082AC10 /* Ilford HP5.cube in Resources */ = {isa = PBXBuildFile; fileRef = A5FFE7422DD368AC0082AC10 /* Ilford HP5.cube */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -109,7 +109,7 @@
 		A569906D2DD241E600459837 /* KodakPortra800.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakPortra800.cube; sourceTree = "<group>"; };
 		A569906F2DD2426400459837 /* KodakPortra400.xmp */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = KodakPortra400.xmp; sourceTree = "<group>"; };
 		A5FFE73A2DD2C1F20082AC10 /* Kodak Ektar.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Kodak Ektar.cube"; sourceTree = "<group>"; };
-		A5FFE7402DD35D9B0082AC10 /* Ilford HP5.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Ilford HP5.cube"; sourceTree = "<group>"; };
+		A5FFE7422DD368AC0082AC10 /* Ilford HP5.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Ilford HP5.cube"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -186,10 +186,10 @@
 				A569900B2DC7BAE500459837 /* CineStill800T2.xmp */,
 				A56990132DC8C38600459837 /* Ilford OrthoPlus.xmp */,
 				A56990142DC8C38600459837 /* Ilford SFX200.xmp */,
-				A5FFE7402DD35D9B0082AC10 /* Ilford HP5.cube */,
 				A56990172DC8C3BA00459837 /* KodakGold200.xmp */,
 				A56990192DCA5B5200459837 /* Kodak Sunset.xmp */,
 				A569901D2DCA5BB400459837 /* LomoChrome 92.xmp */,
+				A5FFE7422DD368AC0082AC10 /* Ilford HP5.cube */,
 				A569901F2DCA5BE100459837 /* Fuji Superia 400 Base.xmp */,
 				A56990212DCA5BF800459837 /* Fuji Superia 400 Color.xmp */,
 				A56990232DCA5C0D00459837 /* LomoChrome Metropolis.xmp */,
@@ -363,7 +363,7 @@
 				A569906E2DD241E600459837 /* KodakPortra800.cube in Resources */,
 				A569905F2DD23E9C00459837 /* Fuji Superia 400 Color.xmp in Resources */,
 				A56990602DD23E9C00459837 /* KodakPortra800.xmp in Resources */,
-				A5FFE7412DD35D9B0082AC10 /* Ilford HP5.cube in Resources */,
+				A5FFE7432DD368AC0082AC10 /* Ilford HP5.cube in Resources */,
 				A56990612DD23E9C00459837 /* Kodak Sunset.xmp in Resources */,
 				A56990702DD2426400459837 /* KodakPortra400.xmp in Resources */,
 				A56990622DD23E9C00459837 /* Ilford OrthoPlus.xmp in Resources */,
