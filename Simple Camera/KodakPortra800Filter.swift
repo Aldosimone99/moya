@@ -429,7 +429,7 @@ class KodakPortra800Filter {
         
         grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
         grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-        grayNoiseFilter.setValue(1.2, forKey: kCIInputContrastKey)
+        grayNoiseFilter.setValue(2.5, forKey: kCIInputContrastKey) // Aumentato da 2.2 a 2.5 per grana più marcata
         grayNoiseFilter.setValue(-0.05, forKey: kCIInputBrightnessKey)
         
         guard let grayNoise = grayNoiseFilter.outputImage else {
@@ -510,80 +510,95 @@ class KodakPortra800Filter {
         }
     }
 
-    // Enhanced grain function for Portra 800 film - versione con grana più naturale
+    // Add grain to the image to enhance film-like appearance
     func enhanceWithGrain(image: UIImage, amount: Float) -> UIImage? {
+        // Convert to CIImage
         guard let ciImage = CIImage(image: image) else {
             return nil
         }
         
-        // Create a random noise generator
+        // Create noise
         guard let noiseFilter = CIFilter(name: "CIRandomGenerator") else {
             return nil
         }
         
-        guard let noiseImage = noiseFilter.outputImage else {
+        guard let noise = noiseFilter.outputImage else {
             return nil
         }
         
-        // Grana più naturale tipica della Kodak Portra 800
-        let noiseScale = 1.5 // Aumentato per grana più fine
-        let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
-        let croppedNoise = scaledNoise.cropped(to: ciImage.extent)
-        
-        // Riduzione del contrasto del rumore per un effetto più naturale
-        guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
+        // Create grain filter con parametri migliorati per più grana
+        guard let grainFilter = CIFilter(name: "CIColorMonochrome") else {
             return nil
         }
         
-        grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-        grayNoiseFilter.setValue(1.1, forKey: kCIInputContrastKey)
-        grayNoiseFilter.setValue(-0.02, forKey: kCIInputBrightnessKey)
+        grainFilter.setValue(noise, forKey: kCIInputImageKey)
+        grainFilter.setValue(CIColor(red: 0.5, green: 0.5, blue: 0.5), forKey: kCIInputColorKey)
+        grainFilter.setValue(1.0, forKey: kCIInputIntensityKey)
         
-        guard let grayNoise = grayNoiseFilter.outputImage else {
+        guard let monochromeNoise = grainFilter.outputImage else {
             return nil
         }
         
-        // Riduzione dell'intensità della grana per un effetto più naturale
-        let grainAmount = max(0.0, min(0.7, CGFloat(amount) / 3.0))
+        // Crop noise to image size
+        let croppedNoise = monochromeNoise.cropped(to: ciImage.extent)
         
-        // Apply an alpha to the grain
+        // Aumentiamo il contrasto della grana per renderla più pronunciata
+        guard let contrastFilter = CIFilter(name: "CIColorControls") else {
+            return nil
+        }
+        
+        contrastFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
+        contrastFilter.setValue(0.0, forKey: kCIInputSaturationKey) // Manteniamo in bianco e nero
+        contrastFilter.setValue(2.5, forKey: kCIInputContrastKey) // Aumentato da 2.2 a 2.5 per grana più marcata
+        
+        guard let contrastedNoise = contrastFilter.outputImage else {
+            return nil
+        }
+        
+        // Aumentiamo l'opacità della grana riducendo il divisore
+        let grainAlpha = CGFloat(amount / 170.0) // Ridotto ulteriormente da 200.0 a 170.0 per maggiore intensitàntensa
+        
         guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
             return nil
         }
         
-        alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
-        alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
+        alphaFilter.setValue(contrastedNoise, forKey: kCIInputImageKey)
+        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAlpha), forKey: "inputAVector")
         
         guard let alphaGrain = alphaFilter.outputImage else {
             return nil
         }
         
-        // Usa SoftLight per un effetto grana più sottile e naturale
-        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
+        // Create overlay blend filter con modalità più intensiva
+        guard let blendFilter = CIFilter(name: "CIOverlayBlendMode") else {
             return nil
         }
         
-        blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
-        blendFilter.setValue(ciImage, forKey: kCIInputBackgroundImageKey)
+        blendFilter.setValue(alphaGrain, forKey: kCIInputBackgroundImageKey)
+        blendFilter.setValue(ciImage, forKey: kCIInputImageKey)
         
-        guard let blendedImage = blendFilter.outputImage else {
+        guard let blendOutput = blendFilter.outputImage else {
+            return nil
+        }
+        
+        // Aggiungiamo un secondo passaggio di blend per un effetto ancora più cinematografico
+        guard let softLightFilter = CIFilter(name: "CISoftLightBlendMode") else {
+            return nil
+        }
+        
+        softLightFilter.setValue(blendOutput, forKey: kCIInputBackgroundImageKey)
+        softLightFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
+        
+        guard let finalOutput = softLightFilter.outputImage else {
             return nil
         }
         
         // Render the final image
-        let context = CIContext(options: [
-            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            .highQualityDownsample: true
-        ])
-        
-        guard let outputCGImage = context.createCGImage(blendedImage, from: blendedImage.extent) else {
+        let context = CIContext(options: nil)
+        guard let cgImage = context.createCGImage(finalOutput, from: finalOutput.extent) else {
             return nil
         }
         
-        return UIImage(cgImage: outputCGImage, scale: image.scale, orientation: image.imageOrientation)
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
     }
 }

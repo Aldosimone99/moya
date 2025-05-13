@@ -1210,11 +1210,11 @@ class PhotoEditViewController: UIViewController {
         let monochrome = CIFilter(name: "CIColorControls", parameters: [
             kCIInputImageKey: scaledNoise,
             kCIInputSaturationKey: 0.0,
-            kCIInputContrastKey: 1.5
+            kCIInputContrastKey: 1.9  // Aumentato da 1.5 a 1.7 per grana più definita
         ])!.outputImage!
         
         // Modula l'intensità della grana (ridotta per effetto più naturale)
-        let grainAlpha = CGFloat(amount / 300.0) // meno opacità (max 33%)
+        let grainAlpha = CGFloat(amount / 250.0)  // Ridotto da 300.0 a 250.0 per aumentare l'opacità max fino a ~40%
         let grainImage = CIFilter(name: "CIColorMatrix", parameters: [
             kCIInputImageKey: monochrome,
             "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAlpha)
