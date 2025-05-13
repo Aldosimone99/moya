@@ -399,13 +399,14 @@ class PhotoEditViewController: UIViewController {
     
     private func setupFiltersBar() {
         // Usa solo filtri disponibili (no XMP)
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra800", "Kodak Ektar"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra800", "Kodak Ektar", "Ilford HP5"]
         
         // DEBUG: Verifica disponibilità dei filtri CUBE
         print("🧪 DEBUG disponibilità filtri:")
         print("- KodakGold200: \(KodakGoldFilter.shared.isCUBEFileAvailable)")
         print("- KodakPortra800: \(KodakPortra800Filter.shared.isCUBEFileAvailable)")
         print("- Kodak Ektar: \(KodakEktarFilter.shared.isCUBEFileAvailable)")
+        print("- Ilford HP5: \(IlfordHP5Filter.shared.isCUBEFileAvailable)")
         
         // Crea anteprime
         var filterPreviews: [UIImage] = [originalImage] // Prima immagine: originale
@@ -779,7 +780,7 @@ class PhotoEditViewController: UIViewController {
         selectedFilterIndex = index
         
         // Ottieni il filtro selezionato dall'array usato nella UI della barra filtri
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra800", "Kodak Ektar"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra800", "Kodak Ektar", "Ilford HP5"]
         
         // Assicuriamoci che l'indice sia valido
         guard index < availableFiltersNoXMP.count else {
@@ -947,6 +948,57 @@ class PhotoEditViewController: UIViewController {
                         loadingView.removeFromSuperview()
                         self.showToast(message: "Impossibile applicare il filtro Kodak Ektar")
                         print("❌ Filtro CUBE Kodak Ektar fallito")
+                    }
+                }
+            }
+        } else if filterName == "Ilford HP5" && IlfordHP5Filter.shared.isCUBEFileAvailable {
+            // Utilizzo del filtro Ilford HP5 con file CUBE
+            
+            // Mostra un indicatore di caricamento
+            let loadingView = showLoadingIndicator()
+            
+            // Log aggiuntivo per debug
+            print("📸 Inizio applicazione filtro Ilford HP5...")
+            print("✅ File CUBE disponibile: \(IlfordHP5Filter.shared.isCUBEFileAvailable)")
+            
+            // Applica il filtro in background
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else {
+                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
+                    return
+                }
+                
+                // Applica il filtro CUBE Ilford HP5
+                if let filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage) {
+                    // Applica grana aggiuntiva se necessario
+                    let finalImage = self.grainAmountValue > 0 
+                        ? IlfordHP5Filter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
+                        : filteredImage
+                    
+                    // Torna al thread principale per aggiornare l'UI
+                    DispatchQueue.main.async {
+                        // Aggiorna l'immagine visualizzata
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
+                        self.currentXMP = filterName
+                        
+                        // Rimuovi l'indicatore di caricamento
+                        loadingView.removeFromSuperview()
+                        
+                        // Fornisci feedback aptico
+                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                        generator.impactOccurred()
+                        
+                        // Aggiorna la vista di debug con i parametri del filtro
+                        self.updateFilterDebugInfo("Ilford HP5 (CUBE)\n\nUtilizzato il file LUT direttamente")
+                        
+                        print("✅ Filtro Ilford HP5 da CUBE applicato con successo")
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        loadingView.removeFromSuperview()
+                        self.showToast(message: "Impossibile applicare il filtro Ilford HP5")
+                        print("❌ Filtro CUBE Ilford HP5 fallito")
                     }
                 }
             }

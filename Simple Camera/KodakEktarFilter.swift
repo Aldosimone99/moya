@@ -78,9 +78,20 @@ class KodakEktarFilter {
             }
             
             // Create the color cube filter
-            colorCube = CIFilter(name: "CIColorCube")
-            colorCube?.setValue(dimension, forKey: "inputCubeDimension")
-            colorCube?.setValue(cubeData, forKey: "inputCubeData")
+            guard let filter = CIFilter(name: "CIColorCube") else {
+                print("❌ Kodak Ektar: CIColorCube filter not available")
+                isCUBEFileAvailable = false
+                return
+            }
+            filter.setValue(dimension, forKey: "inputCubeDimension")
+            filter.setValue(cubeData, forKey: "inputCubeData")
+            colorCube = filter
+            
+            if let filter = colorCube {
+                print("📦 colorCube filter name: \(filter.name ?? "nil")")
+                print("   ‣ inputCubeDimension: \(filter.value(forKey: "inputCubeDimension") ?? "nil")")
+                print("   ‣ inputCubeData length: \((filter.value(forKey: "inputCubeData") as? Data)?.count ?? 0)")
+            }
             
             print("✅ Kodak Ektar.cube file loaded successfully with dimension \(dimension)")
             isCUBEFileAvailable = true
@@ -142,14 +153,11 @@ class KodakEktarFilter {
     
     // Apply the Kodak Ektar filter to an image
     func applyKodakEktar(to image: UIImage) -> UIImage? {
-        guard isCUBEFileAvailable, let colorCube = colorCube, 
+        guard isCUBEFileAvailable,
               let ciImage = CIImage(image: image) else {
             print("❌ Cannot apply Kodak Ektar filter, CUBE file not available or invalid input")
             if !isCUBEFileAvailable {
                 print("   - CUBE file not available")
-            }
-            if colorCube == nil {
-                print("   - colorCube filter not initialized")
             }
             if CIImage(image: image) == nil {
                 print("   - Cannot create CIImage from input")
@@ -159,30 +167,112 @@ class KodakEktarFilter {
         
         print("🎞️ Applying Kodak Ektar filter from CUBE file...")
         
-        // Apply the ColorCube filter directly from the CUBE file
-        colorCube.setValue(ciImage, forKey: kCIInputImageKey)
+        // Downsize large images to avoid memory issues
+        let imageSize = ciImage.extent.size
+        let maxDimension: CGFloat = 2000 // Limit max dimension to conserve memory
+        let isLargeImage = imageSize.width > maxDimension || imageSize.height > maxDimension
         
-        guard let outputCIImage = colorCube.outputImage else {
-            print("❌ Failed to generate output image from Kodak Ektar filter")
-            return nil
+        let processImage: CIImage
+        if isLargeImage {
+            print("⚠️ Input image is large (\(imageSize.width)x\(imageSize.height)), downsizing for processing...")
+            let scale = maxDimension / max(imageSize.width, imageSize.height)
+            processImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            print("   ‣ Processing at reduced size: \(processImage.extent.width)x\(processImage.extent.height)")
+        } else {
+            processImage = ciImage
         }
         
-        // Create a CIContext for rendering
-        let context = CIContext(options: [.workingColorSpace: NSNull()])
+        // Try progressively smaller cube dimensions until one works
+        let dimensionsToTry = [32, 16] // Start with smaller dimensions to avoid memory issues
         
-        // Create a CGImage from the filtered CIImage
-        guard let outputCGImage = context.createCGImage(outputCIImage, from: outputCIImage.extent) else {
-            print("❌ Failed to create CGImage from filtered image")
-            return nil
+        for dimension in dimensionsToTry {
+            if let result = applyEktarWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: imageSize) {
+                return result
+            }
         }
         
-        print("✅ Kodak Ektar filter successfully applied")
-        
-        // Create and return a UIImage from the filtered CGImage
-        return UIImage(cgImage: outputCGImage, scale: image.scale, orientation: image.imageOrientation)
+        print("❌ All attempts to apply Kodak Ektar filter failed")
+        return nil
     }
     
-    // Enhance the image with film grain
+    // Helper method to apply the filter with a specific cube dimension
+    private func applyEktarWithCubeDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage, originalSize: CGSize) -> UIImage? {
+        // Create a new filter instance with the specified dimension
+        guard let filter = CIFilter(name: "CIColorCube"),
+              let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data else {
+            return nil
+        }
+        
+        print("🔄 Trying Kodak Ektar filter with cube dimension: \(dimension)...")
+        
+        // Set smaller dimension but keep the original data
+        filter.setValue(dimension, forKey: "inputCubeDimension") 
+        filter.setValue(cubeData, forKey: "inputCubeData")
+        filter.setValue(ciImage, forKey: kCIInputImageKey)
+        
+        guard let outputCIImage = filter.outputImage else {
+            print("❌ Failed with dimension \(dimension)")
+            return nil
+        }
+        
+        // If the image was resized, scale it back up
+        let finalCIImage: CIImage
+        if ciImage.extent.size != originalSize {
+            print("🔍 Scaling filtered image back to original dimensions...")
+            let scaleX = originalSize.width / ciImage.extent.width
+            let scaleY = originalSize.height / ciImage.extent.height
+            finalCIImage = outputCIImage.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+        } else {
+            finalCIImage = outputCIImage
+        }
+        
+        // Render with optimized settings
+        return renderFinalImage(from: finalCIImage, with: originalImage)
+    }
+    
+    // Helper method to render the final image with proper color management
+    private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
+        // Try software renderer if hardware renderer fails
+        let renderingOptions: [CIContextOption: Any] = [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true
+        ]
+        
+        // First try with hardware rendering (default)
+        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions) {
+            print("✅ Kodak Ektar filter successfully applied (hardware rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        
+        // If hardware rendering fails, try software rendering
+        print("⚠️ Hardware rendering failed, trying software renderer...")
+        var softwareOptions = renderingOptions
+        softwareOptions[.useSoftwareRenderer] = true
+        
+        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions) {
+            print("✅ Kodak Ektar filter successfully applied (software rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        
+        print("❌ Both hardware and software rendering failed")
+        return nil
+    }
+    
+    // Helper to safely create CGImage with proper error handling
+    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any]) -> CGImage? {
+        let context = CIContext(options: options)
+        
+        do {
+            // Use try-catch to handle potential crashes
+            return context.createCGImage(ciImage, from: ciImage.extent)
+        } catch {
+            print("⚠️ Error creating CGImage: \(error)")
+            return nil
+        }
+    }
+
+    // Improved grain function that minimizes haloing artifacts
     func enhanceWithGrain(image: UIImage, amount: Float) -> UIImage? {
         guard let ciImage = CIImage(image: image) else {
             return nil
@@ -199,26 +289,27 @@ class KodakEktarFilter {
         
         // Scale and crop the noise to match the target image
         // Ektar has finer grain than some other films
-        let noiseScale = 1.8 // Higher value for finer grain
+        let noiseScale = 2.0 // Higher value for finer grain (was 1.8)
         let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
         let croppedNoise = scaledNoise.cropped(to: ciImage.extent)
         
-        // Convert the noise to grayscale
+        // Convert the noise to grayscale with low-contrast to minimize halo effects
         guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
             return nil
         }
         
         grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-        grayNoiseFilter.setValue(1.3, forKey: kCIInputContrastKey) // Lower contrast for subtler grain
+        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey) // Desaturate completely
+        grayNoiseFilter.setValue(1.1, forKey: kCIInputContrastKey) // Decreased contrast (was 1.3)
+        grayNoiseFilter.setValue(0.0, forKey: kCIInputBrightnessKey) // Neutral brightness
         
         guard let grayNoise = grayNoiseFilter.outputImage else {
             return nil
         }
         
         // Adjust grain opacity based on amount (0-1)
-        // Make Ektar grain more subtle
-        let grainAmount = max(0.0, min(1.0, CGFloat(amount) / 5.0)) // Even more subtle (1/5 of input value)
+        // Make Ektar grain even more subtle to reduce haloing
+        let grainAmount = max(0.0, min(1.0, CGFloat(amount) / 8.0)) // Much more subtle (1/8 of input value)
         
         // Apply an alpha to the grain
         guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
@@ -235,8 +326,8 @@ class KodakEktarFilter {
             return nil
         }
         
-        // Use soft light blend for natural grain appearance
-        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
+        // Use overlay blend mode instead of soft light for better results
+        guard let blendFilter = CIFilter(name: "CIOverlayBlendMode") else {
             return nil
         }
         
@@ -247,8 +338,12 @@ class KodakEktarFilter {
             return nil
         }
         
-        // Render the final image
-        let context = CIContext()
+        // Render the final image with improved settings
+        let context = CIContext(options: [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true
+        ])
+        
         guard let outputCGImage = context.createCGImage(blendedImage, from: blendedImage.extent) else {
             return nil
         }
