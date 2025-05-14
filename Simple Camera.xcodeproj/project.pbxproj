@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A55351F72DD4C2E3006C5546 /* KodakPortra400.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55351F62DD4C2E3006C5546 /* KodakPortra400.cube */; };
 		A56990022DC78B4D00459837 /* KodakPortra800.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990012DC78B4D00459837 /* KodakPortra800.xmp */; };
 		A56990042DC7ADB800459837 /* Kodak Ektar.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990032DC7ADB800459837 /* Kodak Ektar.xmp */; };
 		A56990062DC7AE5B00459837 /* Ilford HP5.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990052DC7AE5B00459837 /* Ilford HP5.xmp */; };
@@ -67,6 +68,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A55351F62DD4C2E3006C5546 /* KodakPortra400.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakPortra400.cube; sourceTree = "<group>"; };
 		A5698FE02DC639EB00459837 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Simple Camera.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5698FE22DC639EB00459837 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -181,6 +183,7 @@
 				A56990032DC7ADB800459837 /* Kodak Ektar.xmp */,
 				A56990052DC7AE5B00459837 /* Ilford HP5.xmp */,
 				A56990072DC7BA4300459837 /* Film Base Preset.xmp */,
+				A55351F62DD4C2E3006C5546 /* KodakPortra400.cube */,
 				A56990092DC7BAE500459837 /* CineStill400D.xmp */,
 				A569900A2DC7BAE500459837 /* CineStill800T.xmp */,
 				A569900B2DC7BAE500459837 /* CineStill800T2.xmp */,
@@ -371,6 +374,7 @@
 				A56990642DD23E9C00459837 /* Film Base Preset.xmp in Resources */,
 				A56990042DC7ADB800459837 /* Kodak Ektar.xmp in Resources */,
 				A56990242DCA5C0D00459837 /* LomoChrome Metropolis.xmp in Resources */,
+				A55351F72DD4C2E3006C5546 /* KodakPortra400.cube in Resources */,
 				A56990082DC7BA4300459837 /* Film Base Preset.xmp in Resources */,
 				A569901C2DCA5B5200459837 /* Kodak Sunset.xmp in Resources */,
 				A56990062DC7AE5B00459837 /* Ilford HP5.xmp in Resources */,

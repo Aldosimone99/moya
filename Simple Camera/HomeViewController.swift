@@ -340,8 +340,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             // Solo quando inizia la pressione, verifichiamo se c'è un'immagine e la mostriamo
             if let indexPath = collectionView.indexPathForItem(at: point),
                let image = selectedImages[indexPath.item].image {
-                // Quando inizia la pressione, mostra l'anteprima ingrandita
-                showLargePreview(for: image)
+                // Quando inizia la pressione, mostra l'anteprima ingrandita con l'indice
+                showLargePreview(for: image, at: indexPath)
                 
                 // Fornisci feedback tattile
                 let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -361,8 +361,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
     }
     
-    // Mostra l'anteprima ingrandita (rimuoviamo il parametro point inutilizzato)
-    private func showLargePreview(for image: UIImage) {
+    // Mostra l'anteprima ingrandita con metadati
+    private func showLargePreview(for image: UIImage, at indexPath: IndexPath) {
         // Crea lo sfondo semi-trasparente
         let background = UIView(frame: view.bounds)
         background.backgroundColor = UIColor.black.withAlphaComponent(0.7)
@@ -381,7 +381,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Calcola le dimensioni ottimali mantenendo l'aspect ratio
         let screenWidth = view.bounds.width * 0.85
-        let screenHeight = view.bounds.height * 0.85
+        let screenHeight = view.bounds.height * 0.75 // Riduciamo leggermente per fare spazio ai metadati
         let imageRatio = image.size.width / image.size.height
         let screenRatio = screenWidth / screenHeight
         
@@ -394,10 +394,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             imageSize = CGSize(width: screenHeight * imageRatio, height: screenHeight)
         }
         
-        // Posiziona al centro dello schermo
+        // Posiziona al centro dello schermo ma leggermente più in alto per i metadati
         imageView.frame = CGRect(
             x: (view.bounds.width - imageSize.width) / 2,
-            y: (view.bounds.height - imageSize.height) / 2,
+            y: (view.bounds.height - imageSize.height) / 3,
             width: imageSize.width,
             height: imageSize.height
         )
@@ -406,7 +406,20 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         imageView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
         
         // Aggiungi alla view
-        background.addSubview(imageView) // Mettiamo l'immagine come subview del background
+        background.addSubview(imageView)
+        
+        // Crea la vista per i metadati
+        let metadataView = createMetadataView(for: indexPath.item)
+        metadataView.alpha = 0
+        background.addSubview(metadataView)
+        
+        // Posiziona la vista metadati sotto l'immagine
+        metadataView.frame = CGRect(
+            x: (view.bounds.width - screenWidth) / 2,
+            y: imageView.frame.maxY + 20,
+            width: screenWidth,
+            height: 150 // Altezza fissa per i metadati
+        )
         
         // Salva riferimenti per successivo aggiornamento/rimozione
         previewImageView = imageView
@@ -415,7 +428,69 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Anima l'ingrandimento
         UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut], animations: {
             imageView.transform = .identity
+            metadataView.alpha = 1
         })
+    }
+    
+    // Crea una vista per mostrare i metadati dell'immagine
+    private func createMetadataView(for index: Int) -> UIView {
+        // Contenitore principale
+        let container = UIView()
+        container.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        container.layer.cornerRadius = 12
+        
+        // Recupera i metadati salvati per questa immagine
+        let imageItem = selectedImages[index]
+        let imageIdentifier = imageItem.imagePath.replacingOccurrences(of: ".jpg", with: "")
+        
+        // Interroga UserDefaults per i metadati
+        let defaults = UserDefaults.standard
+        let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
+        
+        // Crea una label per i metadati
+        let metadataLabel = UILabel()
+        metadataLabel.textColor = .white
+        metadataLabel.font = UIFont.systemFont(ofSize: 14)
+        metadataLabel.numberOfLines = 0
+        metadataLabel.textAlignment = .left
+        metadataLabel.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Imposta il testo dei metadati
+        var metadataText = "Dimensione: \(Int(imageItem.image?.size.width ?? 0))x\(Int(imageItem.image?.size.height ?? 0))\n"
+        
+        // Aggiungi metadati EXIF se presenti
+        if let photoData = editedPhotos[imageIdentifier],
+           let exifMetadata = photoData["exifMetadata"] as? [String: Any] {
+            
+            if let cameraMake = exifMetadata["cameraMake"] as? String,
+               let cameraModel = exifMetadata["cameraModel"] as? String {
+                metadataText += "Fotocamera: \(cameraMake) \(cameraModel)\n"
+            }
+            
+            if let focalLength = exifMetadata["focalLength"] as? String {
+                metadataText += "Focale: \(focalLength)\n"
+            }
+            
+            if let aperture = exifMetadata["aperture"] as? String,
+               let shutterSpeed = exifMetadata["shutterSpeed"] as? String,
+               let iso = exifMetadata["iso"] as? String {
+                metadataText += "Esposizione: \(aperture), \(shutterSpeed), \(iso)\n"
+            }
+        } else {
+            metadataText += "Nessun metadato EXIF disponibile"
+        }
+        
+        metadataLabel.text = metadataText
+        container.addSubview(metadataLabel)
+        
+        NSLayoutConstraint.activate([
+            metadataLabel.topAnchor.constraint(equalTo: container.topAnchor, constant: 16),
+            metadataLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            metadataLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            metadataLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16)
+        ])
+        
+        return container
     }
     
     // Nuovo metodo per gestire il tap sul background
