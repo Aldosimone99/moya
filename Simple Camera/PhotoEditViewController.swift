@@ -99,6 +99,12 @@ class PhotoEditViewController: UIViewController {
     // Nome del filtro applicato per uso interno
     private var appliedFilterName: String = "Nessun filtro"
     
+    // Aggiungi proprietà per lo zoom
+    private var scrollView: UIScrollView!
+    private var currentZoomScale: CGFloat = 1.0
+    private var minimumZoomScale: CGFloat = 1.0
+    private var maximumZoomScale: CGFloat = 5.0 // L'utente può ingrandire fino a 5 volte
+    
     // MARK: - Initialization
     
     init(image: UIImage) {
@@ -257,14 +263,26 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        
+        // Assicurati che lo zoom sia resettato anche dopo che la vista ha completato il layout
+        if scrollView != nil && scrollView.zoomScale != minimumZoomScale {
+            scrollView.zoomScale = minimumZoomScale
+        }
+        
+        // Assicurati che l'immagine sia centrata nello scrollview
+        scrollViewDidZoom(scrollView)
+    }
+    
     // MARK: - UI Setup
     
     private func setupUI() {
         // Configura lo sfondo
         view.backgroundColor = MOYAColors.background
         
-        // Configura l'ImageView
-        setupImageView()
+        // Configura lo ScrollView e ImageView con zoom
+        setupScrollViewForZoom()
         
         // Configura i pulsanti principali
         setupButtons()
@@ -327,53 +345,101 @@ class PhotoEditViewController: UIViewController {
         ])
     }
 
-    private func setupImageView() {
+    private func setupScrollViewForZoom() {
+        // Crea uno ScrollView che contiene l'ImageView per supportare zoom e panning
+        scrollView = UIScrollView(frame: view.bounds)
+        scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scrollView.delegate = self
+        scrollView.minimumZoomScale = minimumZoomScale
+        scrollView.maximumZoomScale = maximumZoomScale
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.clipsToBounds = false
+        scrollView.backgroundColor = .clear
+        // Assicurati che lo zoom iniziale sia impostato al minimo
+        scrollView.zoomScale = minimumZoomScale
+        view.addSubview(scrollView)
+        
         // Crea il contenitore per l'immagine
         imageView = UIImageView(image: currentImage)
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(imageView)
+        imageView.isUserInteractionEnabled = true // Necessario per i gesture recognizer
+        scrollView.addSubview(imageView)
         
-        // Posiziona l'imageView
-        let bottomSpacing = calculateBottomSpacing()
-        
-        // Creiamo separatamente il vincolo di bottom per poterlo modificare in seguito
-        imageViewBottomConstraint = imageView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: bottomSpacing)
-        
+        // Posiziona lo ScrollView
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            imageView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 60), // Spazio per i bottoni
-            imageView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            imageView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            imageViewBottomConstraint
+            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 60),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -150)
         ])
-    }
-    
-    // Nuovo metodo per calcolare lo spazio inferiore in base all'orientamento dell'immagine
-    private func calculateBottomSpacing() -> CGFloat {
-        // Calcola l'aspect ratio dell'immagine (larghezza / altezza)
-        let imageAspectRatio = currentImage.size.width / currentImage.size.height
         
-        // Se l'immagine è più alta che larga (ritratto/verticale)
-        if (imageAspectRatio < 1.0) {
-            // Riduci lo spazio inferiore per foto verticali
-            return -120
+        // Imposta le dimensioni dell'ImageView
+        let imgSize = currentImage.size
+        let aspectRatio = imgSize.width / imgSize.height
+        let screenWidth = view.bounds.width
+        let screenHeight = view.bounds.height - 210 // Spazio per button e tools
+        
+        var imageWidth: CGFloat
+        var imageHeight: CGFloat
+        
+        if aspectRatio > screenWidth / screenHeight {
+            // L'immagine è più larga che alta
+            imageWidth = screenWidth
+            imageHeight = screenWidth / aspectRatio
         } else {
-            // Mantieni lo spazio standard per foto orizzontali
-            return -150
+            // L'immagine è più alta che larga
+            imageHeight = screenHeight
+            imageWidth = screenHeight * aspectRatio
+        }
+        
+        // Rimuovi la traduzione automatica dei constraints per usare frame
+        imageView.translatesAutoresizingMaskIntoConstraints = true
+        imageView.frame = CGRect(x: 0, y: 0, width: imageWidth, height: imageHeight)
+        scrollView.contentSize = CGSize(width: imageWidth, height: imageHeight)
+        
+        // Centra l'immagine nello scrollview
+        let horizontalPadding = max(0, (screenWidth - imageWidth) / 2)
+        let verticalPadding = max(0, (screenHeight - imageHeight) / 2)
+        scrollView.contentInset = UIEdgeInsets(top: verticalPadding, left: horizontalPadding, 
+                                               bottom: verticalPadding, right: horizontalPadding)
+        
+        // Reset esplicito dello zoom e della posizione
+        scrollView.zoomScale = minimumZoomScale
+        scrollView.contentOffset = .zero
+        
+        // Aggiungi il doppio tap per reset zoom
+        let doubleTapGesture = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
+        doubleTapGesture.numberOfTapsRequired = 2
+        imageView.addGestureRecognizer(doubleTapGesture)
+    }
+
+    // Nuovo handler per il doppio tap
+    @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+        if scrollView.zoomScale > minimumZoomScale {
+            // Se ingrandito, torna alla scala normale con animazione
+            scrollView.setZoomScale(minimumZoomScale, animated: true)
+        } else {
+            // Altrimenti zoom verso il punto toccato
+            let location = gesture.location(in: imageView)
+            let zoomRect = calculateZoomRectForScale(scrollView.maximumZoomScale / 2, withCenter: location)
+            scrollView.zoom(to: zoomRect, animated: true)
         }
     }
-    
-    // Nuovo metodo per aggiornare il layout quando cambia l'immagine
-    private func updateLayoutForCurrentImage() {
-        // Aggiorna il constraint di bottom dell'imageView
-        imageViewBottomConstraint.constant = calculateBottomSpacing()
-        
-        // Forza l'aggiornamento del layout
-        view.layoutIfNeeded()
+
+    // Helper per calcolare il rettangolo di zoom
+    private func calculateZoomRectForScale(_ scale: CGFloat, withCenter center: CGPoint) -> CGRect {
+        var zoomRect = CGRect.zero
+        zoomRect.size.width = scrollView.frame.size.width / scale
+        zoomRect.size.height = scrollView.frame.size.height / scale
+        zoomRect.origin.x = center.x - (zoomRect.size.width / 2)
+        zoomRect.origin.y = center.y - (zoomRect.size.height / 2)
+        return zoomRect
     }
-    
-    // Nuovo metodo per configurare i pulsanti delle modalità di editing
+
     private func setupEditModeButtons() {
         // Crea i pulsanti per le due modalità (rimuovo ritaglio)
         let filtersButton = createEditModeButton(title: "Filtri", image: "camera.filters", mode: .filters)
@@ -690,8 +756,8 @@ class PhotoEditViewController: UIViewController {
             
             if let highQualityImage = self.applyManualAdjustments(to: imageToAdjust) {
                 DispatchQueue.main.async {
-                    self.currentImage = highQualityImage
-                    self.imageView.image = highQualityImage
+                    // Usa il nuovo metodo invece di assegnare direttamente
+                    self.updateImageWhileMaintainingZoom(highQualityImage)
                     self.isCurrentlyProcessing = false
                     
                     print("✅ High quality image applied successfully")
@@ -2303,5 +2369,49 @@ class PhotoEditViewController: UIViewController {
             print("Nessuna foto modificata trovata")
         }
         print("------------------\n")
+    }
+    
+    // MARK: - Image Update Methods
+    
+    // Metodo modificato per aggiornare l'immagine mantenendo lo zoom corrente
+    private func updateImageWhileMaintainingZoom(_ newImage: UIImage) {
+        // Salva lo stato dello zoom corrente
+        let currentScale = scrollView.zoomScale
+        let oldContentOffset = scrollView.contentOffset
+        
+        // Aggiorna l'immagine
+        imageView.image = newImage
+        currentImage = newImage
+        
+        // Se lo zoom era attivo, mantienilo
+        if currentScale > minimumZoomScale {
+            scrollView.zoomScale = currentScale
+            scrollView.contentOffset = oldContentOffset
+        }
+    }
+}
+
+// MARK: - UIScrollViewDelegate
+
+// Implementa i metodi del delegate per gestire lo zoom
+extension PhotoEditViewController: UIScrollViewDelegate {
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+        return imageView
+    }
+    
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        // Aggiorna lo stato corrente dello zoom
+        currentZoomScale = scrollView.zoomScale
+        
+        // Centra l'immagine durante lo zoom
+        let offsetX = max((scrollView.bounds.width - scrollView.contentSize.width) * 0.5, 0)
+        let offsetY = max((scrollView.bounds.height - scrollView.contentSize.height) * 0.5, 0)
+        
+        scrollView.contentInset = UIEdgeInsets(
+            top: offsetY,
+            left: offsetX,
+            bottom: offsetY,
+            right: offsetX
+        )
     }
 }
