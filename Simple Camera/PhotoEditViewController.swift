@@ -105,6 +105,7 @@ class PhotoEditViewController: UIViewController {
         // Initialize properties before super.init
         self.originalImage = image
         self.currentImage = image
+        self.showRestoreButton = false  // Inizializza esplicitamente a false
         
         // Call super.init 
         super.init(nibName: nil, bundle: nil)
@@ -139,7 +140,12 @@ class PhotoEditViewController: UIViewController {
     // Nuovo metodo per l'inizializzazione con foto ed identificatore
     convenience init(image: UIImage, identifier: String?) {
         self.init(image: image)
-        self.photoIdentifier = identifier
+        if let id = identifier {
+            self.photoIdentifier = id
+            print("📱 PhotoEditViewController inizializzato con ID: \(id)")
+        } else {
+            print("⚠️ PhotoEditViewController inizializzato senza ID")
+        }
     }
     
     // Nuovo metodo per controllare se ci sono modifiche salvate
@@ -149,41 +155,69 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    // Nuovo metodo per caricare le modifiche salvate
+    // Modifico il metodo loadSavedEdits per aggiornare anche l'UI quando carica le modifiche
     private func loadSavedEdits(identifier: String) {
+        print("🔍 Cercando modifiche salvate per identificatore: \(identifier)")
+        
         let defaults = UserDefaults.standard
-        if let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]],
-           let photoData = editedPhotos[identifier] {
+        if let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] {
+            print("📋 Elenco foto modificate trovate in UserDefaults: \(editedPhotos.keys)")
             
-            // Carica i valori delle modifiche
-            if let exposureValue = photoData["exposure"] as? Float {
-                self.exposureValue = exposureValue
-            }
-            
-            if let contrastValue = photoData["contrast"] as? Float {
-                self.contrastValue = contrastValue
-            }
-            
-            if let saturationValue = photoData["saturation"] as? Float {
-                self.saturationValue = saturationValue
-            }
-            
-            if let sharpnessValue = photoData["sharpness"] as? Float {
-                self.sharpnessValue = sharpnessValue
-            }
-            
-            if let grainValue = photoData["grain"] as? Float {
-                self.grainAmountValue = grainValue
-            }
-            
-            // Salva il filtro da applicare inizialmente
-            if let filterName = photoData["filter"] as? String {
-                self.appliedFilterName = filterName
-                self.currentXMP = filterName
+            if let photoData = editedPhotos[identifier] {
+                print("✅ Trovati dati salvati per l'identificatore: \(identifier)")
                 
-                // Impostiamo un flag per applicare il filtro dopo il caricamento dell'UI
-                self.hasFilterApplied = (filterName != "Nessun filtro")
+                // Attiva il pulsante di ripristino poiché questa foto ha modifiche salvate
+                self.showRestoreButton = true
+                print("✅ Pulsante ripristino attivato: showRestoreButton = \(self.showRestoreButton)")
+                
+                // Carica i valori delle modifiche
+                if let exposureValue = photoData["exposure"] as? Float {
+                    self.exposureValue = exposureValue
+                    print("   ↪ Esposizione caricata: \(exposureValue)")
+                }
+                
+                if let contrastValue = photoData["contrast"] as? Float {
+                    self.contrastValue = contrastValue
+                    print("   ↪ Contrasto caricato: \(contrastValue)")
+                }
+                
+                if let saturationValue = photoData["saturation"] as? Float {
+                    self.saturationValue = saturationValue
+                    print("   ↪ Saturazione caricata: \(saturationValue)")
+                }
+                
+                if let sharpnessValue = photoData["sharpness"] as? Float {
+                    self.sharpnessValue = sharpnessValue
+                    print("   ↪ Nitidezza caricata: \(sharpnessValue)")
+                }
+                
+                if let grainValue = photoData["grain"] as? Float {
+                    self.grainAmountValue = grainValue
+                    print("   ↪ Grana caricata: \(grainValue)")
+                }
+                
+                // Salva il filtro da applicare inizialmente
+                if let filterName = photoData["filter"] as? String {
+                    self.appliedFilterName = filterName
+                    self.currentXMP = filterName
+                    print("   ↪ Filtro caricato: \(filterName)")
+                    
+                    // Impostiamo un flag per applicare il filtro dopo il caricamento dell'UI
+                    self.hasFilterApplied = (filterName != "Nessun filtro")
+                    
+                    // Aggiorna l'indice del filtro selezionato
+                    let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "Kodak Ektar", "Ilford HP5"]
+                    if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
+                        self.selectedFilterIndex = index
+                    }
+                }
+            } else {
+                print("⚠️ Nessun dato trovato per l'identificatore: \(identifier) nelle foto modificate")
+                self.showRestoreButton = false
             }
+        } else {
+            print("⚠️ Nessuna foto modificata trovata in UserDefaults")
+            self.showRestoreButton = false
         }
     }
     
@@ -191,12 +225,34 @@ class PhotoEditViewController: UIViewController {
     
     override func viewDidLoad() {
         super.viewDidLoad()
+        
+        // Debug all'avvio
+        debugEditedPhotos()
+        
+        // Carica le modifiche salvate PRIMA di setupUI
+        if let identifier = self.photoIdentifier {
+            loadSavedEdits(identifier: identifier)
+        }
+        
         setupUI()
+        
+        // Assicura che le barre degli strumenti mostrino i valori corretti
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self = self else { return }
+            self.updateToolsUI()
+        }
         
         // Aggiungiamo un delay per applicare il filtro dopo che l'UI è completamente caricata
         if hasFilterApplied {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                self?.applyFilterByName(self?.appliedFilterName ?? "Nessun filtro")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self = self else { return }
+                print("🔄 Applicazione automatica del filtro: \(self.appliedFilterName)")
+                self.applyFilterByName(self.appliedFilterName)
+                
+                // Forza l'aggiornamento della selezione visiva
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    self.updateFilterSelection(self.selectedFilterIndex)
+                }
             }
         }
     }
@@ -216,7 +272,7 @@ class PhotoEditViewController: UIViewController {
         // Configura i pulsanti delle modalità di editing
         setupEditModeButtons()
         
-        // Aggiungi il bottone per ripristinare
+        // Aggiungi il bottone per ripristinare l'immagine originale
         setupResetButton()
         
         // Configura la barra dei filtri (nascosta inizialmente)
@@ -269,29 +325,6 @@ class PhotoEditViewController: UIViewController {
             applyButton.widthAnchor.constraint(equalToConstant: 120),
             applyButton.heightAnchor.constraint(equalToConstant: 44)
         ])
-        
-        // Aggiungi il pulsante di ripristino se richiesto
-        if showRestoreButton {
-            restoreButton = UIButton(type: .system)
-            restoreButton?.setTitle("Ripristina originale", for: .normal)
-            restoreButton?.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
-            restoreButton?.setTitleColor(.white, for: .normal)
-            restoreButton?.backgroundColor = UIColor.systemRed
-            restoreButton?.layer.cornerRadius = 10
-            restoreButton?.addTarget(self, action: #selector(restoreButtonTapped), for: .touchUpInside)
-            restoreButton?.translatesAutoresizingMaskIntoConstraints = false
-            
-            if let restoreButton = restoreButton {
-                view.addSubview(restoreButton)
-                
-                NSLayoutConstraint.activate([
-                    restoreButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                    restoreButton.bottomAnchor.constraint(equalTo: applyButton.topAnchor, constant: -10),
-                    restoreButton.widthAnchor.constraint(equalToConstant: 200),
-                    restoreButton.heightAnchor.constraint(equalToConstant: 40)
-                ])
-            }
-        }
     }
 
     private func setupImageView() {
@@ -371,17 +404,19 @@ class PhotoEditViewController: UIViewController {
     // Nuovo metodo per configurare il pulsante di ripristino
     private func setupResetButton() {
         resetButton = UIButton(type: .system)
-        resetButton.setImage(UIImage(systemName: "arrow.counterclockwise"), for: .normal)
-        resetButton.tintColor = MOYAColors.uiElements
+        // Cambiamo l'icona per indicare che ripristina all'originale
+        resetButton.setImage(UIImage(systemName: "arrow.clockwise.circle"), for: .normal)
+        resetButton.tintColor = .systemRed // Cambiato colore per indicare azione distruttiva
         resetButton.backgroundColor = MOYAColors.texture
         resetButton.layer.cornerRadius = 20
         resetButton.translatesAutoresizingMaskIntoConstraints = false
-        resetButton.addTarget(self, action: #selector(resetButtonTapped), for: .touchUpInside)
+        // Assegniamo direttamente l'azione di ripristino originale
+        resetButton.addTarget(self, action: #selector(restoreButtonTapped), for: .touchUpInside)
         view.addSubview(resetButton)
         
         // Posiziona il pulsante reset nello stesso "livello" dei pulsanti modalità ma all'estrema destra
         NSLayoutConstraint.activate([
-            resetButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12), // Allineato leggermente più in alto
+            resetButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             resetButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             resetButton.widthAnchor.constraint(equalToConstant: 40),
             resetButton.heightAnchor.constraint(equalToConstant: 40)
@@ -566,7 +601,8 @@ class PhotoEditViewController: UIViewController {
                     self.grainAmountValue = newValue
                     self.debouncedApplyAdjustments()
                 }
-            )
+            ),
+            initialSelectedTool: getInitialSelectedTool() // Nuova proprietà
         )
         
         // Crea l'hosting controller per la vista SwiftUI
@@ -1300,20 +1336,27 @@ class PhotoEditViewController: UIViewController {
     
     // CORREZIONE: Nuovo metodo per aggiornare la selezione nella UI
     private func updateFilterSelection(_ index: Int) {
+        print("🔄 Aggiornamento della selezione del filtro all'indice: \(index)")
+        selectedFilterIndex = index
+        
         // Aggiorna la barra dei filtri con il nuovo indice selezionato
         if let filtersBar = filtersBarController?.rootView as? FiltersBarView {
+            // Crea una nuova vista con lo stesso contenuto ma indice selezionato aggiornato
             let updatedBarView = FiltersBarView(
                 filters: filtersBar.filters,
                 abbreviations: filtersBar.abbreviations,
                 filterPreviews: filtersBar.filterPreviews,
-                selectedIndex: .constant(index), // Usa un binding costante per l'aggiornamento immediato
+                selectedIndex: .constant(index),
                 onFilterSelected: filtersBar.onFilterSelected
             )
             
             // Sostituisci la rootView con la vista aggiornata
             DispatchQueue.main.async {
                 self.filtersBarController?.rootView = updatedBarView
+                print("✅ Vista filtri aggiornata con indice selezionato: \(index)")
             }
+        } else {
+            print("⚠️ Impossibile aggiornare la selezione del filtro - filtersBarController non disponibile")
         }
     }
     
@@ -1508,6 +1551,57 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
+    // Nuovo metodo per aggiornare l'UI degli strumenti con i valori caricati
+    private func updateToolsUI() {
+        guard let toolsBarView = toolsBarController?.rootView as? ToolsBarView else {
+            return
+        }
+        
+        // Crea una nuova istanza di ToolsBarView con i valori aggiornati
+        let updatedToolsBarView = ToolsBarView(
+            exposureValue: Binding<Float>(
+                get: { self.exposureValue },
+                set: { newValue in 
+                    self.exposureValue = newValue
+                    self.debouncedApplyAdjustments()
+                }
+            ),
+            contrastValue: Binding<Float>(
+                get: { self.contrastValue },
+                set: { newValue in 
+                    self.contrastValue = newValue
+                    self.debouncedApplyAdjustments()
+                }
+            ),
+            saturationValue: Binding<Float>(
+                get: { self.saturationValue },
+                set: { newValue in 
+                    self.saturationValue = newValue
+                    self.debouncedApplyAdjustments()
+                }
+            ),
+            sharpnessValue: Binding<Float>(
+                get: { self.sharpnessValue },
+                set: { newValue in 
+                    self.sharpnessValue = newValue
+                    self.debouncedApplyAdjustments()
+                }
+            ),
+            grainValue: Binding<Float>(
+                get: { self.grainAmountValue },
+                set: { newValue in 
+                    self.grainAmountValue = newValue
+                    self.debouncedApplyAdjustments()
+                }
+            )
+        )
+        
+        // Aggiorna la vista SwiftUI
+        DispatchQueue.main.async {
+            self.toolsBarController?.rootView = updatedToolsBarView
+        }
+    }
+    
     // MARK: - Actions
     
     @objc private func cancelButtonTapped() {
@@ -1527,6 +1621,7 @@ class PhotoEditViewController: UIViewController {
             
             // Genera un identificatore univoco se non esiste
             let identifier = self.photoIdentifier ?? UUID().uuidString
+            print("🔑 Salvando modifiche con identificatore: \(identifier)")
             
             // Estrai i metadati EXIF dall'immagine originale 
             let imageMetadata = self.extractImageMetadata(from: self.originalImage)
@@ -1550,6 +1645,8 @@ class PhotoEditViewController: UIViewController {
     
     // Salva i metadati dell'editing per collegare la foto modificata all'originale
     private func saveEditMetadata(identifier: String, metadata: [String: Any]?) {
+        print("💾 Salvataggio metadati per identificatore: \(identifier)")
+        
         let defaults = UserDefaults.standard
         var editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
         
@@ -1571,6 +1668,15 @@ class PhotoEditViewController: UIViewController {
         
         editedPhotos[identifier] = photoData
         defaults.set(editedPhotos, forKey: "EditedPhotos")
+        defaults.synchronize() // Forza il salvataggio immediato
+        
+        // Verifica dopo il salvataggio
+        let savedData = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]]
+        if let saved = savedData?[identifier] {
+            print("✓ Verifica salvataggio: dati per \(identifier) salvati correttamente")
+        } else {
+            print("❌ Verifica salvataggio: dati per \(identifier) NON trovati dopo il salvataggio!")
+        }
     }
     
     // Nuovo metodo per estrarre i metadati EXIF dall'immagine
@@ -1833,7 +1939,73 @@ class PhotoEditViewController: UIViewController {
     // MARK: - Reset Button
     
     @objc private func resetButtonTapped() {
-        // Ripristina l'immagine originale
+        print("🔄 Reset button tapped - Handling session reset")
+        
+        // Se abbiamo un ID foto, significa che ci possono essere modifiche salvate da ricaricare
+        if let identifier = self.photoIdentifier {
+            let defaults = UserDefaults.standard
+            if let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]],
+               editedPhotos[identifier] != nil {
+                
+                print("✅ Trovate modifiche salvate, ricaricamento in corso...")
+                
+                // Salva lo stato attuale della UI (per poter animare il ripristino)
+                let oldImage = imageView.image
+                
+                // Ricarica le modifiche salvate
+                loadSavedEdits(identifier: identifier)
+                
+                // Aggiorna l'immagine visualizzata all'originale temporaneamente
+                imageView.image = originalImage
+                
+                // Applica le modifiche salvate all'immagine
+                if hasFilterApplied {
+                    // Riapplica il filtro salvato
+                    print("🔍 Riapplicazione del filtro salvato: \(appliedFilterName)")
+                    applyFilterByName(appliedFilterName)
+                    
+                    // Animazione per un feedback visivo migliore
+                    UIView.transition(with: imageView,
+                                      duration: 0.3,
+                                      options: .transitionCrossDissolve,
+                                      animations: nil,
+                                      completion: nil)
+                } else {
+                    // Se non c'è filtro, applica solo le regolazioni manuali
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                        self?.applyAllAdjustments()
+                    }
+                }
+                
+                // Aggiorna l'UI degli strumenti
+                updateToolsUI()
+                updateFilterSelection(selectedFilterIndex)
+                
+                // Forza l'aggiornamento della selezione del filtro
+                if let filtersBar = filtersBarController?.rootView as? FiltersBarView {
+                    let updatedBarView = FiltersBarView(
+                        filters: filtersBar.filters,
+                        abbreviations: filtersBar.abbreviations,
+                        filterPreviews: filtersBar.filterPreviews,
+                        selectedIndex: .constant(selectedFilterIndex),
+                        onFilterSelected: filtersBar.onFilterSelected
+                    )
+                    
+                    DispatchQueue.main.async {
+                        self.filtersBarController?.rootView = updatedBarView
+                    }
+                }
+                
+                // Fornisci feedback aptico e visivo
+                let generator = UIImpactFeedbackGenerator(style: .medium)
+                generator.impactOccurred()
+                
+                showToast(message: "Modifiche ripristinate all'ultimo salvataggio")
+                return
+            }
+        }
+        
+        // Se non ci sono modifiche salvate o non abbiamo un ID, ripristina all'originale
         currentImage = originalImage
         imageView.image = originalImage
         
@@ -1851,12 +2023,16 @@ class PhotoEditViewController: UIViewController {
         filteredImage = nil
         appliedFilterName = "Nessun filtro"
         
+        // Aggiorna l'interfaccia utente
+        updateToolsUI()
+        updateFilterSelection(0)
+        
         // Fornisci feedback aptico
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
         
-        // Mostra notifica di reset
-        showToast(message: "Modifiche ripristinate")
+        // Mostra notifica di reset (messaggio più chiaro)
+        showToast(message: "Modifiche annullate")
         
         // Aggiorna la vista di debug
         if currentXMP == "Nessun filtro" {
@@ -1931,65 +2107,111 @@ class PhotoEditViewController: UIViewController {
         // Mostra un alert di conferma
         let alert = UIAlertController(
             title: "Ripristina originale",
-            message: "Sei sicuro di voler ripristinare la foto originale? Questa azione non può essere annullata.",
+            message: "Sei sicuro di voler ripristinare la foto originale? Questa azione eliminerà tutte le modifiche salvate e non può essere annullata.",
             preferredStyle: .alert
         )
         
         alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
         alert.addAction(UIAlertAction(title: "Ripristina", style: .destructive) { [weak self] _ in
-            self?.onRestoreRequested?()
-            self?.dismiss(animated: true)
+            guard let self = self, let identifier = self.photoIdentifier else { return }
+            
+            // Elimina i metadati di modifica da UserDefaults
+            self.deleteEditMetadata(identifier: identifier)
+            
+            // Carica l'immagine originale dal percorso di salvataggio
+            let originalImage = self.loadOriginalImage(withIdentifier: identifier)
+            
+            // Se abbiamo trovato un'immagine originale salvata, usala
+            if let originalImage = originalImage {
+                print("✅ Immagine originale caricata con successo")
+                self.currentImage = originalImage
+                self.imageView.image = originalImage
+                
+                // Sovrascrive l'immagine originale in memoria con quella caricata dal file
+                self.originalImage = originalImage
+            } else {
+                print("⚠️ Impossibile caricare l'immagine originale, uso quella in memoria")
+                self.currentImage = self.originalImage
+                self.imageView.image = self.originalImage
+            }
+            
+            // Ripristina tutti i valori ai default
+            self.resetAllValues()
+            
+            // Fornisci feedback aptico
+            let generator = UIImpactFeedbackGenerator(style: .heavy)
+            generator.impactOccurred()
+            
+            // Mostra messaggio di conferma
+            self.showToast(message: "Foto ripristinata all'originale")
+            
+            // Chiudi la schermata di editing per tornare alla galleria
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                self.dismiss(animated: true) {
+                    // Notifica alla vista chiamante che la foto è stata ripristinata
+                    // Aggiungi l'identificatore al callback per facilitare il ripristino
+                    self.onRestoreRequested?()
+                }
+            }
         })
         
         present(alert, animated: true)
     }
-    
-    // Save the original image to Documents directory
-    private func saveOriginalImage(_ image: UIImage, withIdentifier identifier: String) {
-        // Create a path in the Documents directory
+
+    // Nuovo metodo per caricare l'immagine originale salvata
+    private func loadOriginalImage(withIdentifier identifier: String) -> UIImage? {
+        // Crea il percorso nel Documents directory
         let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let filePath = documentsPath.appendingPathComponent("\(identifier)_original.jpg")
         
-        // Check if the file already exists (avoid saving duplicates)
-        if FileManager.default.fileExists(atPath: filePath.path) {
-            print("Immagine originale già esistente al percorso: \(filePath.path)")
-            return
-        }
+        // Prova diversi percorsi possibili per l'immagine originale
+        let possiblePaths = [
+            documentsPath.appendingPathComponent("OriginalImages/\(identifier).jpg"),
+            documentsPath.appendingPathComponent("\(identifier)_original.jpg"),
+            documentsPath.appendingPathComponent("OriginalImages").appendingPathComponent("\(identifier).jpg")
+        ]
         
-        // Estrai i metadati dall'immagine originale
-        var imageData: Data?
+        print("🔍 Cercando l'immagine originale nelle posizioni:")
         
-        // Prova a ottenere i dati originali dell'immagine se disponibili
-        if let cgImage = image.cgImage {
-            // Crea un'immagine source dal CGImage
-            let imageSource = CGImageSourceCreateWithData(image.jpegData(compressionQuality: 1.0)! as CFData, nil)
-            
-            // Crea un dizionario di opzioni per la compressione JPEG
-            let options: [CFString: Any] = [
-                kCGImageDestinationLossyCompressionQuality: 0.95 // Alta qualità
-            ]
-            
-            // Crea un nuovo mutable data
-            let mutableData = NSMutableData()
-            
-            // Crea una destinazione per l'immagine con i metadati preservati
-            if let destination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, nil) {
-                // Aggiungi l'immagine con i metadati alla destinazione
-                CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
-                
-                // Finalizza la destinazione
-                if CGImageDestinationFinalize(destination) {
-                    imageData = mutableData as Data
-                    print("✅ Metadati preservati nell'immagine originale")
-                }
+        for path in possiblePaths {
+            print("   - \(path.path)")
+            if FileManager.default.fileExists(atPath: path.path),
+               let image = UIImage(contentsOfFile: path.path) {
+                print("✅ Immagine originale trovata in: \(path.path)")
+                return image
             }
         }
         
-        // Se non siamo riusciti a preservare i metadati, usa il metodo standard
-        if imageData == nil {
-            print("⚠️ Fallback al metodo standard di conversione JPEG")
-            imageData = image.jpegData(compressionQuality: 0.95)
+        print("❌ Nessuna immagine originale trovata per l'ID: \(identifier)")
+        return nil
+    }
+
+    // Miglioriamo il salvataggio dell'immagine originale
+    private func saveOriginalImage(_ image: UIImage, withIdentifier identifier: String) {
+        // Create a path in the Documents directory
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        
+        // Crea la directory OriginalImages se non esiste
+        let originalImagesDirectory = documentsPath.appendingPathComponent("OriginalImages")
+        if !FileManager.default.fileExists(atPath: originalImagesDirectory.path) {
+            do {
+                try FileManager.default.createDirectory(at: originalImagesDirectory, withIntermediateDirectories: true)
+                print("✅ Directory OriginalImages creata")
+            } catch {
+                print("❌ Impossibile creare la directory OriginalImages: \(error.localizedDescription)")
+            }
         }
+        
+        // Salva l'immagine sia nel formato vecchio che nel nuovo
+        let oldPathFormat = documentsPath.appendingPathComponent("\(identifier)_original.jpg")
+        let newPathFormat = originalImagesDirectory.appendingPathComponent("\(identifier).jpg")
+        
+        // Log per debug
+        print("💾 Salvando l'immagine originale in:")
+        print("   - \(oldPathFormat.path) (formato vecchio)")
+        print("   - \(newPathFormat.path) (formato nuovo)")
+        
+        // Estrai i metadati dall'immagine originale
+        let imageData = image.jpegData(compressionQuality: 0.95)
         
         // Verifica che abbiamo ottenuto dei dati
         guard let finalImageData = imageData else {
@@ -1997,211 +2219,89 @@ class PhotoEditViewController: UIViewController {
             return
         }
         
-        // Save data to file
+        // Salva in entrambe le posizioni per retrocompatibilità
         do {
-            try finalImageData.write(to: filePath)
-            print("✅ Immagine originale salvata con successo in: \(filePath.path)")
+            try finalImageData.write(to: oldPathFormat)
+            try finalImageData.write(to: newPathFormat)
+            print("✅ Immagine originale salvata con successo in entrambi i formati")
         } catch {
             print("❌ Errore durante il salvataggio dell'immagine originale: \(error.localizedDescription)")
         }
     }
-}
-
-// MARK: - ToolsBarView
-
-struct ToolsBarView: View {
-    // Enum per gestire i diversi strumenti disponibili
-    enum Tool: String, CaseIterable, Identifiable {
-        case exposure = "Esposizione"
-        case contrast = "Contrasto"
-        case saturation = "Saturazione"
-        case sharpness = "Nitidezza"
-        case grain = "Grana"
+    
+    // Nuovo metodo per determinare quale strumento dovrebbe essere selezionato inizialmente
+    private func getInitialSelectedTool() -> ToolsBarView.Tool? {
+        // Seleziona automaticamente lo strumento più rilevante in base ai valori modificati
+        if exposureValue != 0 {
+            return .exposure
+        } else if contrastValue != 0 {
+            return .contrast
+        } else if saturationValue != 0 {
+            return .saturation
+        } else if sharpnessValue > 0 {
+            return .sharpness
+        } else if grainAmountValue > 0 {
+            return .grain
+        }
         
-        var id: String { self.rawValue }
+        // Default a esposizione se nessun valore è impostato
+        return .exposure
+    }
+    
+    // Nuovo metodo per eliminare i metadati di modifica
+    private func deleteEditMetadata(identifier: String) {
+        let defaults = UserDefaults.standard
+        if var editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] {
+            // Rimuovi i metadati per questa foto specifica
+            editedPhotos.removeValue(forKey: identifier)
+            defaults.set(editedPhotos, forKey: "EditedPhotos")
+            print("✅ Metadati eliminati per foto ID: \(identifier)")
+        }
+    }
+    
+    // Nuovo metodo per ripristinare tutti i valori ai default
+    private func resetAllValues() {
+        // Ripristina i valori degli strumenti
+        exposureValue = 0.0
+        contrastValue = 0.0
+        saturationValue = 0.0
+        sharpnessValue = 0.0
+        grainAmountValue = 0.0
         
-        var icon: String {
-            switch self {
-            case .exposure:
-                return "sun.max.fill"
-            case .contrast:
-                return "circle.lefthalf.filled"
-            case .saturation:
-                return "drop.fill"
-            case .sharpness:
-                return "viewfinder.circle.fill"
-            case .grain:
-                return "seal.fill"
-            }
-        }
+        // Ripristina il filtro e variabili correlate
+        selectedFilterIndex = 0
+        currentXMP = "Nessun filtro"
+        hasFilterApplied = false
+        filteredImage = nil
+        appliedFilterName = "Nessun filtro"
+        
+        // Aggiorna l'interfaccia utente
+        updateToolsUI()
+        updateFilterSelection(0)
     }
     
-    // Stato interno per il tool attualmente selezionato
-    @State private var selectedTool: Tool?
-    
-    // Add a tracking state to differentiate between dragging and finished adjustment
-    @State private var isDraggingSlider = false
-    
-    // Add debouncing to make slider more responsive
-    @State private var lastUpdateTime = Date()
-    private let updateThreshold: TimeInterval = 0.05 // 50ms threshold for updates
-    
-    // Valori di input
-    @Binding var exposureValue: Float
-    @Binding var contrastValue: Float
-    @Binding var saturationValue: Float
-    @Binding var sharpnessValue: Float
-    @Binding var grainValue: Float
-    
-    var body: some View {
-        VStack(spacing: 10) {
-            // Grid di bottoni degli strumenti
-            toolsGridView
-            
-            // Se uno strumento è selezionato, mostra il relativo slider
-            if let tool = selectedTool {
-                sliderView(for: tool)
-            }
-        }
-        .padding(.vertical, 10)
-        .background(Color(MOYAColors.texture.withAlphaComponent(0.85)))
-        .cornerRadius(15)
-        // CORREZIONE: Aggiungi una callback per l'init dello stato
-        .onAppear {
-            // Inizializza con uno strumento selezionato per default
-            if selectedTool == nil {
-                selectedTool = .exposure
-            }
-        }
-    }
-    
-    // Vista della griglia degli strumenti
-    private var toolsGridView: some View {
-        HStack(spacing: 16) {
-            Spacer()
-            
-            ForEach(Tool.allCases) { tool in
-                toolButton(for: tool)
-            }
-            
-            Spacer()
-        }
-        .padding(.horizontal, 10)
-        .padding(.top, 5)
-    }
-    
-    // Visualizzazione dello slider per lo strumento selezionato
-    @ViewBuilder
-    private func sliderView(for tool: Tool) -> some View {
-        VStack(spacing: 6) {
-            HStack {
-                Text(tool.rawValue)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(Color(MOYAColors.uiElements))
-                
-                Spacer()
-                
-                Text(formattedValue(currentValue(for: tool)))
-                    .font(.system(size: 14, weight: .medium, design: .monospaced))
-                    .foregroundColor(Color(MOYAColors.uiElements))
-            }
-            .padding(.horizontal, 20)
-            
-            customSlider(for: tool)
-                .frame(height: 30)
-                .padding(.horizontal, 20)
-        }
-    }
-    
-    // Crea un bottone per uno strumento specifico
-    private func toolButton(for tool: Tool) -> some View {
-        Button(action: {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                if selectedTool == tool {
-                    selectedTool = nil // Toggle off if already selected
-                } else {
-                    selectedTool = tool // Select the tool
+    // Aggiungiamo questo nuovo metodo per il debug di UserDefaults
+    private func debugEditedPhotos() {
+        print("\n--- DEBUG EDITS ---")
+        let defaults = UserDefaults.standard
+        if let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] {
+            print("Foto modificate salvate: \(editedPhotos.count)")
+            for (key, value) in editedPhotos {
+                print("ID: \(key)")
+                if let filter = value["filter"] as? String {
+                    print("  - Filtro: \(filter)")
+                }
+                if let date = value["date"] as? TimeInterval {
+                    let dateObj = Date(timeIntervalSince1970: date)
+                    let formatter = DateFormatter()
+                    formatter.dateStyle = .short
+                    formatter.timeStyle = .short
+                    print("  - Data: \(formatter.string(from: dateObj))")
                 }
             }
-        }) {
-            VStack(spacing: 4) {
-                Image(systemName: tool.icon)
-                    .font(.system(size: 18))
-                    .foregroundColor(selectedTool == tool ? Color(MOYAColors.uiElements) : Color(MOYAColors.uiElements.withAlphaComponent(0.8)))
-                
-                Text(tool.rawValue)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(selectedTool == tool ? Color(MOYAColors.uiElements) : Color(MOYAColors.uiElements.withAlphaComponent(0.8)))
-            }
-            .frame(width: 60, height: 40)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(selectedTool == tool ? Color(MOYAColors.uiElements.withAlphaComponent(0.2)) : Color.clear)
-            )
-        }
-    }
-    
-    // Restituisce lo slider appropriato per lo strumento selezionato
-    @ViewBuilder
-    private func customSlider(for tool: Tool) -> some View {
-        let binding = self.binding(for: tool)
-        
-        Slider(
-            value: binding,
-            in: -1...1,
-            step: 0.01
-        )
-        .accentColor(Color(MOYAColors.uiElements))
-        .onChange(of: binding.wrappedValue) { newValue in
-            // Aggiungiamo un feedback aptico per migliorare l'esperienza utente
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
-            
-            // Il binding gestirà l'aggiornamento nel view controller
-        }
-    }
-    
-    // Return the appropriate binding based on selected tool - versione semplificata
-    private func binding(for tool: Tool) -> Binding<Float> {
-        switch tool {
-        case .exposure:
-            return $exposureValue
-        case .contrast:
-            return $contrastValue
-        case .saturation:
-            return $saturationValue
-        case .sharpness:
-            return $sharpnessValue
-        case .grain:
-            return $grainValue
-        }
-    }
-    
-    // Ottiene il valore corrente per lo strumento
-    private func currentValue(for tool: Tool) -> Float {
-        switch tool {
-        case .exposure:
-            return exposureValue
-        case .contrast:
-            return contrastValue
-        case .saturation:
-            return saturationValue
-        case .sharpness:
-            return sharpnessValue
-        case .grain:
-            return grainValue
-        }
-    }
-    
-    // Formatta i valori per la visualizzazione
-    private func formattedValue(_ value: Float) -> String {
-        // CORREZIONE: Usiamo notazione con segno + o - e due decimali per valori piccoli
-        if abs(value) < 0.1 {
-            // Per valori molto piccoli, mostra 2 decimali
-            return String(format: value > 0 ? "+%.2f" : "%.2f", value)
         } else {
-            // Per altri valori, mostra solo la percentuale
-            return String(format: value > 0 ? "+%d" : "%d", Int(value * 100))
+            print("Nessuna foto modificata trovata")
         }
+        print("------------------\n")
     }
 }
