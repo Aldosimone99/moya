@@ -212,7 +212,7 @@ class PhotoEditViewController: UIViewController {
                     self.hasFilterApplied = (filterName != "Nessun filtro")
                     
                     // Aggiorna l'indice del filtro selezionato
-                    let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "Kodak Ektar", "Ilford HP5"]
+                    let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
                     if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
                         self.selectedFilterIndex = index
                     }
@@ -569,7 +569,7 @@ class PhotoEditViewController: UIViewController {
     
     private func setupFiltersBar() {
         // Usa solo filtri disponibili (no XMP)
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "Kodak Ektar", "Ilford HP5"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
         
         // DEBUG: Verifica disponibilità dei filtri CUBE
         print("🧪 DEBUG disponibilità filtri:")
@@ -1037,7 +1037,7 @@ class PhotoEditViewController: UIViewController {
         selectedFilterIndex = index
         
         // Ottieni il filtro selezionato dall'array usato nella UI della barra filtri
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "Kodak Ektar", "Ilford HP5"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
         
         // Assicuriamoci che l'indice sia valido
         guard index < availableFiltersNoXMP.count else {
@@ -1250,7 +1250,7 @@ class PhotoEditViewController: UIViewController {
                     }
                 }
             }
-        } else if filterName == "Kodak Ektar" && KodakEktarFilter.shared.isCUBEFileAvailable {
+        } else if filterName == "KodakEktar" && KodakEktarFilter.shared.isCUBEFileAvailable {
             // Utilizzo del filtro Kodak Ektar con file CUBE
             
             // Mostra un indicatore di caricamento
@@ -1387,7 +1387,7 @@ class PhotoEditViewController: UIViewController {
     
     // Nuovo metodo per applicare un filtro per nome - versione più sicura
     private func applyFilterByName(_ filterName: String) {
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "Kodak Ektar", "Ilford HP5"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
         if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
             // Aggiorna l'indice selezionato
             selectedFilterIndex = index
@@ -1431,7 +1431,7 @@ class PhotoEditViewController: UIViewController {
         selectedFilterIndex = index
         
         // Ottieni il filtro selezionato dall'array
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "Kodak Ektar", "Ilford HP5"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
         
         guard index < availableFiltersNoXMP.count else {
             print("❌ Indice filtro non valido: \(index)")
@@ -1512,7 +1512,7 @@ class PhotoEditViewController: UIViewController {
                     filterResult = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
                     filterApplied = true
                     
-                case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
                     filterResult = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
                     filterApplied = true
                     
@@ -1608,7 +1608,7 @@ class PhotoEditViewController: UIViewController {
             return KodakPortra400Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
         case "KodakPortra800":
             return KodakPortra800Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
-        case "Kodak Ektar":
+        case "KodakEktar":
             return KodakEktarFilter.shared.enhanceWithGrain(image: image, amount: safeAmount)
         case "Ilford HP5":
             return IlfordHP5Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
@@ -2258,7 +2258,7 @@ class PhotoEditViewController: UIViewController {
         
         // Crea la directory OriginalImages se non esiste
         let originalImagesDirectory = documentsPath.appendingPathComponent("OriginalImages")
-        if !FileManager.default.fileExists(atPath: originalImagesDirectory.path) {
+        if (!FileManager.default.fileExists(atPath: originalImagesDirectory.path)) {
             do {
                 try FileManager.default.createDirectory(at: originalImagesDirectory, withIntermediateDirectories: true)
                 print("✅ Directory OriginalImages creata")

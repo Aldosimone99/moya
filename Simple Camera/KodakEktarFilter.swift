@@ -29,75 +29,49 @@ class KodakEktarFilter {
     private func checkCUBEFileAvailability() {
         guard let device = device else {
             print("❌ Metal device not available, cannot load CUBE file")
-            isCUBEFileAvailable = false
             return
         }
-        
-        // Aggiungiamo più debug per capire il problema
-        print("🔍 Cercando il file CUBE 'Kodak Ektar.cube'...")
-        
-        // Lista tutti i file del bundle per debug
-        if let bundlePath = Bundle.main.resourcePath {
-            let files = try? FileManager.default.contentsOfDirectory(atPath: bundlePath)
-            print("📁 File nel bundle: \(files?.prefix(10) ?? [])")
-            
-            // Cerca file che contengono "ektar" o "cube"
-            let ektarFiles = files?.filter { $0.lowercased().contains("ektar") || $0.lowercased().contains("cube") }
-            print("📄 File pertinenti trovati: \(ektarFiles ?? [])")
-        }
-        
-        // Prova diversi modi di cercare il file
-        let possibleNames = ["Kodak Ektar", "KodakEktar", "kodak_ektar"]
+        print("🔍 Cercando file .cube nel bundle...")
+        // Prima prova: trova qualsiasi .cube in bundle
+        let cubeURLs = Bundle.main.urls(forResourcesWithExtension: "cube", subdirectory: nil) ?? []
+        print("📁 .cube trovati: \(cubeURLs.map { $0.lastPathComponent })")
         var foundPath: String? = nil
-        var foundName: String? = nil
-        
-        for name in possibleNames {
-            if let path = Bundle.main.path(forResource: name, ofType: "cube") {
-                foundPath = path
-                foundName = name
-                print("✅ File CUBE trovato con nome: \(name)")
-                break
+        if let url = cubeURLs.first {
+            foundPath = url.path
+            print("✅ Trovato .cube: \(url.lastPathComponent)")
+        }
+        // Se non trovato ancora, prova nomi specifici
+        if foundPath == nil {
+            let possibleNames = ["Kodak Ektar", "KodakEktar", "kodak_ektar"]
+            for name in possibleNames {
+                if let path = Bundle.main.path(forResource: name, ofType: "cube") {
+                    foundPath = path
+                    print("✅ File CUBE trovato con nome: \(name).cube")
+                    break
+                }
             }
         }
-        
         guard let path = foundPath else {
-            print("❌ Kodak Ektar.cube file non trovato in bundle con nessuno dei nomi provati")
-            isCUBEFileAvailable = false
+            print("❌ Nessun file .cube trovato in bundle. Verifica di aver aggiunto 'Kodak Ektar.cube' a Copy Bundle Resources.")
             return
         }
-        
         do {
-            // Load CUBE file content
             let cubeString = try String(contentsOfFile: path, encoding: .utf8)
-            
-            // Parse the CUBE file and extract dimension and data
             guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
-                print("❌ Failed to parse Kodak Ektar CUBE file")
-                isCUBEFileAvailable = false
+                print("❌ Fallito il parsing del .cube")
                 return
             }
-            
-            // Create the color cube filter
             guard let filter = CIFilter(name: "CIColorCube") else {
-                print("❌ Kodak Ektar: CIColorCube filter not available")
-                isCUBEFileAvailable = false
+                print("❌ CIColorCube non disponibile")
                 return
             }
             filter.setValue(dimension, forKey: "inputCubeDimension")
             filter.setValue(cubeData, forKey: "inputCubeData")
             colorCube = filter
-            
-            if let filter = colorCube {
-                print("📦 colorCube filter name: \(filter.name ?? "nil")")
-                print("   ‣ inputCubeDimension: \(filter.value(forKey: "inputCubeDimension") ?? "nil")")
-                print("   ‣ inputCubeData length: \((filter.value(forKey: "inputCubeData") as? Data)?.count ?? 0)")
-            }
-            
-            print("✅ Kodak Ektar.cube file loaded successfully with dimension \(dimension)")
+            print("✅ Kodak Ektar.cube caricato: dimensione \(dimension)")
             isCUBEFileAvailable = true
         } catch {
-            print("❌ Error loading Kodak Ektar.cube file: \(error)")
-            isCUBEFileAvailable = false
+            print("❌ Errore caricando .cube: \(error)")
         }
     }
     
