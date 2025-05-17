@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A55351F72DD4C2E3006C5546 /* KodakPortra400.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55351F62DD4C2E3006C5546 /* KodakPortra400.cube */; };
 		A55352432DD7796B006C5546 /* Kodak Ektar.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55352422DD7796B006C5546 /* Kodak Ektar.cube */; };
+		A55363CE2DD911F9008DF3B6 /* CineStill800T.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55363CD2DD911F9008DF3B6 /* CineStill800T.cube */; };
 		A56990022DC78B4D00459837 /* KodakPortra800.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990012DC78B4D00459837 /* KodakPortra800.xmp */; };
 		A56990042DC7ADB800459837 /* Kodak Ektar.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990032DC7ADB800459837 /* Kodak Ektar.xmp */; };
 		A56990062DC7AE5B00459837 /* Ilford HP5.xmp in Resources */ = {isa = PBXBuildFile; fileRef = A56990052DC7AE5B00459837 /* Ilford HP5.xmp */; };
@@ -70,6 +71,7 @@
 /* Begin PBXFileReference section */
 		A55351F62DD4C2E3006C5546 /* KodakPortra400.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakPortra400.cube; sourceTree = "<group>"; };
 		A55352422DD7796B006C5546 /* Kodak Ektar.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Kodak Ektar.cube"; sourceTree = "<group>"; };
+		A55363CD2DD911F9008DF3B6 /* CineStill800T.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = CineStill800T.cube; sourceTree = "<group>"; };
 		A5698FE02DC639EB00459837 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Simple Camera.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5698FE22DC639EB00459837 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -220,6 +222,7 @@
 				A56990512DD23E9C00459837 /* LomoChrome 92.xmp */,
 				A56990522DD23E9C00459837 /* LomoChrome Metropolis.xmp */,
 				A56990532DD23E9C00459837 /* LomoChrome MetropolisCold.xmp */,
+				A55363CD2DD911F9008DF3B6 /* CineStill800T.cube */,
 			);
 			sourceTree = "<group>";
 		};
@@ -346,6 +349,7 @@
 				A56990022DC78B4D00459837 /* KodakPortra800.xmp in Resources */,
 				A56990182DC8C3BA00459837 /* KodakGold200.xmp in Resources */,
 				A56990202DCA5BE100459837 /* Fuji Superia 400 Base.xmp in Resources */,
+				A55363CE2DD911F9008DF3B6 /* CineStill800T.cube in Resources */,
 				A56990302DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf in Resources */,
 				A569900C2DC7BAE500459837 /* CineStill800T.xmp in Resources */,
 				A569900D2DC7BAE500459837 /* CineStill800T2.xmp in Resources */,

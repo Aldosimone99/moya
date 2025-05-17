@@ -212,7 +212,7 @@ class PhotoEditViewController: UIViewController {
                     self.hasFilterApplied = (filterName != "Nessun filtro")
                     
                     // Aggiorna l'indice del filtro selezionato
-                    let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
+                    let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
                     if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
                         self.selectedFilterIndex = index
                     }
@@ -569,7 +569,7 @@ class PhotoEditViewController: UIViewController {
     
     private func setupFiltersBar() {
         // Usa solo filtri disponibili (no XMP)
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
         
         // DEBUG: Verifica disponibilità dei filtri CUBE
         print("🧪 DEBUG disponibilità filtri:")
@@ -578,6 +578,7 @@ class PhotoEditViewController: UIViewController {
         print("- KodakPortra800: \(KodakPortra800Filter.shared.isCUBEFileAvailable)")
         print("- Kodak Ektar: \(KodakEktarFilter.shared.isCUBEFileAvailable)")
         print("- Ilford HP5: \(IlfordHP5Filter.shared.isCUBEFileAvailable)")
+        print("- CineStill800T: \(CineStill800TFilter.shared.isCUBEFileAvailable)")
         
         // Crea anteprime
         var filterPreviews: [UIImage] = [originalImage] // Prima immagine: originale
@@ -1037,7 +1038,7 @@ class PhotoEditViewController: UIViewController {
         selectedFilterIndex = index
         
         // Ottieni il filtro selezionato dall'array usato nella UI della barra filtri
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
         
         // Assicuriamoci che l'indice sia valido
         guard index < availableFiltersNoXMP.count else {
@@ -1378,16 +1379,67 @@ class PhotoEditViewController: UIViewController {
                     }
                 }
             }
-        } else {
-            // Per tutti gli altri filtri, mostra un messaggio che informa che sono temporaneamente non disponibili
-            showToast(message: "Filtro temporaneamente non disponibile")
-            print("⚠️ Filtro XMP disabilitato: \(filterName)")
+        } else if filterName == "CineStill800T" {
+            // log di ingresso e disponibilità
+            print("🔍 CineStill800T selezionato – isCUBEFileAvailable = \(CineStill800TFilter.shared.isCUBEFileAvailable)")
+            let loadingView = showLoadingIndicator()
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else {
+                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
+                    return
+                }
+                if CineStill800TFilter.shared.isCUBEFileAvailable,
+                   let filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage) {
+                    print("✅ CineStill800T.cube applicato correttamente")
+                    // Applica grana aggiuntiva se necessario
+                    let finalImage = self.grainAmountValue > 0 
+                        ? CineStill800TFilter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
+                        : filteredImage
+                    
+                    // Applica tutte le altre regolazioni manuali
+                    var imageToDisplay = finalImage
+                    if self.exposureValue != 0 || self.contrastValue != 0 || 
+                       self.saturationValue != 0 || self.sharpnessValue > 0 {
+                        if let adjustedImage = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
+                            imageToDisplay = adjustedImage
+                        }
+                    }
+                    
+                    // Torna al thread principale per aggiornare l'UI
+                    DispatchQueue.main.async {
+                        // Salva l'immagine filtrata
+                        self.filteredImage = finalImage
+                        self.hasFilterApplied = true
+                        
+                        // Aggiorna l'immagine visualizzata
+                        self.currentImage = imageToDisplay
+                        self.imageView.image = imageToDisplay
+                        self.currentXMP = filterName
+                        
+                        // Rimuovi l'indicatore di caricamento
+                        loadingView.removeFromSuperview()
+                        
+                        // Fornisci feedback aptico
+                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                        generator.impactOccurred()
+                        
+                        // Aggiorna la vista di debug con i parametri del filtro
+                        self.updateFilterDebugInfo("CineStill800T (CUBE)\n\nUtilizzato il file LUT direttamente")
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        loadingView.removeFromSuperview()
+                        print("❌ CineStill800T fallito – isCUBEFileAvailable=\(CineStill800TFilter.shared.isCUBEFileAvailable)")
+                        self.showToast(message: "Impossibile applicare il filtro CineStill800T")
+                    }
+                }
+            }
         }
     }
     
     // Nuovo metodo per applicare un filtro per nome - versione più sicura
     private func applyFilterByName(_ filterName: String) {
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
         if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
             // Aggiorna l'indice selezionato
             selectedFilterIndex = index
@@ -1431,7 +1483,7 @@ class PhotoEditViewController: UIViewController {
         selectedFilterIndex = index
         
         // Ottieni il filtro selezionato dall'array
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
         
         guard index < availableFiltersNoXMP.count else {
             print("❌ Indice filtro non valido: \(index)")
@@ -1519,6 +1571,15 @@ class PhotoEditViewController: UIViewController {
                 case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
                     filterResult = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
                     filterApplied = true
+                
+                case "CineStill800T":
+                    // Usa il filtro alternativo (attraverso applyFilter che già gestisce questo caso)
+                    DispatchQueue.main.async {
+                        safetyTimer.invalidate()
+                        loadingView.removeFromSuperview()
+                        self.applyFilter(at: self.selectedFilterIndex)
+                    }
+                    return
                     
                 default:
                     filterApplied = false
@@ -1612,6 +1673,9 @@ class PhotoEditViewController: UIViewController {
             return KodakEktarFilter.shared.enhanceWithGrain(image: image, amount: safeAmount)
         case "Ilford HP5":
             return IlfordHP5Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
+        case "CineStill800T":
+            // Utilizziamo il filtro Kodak come fallback per CineStill800T
+            return KodakPortra400Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
         default:
             return KodakPortra400Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
         }
@@ -2388,6 +2452,34 @@ class PhotoEditViewController: UIViewController {
             scrollView.zoomScale = currentScale
             scrollView.contentOffset = oldContentOffset
         }
+    }
+    
+    // Aggiungo un nuovo metodo per simulare l'effetto tungsten (blu) del CineStill800T
+    private func applyCoolTone(to image: UIImage) -> UIImage? {
+        guard let ciImage = CIImage(image: image) else { return nil }
+        
+        // Crea un filtro di temperatura colore
+        let colorFilter = CIFilter(name: "CITemperatureAndTint")
+        colorFilter?.setValue(ciImage, forKey: kCIInputImageKey)
+        
+        // Imposta valori negativi per temperatura (più blu) e tinta leggermente magenta
+        colorFilter?.setValue(CIVector(x: -3000, y: 0), forKey: "inputTargetNeutral")
+        
+        guard let outputImage = colorFilter?.outputImage else { return nil }
+        
+        // Aumenta leggermente il contrasto per simulare il look cinematografico
+        let contrastFilter = CIFilter(name: "CIColorControls")
+        contrastFilter?.setValue(outputImage, forKey: kCIInputImageKey)
+        contrastFilter?.setValue(1.15, forKey: kCIInputContrastKey)  // Contrasto più alto
+        contrastFilter?.setValue(1.05, forKey: kCIInputSaturationKey)  // Saturazione leggermente aumentata
+        
+        guard let finalImage = contrastFilter?.outputImage else { return nil }
+        
+        if let cgImage = CIContext().createCGImage(finalImage, from: finalImage.extent) {
+            return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+        }
+        
+        return nil
     }
 }
 
