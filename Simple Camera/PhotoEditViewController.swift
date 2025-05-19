@@ -13,8 +13,6 @@ class PhotoEditViewController: UIViewController {
     private var currentImage: UIImage
     private var imageView: UIImageView!
     private var filtersBarController: UIHostingController<FiltersBarView>?
-    private var toolsBarController: UIHostingController<ToolsBarView>?
-    // Rimuovo cropOptionsBarController
     private var applyButton: UIButton!
     private var cancelButton: UIButton!
     
@@ -42,18 +40,10 @@ class PhotoEditViewController: UIViewController {
     // Usa FilterManager per abbreviazioni
     private let filtersManager = FiltersManager.shared
     
-    // Parametri di editing
-    private var exposureValue: Float = 0.0
-    private var contrastValue: Float = 0.0
-    private var saturationValue: Float = 0.0
-    private var sharpnessValue: Float = 0.0
-    private var grainAmountValue: Float = 0.0
-    
     // Filtri disponibili - usiamo FiltersManager
     private let availableFilters = FiltersManager.shared.availableFilters
     
     private var selectedFilterIndex = 0
-    private var currentXMP: String = "Nessun filtro" // Default: nessun filtro
     
     // Callback per salvare l'immagine modificata
     var onImageEdited: ((UIImage) -> Void)?
@@ -75,10 +65,6 @@ class PhotoEditViewController: UIViewController {
     // Aggiungi riferimento al constraint di bottom dell'imageView
     private var imageViewBottomConstraint: NSLayoutConstraint!
     
-    // Debug view per mostrare i parametri del filtro
-    private var filterDebugView: UITextView?
-    private var isDebugViewVisible = true // Imposta su false per la produzione
-    
     // Aggiungi proprietà per l'identificatore univoco della foto
     private var photoIdentifier: String?
     
@@ -92,12 +78,6 @@ class PhotoEditViewController: UIViewController {
     
     // Aggiungi questa proprietà per memorizzare l'immagine con filtro applicato
     private var filteredImage: UIImage?
-    
-    // Flag per tracciare se è stato applicato un filtro
-    private var hasFilterApplied = false
-    
-    // Nome del filtro applicato per uso interno
-    private var appliedFilterName: String = "Nessun filtro"
     
     // Aggiungi proprietà per lo zoom
     private var scrollView: UIScrollView!
@@ -176,42 +156,9 @@ class PhotoEditViewController: UIViewController {
                 self.showRestoreButton = true
                 print("✅ Pulsante ripristino attivato: showRestoreButton = \(self.showRestoreButton)")
                 
-                // Carica i valori delle modifiche
-                if let exposureValue = photoData["exposure"] as? Float {
-                    self.exposureValue = exposureValue
-                    print("   ↪ Esposizione caricata: \(exposureValue)")
-                }
-                
-                if let contrastValue = photoData["contrast"] as? Float {
-                    self.contrastValue = contrastValue
-                    print("   ↪ Contrasto caricato: \(contrastValue)")
-                }
-                
-                if let saturationValue = photoData["saturation"] as? Float {
-                    self.saturationValue = saturationValue
-                    print("   ↪ Saturazione caricata: \(saturationValue)")
-                }
-                
-                if let sharpnessValue = photoData["sharpness"] as? Float {
-                    self.sharpnessValue = sharpnessValue
-                    print("   ↪ Nitidezza caricata: \(sharpnessValue)")
-                }
-                
-                if let grainValue = photoData["grain"] as? Float {
-                    self.grainAmountValue = grainValue
-                    print("   ↪ Grana caricata: \(grainValue)")
-                }
-                
                 // Salva il filtro da applicare inizialmente
                 if let filterName = photoData["filter"] as? String {
-                    self.appliedFilterName = filterName
-                    self.currentXMP = filterName
-                    print("   ↪ Filtro caricato: \(filterName)")
-                    
-                    // Impostiamo un flag per applicare il filtro dopo il caricamento dell'UI
-                    self.hasFilterApplied = (filterName != "Nessun filtro")
-                    
-                    // Aggiorna l'indice del filtro selezionato
+                    // Mantieni solo l'indice del filtro
                     let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
                     if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
                         self.selectedFilterIndex = index
@@ -241,26 +188,6 @@ class PhotoEditViewController: UIViewController {
         }
         
         setupUI()
-        
-        // Assicura che le barre degli strumenti mostrino i valori corretti
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self = self else { return }
-            self.updateToolsUI()
-        }
-        
-        // Aggiungiamo un delay per applicare il filtro dopo che l'UI è completamente caricata
-        if hasFilterApplied {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let self = self else { return }
-                print("🔄 Applicazione automatica del filtro: \(self.appliedFilterName)")
-                self.applyFilterByName(self.appliedFilterName)
-                
-                // Forza l'aggiornamento della selezione visiva
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                    self.updateFilterSelection(self.selectedFilterIndex)
-                }
-            }
-        }
     }
     
     override func viewDidLayoutSubviews() {
@@ -296,16 +223,8 @@ class PhotoEditViewController: UIViewController {
         // Configura la barra dei filtri (nascosta inizialmente)
         setupFiltersBar()
         
-        // Configura la barra degli strumenti (nascosta inizialmente)
-        setupToolsBar()
-        
         // Mostra l'UI appropriata per la modalità corrente
         updateUIForCurrentMode()
-        
-        // Setup debug view
-        if isDebugViewVisible {
-            setupFilterDebugView()
-        }
     }
 
     private func setupButtons() {
@@ -541,7 +460,6 @@ class PhotoEditViewController: UIViewController {
     private func updateUIForCurrentMode() {
         // Nascondi tutti i controlli specifici
         filtersBarController?.view.isHidden = true
-        toolsBarController?.view.isHidden = true
         
         // Update the appearance of mode buttons
         for (index, button) in modeButtons.enumerated() {
@@ -561,7 +479,7 @@ class PhotoEditViewController: UIViewController {
         case .filters:
             filtersBarController?.view.isHidden = false
         case .tools:
-            toolsBarController?.view.isHidden = false
+            break
         }
     }
     
@@ -629,409 +547,6 @@ class PhotoEditViewController: UIViewController {
         ])
     }
     
-    // MARK: - Tools Mode
-    
-    private func setupToolsBar() {
-        // Crea la vista SwiftUI per la barra degli strumenti
-        let toolsBarView = ToolsBarView(
-            exposureValue: Binding<Float>(
-                get: { self.exposureValue },
-                set: { newValue in 
-                    self.exposureValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            ),
-            contrastValue: Binding<Float>(
-                get: { self.contrastValue },
-                set: { newValue in 
-                    self.contrastValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            ),
-            saturationValue: Binding<Float>(
-                get: { self.saturationValue },
-                set: { newValue in 
-                    self.saturationValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            ),
-            sharpnessValue: Binding<Float>(
-                get: { self.sharpnessValue },
-                set: { newValue in 
-                    self.sharpnessValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            ),
-            grainValue: Binding<Float>(
-                get: { self.grainAmountValue },
-                set: { newValue in 
-                    self.grainAmountValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            ),
-            initialSelectedTool: getInitialSelectedTool() // Nuova proprietà
-        )
-        
-        // Crea l'hosting controller per la vista SwiftUI
-        let hostingController = UIHostingController(rootView: toolsBarView)
-        toolsBarController = hostingController
-        
-        // Configura l'hosting controller
-        hostingController.view.backgroundColor = .clear
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.isHidden = true // Nascosto inizialmente
-        
-        // Aggiungi alla gerarchia delle view
-        addChild(hostingController)
-        view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
-        
-        // Posiziona la barra degli strumenti - altezza ridotta ulteriormente
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -10), // Ridotto da -20 a -10
-            hostingController.view.heightAnchor.constraint(equalToConstant: 90) // Ridotto da 100 a 90
-        ])
-    }
-    
-    // Aggiorna questi metodi per applicare le modifiche in tempo reale sull'immagine
-    // Aggiunto debouncing per evitare che l'immagine "impazzisca"
-    private func debouncedApplyAdjustments() {
-        // Annulla il timer precedente se esiste
-        adjustmentTimer?.invalidate()
-        
-        // Debug per verificare che questo metodo venga chiamato
-        print("🔄 Debouncing adjustments: exposure=\(exposureValue), contrast=\(contrastValue), saturation=\(saturationValue)")
-        
-        // Mostra immediatamente un'anteprima a bassa qualità per feedback rapido
-        showLowQualityPreviewImmediate()
-        
-        // Crea un nuovo timer che applicherà le modifiche dopo un breve ritardo
-        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.applyAllAdjustments()
-            }
-        }
-    }
-    
-    // Mostra una versione a bassa qualità dell'immagine durante l'editing
-    private func showLowQualityPreviewImmediate() {
-        // Assicuriamoci di non essere già in elaborazione
-        guard !isCurrentlyProcessing else { return }
-        
-        isCurrentlyProcessing = true
-        isLowQualityPreviewMode = true
-        
-        // Aggiungiamo un'indicazione visiva che il filtro è in elaborazione
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            
-            // Applica subito un'anteprima veloce senza cambio thread per evitare ritardi
-            if let previewImage = self.applyFastManualAdjustments(to: self.originalImage, skipExpensiveEffects: true) {
-                self.imageView.image = previewImage
-            }
-            
-            // Reset del flag di elaborazione per consentire nuove modifiche
-            self.isCurrentlyProcessing = false
-        }
-    }
-    
-    // Add the missing applyAllAdjustments method with improved stability
-    private func applyAllAdjustments() {
-        print("✅ Applying all adjustments with high quality")
-        
-        // Flag that we want high quality now
-        isLowQualityPreviewMode = false
-        
-        // Cancel any in-progress fast adjustments
-        isCurrentlyProcessing = true
-        
-        // Process high-quality adjustment in background
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else { return }
-            
-            // Usa l'immagine appropriata come base (filtrata o originale)
-            let imageToAdjust = self.hasFilterApplied && self.filteredImage != nil ? 
-                                self.filteredImage! : self.originalImage
-            
-            if let highQualityImage = self.applyManualAdjustments(to: imageToAdjust) {
-                DispatchQueue.main.async {
-                    // Usa il nuovo metodo invece di assegnare direttamente
-                    self.updateImageWhileMaintainingZoom(highQualityImage)
-                    self.isCurrentlyProcessing = false
-                    
-                    print("✅ High quality image applied successfully")
-                }
-            } else {
-                DispatchQueue.main.async {
-                    print("⚠️ Failed to apply high quality adjustments")
-                    self.isCurrentlyProcessing = false
-                }
-            }
-        }
-    }
-    
-    // New faster adjustment method for slider movement
-    private func applyFastAdjustment() {
-        // Skip if we're already processing to avoid overloading
-        if isCurrentlyProcessing {
-            return
-        }
-        
-        isCurrentlyProcessing = true
-        
-        // Process adjustments in background with maximum priority
-        processingQueue.async { [weak self] in
-            guard let self = self else { return }
-            
-            // Create a fast, low-quality preview
-            if let previewImage = self.applyFastManualAdjustments(to: self.originalImage, skipExpensiveEffects: true) {
-                DispatchQueue.main.async {
-                    self.currentImage = previewImage
-                    self.imageView.image = previewImage
-                    self.isCurrentlyProcessing = false
-                }
-            } else {
-                DispatchQueue.main.async {
-                    self.isCurrentlyProcessing = false
-                }
-            }
-        }
-    }
-    
-    // Helper method to create a properly oriented thumbnail
-    private func createThumbnail(from image: UIImage, size: CGSize) -> UIImage {
-        let renderer = UIGraphicsImageRenderer(size: size)
-        return renderer.image { context in
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
-    }
-    
-    // Fast manual adjustments with options to skip expensive operations - versione più sicura
-    private func applyFastManualAdjustments(to image: UIImage, skipExpensiveEffects: Bool) -> UIImage? {
-        return autoreleasepool { () -> UIImage? in
-            // Riduzione dimensioni per preview rapida
-            let thumbnailSize = CGSize(width: 1200, height: 1200)
-            let thumbnailImage = createThumbnail(from: image, size: thumbnailSize)
-            
-            // Utilizza l'immagine filtrata se disponibile, altrimenti usa l'originale
-            let baseImage = hasFilterApplied && filteredImage != nil ? 
-                            createThumbnail(from: filteredImage!, size: thumbnailSize) : 
-                            thumbnailImage
-            
-            // Usa il CGImage come fonte preferita per la CIImage
-            var ciImage: CIImage?
-            
-            if let cgImage = baseImage.cgImage {
-                ciImage = CIImage(cgImage: cgImage)
-            } else {
-                // Come fallback, crea dalla UIImage direttamente
-                ciImage = CIImage(image: baseImage)
-            }
-            
-            guard let outputImage = ciImage else { return nil }
-            
-            // Usa un contesto più semplice per rendering veloce
-            let tempContext = CIContext(options: [
-                .priorityRequestLow: true,
-                .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
-            ])
-            
-            var processedImage = outputImage
-            
-            // Limita gli errori durante l'applicazione dei filtri
-            do {
-                // Apply basic adjustments
-                if self.exposureValue != 0 {
-                    guard let filter = CIFilter(name: "CIExposureAdjust") else { return nil }
-                    filter.setValue(processedImage, forKey: kCIInputImageKey)
-                    filter.setValue(self.exposureValue, forKey: kCIInputEVKey)
-                    if let output = filter.outputImage {
-                        processedImage = output
-                    }
-                }
-                
-                if self.contrastValue != 0 || self.saturationValue != 0 {
-                    guard let filter = CIFilter(name: "CIColorControls") else { return nil }
-                    filter.setValue(processedImage, forKey: kCIInputImageKey)
-                    filter.setValue(self.contrastValue + 1.0, forKey: kCIInputContrastKey)
-                    filter.setValue(self.saturationValue + 1.0, forKey: kCIInputSaturationKey)
-                    if let output = filter.outputImage {
-                        processedImage = output
-                    }
-                }
-                
-                // Skip expensive effects during fast preview
-                if !skipExpensiveEffects {
-                    // Applica effetti più pesanti solo se necessario
-                    if self.sharpnessValue > 0 {
-                        guard let filter = CIFilter(name: "CISharpenLuminance") else { return nil }
-                        filter.setValue(processedImage, forKey: kCIInputImageKey)
-                        filter.setValue(self.sharpnessValue * 2.0, forKey: kCIInputSharpnessKey)
-                        if let output = filter.outputImage {
-                            processedImage = output
-                        }
-                    }
-                    
-                    // Per la preview veloce, usa un valore di grana più basso
-                    if self.grainAmountValue > 0 {
-                        // Salta completamente la grana in preview per risparmiare memoria
-                        // o applica una grana molto leggera
-                        if self.grainAmountValue > 0.3 {
-                            if let temporaryImage = try? tempContext.createCGImage(processedImage, from: processedImage.extent) {
-                                let tempUIImage = UIImage(cgImage: temporaryImage)
-                                // Riduce drasticamente l'intensità della grana per l'anteprima
-                                let previewGrainAmount = min(20.0, self.grainAmountValue * 50.0)
-                                if let grainImage = KodakPortra400Filter.shared.enhanceWithGrain(
-                                    image: tempUIImage, 
-                                    amount: previewGrainAmount
-                                ) {
-                                    if let grainCIImage = CIImage(image: grainImage) {
-                                        processedImage = grainCIImage
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                
-                // Crea un CGImage dal contesto temporaneo con gestione errori migliorata
-                guard let cgImage = try? tempContext.createCGImage(processedImage, from: processedImage.extent) else {
-                    return nil
-                }
-                
-                // Crea una nuova UIImage con l'orientamento corretto
-                return UIImage(cgImage: cgImage, scale: 1.0, orientation: baseImage.imageOrientation)
-            } catch {
-                print("⚠️ Errore durante l'applicazione dei filtri rapidi: \(error)")
-                return baseImage  // Fallback all'immagine originale
-            }
-        }
-    }
-    
-    // Optimize manual adjustments for better performance
-    private func applyManualAdjustments(to image: UIImage) -> UIImage? {
-        // CORREZIONE: Migliorata gestione dell'autoreleasepool
-        return autoreleasepool { () -> UIImage? in
-            // Utilizza l'immagine filtrata se disponibile
-            let baseImage = hasFilterApplied && filteredImage != nil ? filteredImage! : image
-            
-            // Crea CIImage in modo protetto
-            guard let ciImage = CIImage(image: baseImage) else { return nil }
-            var processedImage = ciImage
-            
-            // Usa un nuovo contesto per ogni chiamata
-            let adjustmentContext = CIContext(options: nil)
-            
-            // Apply all adjustments
-            // Exposure
-            if self.exposureValue != 0 {
-                guard let filter = CIFilter(name: "CIExposureAdjust") else { return nil }
-                filter.setValue(processedImage, forKey: kCIInputImageKey)
-                filter.setValue(self.exposureValue, forKey: kCIInputEVKey)
-                if let output = filter.outputImage {
-                    processedImage = output
-                }
-            }
-            
-            // Color controls
-            if self.contrastValue != 0 || self.saturationValue != 0 {
-                guard let filter = CIFilter(name: "CIColorControls") else { return nil }
-                filter.setValue(processedImage, forKey: kCIInputImageKey)
-                filter.setValue(self.contrastValue + 1.0, forKey: kCIInputContrastKey)
-                filter.setValue(self.saturationValue + 1.0, forKey: kCIInputSaturationKey)
-                if let output = filter.outputImage {
-                    processedImage = output
-                }
-            }
-            
-            // Sharpness
-            if self.sharpnessValue > 0 {
-                guard let filter = CIFilter(name: "CISharpenLuminance") else { return nil }
-                filter.setValue(processedImage, forKey: kCIInputImageKey)
-                filter.setValue(self.sharpnessValue * 2.0, forKey: kCIInputSharpnessKey)
-                if let output = filter.outputImage {
-                    processedImage = output
-                }
-            }
-            
-            // Grain - applicazione sicura
-            if self.grainAmountValue > 0 {
-                // CORREZIONE: Gestione più sicura della conversione dell'immagine
-                if let cgImage = adjustmentContext.createCGImage(processedImage, from: processedImage.extent) {
-                    let ciUIImage = UIImage(cgImage: cgImage)
-                    // Limitazione del valore della grana per prevenire crash
-                    let safeGrainAmount = min(100.0, self.grainAmountValue * 100.0)
-                    if let grainImage = KodakPortra400Filter.shared.enhanceWithGrain(
-                        image: ciUIImage, 
-                        amount: safeGrainAmount
-                    ) {
-                        if let grainCIImage = CIImage(image: grainImage) {
-                            processedImage = grainCIImage
-                        }
-                    }
-                }
-            }
-            
-            // Crea il risultato finale
-            guard let cgImage = adjustmentContext.createCGImage(processedImage, from: processedImage.extent) else {
-                return nil
-            }
-            
-            return UIImage(cgImage: cgImage, scale: 1.0, orientation: baseImage.imageOrientation)
-        }
-    }
-    
-    // Nuovo metodo per applicare le modifiche manuali senza la grana (usato dopo l'applicazione del filtro)
-    private func applyManualAdjustmentsWithoutGrain(to image: UIImage) -> UIImage? {
-        var processedImage: CIImage
-        if let ciImage = CIImage(image: image) {
-            processedImage = ciImage
-        } else {
-            return nil
-        }
-        
-        // Exposure
-        if exposureValue != 0 {
-            let filter = CIFilter(name: "CIExposureAdjust")!
-            filter.setValue(processedImage, forKey: kCIInputImageKey)
-            filter.setValue(exposureValue, forKey: kCIInputEVKey)
-            if let output = filter.outputImage {
-                processedImage = output
-            }
-        }
-        
-        // Color controls
-        if contrastValue != 0 || saturationValue != 0 {
-            let filter = CIFilter(name: "CIColorControls")!
-            filter.setValue(processedImage, forKey: kCIInputImageKey)
-            filter.setValue(contrastValue + 1.0, forKey: kCIInputContrastKey)
-            filter.setValue(saturationValue + 1.0, forKey: kCIInputSaturationKey)
-            if let output = filter.outputImage {
-                processedImage = output
-            }
-        }
-        
-        // Sharpness
-        if sharpnessValue > 0 {
-            let filter = CIFilter(name: "CISharpenLuminance")!
-            filter.setValue(processedImage, forKey: kCIInputImageKey)
-            filter.setValue(sharpnessValue * 2.0, forKey: kCIInputSharpnessKey)
-            if let output = filter.outputImage {
-                processedImage = output
-            }
-        }
-        
-        // Non applichiamo la grana qui perché presumibilmente è già stata applicata dal filtro
-        
-        if let cgImage = context.createCGImage(processedImage, from: processedImage.extent) {
-            return UIImage(cgImage: cgImage, scale: 1.0, orientation: image.imageOrientation)
-        }
-        
-        return nil
-    }
-    
     // MARK: - Filter Generation and Application
     
     private func applyFilter(at index: Int) {
@@ -1051,25 +566,17 @@ class PhotoEditViewController: UIViewController {
         // Aggiungi log di debug
         print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
         
-        // Salva il nome del filtro attualmente applicato
-        self.appliedFilterName = filterName
-        
         if filterName == "Nessun filtro" {
             // Ripristina l'immagine originale senza filtri
             currentImage = originalImage
             imageView.image = originalImage
-            currentXMP = "Nessun filtro"
             
             // Reset dell'immagine con filtro
             self.filteredImage = nil
-            self.hasFilterApplied = false
             
             // Fornisci feedback aptico
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
-            
-            // Aggiorna la vista di debug
-            updateFilterDebugInfo("Nessun filtro selezionato")
             
         } else if filterName == "KodakGold200" && KodakGoldFilter.shared.isCUBEFileAvailable {
             // Utilizzo del filtro KodakGold con file CUBE
@@ -1087,29 +594,16 @@ class PhotoEditViewController: UIViewController {
                 // Applica il filtro CUBE KodakGold200
                 if let filteredImage = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage) {
                     // Applica grana aggiuntiva se necessario
-                    let finalImage = self.grainAmountValue > 0 
-                        ? KodakGoldFilter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
-                        : filteredImage
-                    
-                    // Applica tutte le altre regolazioni manuali
-                    var imageToDisplay = finalImage
-                    if self.exposureValue != 0 || self.contrastValue != 0 || 
-                       self.saturationValue != 0 || self.sharpnessValue > 0 {
-                        if let adjustedImage = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
-                            imageToDisplay = adjustedImage
-                        }
-                    }
+                    let finalImage = filteredImage
                     
                     // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
                         // Salva l'immagine filtrata
                         self.filteredImage = finalImage
-                        self.hasFilterApplied = true
                         
                         // Aggiorna l'immagine visualizzata
-                        self.currentImage = imageToDisplay
-                        self.imageView.image = imageToDisplay
-                        self.currentXMP = filterName
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
                         
                         // Rimuovi l'indicatore di caricamento
                         loadingView.removeFromSuperview()
@@ -1117,9 +611,6 @@ class PhotoEditViewController: UIViewController {
                         // Fornisci feedback aptico
                         let generator = UIImpactFeedbackGenerator(style: .medium)
                         generator.impactOccurred()
-                        
-                        // Aggiorna la vista di debug con i parametri del filtro
-                        self.updateFilterDebugInfo("KodakGold200 (CUBE)\n\nUtilizzato il file LUT direttamente")
                         
                         print("✅ Filtro KodakGold200 da CUBE applicato con successo")
                     }
@@ -1147,29 +638,16 @@ class PhotoEditViewController: UIViewController {
                 // Applica il filtro CUBE KodakPortra400
                 if let filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage) {
                     // Applica grana aggiuntiva se necessario
-                    let finalImage = self.grainAmountValue > 0 
-                        ? KodakPortra400Filter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
-                        : filteredImage
-                    
-                    // Applica tutte le altre regolazioni manuali
-                    var imageToDisplay = finalImage
-                    if self.exposureValue != 0 || self.contrastValue != 0 || 
-                       self.saturationValue != 0 || self.sharpnessValue > 0 {
-                        if let adjustedImage = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
-                            imageToDisplay = adjustedImage
-                        }
-                    }
+                    let finalImage = filteredImage
                     
                     // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
                         // Salva l'immagine filtrata
                         self.filteredImage = finalImage
-                        self.hasFilterApplied = true
                         
                         // Aggiorna l'immagine visualizzata
-                        self.currentImage = imageToDisplay
-                        self.imageView.image = imageToDisplay
-                        self.currentXMP = filterName
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
                         
                         // Rimuovi l'indicatore di caricamento
                         loadingView.removeFromSuperview()
@@ -1177,9 +655,6 @@ class PhotoEditViewController: UIViewController {
                         // Fornisci feedback aptico
                         let generator = UIImpactFeedbackGenerator(style: .medium)
                         generator.impactOccurred()
-                        
-                        // Aggiorna la vista di debug con i parametri del filtro
-                        self.updateFilterDebugInfo("KodakPortra400 (CUBE)\n\nUtilizzato il file LUT direttamente")
                         
                         print("✅ Filtro KodakPortra400 da CUBE applicato con successo")
                     }
@@ -1207,29 +682,16 @@ class PhotoEditViewController: UIViewController {
                 // Applica il filtro CUBE KodakPortra800
                 if let filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage) {
                     // Applica grana aggiuntiva se necessario
-                    let finalImage = self.grainAmountValue > 0 
-                        ? KodakPortra800Filter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
-                        : filteredImage
-                    
-                    // Applica tutte le altre regolazioni manuali
-                    var imageToDisplay = finalImage
-                    if self.exposureValue != 0 || self.contrastValue != 0 || 
-                       self.saturationValue != 0 || self.sharpnessValue > 0 {
-                        if let adjustedImage = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
-                            imageToDisplay = adjustedImage
-                        }
-                    }
+                    let finalImage = filteredImage
                     
                     // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
                         // Salva l'immagine filtrata
                         self.filteredImage = finalImage
-                        self.hasFilterApplied = true
                         
                         // Aggiorna l'immagine visualizzata
-                        self.currentImage = imageToDisplay
-                        self.imageView.image = imageToDisplay
-                        self.currentXMP = filterName
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
                         
                         // Rimuovi l'indicatore di caricamento
                         loadingView.removeFromSuperview()
@@ -1237,9 +699,6 @@ class PhotoEditViewController: UIViewController {
                         // Fornisci feedback aptico
                         let generator = UIImpactFeedbackGenerator(style: .medium)
                         generator.impactOccurred()
-                        
-                        // Aggiorna la vista di debug con i parametri del filtro
-                        self.updateFilterDebugInfo("KodakPortra800 (CUBE)\n\nUtilizzato il file LUT direttamente")
                         
                         print("✅ Filtro KodakPortra800 da CUBE applicato con successo")
                     }
@@ -1271,29 +730,16 @@ class PhotoEditViewController: UIViewController {
                 // Applica il filtro CUBE Kodak Ektar
                 if let filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage) {
                     // Applica grana aggiuntiva se necessario
-                    let finalImage = self.grainAmountValue > 0 
-                        ? KodakEktarFilter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
-                        : filteredImage
-                    
-                    // Applica tutte le altre regolazioni manuali
-                    var imageToDisplay = finalImage
-                    if self.exposureValue != 0 || self.contrastValue != 0 || 
-                       self.saturationValue != 0 || self.sharpnessValue > 0 {
-                        if let adjustedImage = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
-                            imageToDisplay = adjustedImage
-                        }
-                    }
+                    let finalImage = filteredImage
                     
                     // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
                         // Salva l'immagine filtrata
                         self.filteredImage = finalImage
-                        self.hasFilterApplied = true
                         
                         // Aggiorna l'immagine visualizzata
-                        self.currentImage = imageToDisplay
-                        self.imageView.image = imageToDisplay
-                        self.currentXMP = filterName
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
                         
                         // Rimuovi l'indicatore di caricamento
                         loadingView.removeFromSuperview()
@@ -1301,9 +747,6 @@ class PhotoEditViewController: UIViewController {
                         // Fornisci feedback aptico
                         let generator = UIImpactFeedbackGenerator(style: .medium)
                         generator.impactOccurred()
-                        
-                        // Aggiorna la vista di debug con i parametri del filtro
-                        self.updateFilterDebugInfo("Kodak Ektar (CUBE)\n\nUtilizzato il file LUT direttamente")
                         
                         print("✅ Filtro Kodak Ektar da CUBE applicato con successo")
                     }
@@ -1335,29 +778,16 @@ class PhotoEditViewController: UIViewController {
                 // Applica il filtro CUBE Ilford HP5
                 if let filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage) {
                     // Applica grana aggiuntiva se necessario
-                    let finalImage = self.grainAmountValue > 0 
-                        ? IlfordHP5Filter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
-                        : filteredImage
-                    
-                    // Applica tutte le altre regolazioni manuali
-                    var imageToDisplay = finalImage
-                    if self.exposureValue != 0 || self.contrastValue != 0 || 
-                       self.saturationValue != 0 || self.sharpnessValue > 0 {
-                        if let adjustedImage = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
-                            imageToDisplay = adjustedImage
-                        }
-                    }
+                    let finalImage = filteredImage
                     
                     // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
                         // Salva l'immagine filtrata
                         self.filteredImage = finalImage
-                        self.hasFilterApplied = true
                         
                         // Aggiorna l'immagine visualizzata
-                        self.currentImage = imageToDisplay
-                        self.imageView.image = imageToDisplay
-                        self.currentXMP = filterName
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
                         
                         // Rimuovi l'indicatore di caricamento
                         loadingView.removeFromSuperview()
@@ -1365,9 +795,6 @@ class PhotoEditViewController: UIViewController {
                         // Fornisci feedback aptico
                         let generator = UIImpactFeedbackGenerator(style: .medium)
                         generator.impactOccurred()
-                        
-                        // Aggiorna la vista di debug con i parametri del filtro
-                        self.updateFilterDebugInfo("Ilford HP5 (CUBE)\n\nUtilizzato il file LUT direttamente")
                         
                         print("✅ Filtro Ilford HP5 da CUBE applicato con successo")
                     }
@@ -1389,26 +816,13 @@ class PhotoEditViewController: UIViewController {
                 }
                 if let filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage) {
                     // Applica grana se necessario
-                    let finalImage = self.grainAmountValue > 0
-                        ? CineStill800TFilter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
-                        : filteredImage
-                    // Applica regolazioni manuali
-                    var imageToDisplay = finalImage
-                    if self.exposureValue != 0 || self.contrastValue != 0 ||
-                       self.saturationValue != 0 || self.sharpnessValue > 0 {
-                        if let adjusted = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
-                            imageToDisplay = adjusted
-                        }
-                    }
+                    let finalImage = filteredImage
                     DispatchQueue.main.async {
                         self.filteredImage = finalImage
-                        self.hasFilterApplied = true
-                        self.currentImage = imageToDisplay
-                        self.imageView.image = imageToDisplay
-                        self.currentXMP = filterName
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
                         loadingView.removeFromSuperview()
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        self.updateFilterDebugInfo("CineStill800T (CUBE)")
                     }
                 } else {
                     DispatchQueue.main.async {
@@ -1435,7 +849,7 @@ class PhotoEditViewController: UIViewController {
             updateFilterSelection(index)
             
             // Applica il filtro in modo sicuro
-            applyFilterSafely(at: index)
+            applyFilter(at: index)
         }
     }
     
@@ -1465,259 +879,7 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    // Versione più sicura di apply filter con gestione degli errori migliorata
-    private func applyFilterSafely(at index: Int) {
-        selectedFilterIndex = index
-        
-        // Ottieni il filtro selezionato dall'array
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
-        
-        guard index < availableFiltersNoXMP.count else {
-            print("❌ Indice filtro non valido: \(index)")
-            return
-        }
-        
-        let filterName = availableFiltersNoXMP[index]
-        print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
-        
-        // Salva il nome del filtro attualmente applicato
-        self.appliedFilterName = filterName
-        
-        // Mostra un indicatore di caricamento per tutti i filtri
-        let loadingView = showLoadingIndicator()
-        
-        // Gestisci il filtro "Nessun filtro" immediatamente e localmente
-        if filterName == "Nessun filtro" {
-            currentImage = originalImage
-            imageView.image = originalImage
-            currentXMP = "Nessun filtro"
-            
-            // Reset delle variabili del filtro
-            self.filteredImage = nil
-            self.hasFilterApplied = false
-            
-            // Fornisci feedback aptico
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
-            
-            // Aggiorna la vista di debug
-            updateFilterDebugInfo("Nessun filtro selezionato")
-            
-            // Rimuovi l'indicatore di caricamento
-            loadingView.removeFromSuperview()
-            return
-        }
-        
-        // Per altri filtri, usa un gestore comune
-        applyFilterWithErrorHandling(filterName: filterName, loadingView: loadingView)
-    }
-    
-    // Nuovo metodo che centralizza la gestione degli errori per l'applicazione dei filtri
-    private func applyFilterWithErrorHandling(filterName: String, loadingView: UIView) {
-        // Crea un timer che rimuoverà l'indicatore di caricamento dopo un timeout
-        let safetyTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: false) { [weak self, weak loadingView] _ in
-            DispatchQueue.main.async {
-                loadingView?.removeFromSuperview()
-                self?.showToast(message: "Operazione annullata per timeout")
-            }
-        }
-        
-        // Applica il filtro in background
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else {
-                DispatchQueue.main.async {
-                    loadingView.removeFromSuperview()
-                    safetyTimer.invalidate()
-                }
-                return
-            }
-            
-            var filterResult: UIImage?
-            var filterApplied = false
-            
-            // Usa un blocco do-catch per gestire eventuali errori
-            do {
-                // Seleziona il filtro appropriato in base al nome
-                switch filterName {
-                case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
-                    filterResult = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
-                    filterApplied = true
-                    
-                case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                    filterResult = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
-                    filterApplied = true
-                    
-                case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                    filterResult = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
-                    filterApplied = true
-                    
-                case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                    filterResult = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
-                    filterApplied = true
-                    
-                case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
-                    filterResult = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
-                    filterApplied = true
-                
-                case "CineStill800T":
-                    // Usa il filtro alternativo (attraverso applyFilter che già gestisce questo caso)
-                    DispatchQueue.main.async {
-                        safetyTimer.invalidate()
-                        loadingView.removeFromSuperview()
-                        self.applyFilter(at: self.selectedFilterIndex)
-                    }
-                    return
-                    
-                default:
-                    filterApplied = false
-                }
-                
-                // Processa l'immagine risultante se il filtro è stato applicato con successo
-                if filterApplied && filterResult != nil {
-                    let finalImage: UIImage
-                    
-                    // Applica grana aggiuntiva solo se necessario e se il filtro è stato applicato
-                    if self.grainAmountValue > 0 {
-                        // Usa una funzione sicura per applicare la grana
-                        if let grainImage = self.applyGrainSafely(to: filterResult!, amount: self.grainAmountValue) {
-                            finalImage = grainImage
-                        } else {
-                            finalImage = filterResult!
-                        }
-                    } else {
-                        finalImage = filterResult!
-                    }
-                    
-                    // Applica le altre regolazioni manuali solo se necessario
-                    var imageToDisplay = finalImage
-                    if self.exposureValue != 0 || self.contrastValue != 0 || 
-                       self.saturationValue != 0 || self.sharpnessValue > 0 {
-                        if let adjustedImage = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
-                            imageToDisplay = adjustedImage
-                        }
-                    }
-                    
-                    // Torna al thread principale per aggiornare l'UI
-                    DispatchQueue.main.async {
-                        // Annulla il timer di sicurezza
-                        safetyTimer.invalidate()
-                        
-                        // Salva l'immagine filtrata
-                        self.filteredImage = finalImage
-                        self.hasFilterApplied = true
-                        
-                        // Aggiorna l'immagine visualizzata
-                        self.currentImage = imageToDisplay
-                        self.imageView.image = imageToDisplay
-                        self.currentXMP = filterName
-                        
-                        // Rimuovi l'indicatore di caricamento
-                        loadingView.removeFromSuperview()
-                        
-                        // Fornisci feedback aptico
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
-                        
-                        // Aggiorna la vista di debug
-                        self.updateFilterDebugInfo("\(filterName) (CUBE)\n\nUtilizzato il file LUT direttamente")
-                        
-                        print("✅ Filtro \(filterName) applicato con successo")
-                    }
-                } else {
-                    // Il filtro non è stato applicato con successo
-                    DispatchQueue.main.async {
-                        safetyTimer.invalidate()
-                        loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro \(filterName)")
-                        print("❌ Filtro \(filterName) fallito - risultato nullo o non disponibile")
-                    }
-                }
-            } catch {
-                // Gestione errori generica
-                DispatchQueue.main.async {
-                    safetyTimer.invalidate()
-                    loadingView.removeFromSuperview()
-                    self.showToast(message: "Errore nell'applicazione del filtro")
-                    print("❌ Errore durante l'applicazione del filtro \(filterName): \(error)")
-                }
-            }
-        }
-    }
-    
-    // Nuovo metodo per applicare la grana in modo sicuro
-    private func applyGrainSafely(to image: UIImage, amount: Float) -> UIImage? {
-        // Usa un valore ridotto di grana per evitare crash
-        let safeAmount = min(amount, 0.7) * 100
-        
-        switch currentXMP {
-        case "KodakGold200":
-            return KodakGoldFilter.shared.enhanceWithGrain(image: image, amount: safeAmount)
-        case "KodakPortra400":
-            return KodakPortra400Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
-        case "KodakPortra800":
-            return KodakPortra800Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
-        case "KodakEktar":
-            return KodakEktarFilter.shared.enhanceWithGrain(image: image, amount: safeAmount)
-        case "Ilford HP5":
-            return IlfordHP5Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
-        case "CineStill800T":
-            // Utilizziamo il filtro Kodak come fallback per CineStill800T
-            return KodakPortra400Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
-        default:
-            return KodakPortra400Filter.shared.enhanceWithGrain(image: image, amount: safeAmount)
-        }
-    }
-    
     // Nuovo metodo per aggiornare l'UI degli strumenti con i valori caricati
-    private func updateToolsUI() {
-        guard let toolsBarView = toolsBarController?.rootView as? ToolsBarView else {
-            return
-        }
-        
-        // Crea una nuova istanza di ToolsBarView con i valori aggiornati
-        let updatedToolsBarView = ToolsBarView(
-            exposureValue: Binding<Float>(
-                get: { self.exposureValue },
-                set: { newValue in 
-                    self.exposureValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            ),
-            contrastValue: Binding<Float>(
-                get: { self.contrastValue },
-                set: { newValue in 
-                    self.contrastValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            ),
-            saturationValue: Binding<Float>(
-                get: { self.saturationValue },
-                set: { newValue in 
-                    self.saturationValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            ),
-            sharpnessValue: Binding<Float>(
-                get: { self.sharpnessValue },
-                set: { newValue in 
-                    self.sharpnessValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            ),
-            grainValue: Binding<Float>(
-                get: { self.grainAmountValue },
-                set: { newValue in 
-                    self.grainAmountValue = newValue
-                    self.debouncedApplyAdjustments()
-                }
-            )
-        )
-        
-        // Aggiorna la vista SwiftUI
-        DispatchQueue.main.async {
-            self.toolsBarController?.rootView = updatedToolsBarView
-        }
-    }
     
     // MARK: - Actions
     
@@ -1767,15 +929,9 @@ class PhotoEditViewController: UIViewController {
         let defaults = UserDefaults.standard
         var editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
         
-        // Aggiorna o crea i metadati della foto
         var photoData: [String: Any] = [
             "date": Date().timeIntervalSince1970,
-            "filter": currentXMP,
-            "exposure": exposureValue,
-            "contrast": contrastValue,
-            "saturation": saturationValue,
-            "sharpness": sharpnessValue,
-            "grain": grainAmountValue
+            "filter": availableFilters[selectedFilterIndex]
         ]
         
         // Aggiungi i metadati EXIF se disponibili
@@ -2056,30 +1212,30 @@ class PhotoEditViewController: UIViewController {
     // MARK: - Reset Button
     
     @objc private func resetButtonTapped() {
-        print("🔄 Reset button tapped - Handling session reset")
+        print("🔄 Reset button tapped")
         
-        // Se abbiamo un ID foto, significa che ci possono essere modifiche salvate da ricaricare
-        if let identifier = self.photoIdentifier {
-            let defaults = UserDefaults.standard
-            if let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]],
-               editedPhotos[identifier] != nil {
-                
-                print("✅ Trovate modifiche salvate, ricaricamento in corso...")
-                
-                // Salva lo stato attuale della UI (per poter animare il ripristino)
-                let oldImage = imageView.image
-                
-                // Ricarica le modifiche salvate
-                loadSavedEdits(identifier: identifier)
-                
-                // Aggiorna l'immagine visualizzata all'originale temporaneamente
-                imageView.image = originalImage
-                
-                // Applica le modifiche salvate all'immagine
-                if hasFilterApplied {
-                    // Riapplica il filtro salvato
-                    print("🔍 Riapplicazione del filtro salvato: \(appliedFilterName)")
-                    applyFilterByName(appliedFilterName)
+        if let identifier = photoIdentifier,
+           let editedPhotos = UserDefaults.standard.dictionary(forKey: "EditedPhotos") as? [String: Any],
+           editedPhotos[identifier] != nil {
+            // Se abbiamo un ID foto, significa che ci possono essere modifiche salvate da ricaricare
+            if let identifier = self.photoIdentifier {
+                let defaults = UserDefaults.standard
+                if let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]],
+                   editedPhotos[identifier] != nil {
+                    
+                    print("✅ Trovate modifiche salvate, ricaricamento in corso...")
+                    
+                    // Salva lo stato attuale della UI (per poter animare il ripristino)
+                    let oldImage = imageView.image
+                    
+                    // Ricarica le modifiche salvate
+                    loadSavedEdits(identifier: identifier)
+                    
+                    // Aggiorna l'immagine visualizzata all'originale temporaneamente
+                    imageView.image = originalImage
+                    
+                    // Applica le modifiche salvate all'immagine
+                    applyFilterByName(availableFilters[selectedFilterIndex])
                     
                     // Animazione per un feedback visivo migliore
                     UIView.transition(with: imageView,
@@ -2087,137 +1243,47 @@ class PhotoEditViewController: UIViewController {
                                       options: .transitionCrossDissolve,
                                       animations: nil,
                                       completion: nil)
-                } else {
-                    // Se non c'è filtro, applica solo le regolazioni manuali
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                        self?.applyAllAdjustments()
-                    }
-                }
-                
-                // Aggiorna l'UI degli strumenti
-                updateToolsUI()
-                updateFilterSelection(selectedFilterIndex)
-                
-                // Forza l'aggiornamento della selezione del filtro
-                if let filtersBar = filtersBarController?.rootView as? FiltersBarView {
-                    let updatedBarView = FiltersBarView(
-                        filters: filtersBar.filters,
-                        abbreviations: filtersBar.abbreviations,
-                        filterPreviews: filtersBar.filterPreviews,
-                        selectedIndex: .constant(selectedFilterIndex),
-                        onFilterSelected: filtersBar.onFilterSelected
-                    )
                     
-                    DispatchQueue.main.async {
-                        self.filtersBarController?.rootView = updatedBarView
+                    // Aggiorna l'UI degli strumenti
+                    updateFilterSelection(selectedFilterIndex)
+                    
+                    // Forza l'aggiornamento della selezione del filtro
+                    if let filtersBar = filtersBarController?.rootView as? FiltersBarView {
+                        let updatedBarView = FiltersBarView(
+                            filters: filtersBar.filters,
+                            abbreviations: filtersBar.abbreviations,
+                            filterPreviews: filtersBar.filterPreviews,
+                            selectedIndex: .constant(selectedFilterIndex),
+                            onFilterSelected: filtersBar.onFilterSelected
+                        )
+                        
+                        DispatchQueue.main.async {
+                            self.filtersBarController?.rootView = updatedBarView
+                        }
                     }
+                    
+                    // Fornisci feedback aptico e visivo
+                    let generator = UIImpactFeedbackGenerator(style: .medium)
+                    generator.impactOccurred()
+                    
+                    showToast(message: "Modifiche ripristinate all'ultimo salvataggio")
+                    return
                 }
-                
-                // Fornisci feedback aptico e visivo
-                let generator = UIImpactFeedbackGenerator(style: .medium)
-                generator.impactOccurred()
-                
-                showToast(message: "Modifiche ripristinate all'ultimo salvataggio")
-                return
             }
-        }
-        
-        // Se non ci sono modifiche salvate o non abbiamo un ID, ripristina all'originale
-        currentImage = originalImage
-        imageView.image = originalImage
-        
-        // Ripristina i valori degli strumenti
-        exposureValue = 0.0
-        contrastValue = 0.0
-        saturationValue = 0.0
-        sharpnessValue = 0.0
-        grainAmountValue = 0.0
-        
-        // Ripristina il filtro e variabili correlate
-        selectedFilterIndex = 0
-        currentXMP = "Nessun filtro"
-        hasFilterApplied = false
-        filteredImage = nil
-        appliedFilterName = "Nessun filtro"
-        
-        // Aggiorna l'interfaccia utente
-        updateToolsUI()
-        updateFilterSelection(0)
-        
-        // Fornisci feedback aptico
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-        
-        // Mostra notifica di reset (messaggio più chiaro)
-        showToast(message: "Modifiche annullate")
-        
-        // Aggiorna la vista di debug
-        if currentXMP == "Nessun filtro" {
-            updateFilterDebugInfo("Nessun filtro selezionato")
         } else {
-            updateFilterDebugInfo()
+            // reset image and filter selection
+            currentImage = originalImage
+            imageView.image = originalImage
+            selectedFilterIndex = 0
+            updateFilterSelection(0)
+            
+            // Fornisci feedback aptico
+            let generator = UIImpactFeedbackGenerator(style: .medium)
+            generator.impactOccurred()
+            
+            // Mostra notifica di reset (messaggio più chiaro)
+            showToast(message: "Modifiche annullate")
         }
-    }
-    
-    // Setup della vista di debug per parametri filtri
-    private func setupFilterDebugView() {
-        let debugView = UITextView()
-        debugView.isEditable = false
-        debugView.isScrollEnabled = true
-        debugView.backgroundColor = UIColor.black.withAlphaComponent(0.6)
-        debugView.textColor = UIColor.white
-        debugView.font = UIFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-        debugView.translatesAutoresizingMaskIntoConstraints = false
-        debugView.layer.cornerRadius = 8
-        debugView.textContainerInset = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
-        view.addSubview(debugView)
-        
-        NSLayoutConstraint.activate([
-            debugView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 60),
-            debugView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            debugView.widthAnchor.constraint(equalToConstant: 200),
-            debugView.heightAnchor.constraint(equalToConstant: 300),
-        ])
-        
-        filterDebugView = debugView
-        updateFilterDebugInfo("Nessun filtro selezionato")
-    }
-    
-    // Aggiorna la visualizzazione di debug con le informazioni del filtro
-    private func updateFilterDebugInfo(_ message: String? = nil) {
-        guard isDebugViewVisible, let debugView = filterDebugView else { return }
-        
-        if let message = message {
-            debugView.text = message
-            return
-        }
-        
-        var debugText = "Filtro: \(currentXMP)\n\n"
-        
-        // Controllo se è un filtro CUBE
-        if currentXMP == "KodakGold200" || currentXMP == "KodakPortra800" {
-            debugText += "Filtro CUBE applicato direttamente\n\n"
-            debugText += "Modificato:\n"
-            debugText += formatDebugValue("Grain Utente", grainAmountValue, nonZeroOnly: true)
-        } else {
-            debugText += "Nessun parametro disponibile"
-        }
-        
-        debugView.text = debugText
-    }
-    
-    // Helper per formattare i valori di debug
-    private func formatDebugValue<T>(_ name: String, _ value: T?, nonZeroOnly: Bool = false) -> String {
-        guard let value = value else { return "" }
-        
-        // Per i valori numerici, controlla se sono zero quando nonZeroOnly è true
-        if nonZeroOnly {
-            if let numValue = value as? NSNumber, numValue.doubleValue == 0 {
-                return ""
-            }
-        }
-        
-        return "\(name): \(value)\n"
     }
     
     @objc private func restoreButtonTapped() {
@@ -2347,23 +1413,6 @@ class PhotoEditViewController: UIViewController {
     }
     
     // Nuovo metodo per determinare quale strumento dovrebbe essere selezionato inizialmente
-    private func getInitialSelectedTool() -> ToolsBarView.Tool? {
-        // Seleziona automaticamente lo strumento più rilevante in base ai valori modificati
-        if exposureValue != 0 {
-            return .exposure
-        } else if contrastValue != 0 {
-            return .contrast
-        } else if saturationValue != 0 {
-            return .saturation
-        } else if sharpnessValue > 0 {
-            return .sharpness
-        } else if grainAmountValue > 0 {
-            return .grain
-        }
-        
-        // Default a esposizione se nessun valore è impostato
-        return .exposure
-    }
     
     // Nuovo metodo per eliminare i metadati di modifica
     private func deleteEditMetadata(identifier: String) {
@@ -2379,21 +1428,11 @@ class PhotoEditViewController: UIViewController {
     // Nuovo metodo per ripristinare tutti i valori ai default
     private func resetAllValues() {
         // Ripristina i valori degli strumenti
-        exposureValue = 0.0
-        contrastValue = 0.0
-        saturationValue = 0.0
-        sharpnessValue = 0.0
-        grainAmountValue = 0.0
         
         // Ripristina il filtro e variabili correlate
         selectedFilterIndex = 0
-        currentXMP = "Nessun filtro"
-        hasFilterApplied = false
-        filteredImage = nil
-        appliedFilterName = "Nessun filtro"
         
         // Aggiorna l'interfaccia utente
-        updateToolsUI()
         updateFilterSelection(0)
     }
     
