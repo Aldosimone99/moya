@@ -17,6 +17,27 @@ extension CGFloat {
     }
 }
 
+// Utility per crop 3:2
+extension UIImage {
+    func croppedToAspect(_ aspect: CGFloat) -> UIImage? {
+        let imgAspect = size.width / size.height
+        var rect: CGRect
+        if imgAspect > aspect {
+            // troppo largo → taglia i lati
+            let newW = size.height * aspect
+            let x = (size.width - newW) / 2
+            rect = CGRect(x: x, y: 0, width: newW, height: size.height)
+        } else {
+            // troppo alto → taglia sopra/sotto
+            let newH = size.width / aspect
+            let y = (size.height - newH) / 2
+            rect = CGRect(x: 0, y: y, width: size.width, height: newH)
+        }
+        guard let cg = cgImage?.cropping(to: rect) else { return nil }
+        return UIImage(cgImage: cg, scale: scale, orientation: imageOrientation)
+    }
+}
+
 // MARK: - FiltersBarView for CameraViewController - Renamed to avoid conflict
 fileprivate struct CameraFiltersBarView: View {
     let filters: [String]
@@ -308,7 +329,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // --- SPOSTA LA PREVIEW PIU' IN ALTO PER LASCIARE SPAZIO ALLA BARRA FILTRI ---
         let screenWidth = view.bounds.width
         let previewWidth = screenWidth
-        let previewHeight = screenWidth * 4 / 3
+        let previewHeight = screenWidth * 2 / 3
         let filterBarHeight: CGFloat = 120 // Aumentiamo leggermente
         // Sposta la preview più in alto per lasciare spazio alla barra filtri sotto
         let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 - 10)
@@ -478,10 +499,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             photoOutput = AVCapturePhotoOutput()
             if captureSession.canAddOutput(photoOutput) { captureSession.addOutput(photoOutput) }
             
-            // Calcola frame 4:3 centrato verticalmente
+            // Calcola frame 3:2 centrato verticalmente
             let screenWidth = view.bounds.width
             let previewWidth = screenWidth
-            let previewHeight = screenWidth * 4 / 3
+            let previewHeight = screenWidth * 2 / 3
             let previewY = (view.bounds.height - previewHeight) / 2
             let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
             
@@ -1211,7 +1232,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
 
         // Salva la foto in portrait (verticale)
-        let finalUIImage = UIImage(cgImage: finalImage.cgImage!, scale: 1.0, orientation: .right)
+        var finalUIImage = UIImage(cgImage: finalImage.cgImage!, scale: 1.0, orientation: .right)
+        
+        // Applica crop 3:2 per effetto 35mm
+        if let cropped = finalUIImage.croppedToAspect(3.0/2.0) {
+            finalUIImage = cropped
+        }
         
         // Salva nella galleria del dispositivo
         UIImageWriteToSavedPhotosAlbum(finalUIImage, nil, nil, nil)
@@ -1443,24 +1469,21 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
         zoomButtons.removeAll()
         
-        // Zoom standard supportati (verranno filtrati in base alle fotocamere disponibili)
-        var availableZooms: [CGFloat] = [1.0] // 1x è sempre disponibile
-        
-        // Determina quali zoom sono disponibili in base alle fotocamere
-        if (!isFrontCamera) {
+        // Zoom supportati con aggiunta di 1.5× (35 mm)
+        var availableZooms: [CGFloat] = [1.0] // 1× sempre
+        if !isFrontCamera {
             let cameraTypes = availableCameras.map { $0.deviceType }
-            
             if cameraTypes.contains(.builtInUltraWideCamera) {
-                availableZooms.append(0.5)
+                availableZooms.append(0.5)    // ultra-wide
             }
-            
-            // Aggiungi sempre 5x se c'è una telephoto, indipendentemente dal modello
+            // 1.5× per simulare 35 mm se supportato
+            if let device = backCamera, device.activeFormat.videoMaxZoomFactor >= 1.5 {
+                availableZooms.append(1.5)
+            }
             if cameraTypes.contains(.builtInTelephotoCamera) {
-                availableZooms.append(5.0)
+                availableZooms.append(5.0)    // telephoto
             }
-            
-            // Ordina in modo crescente: 0.5x, 1x, 5x
-            availableZooms.sort()
+            availableZooms = Array(Set(availableZooms)).sorted()
         }
         
         // Aggiorna l'array delle zoom disponibili
@@ -1487,7 +1510,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             // Stile del bottone MOYA
             button.backgroundColor = (index == currentZoomIndex) ? MOYAColors.uiElements : UIColor.black.withAlphaComponent(0.6)
             button.layer.cornerRadius = height / 2
-            button.setTitle("\(zoom.clean)×", for: .normal)
+            let title = (zoom == 1.5) ? "35mm" : "\(zoom.clean)×"
+            button.setTitle(title, for: .normal)
             button.setTitleColor((index == currentZoomIndex) ? .white : .white, for: .normal)
             button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
             
