@@ -164,6 +164,16 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Riferimento al FiltersManager
     private let filtersManager = FiltersManager.shared
 
+    // Filtri CUBE supportati
+    private let cubeFilters = [
+        "Kodak Ektar",
+        "KodakGold200",
+        "KodakPortra400",
+        "KodakPortra800",
+        "CineStill800T",
+        "Ilford HP5"
+    ]
+
     override func viewDidLoad() {
         super.viewDidLoad()
         
@@ -587,20 +597,23 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             if let cg = ciContext.createCGImage(processedImage, from: processedImage.extent) {
                 let ui = UIImage(cgImage: cg)
                 switch currentXMP {
-                case "KodakPortra800":
-                    if let img = KodakPortra800Filter.shared.applyKodakPortra800(to: ui),
+                case "Kodak Ektar":
+                    if let img = KodakEktarFilter.shared.applyKodakEktar(to: ui),
                        let ci = CIImage(image: img) { filteredCI = ci }
                 case "KodakGold200":
                     if let img = KodakGoldFilter.shared.applyKodakGold(to: ui),
                        let ci = CIImage(image: img) { filteredCI = ci }
-                case "Kodak Ektar":
-                    if let img = KodakEktarFilter.shared.applyKodakEktar(to: ui),
+                case "KodakPortra400":
+                    if let img = KodakPortra400Filter.shared.applyKodakPortra400(to: ui),
                        let ci = CIImage(image: img) { filteredCI = ci }
-                case "Ilford HP5":
-                    if let img = IlfordHP5Filter.shared.applyIlfordHP5(to: ui),
+                case "KodakPortra800":
+                    if let img = KodakPortra800Filter.shared.applyKodakPortra800(to: ui),
                        let ci = CIImage(image: img) { filteredCI = ci }
                 case "CineStill800T":
                     if let img = CineStill800TFilter.shared.applyCineStill800T(to: ui),
+                       let ci = CIImage(image: img) { filteredCI = ci }
+                case "Ilford HP5":
+                    if let img = IlfordHP5Filter.shared.applyIlfordHP5(to: ui),
                        let ci = CIImage(image: img) { filteredCI = ci }
                 default:
                     break
@@ -669,16 +682,18 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
         if isApplyingLUT {
             switch currentXMP {
-            case "KodakPortra800":
-                if let img = KodakPortra800Filter.shared.applyKodakPortra800(to: uiImage) { finalImage = img }
-            case "KodakGold200":
-                if let img = KodakGoldFilter.shared.applyKodakGold(to: uiImage) { finalImage = img }
             case "Kodak Ektar":
                 if let img = KodakEktarFilter.shared.applyKodakEktar(to: uiImage) { finalImage = img }
-            case "Ilford HP5":
-                if let img = IlfordHP5Filter.shared.applyIlfordHP5(to: uiImage) { finalImage = img }
+            case "KodakGold200":
+                if let img = KodakGoldFilter.shared.applyKodakGold(to: uiImage) { finalImage = img }
+            case "KodakPortra400":
+                if let img = KodakPortra400Filter.shared.applyKodakPortra400(to: uiImage) { finalImage = img }
+            case "KodakPortra800":
+                if let img = KodakPortra800Filter.shared.applyKodakPortra800(to: uiImage) { finalImage = img }
             case "CineStill800T":
                 if let img = CineStill800TFilter.shared.applyCineStill800T(to: uiImage) { finalImage = img }
+            case "Ilford HP5":
+                if let img = IlfordHP5Filter.shared.applyIlfordHP5(to: uiImage) { finalImage = img }
             default:
                 break
             }
@@ -1142,23 +1157,23 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Nuovo metodo per configurare la barra dei filtri SwiftUI
     private func setupFiltersBarSwiftUI() {
-        // usa anteprime fisse in base al nome del filtro
-        let filterPreviews = filtersManager.availableFilters.map { name in
+        let filterPreviews = cubeFilters.map { name in
             if let img = UIImage(named: name) { return img }
-            if let placeholder = UIImage(named: "placeholder") { return placeholder }
-            return UIImage() // fallback vuota
+            if let p = UIImage(named: "placeholder") { return p }
+            return UIImage()
         }
+        // ...existing hosting setup...
         let filtersBarView = CameraFiltersBarView(
-            filters: filtersManager.availableFilters,
+            filters: cubeFilters,
             abbreviations: filtersManager.filterAbbreviations,
             filterPreviews: filterPreviews,
-            selectedIndex: Binding<Int>(
+            selectedIndex: Binding(
                 get: { self.selectedFilterIndex },
                 set: { self.selectedFilterIndex = $0 }
             ),
             onFilterSelected: { [weak self] idx in self?.applyFilter(at: idx) }
         )
-        
+        // ...existing constraints...
         // Crea l'hosting controller per la vista SwiftUI
         let hostingController = UIHostingController(rootView: filtersBarView)
         filtersBarHostingController = hostingController
@@ -1182,41 +1197,28 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             hostingController.view.heightAnchor.constraint(equalToConstant: 120)
         ])
     }
-    
+
     // Nuovo metodo per applicare il filtro selezionato
     private func applyFilter(at index: Int) {
-        let f = filtersManager.availableFilters[index]
+        let f = cubeFilters[index]
         selectedFilterIndex = index
-
         switch f {
-        case "Nessun filtro":
-            isApplyingLUT = false
-
-        case "KodakPortra800":
-            isApplyingLUT = KodakPortra800Filter.shared.isCUBEFileAvailable
-            currentXMP = isApplyingLUT ? f : currentXMP
-
-        case "KodakGold200":
-            isApplyingLUT = KodakGoldFilter.shared.isCUBEFileAvailable
-            currentXMP = isApplyingLUT ? f : currentXMP
-
         case "Kodak Ektar":
             isApplyingLUT = KodakEktarFilter.shared.isCUBEFileAvailable
-            currentXMP = isApplyingLUT ? f : currentXMP
-
-        case "Ilford HP5":
-            isApplyingLUT = IlfordHP5Filter.shared.isCUBEFileAvailable
-            currentXMP = isApplyingLUT ? f : currentXMP
-
+        case "KodakGold200":
+            isApplyingLUT = KodakGoldFilter.shared.isCUBEFileAvailable
+        case "KodakPortra400":
+            isApplyingLUT = KodakPortra400Filter.shared.isCUBEFileAvailable
+        case "KodakPortra800":
+            isApplyingLUT = KodakPortra800Filter.shared.isCUBEFileAvailable
         case "CineStill800T":
             isApplyingLUT = CineStill800TFilter.shared.isCUBEFileAvailable
-            currentXMP = isApplyingLUT ? f : currentXMP
-
+        case "Ilford HP5":
+            isApplyingLUT = IlfordHP5Filter.shared.isCUBEFileAvailable
         default:
             isApplyingLUT = false
         }
-
-        // feedback aptico
+        currentXMP = f
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 }
@@ -1234,18 +1236,13 @@ extension CameraViewController: UIImagePickerControllerDelegate, UINavigationCon
         var img = selectedImage
         if isApplyingLUT {
             switch currentXMP {
-            case "KodakPortra800":
-                if let f = KodakPortra800Filter.shared.applyKodakPortra800(to: img) { img = f }
-            case "KodakGold200":
-                if let f = KodakGoldFilter.shared.applyKodakGold(to: img) { img = f }
-            case "Kodak Ektar":
-                if let f = KodakEktarFilter.shared.applyKodakEktar(to: img) { img = f }
-            case "Ilford HP5":
-                if let f = IlfordHP5Filter.shared.applyIlfordHP5(to: img) { img = f }
-            case "CineStill800T":
-                if let f = CineStill800TFilter.shared.applyCineStill800T(to: img) { img = f }
-            default:
-                break
+            case "Kodak Ektar": img = KodakEktarFilter.shared.applyKodakEktar(to: img) ?? img
+            case "KodakGold200": img = KodakGoldFilter.shared.applyKodakGold(to: img) ?? img
+            case "KodakPortra400": img = KodakPortra400Filter.shared.applyKodakPortra400(to: img) ?? img
+            case "KodakPortra800": img = KodakPortra800Filter.shared.applyKodakPortra800(to: img) ?? img
+            case "CineStill800T": img = CineStill800TFilter.shared.applyCineStill800T(to: img) ?? img
+            case "Ilford HP5": img = IlfordHP5Filter.shared.applyIlfordHP5(to: img) ?? img
+            default: break
             }
         }
         cameraView.image = img
