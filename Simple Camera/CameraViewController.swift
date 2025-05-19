@@ -563,540 +563,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         return filtersManager.applyXMPEdits(edits, to: image)
     }
 
-    // --- AGGIUNTA: Funzione applyEdits
-    func applyEdits(_ edits: LightroomEdit, to image: UIImage) -> UIImage? {
-        let ciImage = CIImage(image: image)
-        let context = CIContext()
-
-        var outputImage = ciImage
-
-        if let exposure = edits.exposure {
-            let exposureFilter = CIFilter(name: "CIExposureAdjust")!
-            exposureFilter.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
-            exposureFilter.setValue(Float(exposure), forKey: kCIInputEVKey) // Set EV value
-            outputImage = exposureFilter.outputImage
-        }
-
-        if edits.contrast != nil || edits.saturation != nil {
-            let colorControls = CIFilter(name: "CIColorControls")!
-            colorControls.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
-            if let contrast = edits.contrast {
-                colorControls.setValue(Float(contrast / 25 + 1), forKey: kCIInputContrastKey) // Set contrast
-            }
-            if let saturation = edits.saturation {
-                colorControls.setValue(Float(saturation / 50 + 1), forKey: kCIInputSaturationKey) // Set saturation
-            }
-            outputImage = colorControls.outputImage
-        }
-
-        if let temperature = edits.temperature, let tint = edits.tint {
-            let tempAndTint = CIFilter(name: "CITemperatureAndTint")!
-            tempAndTint.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
-            tempAndTint.setValue(CIVector(x: CGFloat(temperature), y: CGFloat(tint)), forKey: "inputNeutral") // Set temperature and tint
-            outputImage = tempAndTint.outputImage
-        }
-
-        if let vibrance = edits.vibrance {
-            let vibranceFilter = CIFilter(name: "CIVibrance")!
-            vibranceFilter.setValue(outputImage, forKey: kCIInputImageKey) // Use setValue
-            vibranceFilter.setValue(Float(vibrance / 100), forKey: "inputAmount") // Set vibrance
-            outputImage = vibranceFilter.outputImage
-        }
-
-        // Grain (grana) dal preset
-        if let grainAmount = edits.grainAmount, grainAmount > 0, let outputImage = outputImage {
-            let grainSize = edits.grainSize ?? 50
-            let grainFrequency = edits.grainFrequency ?? 50
-            let grainCIImage = applyGrain(to: outputImage, amount: grainAmount, size: grainSize, frequency: grainFrequency)
-            if let cgImage = context.createCGImage(grainCIImage, from: grainCIImage.extent) {
-                return UIImage(cgImage: cgImage)
-            }
-            return nil
-        }
-
-        if let finalImage = outputImage,
-           let cgImage = context.createCGImage(finalImage, from: finalImage.extent) {
-            return UIImage(cgImage: cgImage)
-        }
-
-        return nil
-    }
-
-    // Apply XMP edits directly to a CIImage
-    func applyEditsToCIImage(_ edits: LightroomEdit, ciImage: CIImage) -> CIImage? {
-        var outputImage: CIImage? = ciImage
-
-        if let exposure = edits.exposure {
-            let exposureFilter = CIFilter(name: "CIExposureAdjust")!
-            exposureFilter.setValue(outputImage, forKey: kCIInputImageKey)
-            exposureFilter.setValue(Float(exposure), forKey: kCIInputEVKey)
-            outputImage = exposureFilter.outputImage
-        }
-
-        if edits.contrast != nil || edits.saturation != nil {
-            let colorControls = CIFilter(name: "CIColorControls")!
-            colorControls.setValue(outputImage, forKey: kCIInputImageKey)
-            if let contrast = edits.contrast {
-                colorControls.setValue(Float(contrast / 25 + 1), forKey: kCIInputContrastKey)
-            }
-            if let saturation = edits.saturation {
-                colorControls.setValue(Float(saturation / 50 + 1), forKey: kCIInputSaturationKey)
-            }
-            outputImage = colorControls.outputImage
-        }
-
-        if let temperature = edits.temperature, let tint = edits.tint {
-            let tempAndTint = CIFilter(name: "CITemperatureAndTint")!
-            tempAndTint.setValue(outputImage, forKey: kCIInputImageKey)
-            tempAndTint.setValue(CIVector(x: CGFloat(temperature), y: CGFloat(tint)), forKey: "inputNeutral")
-            outputImage = tempAndTint.outputImage
-        }
-
-        if let vibrance = edits.vibrance {
-            let vibranceFilter = CIFilter(name: "CIVibrance")!
-            vibranceFilter.setValue(outputImage, forKey: kCIInputImageKey)
-            vibranceFilter.setValue(Float(vibrance / 100), forKey: "inputAmount")
-            outputImage = vibranceFilter.outputImage
-        }
-
-        // --- AGGIUNTA: Clarity (approssimato con UnsharpMask) ---
-        if let clarity = edits.clarity, clarity != 0 {
-            let clarityFilter = CIFilter(name: "CIUnsharpMask")!
-            clarityFilter.setValue(outputImage, forKey: kCIInputImageKey)
-            clarityFilter.setValue(abs(clarity) / 60.0, forKey: kCIInputIntensityKey) // meno intenso
-            clarityFilter.setValue(2.5, forKey: kCIInputRadiusKey)
-            outputImage = clarityFilter.outputImage
-        }
-
-        // --- AGGIUNTA: Dehaze (approssimato con CIHazeRemoval se disponibile) ---
-        if let dehaze = edits.dehaze, dehaze != 0, let hazeFilter = CIFilter(name: "CIHazeRemoval") {
-            hazeFilter.setValue(outputImage, forKey: kCIInputImageKey)
-            hazeFilter.setValue(dehaze / 200.0, forKey: "inputAmount") // meno intenso
-            outputImage = hazeFilter.outputImage
-        }
-
-        // --- AGGIUNTA: Texture (approssimato con Sharpen o Blur) ---
-        if let texture = edits.texture, texture != 0 {
-            if texture > 0 {
-                let sharpen = CIFilter(name: "CISharpenLuminance")!
-                sharpen.setValue(outputImage, forKey: kCIInputImageKey)
-                sharpen.setValue(texture / 300.0, forKey: kCIInputSharpnessKey) // meno intenso
-                outputImage = sharpen.outputImage
-            } else {
-                let blur = CIFilter(name: "CIGaussianBlur")!
-                blur.setValue(outputImage, forKey: kCIInputImageKey)
-                blur.setValue(abs(texture) / 200.0, forKey: kCIInputRadiusKey) // meno intenso
-                outputImage = blur.outputImage
-            }
-        }
-
-        // --- AGGIUNTA: Sharpening ---
-        if let sharpness = edits.sharpness, sharpness > 0 {
-            let sharpen = CIFilter(name: "CISharpenLuminance")!
-            sharpen.setValue(outputImage, forKey: kCIInputImageKey)
-            sharpen.setValue(sharpness / 400.0, forKey: kCIInputSharpnessKey) // meno intenso
-            outputImage = sharpen.outputImage
-        }
-
-        // --- AGGIUNTA: Noise Reduction (solo luminanza) ---
-        if let luminanceSmoothing = edits.luminanceSmoothing, luminanceSmoothing > 0 {
-            let noise = CIFilter(name: "CINoiseReduction")!
-            noise.setValue(outputImage, forKey: kCIInputImageKey)
-            noise.setValue(luminanceSmoothing / 200.0, forKey: "inputNoiseLevel") // meno intenso
-            noise.setValue(0.40, forKey: "inputSharpness")
-            outputImage = noise.outputImage
-        }
-
-        // --- AGGIUNTA: Tone Curve (solo canale RGB, approssimato) ---
-        // Nota: questa è una versione semplificata, per curve più complesse serve una LUT custom
-        if let highlights = edits.highlights, let shadows = edits.shadows {
-            let curve = CIFilter(name: "CIToneCurve")!
-            curve.setValue(outputImage, forKey: kCIInputImageKey)
-            // Mappa highlights/shadows [-100,100] in [0,1]
-            let shadowVal = CGFloat(0.0 + max(min(shadows, 100), -100) / 200.0)
-            let highlightVal = CGFloat(1.0 + max(min(highlights, 100), -100) / 200.0)
-            curve.setValue(CIVector(x: 0, y: shadowVal), forKey: "inputPoint0")
-            curve.setValue(CIVector(x: 0.25, y: 0.25), forKey: "inputPoint1")
-            curve.setValue(CIVector(x: 0.5, y: 0.5), forKey: "inputPoint2")
-            curve.setValue(CIVector(x: 0.75, y: 0.75), forKey: "inputPoint3")
-            curve.setValue(CIVector(x: 1, y: highlightVal), forKey: "inputPoint4")
-            outputImage = curve.outputImage
-        }
-
-        // Apply grayscale adjustments only for black-and-white filters
-        if ["Ilford HP5", "Ilford OrthoPlus", "Ilford SFX200"].contains(currentXMP), let bwMix = edits.bwMix {
-            // Forza la conversione in bianco e nero puro con CIColorControls (saturation 0)
-            let bwFilter = CIFilter(name: "CIColorControls")!
-            bwFilter.setValue(outputImage, forKey: kCIInputImageKey)
-            bwFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-            outputImage = bwFilter.outputImage
-
-            // Applica il mixer SOLO se NON è OrthoPlus e NON è SFX200
-            if currentXMP != "Ilford OrthoPlus" && currentXMP != "Ilford SFX200" {
-                let hasMixer = [bwMix.red, bwMix.green, bwMix.blue].contains { ($0 ?? 0) != 0 }
-                if hasMixer {
-                    // Usa 1.0 se il valore è nil o zero
-                    func safeBW(_ v: Double?) -> CGFloat {
-                        if let v = v, v != 0 { return CGFloat(v) }
-                        return 1.0
-                    }
-
-                    let r = safeBW(bwMix.red)
-                    let g = safeBW(bwMix.green)
-                    let b = safeBW(bwMix.blue)
-
-                    let grayMixerFilter = CIFilter(name: "CIColorMatrix")!
-                    grayMixerFilter.setValue(outputImage, forKey: kCIInputImageKey)
-                    grayMixerFilter.setValue(CIVector(x: r, y: 0, z: 0, w: 0), forKey: "inputRVector")
-                    grayMixerFilter.setValue(CIVector(x: 0, y: g, z: 0, w: 0), forKey: "inputGVector")
-                    grayMixerFilter.setValue(CIVector(x: 0, y: 0, z: b, w: 0), forKey: "inputBVector")
-                    grayMixerFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
-                    outputImage = grayMixerFilter.outputImage
-                }
-            }
-        }
-
-        // Grain (grana) dal preset
-        if let grainAmount = edits.grainAmount, grainAmount > 0 {
-            let grainSize = edits.grainSize ?? 50
-            let grainFrequency = edits.grainFrequency ?? 50
-            outputImage = outputImage.map { applyGrain(to: $0, amount: grainAmount, size: grainSize, frequency: grainFrequency) }
-        }
-
-        return outputImage
-    }
-
-    // Funzione per aggiungere grain (grana) a una CIImage
-    func applyGrain(to image: CIImage, amount: Double, size: Double, frequency: Double) -> CIImage {
-        // Crea rumore casuale
-        let noise = CIFilter(name: "CIRandomGenerator")!.outputImage!
-        // Scala la grana in base a size/frequency
-        let scale = CGFloat(1.0 + (100.0 - size) / 50.0) // più size è alto, meno scala
-        let transform = CGAffineTransform(scaleX: scale, y: scale)
-        let scaledNoise = noise.transformed(by: transform)
-        // Riduci a bianco/nero per simulare la grana
-        let monochrome = CIFilter(name: "CIColorControls", parameters: [
-            kCIInputImageKey: scaledNoise,
-            kCIInputSaturationKey: 0.0,
-            kCIInputContrastKey: 1.5
-        ])!.outputImage!
-        // Modula l'intensità della grana (ridotta per effetto più naturale)
-        let grainAlpha = CGFloat(amount / 300.0) // meno opacità (max 33%)
-        let grainImage = CIFilter(name: "CIColorMatrix", parameters: [
-            kCIInputImageKey: monochrome,
-            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAlpha)
-        ])!.outputImage!
-        // Crop alla dimensione dell'immagine originale
-        let croppedGrain = grainImage.cropped(to: image.extent)
-        // Blend grana sopra l'immagine originale
-        let blended = CIFilter(name: "CISoftLightBlendMode", parameters: [
-            kCIInputImageKey: croppedGrain,
-            kCIInputBackgroundImageKey: image
-        ])!.outputImage!
-        return blended
-    }
-
-    // MARK: - Parse XMP
-    func parseXMP(from url: URL) -> LightroomEdit? {
-        do {
-            let data = try Data(contentsOf: url)
-            guard let xmpString = String(data: data, encoding: .utf8) else {
-                print("❌ Impossibile leggere il contenuto del file XMP.")
-                return nil
-            }
-
-            // Debug: Log the XMP content
-            print("📄 Contenuto XMP:\n\(xmpString)")
-
-            // Extract values from the XMP string
-            let exposure = extractValue(from: xmpString, key: "Exposure2012")
-            let contrast = extractValue(from: xmpString, key: "Contrast2012")
-            let saturation = extractValue(from: xmpString, key: "Saturation")
-            let temperature = extractValue(from: xmpString, key: "Temperature")
-            let tint = extractValue(from: xmpString, key: "Tint")
-            let vibrance = extractValue(from: xmpString, key: "Vibrance")
-            let grainAmount = extractValue(from: xmpString, key: "GrainAmount")
-            let grainSize = extractValue(from: xmpString, key: "GrainSize")
-            let grainFrequency = extractValue(from: xmpString, key: "GrainFrequency")
-            let highlights = extractValue(from: xmpString, key: "Highlights2012")
-            let shadows = extractValue(from: xmpString, key: "Shadows2012")
-            let whites = extractValue(from: xmpString, key: "Whites2012")
-            let blacks = extractValue(from: xmpString, key: "Blacks2012")
-            let texture = extractValue(from: xmpString, key: "Texture")
-            let clarity = extractValue(from: xmpString, key: "Clarity2012")
-            let dehaze = extractValue(from: xmpString, key: "Dehaze")
-            let vignette = extractValue(from: xmpString, key: "PostCropVignetteAmount")
-            // New: parametric curve
-            let parametricShadows = extractValue(from: xmpString, key: "ParametricShadows")
-            let parametricDarks = extractValue(from: xmpString, key: "ParametricDarks")
-            let parametricLights = extractValue(from: xmpString, key: "ParametricLights")
-            let parametricHighlights = extractValue(from: xmpString, key: "ParametricHighlights")
-            let parametricShadowSplit = extractValue(from: xmpString, key: "ParametricShadowSplit")
-            let parametricMidtoneSplit = extractValue(from: xmpString, key: "ParametricMidtoneSplit")
-            let parametricHighlightSplit = extractValue(from: xmpString, key: "ParametricHighlightSplit")
-            // New: sharpening
-            let sharpness = extractValue(from: xmpString, key: "Sharpness")
-            let sharpenRadius = extractValue(from: xmpString, key: "SharpenRadius")
-            let sharpenDetail = extractValue(from: xmpString, key: "SharpenDetail")
-            let sharpenEdgeMasking = extractValue(from: xmpString, key: "SharpenEdgeMasking")
-            // New: noise reduction
-            let luminanceSmoothing = extractValue(from: xmpString, key: "LuminanceSmoothing")
-            let colorNoiseReduction = extractValue(from: xmpString, key: "ColorNoiseReduction")
-            let colorNoiseReductionDetail = extractValue(from: xmpString, key: "ColorNoiseReductionDetail")
-            let colorNoiseReductionSmoothness = extractValue(from: xmpString, key: "ColorNoiseReductionSmoothness")
-            // New: split toning
-            let splitToningShadowHue = extractValue(from: xmpString, key: "SplitToningShadowHue")
-            let splitToningShadowSaturation = extractValue(from: xmpString, key: "SplitToningShadowSaturation")
-            let splitToningHighlightHue = extractValue(from: xmpString, key: "SplitToningHighlightHue")
-            let splitToningHighlightSaturation = extractValue(from: xmpString, key: "SplitToningHighlightSaturation")
-            let splitToningBalance = extractValue(from: xmpString, key: "SplitToningBalance")
-            // New: color grading
-            let colorGradeMidtoneHue = extractValue(from: xmpString, key: "ColorGradeMidtoneHue")
-            let colorGradeMidtoneSat = extractValue(from: xmpString, key: "ColorGradeMidtoneSat")
-            let colorGradeShadowLum = extractValue(from: xmpString, key: "ColorGradeShadowLum")
-            let colorGradeMidtoneLum = extractValue(from: xmpString, key: "ColorGradeMidtoneLum")
-            let colorGradeHighlightLum = extractValue(from: xmpString, key: "ColorGradeHighlightLum")
-            let colorGradeBlending = extractValue(from: xmpString, key: "ColorGradeBlending")
-            let colorGradeGlobalHue = extractValue(from: xmpString, key: "ColorGradeGlobalHue")
-            let colorGradeGlobalSat = extractValue(from: xmpString, key: "ColorGradeGlobalSat")
-            let colorGradeGlobalLum = extractValue(from: xmpString, key: "ColorGradeGlobalLum")
-            // New: shadow tint
-            let shadowTint = extractValue(from: xmpString, key: "ShadowTint")
-            // New: HSL
-            let redHue = extractValue(from: xmpString, key: "RedHue")
-            let redSaturation = extractValue(from: xmpString, key: "RedSaturation")
-            let greenHue = extractValue(from: xmpString, key: "GreenHue")
-            let greenSaturation = extractValue(from: xmpString, key: "GreenSaturation")
-            let blueHue = extractValue(from: xmpString, key: "BlueHue")
-            let blueSaturation = extractValue(from: xmpString, key: "BlueSaturation")
-            // Black-and-white mix details (using GrayMixer keys)
-            let bwRed = extractValue(from: xmpString, key: "GrayMixerRed")
-            let bwOrange = extractValue(from: xmpString, key: "GrayMixerOrange")
-            let bwYellow = extractValue(from: xmpString, key: "GrayMixerYellow")
-            let bwGreen = extractValue(from: xmpString, key: "GrayMixerGreen")
-            let bwAqua = extractValue(from: xmpString, key: "GrayMixerAqua")
-            let bwBlue = extractValue(from: xmpString, key: "GrayMixerBlue")
-            let bwPurple = extractValue(from: xmpString, key: "GrayMixerPurple")
-            let bwMagenta = extractValue(from: xmpString, key: "GrayMixerMagenta")
-
-            // Debug: Log the extracted values
-            print("""
-            🔍 Valori estratti:
-            Exposure: \(exposure ?? 0)
-            Contrast: \(contrast ?? 0)
-            Saturation: \(saturation ?? 0)
-            Temperature: \(temperature ?? 0)
-            Tint: \(tint ?? 0)
-            Vibrance: \(vibrance ?? 0)
-            Grain Amount: \(grainAmount ?? 0)
-            Grain Size: \(grainSize ?? 0)
-            Grain Frequency: \(grainFrequency ?? 0)
-            Highlights: \(highlights ?? 0)
-            Shadows: \(shadows ?? 0)
-            Whites: \(whites ?? 0)
-            Blacks: \(blacks ?? 0)
-            Texture: \(texture ?? 0)
-            Clarity: \(clarity ?? 0)
-            Dehaze: \(dehaze ?? 0)
-            Vignette: \(vignette ?? 0)
-            ParametricShadows: \(parametricShadows ?? 0)
-            ParametricDarks: \(parametricDarks ?? 0)
-            ParametricLights: \(parametricLights ?? 0)
-            ParametricHighlights: \(parametricHighlights ?? 0)
-            ParametricShadowSplit: \(parametricShadowSplit ?? 0)
-            ParametricMidtoneSplit: \(parametricMidtoneSplit ?? 0)
-            ParametricHighlightSplit: \(parametricHighlightSplit ?? 0)
-            Sharpness: \(sharpness ?? 0)
-            SharpenRadius: \(sharpenRadius ?? 0)
-            SharpenDetail: \(sharpenDetail ?? 0)
-            SharpenEdgeMasking: \(sharpenEdgeMasking ?? 0)
-            LuminanceSmoothing: \(luminanceSmoothing ?? 0)
-            ColorNoiseReduction: \(colorNoiseReduction ?? 0)
-            ColorNoiseReductionDetail: \(colorNoiseReductionDetail ?? 0)
-            ColorNoiseReductionSmoothness: \(colorNoiseReductionSmoothness ?? 0)
-            SplitToningShadowHue: \(splitToningShadowHue ?? 0)
-            SplitToningShadowSaturation: \(splitToningShadowSaturation ?? 0)
-            SplitToningHighlightHue: \(splitToningHighlightHue ?? 0)
-            SplitToningHighlightSaturation: \(splitToningHighlightSaturation ?? 0)
-            SplitToningBalance: \(splitToningBalance ?? 0)
-            ColorGradeMidtoneHue: \(colorGradeMidtoneHue ?? 0)
-            ColorGradeMidtoneSat: \(colorGradeMidtoneSat ?? 0)
-            ColorGradeShadowLum: \(colorGradeShadowLum ?? 0)
-            ColorGradeMidtoneLum: \(colorGradeMidtoneLum ?? 0)
-            ColorGradeHighlightLum: \(colorGradeHighlightLum ?? 0)
-            ColorGradeBlending: \(colorGradeBlending ?? 0)
-            ColorGradeGlobalHue: \(colorGradeGlobalHue ?? 0)
-            ColorGradeGlobalSat: \(colorGradeGlobalSat ?? 0)
-            ColorGradeGlobalLum: \(colorGradeGlobalLum ?? 0)
-            ShadowTint: \(shadowTint ?? 0)
-            RedHue: \(redHue ?? 0)
-            RedSaturation: \(redSaturation ?? 0)
-            GreenHue: \(greenHue ?? 0)
-            GreenSaturation: \(greenSaturation ?? 0)
-            BlueHue: \(blueHue ?? 0)
-            BlueSaturation: \(blueSaturation ?? 0)
-            BW Red: \(bwRed ?? 0)
-            BW Orange: \(bwOrange ?? 0)
-            BW Yellow: \(bwYellow ?? 0)
-            BW Green: \(bwGreen ?? 0)
-            BW Aqua: \(bwAqua ?? 0)
-            BW Blue: \(bwBlue ?? 0)
-            BW Purple: \(bwPurple ?? 0)
-            BW Magenta: \(bwMagenta ?? 0)
-            """)
-
-            return LightroomEdit(
-                exposure: exposure,
-                contrast: contrast,
-                saturation: saturation,
-                temperature: temperature,
-                tint: tint,
-                vibrance: vibrance,
-                grainAmount: grainAmount,
-                grainSize: grainSize,
-                grainFrequency: grainFrequency,
-                highlights: highlights,
-                shadows: shadows,
-                whites: whites,
-                blacks: blacks,
-                texture: texture,
-                clarity: clarity,
-                dehaze: dehaze,
-                vignette: vignette,
-                parametricShadows: parametricShadows,
-                parametricDarks: parametricDarks,
-                parametricLights: parametricLights,
-                parametricHighlights: parametricHighlights,
-                parametricShadowSplit: parametricShadowSplit,
-                parametricMidtoneSplit: parametricMidtoneSplit,
-                parametricHighlightSplit: parametricHighlightSplit,
-                sharpness: sharpness,
-                sharpenRadius: sharpenRadius,
-                sharpenDetail: sharpenDetail,
-                sharpenEdgeMasking: sharpenEdgeMasking,
-                luminanceSmoothing: luminanceSmoothing,
-                colorNoiseReduction: colorNoiseReduction,
-                colorNoiseReductionDetail: colorNoiseReductionDetail,
-                colorNoiseReductionSmoothness: colorNoiseReductionSmoothness,
-                splitToningShadowHue: splitToningShadowHue,
-                splitToningShadowSaturation: splitToningShadowSaturation,
-                splitToningHighlightHue: splitToningHighlightHue,
-                splitToningHighlightSaturation: splitToningHighlightSaturation,
-                splitToningBalance: splitToningBalance,
-                colorGradeMidtoneHue: colorGradeMidtoneHue,
-                colorGradeMidtoneSat: colorGradeMidtoneSat,
-                colorGradeShadowLum: colorGradeShadowLum,
-                colorGradeMidtoneLum: colorGradeMidtoneLum,
-                colorGradeHighlightLum: colorGradeHighlightLum,
-                colorGradeBlending: colorGradeBlending,
-                colorGradeGlobalHue: colorGradeGlobalHue,
-                colorGradeGlobalSat: colorGradeGlobalSat,
-                colorGradeGlobalLum: colorGradeGlobalLum,
-                shadowTint: shadowTint,
-                redHue: redHue,
-                redSaturation: redSaturation,
-                greenHue: greenHue,
-                greenSaturation: greenSaturation,
-                blueHue: blueHue,
-                blueSaturation: blueSaturation,
-                bwMix: BlackAndWhiteMix(
-                    red: bwRed,
-                    orange: bwOrange,
-                    yellow: bwYellow,
-                    green: bwGreen,
-                    aqua: bwAqua,
-                    blue: bwBlue,
-                    purple: bwPurple,
-                    magenta: bwMagenta
-                )
-            )
-        } catch {
-            print("❌ Errore leggendo il file XMP: \(error)")
-            return nil
-        }
-    }
-
-    // Helper function to extract values from the XMP string
-    func extractValue(from xmpString: String, key: String) -> Double? {
-        let pattern = "\(key)=\"([^\"]+)\""
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let range = NSRange(xmpString.startIndex..<xmpString.endIndex, in: xmpString)
-        if let match = regex.firstMatch(in: xmpString, options: [], range: range),
-           let valueRange = Range(match.range(at: 1), in: xmpString) {
-            return Double(xmpString[valueRange])
-        }
-        return nil
-    }
-
-    // MARK: - LightroomEdit Struct
-    struct LightroomEdit {
-        var exposure: Double?
-        var contrast: Double?
-        var saturation: Double?
-        var temperature: Double?
-        var tint: Double?
-        var vibrance: Double?
-        var grainAmount: Double?
-        var grainSize: Double? // New field for grain size
-        var grainFrequency: Double? // New field for grain frequency
-        var highlights: Double? // New field for highlights
-        var shadows: Double? // New field for shadows
-        var whites: Double? // New field for whites
-        var blacks: Double? // New field for blacks
-        var texture: Double? // New field for texture
-        var clarity: Double? // New field for clarity
-        var dehaze: Double? // New field for dehaze
-        var vignette: Double? // New field for vignette
-        var parametricShadows: Double? // New field for parametric shadows
-        var parametricDarks: Double? // New field for parametric darks
-        var parametricLights: Double? // New field for parametric lights
-        var parametricHighlights: Double? // New field for parametric highlights
-        var parametricShadowSplit: Double? // New field for parametric shadow split
-        var parametricMidtoneSplit: Double? // New field for parametric midtone split
-        var parametricHighlightSplit: Double? // New field for parametric highlight split
-        var sharpness: Double? // New field for sharpness
-        var sharpenRadius: Double? // New field for sharpen radius
-        var sharpenDetail: Double? // New field for sharpen detail
-        var sharpenEdgeMasking: Double? // New field for sharpen edge masking
-        var luminanceSmoothing: Double? // New field for luminance smoothing
-        var colorNoiseReduction: Double? // New field for color noise reduction
-        var colorNoiseReductionDetail: Double? // New field for color noise reduction detail
-        var colorNoiseReductionSmoothness: Double? // New field for color noise reduction smoothness
-        var splitToningShadowHue: Double? // New field for split toning shadow hue
-        var splitToningShadowSaturation: Double? // New field for split toning shadow saturation
-        var splitToningHighlightHue: Double? // New field for split toning highlight hue
-        var splitToningHighlightSaturation: Double? // New field for split toning highlight saturation
-        var splitToningBalance: Double? // New field for split toning balance
-        var colorGradeMidtoneHue: Double? // New field for color grade midtone hue
-        var colorGradeMidtoneSat: Double? // New field for color grade midtone saturation
-        var colorGradeShadowLum: Double? // New field for color grade shadow luminance
-        var colorGradeMidtoneLum: Double? // New field for color grade midtone luminance
-        var colorGradeHighlightLum: Double? // New field for color grade highlight luminance
-        var colorGradeBlending: Double? // New field for color grade blending
-        var colorGradeGlobalHue: Double? // New field for color grade global hue
-        var colorGradeGlobalSat: Double? // New field for color grade global saturation
-        var colorGradeGlobalLum: Double? // New field for color grade global luminance
-        var shadowTint: Double? // New field for shadow tint
-        var redHue: Double? // New field for red hue
-        var redSaturation: Double? // New field for red saturation
-        var greenHue: Double? // New field for green hue
-        var greenSaturation: Double? // New field for green saturation
-        var blueHue: Double? // New field for blue hue
-        var blueSaturation: Double? // New field for blue saturation
-        var bwMix: BlackAndWhiteMix? // New field for black-and-white mix
-    }
-
-    struct BlackAndWhiteMix {
-        var red: Double?
-        var orange: Double?
-        var yellow: Double?
-        var green: Double?
-        var aqua: Double?
-        var blue: Double?
-        var purple: Double?
-        var magenta: Double?
-    }
-
     // MARK: - Delegate frame live
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
@@ -1117,39 +583,30 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                 print("🎞️ Applicazione filtro dal vivo: \(currentXMP)")
             }
             
-            // Verifica se si tratta del filtro KodakPortra800 per usare il CUBE
-            if currentXMP == "KodakPortra800" && KodakPortra800Filter.shared.isCUBEFileAvailable {
-                // Crea UIImage temporanea da processare con il filtro CUBE
-                if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent),
-                   let filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: UIImage(cgImage: cgImage)),
-                   let filteredCIImage = CIImage(image: filteredImage) {
-                    finalCIImage = filteredCIImage
-                } else {
-                    finalCIImage = processedImage
-                    print("❌ Impossibile applicare filtro CUBE KodakPortra800 all'immagine")
+            var filteredCI = processedImage
+            if let cg = ciContext.createCGImage(processedImage, from: processedImage.extent) {
+                let ui = UIImage(cgImage: cg)
+                switch currentXMP {
+                case "KodakPortra800":
+                    if let img = KodakPortra800Filter.shared.applyKodakPortra800(to: ui),
+                       let ci = CIImage(image: img) { filteredCI = ci }
+                case "KodakGold200":
+                    if let img = KodakGoldFilter.shared.applyKodakGold(to: ui),
+                       let ci = CIImage(image: img) { filteredCI = ci }
+                case "Kodak Ektar":
+                    if let img = KodakEktarFilter.shared.applyKodakEktar(to: ui),
+                       let ci = CIImage(image: img) { filteredCI = ci }
+                case "Ilford HP5":
+                    if let img = IlfordHP5Filter.shared.applyIlfordHP5(to: ui),
+                       let ci = CIImage(image: img) { filteredCI = ci }
+                case "CineStill800T":
+                    if let img = CineStill800TFilter.shared.applyCineStill800T(to: ui),
+                       let ci = CIImage(image: img) { filteredCI = ci }
+                default:
+                    break
                 }
             }
-            // Aggiungi caso per Kodak Ektar
-            else if currentXMP == "Kodak Ektar" && KodakEktarFilter.shared.isCUBEFileAvailable {
-                // Crea UIImage temporanea da processare con il filtro CUBE
-                if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent),
-                   let filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: UIImage(cgImage: cgImage)),
-                   let filteredCIImage = CIImage(image: filteredImage) {
-                    finalCIImage = filteredCIImage
-                } else {
-                    finalCIImage = processedImage
-                    print("❌ Impossibile applicare filtro CUBE Kodak Ektar all'immagine")
-                }
-            }
-            else if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
-                  let edits = filtersManager.parseXMP(from: xmpURL),
-                  let filtered = filtersManager.applyEditsToCIImage(edits, ciImage: processedImage, currentXMP: currentXMP) {
-                finalCIImage = filtered
-            } else {
-                // Log di errore se il filtro non può essere applicato
-                print("❌ Impossibile applicare filtro \(currentXMP) all'immagine")
-                finalCIImage = processedImage
-            }
+            finalCIImage = filteredCI
         } else {
             finalCIImage = processedImage
         }
@@ -1211,28 +668,25 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         var finalImage = uiImage
 
         if isApplyingLUT {
-            // Verifica se si tratta del filtro KodakPortra800 per usare il CUBE
-            if currentXMP == "KodakPortra800" && KodakPortra800Filter.shared.isCUBEFileAvailable {
-                if let filtered = KodakPortra800Filter.shared.applyKodakPortra800(to: uiImage) {
-                    finalImage = filtered
-                }
-            }
-            // Aggiungi caso per Kodak Ektar
-            else if currentXMP == "Kodak Ektar" && KodakEktarFilter.shared.isCUBEFileAvailable {
-                if let filtered = KodakEktarFilter.shared.applyKodakEktar(to: uiImage) {
-                    finalImage = filtered
-                }
-            }
-            else if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
-                    let edits = parseXMP(from: xmpURL),
-                    let filtered = applyEditsToCIImage(edits, ciImage: CIImage(image: uiImage)!),
-                   let cgImage = ciContext.createCGImage(filtered, from: filtered.extent) {
-                finalImage = UIImage(cgImage: cgImage)
+            switch currentXMP {
+            case "KodakPortra800":
+                if let img = KodakPortra800Filter.shared.applyKodakPortra800(to: uiImage) { finalImage = img }
+            case "KodakGold200":
+                if let img = KodakGoldFilter.shared.applyKodakGold(to: uiImage) { finalImage = img }
+            case "Kodak Ektar":
+                if let img = KodakEktarFilter.shared.applyKodakEktar(to: uiImage) { finalImage = img }
+            case "Ilford HP5":
+                if let img = IlfordHP5Filter.shared.applyIlfordHP5(to: uiImage) { finalImage = img }
+            case "CineStill800T":
+                if let img = CineStill800TFilter.shared.applyCineStill800T(to: uiImage) { finalImage = img }
+            default:
+                break
             }
         }
 
         // Salva la foto in portrait (verticale)
-        var finalUIImage = UIImage(cgImage: finalImage.cgImage!, scale: 1.0, orientation: .right)
+        guard let cg = finalImage.cgImage else { return }
+        var finalUIImage = UIImage(cgImage: cg, scale: 1.0, orientation: .right)
         
         // Applica crop 3:2 per effetto 35mm
         if let cropped = finalUIImage.croppedToAspect(3.0/2.0) {
@@ -1688,11 +1142,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Nuovo metodo per configurare la barra dei filtri SwiftUI
     private func setupFiltersBarSwiftUI() {
-        // Genera le anteprime dei filtri
-        let sampleImage = UIImage(named: "sampleImage") ?? UIImage()
-        let filterPreviews = filtersManager.generateFilterPreviews(for: sampleImage)
-        
-        // Crea la vista SwiftUI per la barra dei filtri - Fixed binding creation
+        // usa anteprime fisse in base al nome del filtro
+        let filterPreviews = filtersManager.availableFilters.map { name in
+            if let img = UIImage(named: name) { return img }
+            if let placeholder = UIImage(named: "placeholder") { return placeholder }
+            return UIImage() // fallback vuota
+        }
         let filtersBarView = CameraFiltersBarView(
             filters: filtersManager.availableFilters,
             abbreviations: filtersManager.filterAbbreviations,
@@ -1701,9 +1156,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                 get: { self.selectedFilterIndex },
                 set: { self.selectedFilterIndex = $0 }
             ),
-            onFilterSelected: { [weak self] index in
-                self?.applyFilter(at: index)
-            }
+            onFilterSelected: { [weak self] idx in self?.applyFilter(at: idx) }
         )
         
         // Crea l'hosting controller per la vista SwiftUI
@@ -1732,49 +1185,39 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Nuovo metodo per applicare il filtro selezionato
     private func applyFilter(at index: Int) {
+        let f = filtersManager.availableFilters[index]
         selectedFilterIndex = index
-        let selectedFilter = filtersManager.availableFilters[index]
-        
-        print("🔍 Tentativo di applicare filtro: \(selectedFilter) (indice \(index))")
-        
-        if (selectedFilter == "Nessun filtro") {
+
+        switch f {
+        case "Nessun filtro":
             isApplyingLUT = false
-            print("❌ Filtro disattivato")
-        } else {
-            currentXMP = selectedFilter
-            isApplyingLUT = true
-            
-            // Verifica se è KodakPortra800 e se il file CUBE è disponibile
-            if selectedFilter == "KodakPortra800" && KodakPortra800Filter.shared.isCUBEFileAvailable {
-                print("✅ File CUBE KodakPortra800 trovato e verrà utilizzato")
-            }
-            // Verifica se è KodakGold200 e se il file CUBE è disponibile
-            else if selectedFilter == "KodakGold200" && KodakGoldFilter.shared.isCUBEFileAvailable {
-                print("✅ File CUBE KodakGold200 trovato e caricato")
-            }
-            // Aggiungi verifica per Kodak Ektar
-            else if selectedFilter == "Kodak Ektar" && KodakEktarFilter.shared.isCUBEFileAvailable {
-                print("✅ File CUBE Kodak Ektar trovato e caricato")
-            }
-            // In caso contrario, verifica l'esistenza del file XMP
-            else if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp") {
-                print("✅ File XMP trovato: \(xmpURL.lastPathComponent)")
-            } else {
-                print("❌ File XMP non trovato: \(currentXMP).xmp")
-            }
+
+        case "KodakPortra800":
+            isApplyingLUT = KodakPortra800Filter.shared.isCUBEFileAvailable
+            currentXMP = isApplyingLUT ? f : currentXMP
+
+        case "KodakGold200":
+            isApplyingLUT = KodakGoldFilter.shared.isCUBEFileAvailable
+            currentXMP = isApplyingLUT ? f : currentXMP
+
+        case "Kodak Ektar":
+            isApplyingLUT = KodakEktarFilter.shared.isCUBEFileAvailable
+            currentXMP = isApplyingLUT ? f : currentXMP
+
+        case "Ilford HP5":
+            isApplyingLUT = IlfordHP5Filter.shared.isCUBEFileAvailable
+            currentXMP = isApplyingLUT ? f : currentXMP
+
+        case "CineStill800T":
+            isApplyingLUT = CineStill800TFilter.shared.isCUBEFileAvailable
+            currentXMP = isApplyingLUT ? f : currentXMP
+
+        default:
+            isApplyingLUT = false
         }
-        
-        print("🔄 Filtro selezionato: \(isApplyingLUT ? currentXMP : "nessuno")")
-        
-        // Forza refresh della preview
-        if let connection = videoOutput?.connection(with: .video) {
-            // Aggiorna subito l'interfaccia utente
-            DispatchQueue.main.async {
-                // Fornisci feedback tattile
-                let generator = UIImpactFeedbackGenerator(style: .light)
-                generator.impactOccurred()
-            }
-        }
+
+        // feedback aptico
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 }
 
@@ -1788,19 +1231,25 @@ extension CameraViewController: UIImagePickerControllerDelegate, UINavigationCon
             return
         }
         
-        if let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
-           let edits = filtersManager.parseXMP(from: xmpURL),
-           let editedImage = filtersManager.applyXMPEdits(edits, to: selectedImage) {
-            cameraView.image = editedImage
-            processedImage = editedImage // Store the processed image
-            savePhotoButton?.isHidden = false // Show the save button
-            print("✅ Filtro XMP applicato con successo.")
-        } else {
-            print("❌ Impossibile applicare il filtro XMP.")
+        var img = selectedImage
+        if isApplyingLUT {
+            switch currentXMP {
+            case "KodakPortra800":
+                if let f = KodakPortra800Filter.shared.applyKodakPortra800(to: img) { img = f }
+            case "KodakGold200":
+                if let f = KodakGoldFilter.shared.applyKodakGold(to: img) { img = f }
+            case "Kodak Ektar":
+                if let f = KodakEktarFilter.shared.applyKodakEktar(to: img) { img = f }
+            case "Ilford HP5":
+                if let f = IlfordHP5Filter.shared.applyIlfordHP5(to: img) { img = f }
+            case "CineStill800T":
+                if let f = CineStill800TFilter.shared.applyCineStill800T(to: img) { img = f }
+            default:
+                break
+            }
         }
-    }
-    
-    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-        picker.dismiss(animated: true, completion: nil)
+        cameraView.image = img
+        processedImage = img
+        savePhotoButton?.isHidden = false
     }
 }
