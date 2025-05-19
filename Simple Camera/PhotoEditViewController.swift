@@ -1379,61 +1379,48 @@ class PhotoEditViewController: UIViewController {
                     }
                 }
             }
-        } else if filterName == "CineStill800T" {
-            // log di ingresso e disponibilità
-            print("🔍 CineStill800T selezionato – isCUBEFileAvailable = \(CineStill800TFilter.shared.isCUBEFileAvailable)")
+        } else if filterName == "CineStill800T" && CineStill800TFilter.shared.isCUBEFileAvailable {
+            // Applica CineStill800T solo se CUBE disponibile
             let loadingView = showLoadingIndicator()
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else {
                     DispatchQueue.main.async { loadingView.removeFromSuperview() }
                     return
                 }
-                if CineStill800TFilter.shared.isCUBEFileAvailable,
-                   let filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage) {
-                    print("✅ CineStill800T.cube applicato correttamente")
-                    // Applica grana aggiuntiva se necessario
-                    let finalImage = self.grainAmountValue > 0 
+                if let filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage) {
+                    // Applica grana se necessario
+                    let finalImage = self.grainAmountValue > 0
                         ? CineStill800TFilter.shared.enhanceWithGrain(image: filteredImage, amount: self.grainAmountValue) ?? filteredImage
                         : filteredImage
-                    
-                    // Applica tutte le altre regolazioni manuali
+                    // Applica regolazioni manuali
                     var imageToDisplay = finalImage
-                    if self.exposureValue != 0 || self.contrastValue != 0 || 
+                    if self.exposureValue != 0 || self.contrastValue != 0 ||
                        self.saturationValue != 0 || self.sharpnessValue > 0 {
-                        if let adjustedImage = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
-                            imageToDisplay = adjustedImage
+                        if let adjusted = self.applyManualAdjustmentsWithoutGrain(to: finalImage) {
+                            imageToDisplay = adjusted
                         }
                     }
-                    
-                    // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
-                        // Salva l'immagine filtrata
                         self.filteredImage = finalImage
                         self.hasFilterApplied = true
-                        
-                        // Aggiorna l'immagine visualizzata
                         self.currentImage = imageToDisplay
                         self.imageView.image = imageToDisplay
                         self.currentXMP = filterName
-                        
-                        // Rimuovi l'indicatore di caricamento
                         loadingView.removeFromSuperview()
-                        
-                        // Fornisci feedback aptico
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
-                        
-                        // Aggiorna la vista di debug con i parametri del filtro
-                        self.updateFilterDebugInfo("CineStill800T (CUBE)\n\nUtilizzato il file LUT direttamente")
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        self.updateFilterDebugInfo("CineStill800T (CUBE)")
                     }
                 } else {
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
-                        print("❌ CineStill800T fallito – isCUBEFileAvailable=\(CineStill800TFilter.shared.isCUBEFileAvailable)")
                         self.showToast(message: "Impossibile applicare il filtro CineStill800T")
                     }
                 }
             }
+        } else {
+            // Nessun fallback: uso solo filtri CUBE
+            showToast(message: "Filtro \(filterName) non disponibile")
+            return
         }
     }
     
@@ -2452,34 +2439,6 @@ class PhotoEditViewController: UIViewController {
             scrollView.zoomScale = currentScale
             scrollView.contentOffset = oldContentOffset
         }
-    }
-    
-    // Aggiungo un nuovo metodo per simulare l'effetto tungsten (blu) del CineStill800T
-    private func applyCoolTone(to image: UIImage) -> UIImage? {
-        guard let ciImage = CIImage(image: image) else { return nil }
-        
-        // Crea un filtro di temperatura colore
-        let colorFilter = CIFilter(name: "CITemperatureAndTint")
-        colorFilter?.setValue(ciImage, forKey: kCIInputImageKey)
-        
-        // Imposta valori negativi per temperatura (più blu) e tinta leggermente magenta
-        colorFilter?.setValue(CIVector(x: -3000, y: 0), forKey: "inputTargetNeutral")
-        
-        guard let outputImage = colorFilter?.outputImage else { return nil }
-        
-        // Aumenta leggermente il contrasto per simulare il look cinematografico
-        let contrastFilter = CIFilter(name: "CIColorControls")
-        contrastFilter?.setValue(outputImage, forKey: kCIInputImageKey)
-        contrastFilter?.setValue(1.15, forKey: kCIInputContrastKey)  // Contrasto più alto
-        contrastFilter?.setValue(1.05, forKey: kCIInputSaturationKey)  // Saturazione leggermente aumentata
-        
-        guard let finalImage = contrastFilter?.outputImage else { return nil }
-        
-        if let cgImage = CIContext().createCGImage(finalImage, from: finalImage.extent) {
-            return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-        }
-        
-        return nil
     }
 }
 
