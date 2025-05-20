@@ -342,7 +342,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let previewHeight = screenWidth * 2 / 3
         let filterBarHeight: CGFloat = 120 // Aumentiamo leggermente
         // Sposta la preview più in alto per lasciare spazio alla barra filtri sotto
-        let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 - 10)
+        let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 - 30)
         let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
         cameraView = UIImageView(frame: previewFrame)
         cameraView.contentMode = .scaleAspectFill
@@ -350,7 +350,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(cameraView)
         view.sendSubviewToBack(cameraView)
 
-        // --- MODIFICA: Sostituisci la barra filtri UICollectionView con FiltersBarView SwiftUI ---
+        // --- AGGIUNGI: Barra filtri SwiftUI subito dopo la preview ---
         setupFiltersBarSwiftUI()
 
         // Gesture swipe up per mostrare la barra filtri
@@ -513,7 +513,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             let screenWidth = view.bounds.width
             let previewWidth = screenWidth
             let previewHeight = screenWidth * 2 / 3
-            let previewY = (view.bounds.height - previewHeight) / 2
+            let previewY = max(0, (view.bounds.height - previewHeight) / 2 - 20)
             let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
             
             cameraView = UIImageView(frame: previewFrame)
@@ -1157,10 +1157,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Nuovo metodo per configurare la barra dei filtri SwiftUI
     private func setupFiltersBarSwiftUI() {
-        let filterPreviews = cubeFilters.map { name in
-            if let img = UIImage(named: name) { return img }
-            if let p = UIImage(named: "placeholder") { return p }
-            return UIImage()
+        let filterPreviews = cubeFilters.map { _ in
+            UIImage(named: "placeholder") ?? UIImage()
         }
         // ...existing hosting setup...
         let filtersBarView = CameraFiltersBarView(
@@ -1185,15 +1183,17 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         
         // Aggiungi alla gerarchia delle view
         addChild(hostingController)
-        view.addSubview(hostingController.view)
+        // inserisci la barra filtri sopra la preview
+        view.insertSubview(hostingController.view, aboveSubview: cameraView)
+        // forza z-order alto per evitare che venga coperta
+        hostingController.view.layer.zPosition = 1000
         hostingController.didMove(toParent: self)
         
-        // Posiziona la barra dei filtri
-        let filterBarY = cameraView.frame.maxY + 8
+        // Posiziona la barra dei filtri in basso
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
-            hostingController.view.topAnchor.constraint(equalTo: view.topAnchor, constant: filterBarY),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -128),
             hostingController.view.heightAnchor.constraint(equalToConstant: 120)
         ])
     }
