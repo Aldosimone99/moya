@@ -498,12 +498,27 @@ class PhotoEditViewController: UIViewController {
         print("- Ilford HP5: \(IlfordHP5Filter.shared.isCUBEFileAvailable)")
         print("- CineStill800T: \(CineStill800TFilter.shared.isCUBEFileAvailable)")
         
-        // Crea anteprime
-        var filterPreviews: [UIImage] = [originalImage] // Prima immagine: originale
-        
-        // Aggiunge placeholder per gli altri filtri
-        for _ in 1..<availableFiltersNoXMP.count {
-            filterPreviews.append(originalImage)
+        // Crea anteprime per la barra filtri con miniature e filtri applicati
+        let thumbnail = originalImage.resized(to: thumbnailSize)
+        let filterPreviews: [UIImage] = availableFiltersNoXMP.map { filterName in
+            switch filterName {
+            case "Nessun filtro":
+                return thumbnail
+            case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                return KodakGoldFilter.shared.applyKodakGold(to: thumbnail) ?? thumbnail
+            case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                return KodakPortra400Filter.shared.applyKodakPortra400(to: thumbnail) ?? thumbnail
+            case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                return KodakPortra800Filter.shared.applyKodakPortra800(to: thumbnail) ?? thumbnail
+            case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                return KodakEktarFilter.shared.applyKodakEktar(to: thumbnail) ?? thumbnail
+            case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                return IlfordHP5Filter.shared.applyIlfordHP5(to: thumbnail) ?? thumbnail
+            case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                return CineStill800TFilter.shared.applyCineStill800T(to: thumbnail) ?? thumbnail
+            default:
+                return thumbnail
+            }
         }
         
         // Crea la vista SwiftUI per la barra dei filtri
@@ -1503,5 +1518,16 @@ extension PhotoEditViewController: UIScrollViewDelegate {
             bottom: offsetY,
             right: offsetX
         )
+    }
+}
+
+// Aggiungi extension per ridimensionare l'immagine per anteprima filtri
+extension UIImage {
+    func resized(to size: CGSize) -> UIImage {
+        UIGraphicsBeginImageContextWithOptions(size, false, self.scale)
+        draw(in: CGRect(origin: .zero, size: size))
+        let result = UIGraphicsGetImageFromCurrentImageContext()
+        UIGraphicsEndImageContext()
+        return result ?? self
     }
 }

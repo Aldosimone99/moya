@@ -64,7 +64,7 @@ fileprivate struct CameraFiltersBarView: View {
             .padding(.horizontal, 20)
         }
         .frame(height: 100)
-        .background(Color(MOYAColors.texture.withAlphaComponent(0.85)))
+        .background(Color(MOYAColors.uiElements).opacity(0.85))
         .cornerRadius(15)
     }
 }
@@ -166,12 +166,23 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // Filtri CUBE supportati
     private let cubeFilters = [
+        "Normale",
         "Kodak Ektar",
         "KodakGold200",
         "KodakPortra400",
         "KodakPortra800",
         "CineStill800T",
         "Ilford HP5"
+    ]
+    // Mappa filtro → nome immagine in Assets.xcassets (assicurati di avere kodakektar.png, kodakgold200.png, …)
+    private let filterThumbnailNames: [String: String] = [
+        "Normale": "normal",
+        "Kodak Ektar": "KodakEktar",
+        "KodakGold200": "KodakGold200",
+        "KodakPortra400": "KodakPortra400",
+        "KodakPortra800": "KodakPortra800",
+        "CineStill800T": "CineStill800T",
+        "Ilford HP5": "IlfordHP5"
     ]
 
     override func viewDidLoad() {
@@ -1157,8 +1168,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Nuovo metodo per configurare la barra dei filtri SwiftUI
     private func setupFiltersBarSwiftUI() {
-        let filterPreviews = cubeFilters.map { _ in
-            UIImage(named: "placeholder") ?? UIImage()
+        // usa le immagini da Assets.xcassets
+        let filterPreviews = cubeFilters.map { f -> UIImage in
+            let imgName = filterThumbnailNames[f] ?? "placeholder"
+            return UIImage(named: imgName)
+                ?? UIImage(named: "placeholder")
+                ?? UIImage()
         }
         // ...existing hosting setup...
         let filtersBarView = CameraFiltersBarView(
@@ -1179,7 +1194,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // Configura l'hosting controller
         hostingController.view.backgroundColor = .clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.isHidden = true // Nascosto inizialmente
+        hostingController.view.isHidden = true  // Nascondi inizialmente la barra
         
         // Aggiungi alla gerarchia delle view
         addChild(hostingController)
@@ -1193,7 +1208,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -128),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -128),
             hostingController.view.heightAnchor.constraint(equalToConstant: 120)
         ])
     }
@@ -1203,6 +1218,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let f = cubeFilters[index]
         selectedFilterIndex = index
         switch f {
+        case "Normale":
+            isApplyingLUT = false
         case "Kodak Ektar":
             isApplyingLUT = KodakEktarFilter.shared.isCUBEFileAvailable
         case "KodakGold200":
