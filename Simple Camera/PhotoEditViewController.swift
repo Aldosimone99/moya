@@ -487,7 +487,7 @@ class PhotoEditViewController: UIViewController {
     
     private func setupFiltersBar() {
         // Usa solo filtri disponibili (no XMP)
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "LomoChrome 92", "CineStill800T"]
         
         // DEBUG: Verifica disponibilità dei filtri CUBE
         print("🧪 DEBUG disponibilità filtri:")
@@ -514,6 +514,9 @@ class PhotoEditViewController: UIViewController {
                 return KodakEktarFilter.shared.applyKodakEktar(to: thumbnail) ?? thumbnail
             case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
                 return IlfordHP5Filter.shared.applyIlfordHP5(to: thumbnail) ?? thumbnail
+            case "LomoChrome 92":
+                // al momento mostra la miniatura; se hai un LomoChrome92Filter puoi usarlo qui
+                return thumbnail
             case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
                 return CineStill800TFilter.shared.applyCineStill800T(to: thumbnail) ?? thumbnail
             default:
@@ -568,7 +571,7 @@ class PhotoEditViewController: UIViewController {
         selectedFilterIndex = index
         
         // Ottieni il filtro selezionato dall'array usato nella UI della barra filtri
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "LomoChrome 92", "CineStill800T"]
         
         // Assicuriamoci che l'indice sia valido
         guard index < availableFiltersNoXMP.count else {
@@ -821,6 +824,51 @@ class PhotoEditViewController: UIViewController {
                     }
                 }
             }
+        } else if filterName == "LomoChrome 92" && LomoChrome92Filter.shared.isCUBEFileAvailable {
+            // Utilizzo del filtro LomoChrome 92 con file CUBE
+            
+            // Mostra un indicatore di caricamento
+            let loadingView = showLoadingIndicator()
+            
+            // Log aggiuntivo per debug
+            print("📸 Inizio applicazione filtro LomoChrome 92...")
+            print("✅ File CUBE disponibile: \(LomoChrome92Filter.shared.isCUBEFileAvailable)")
+            
+            // Applica il filtro in background
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else {
+                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
+                    return
+                }
+                
+                // Applica il filtro CUBE LomoChrome 92
+                if let filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage) {
+                    // Torna al thread principale per aggiornare l'UI
+                    DispatchQueue.main.async {
+                        // Salva l'immagine filtrata
+                        self.filteredImage = filteredImage
+                        
+                        // Aggiorna l'immagine visualizzata
+                        self.currentImage = filteredImage
+                        self.imageView.image = filteredImage
+                        
+                        // Rimuovi l'indicatore di caricamento
+                        loadingView.removeFromSuperview()
+                        
+                        // Fornisci feedback aptico
+                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                        generator.impactOccurred()
+                        
+                        print("✅ Filtro LomoChrome 92 da CUBE applicato con successo")
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        loadingView.removeFromSuperview()
+                        self.showToast(message: "Impossibile applicare il filtro LomoChrome 92")
+                        print("❌ Filtro CUBE LomoChrome 92 fallito")
+                    }
+                }
+            }
         } else if filterName == "CineStill800T" && CineStill800TFilter.shared.isCUBEFileAvailable {
             // Applica CineStill800T solo se CUBE disponibile
             let loadingView = showLoadingIndicator()
@@ -855,7 +903,7 @@ class PhotoEditViewController: UIViewController {
     
     // Nuovo metodo per applicare un filtro per nome - versione più sicura
     private func applyFilterByName(_ filterName: String) {
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "LomoChrome 92", "CineStill800T"]
         if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
             // Aggiorna l'indice selezionato
             selectedFilterIndex = index

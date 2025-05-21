@@ -353,7 +353,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let previewHeight = screenWidth * 2 / 3
         let filterBarHeight: CGFloat = 120 // Aumentiamo leggermente
         // Sposta la preview più in alto per lasciare spazio alla barra filtri sotto
-        let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 - 30)
+        let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 + 20)
         let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
         cameraView = UIImageView(frame: previewFrame)
         cameraView.contentMode = .scaleAspectFill
@@ -524,7 +524,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             let screenWidth = view.bounds.width
             let previewWidth = screenWidth
             let previewHeight = screenWidth * 2 / 3
-            let previewY = max(0, (view.bounds.height - previewHeight) / 2 - 20)
+            let previewY = max(0, (view.bounds.height - previewHeight) / 2 + 20)
             let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
             
             cameraView = UIImageView(frame: previewFrame)
@@ -1041,10 +1041,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     @objc func zoomButtonTapped(_ sender: UIButton) {
         // Imposta il nuovo indice di zoom
         let newIndex = sender.tag
-        if newIndex != currentZoomIndex && newIndex < availableZoomFactors.count {
+        if (newIndex != currentZoomIndex && newIndex < availableZoomFactors.count) {
             // Aggiorna lo stile dei bottoni con colori MOYA
             for (index, button) in zoomButtons.enumerated() {
-                if index == newIndex {
+                if (index == newIndex) {
                     button.backgroundColor = MOYAColors.uiElements
                     button.setTitleColor(.white, for: .normal)
                 } else {
@@ -1132,38 +1132,23 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // Aggiungi una funzione per applicare l'effetto blur durante le transizioni
     private func applyBlurTransition(completion: @escaping () -> Void) {
-        // Crea uno screenshot della vista corrente
-        UIGraphicsBeginImageContextWithOptions(cameraView.bounds.size, false, UIScreen.main.scale)
-        cameraView.drawHierarchy(in: cameraView.bounds, afterScreenUpdates: false)
-        let snapshot = UIGraphicsGetImageFromCurrentImageContext()
-        UIGraphicsEndImageContext()
-        
-        // Crea una vista per lo snapshot
-        let snapshotView = UIImageView(image: snapshot)
-        snapshotView.frame = cameraView.frame
-        view.insertSubview(snapshotView, aboveSubview: cameraView)
-        
-        // Crea l'effetto blur
-        let blurEffect = UIBlurEffect(style: .dark)
+        // crea blur nella stessa area di cameraView con coordinate nella superview
         let blurView = UIVisualEffectView(effect: nil)
-        blurView.frame = snapshotView.bounds
-        snapshotView.addSubview(blurView)
-        
-        // Anima l'effetto blur
-        UIView.animate(withDuration: 0.2, animations: {
-            blurView.effect = blurEffect
-        }, completion: { _ in
-            // Esegui l'azione richiesta (cambio fotocamera)
+        // converte i bounds di cameraView in coordinate di self.view
+        blurView.frame = view.convert(cameraView.bounds, from: cameraView)
+        view.insertSubview(blurView, aboveSubview: cameraView)
+        // animazione blur in entrata
+        UIView.animate(withDuration: 0.25, animations: {
+            blurView.effect = UIBlurEffect(style: .light)
+        }) { _ in
             completion()
-            
-            // Rimuovi l'effetto blur con animazione
-            UIView.animate(withDuration: 0.3, delay: 0.1, options: [], animations: {
+            // animazione blur in uscita
+            UIView.animate(withDuration: 0.25, delay: 0.1, options: [], animations: {
                 blurView.effect = nil
-                snapshotView.alpha = 0
-            }, completion: { _ in
-                snapshotView.removeFromSuperview()
-            })
-        })
+            }) { _ in
+                blurView.removeFromSuperview()
+            }
+        }
     }
     
     // Nuovo metodo per configurare la barra dei filtri SwiftUI
