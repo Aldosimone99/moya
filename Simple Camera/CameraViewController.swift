@@ -156,7 +156,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var backButton: UIButton?
 
     // Nuova proprietà per il FiltersBarView SwiftUI hosting controller
-    private var filtersBarHostingController: UIHostingController<CameraFiltersBarView>?
+    private var filtersBarHostingController: UIHostingController<AnyView>?
     
     // Nuova proprietà per tenere traccia dell'indice del filtro selezionato
     private var selectedFilterIndex = 0
@@ -172,7 +172,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         "KodakPortra400",
         "KodakPortra800",
         "CineStill800T",
-        "Ilford HP5"
+        "Ilford HP5",
+        "LomoChrome 92",
+        "Fuji Velvia"
     ]
     // Mappa filtro → nome immagine in Assets.xcassets (assicurati di avere kodakektar.png, kodakgold200.png, …)
     private let filterThumbnailNames: [String: String] = [
@@ -182,7 +184,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         "KodakPortra400": "KodakPortra400",
         "KodakPortra800": "KodakPortra800",
         "CineStill800T": "CineStill800T",
-        "Ilford HP5": "IlfordHP5"
+        "Ilford HP5": "IlfordHP5",
+        "LomoChrome 92": "LomoChrome92",
+        "Fuji Velvia": "FujiVelvia100"
     ]
 
     override func viewDidLoad() {
@@ -626,6 +630,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                 case "Ilford HP5":
                     if let img = IlfordHP5Filter.shared.applyIlfordHP5(to: ui),
                        let ci = CIImage(image: img) { filteredCI = ci }
+                case "LomoChrome 92":
+                    if let img = LomoChrome92Filter.shared.applyLomoChrome92(to: ui),
+                       let ci = CIImage(image: img) { filteredCI = ci }
+                case "Fuji Velvia":
+                    if let img = FujiVelviaFilter.shared.applyFujiVelvia(to: ui),
+                       let ci = CIImage(image: img) { filteredCI = ci }
                 default:
                     break
                 }
@@ -705,6 +715,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                 if let img = CineStill800TFilter.shared.applyCineStill800T(to: uiImage) { finalImage = img }
             case "Ilford HP5":
                 if let img = IlfordHP5Filter.shared.applyIlfordHP5(to: uiImage) { finalImage = img }
+            case "LomoChrome 92":
+                if let img = LomoChrome92Filter.shared.applyLomoChrome92(to: uiImage) { finalImage = img }
+            case "Fuji Velvia":
+                if let img = FujiVelviaFilter.shared.applyFujiVelvia(to: uiImage) { finalImage = img }
             default:
                 break
             }
@@ -1173,7 +1187,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         )
         // ...existing constraints...
         // Crea l'hosting controller per la vista SwiftUI
-        let hostingController = UIHostingController(rootView: filtersBarView)
+        let hostingController = UIHostingController(rootView: AnyView(filtersBarView))
         filtersBarHostingController = hostingController
         
         // Configura l'hosting controller
@@ -1217,6 +1231,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             isApplyingLUT = CineStill800TFilter.shared.isCUBEFileAvailable
         case "Ilford HP5":
             isApplyingLUT = IlfordHP5Filter.shared.isCUBEFileAvailable
+        case "LomoChrome 92":
+            isApplyingLUT = LomoChrome92Filter.shared.isCUBEFileAvailable
+        case "Fuji Velvia":
+            isApplyingLUT = FujiVelviaFilter.shared.isCUBEFileAvailable
         default:
             isApplyingLUT = false
         }
@@ -1244,6 +1262,8 @@ extension CameraViewController: UIImagePickerControllerDelegate, UINavigationCon
             case "KodakPortra800": img = KodakPortra800Filter.shared.applyKodakPortra800(to: img) ?? img
             case "CineStill800T": img = CineStill800TFilter.shared.applyCineStill800T(to: img) ?? img
             case "Ilford HP5": img = IlfordHP5Filter.shared.applyIlfordHP5(to: img) ?? img
+            case "LomoChrome 92": img = LomoChrome92Filter.shared.applyLomoChrome92(to: img) ?? img
+            case "Fuji Velvia": img = FujiVelviaFilter.shared.applyFujiVelvia(to: img) ?? img
             default: break
             }
         }

@@ -39,7 +39,7 @@ class LomoChrome92Filter {
         
         // Crea il filtro ColorCube da file CUBE
         guard let colorCubeFilter = CIFilter(name: "CIColorCubeWithColorSpace") else {
-            print("❌ Filtro CIColorCubeWithColorSpace non disponibile")
+            print("❌ Filtro CIColorCube non disponibile")
             return nil
         }
         
@@ -53,7 +53,7 @@ class LomoChrome92Filter {
                 return nil
             }
             print("📦 LUT dimensione: \(cubeDimension)x\(cubeDimension)x\(cubeDimension), byte: \(cubeData.count)")
-            
+
             // Imposta i parametri del filtro ColorCube
             colorCubeFilter.setValue(ciImage, forKey: kCIInputImageKey)
             colorCubeFilter.setValue(cubeData, forKey: "inputCubeData")
@@ -234,11 +234,14 @@ class LomoChrome92Filter {
                    let r = Float(comps[0]),
                    let g = Float(comps[1]),
                    let b = Float(comps[2]) {
-                    // Clamp RGB values tra 0 e 1 per evitare artefatti
-                    let clampedR = min(max(r, 0), 1)
-                    let clampedG = min(max(g, 0), 1)
-                    let clampedB = min(max(b, 0), 1)
-                    floats.append(contentsOf: [clampedR, clampedG, clampedB, 1.0])
+                   
+                   // Clampa e assicura ordine RGB coerente
+                   floats.append(contentsOf: [
+                       min(max(r, 0), 1),
+                       min(max(g, 0), 1),
+                       min(max(b, 0), 1),
+                       1.0
+                   ])
                 }
             }
         }

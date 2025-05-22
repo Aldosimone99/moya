@@ -487,7 +487,17 @@ class PhotoEditViewController: UIViewController {
     
     private func setupFiltersBar() {
         // Usa solo filtri disponibili (no XMP)
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "LomoChrome 92", "CineStill800T"]
+        let availableFiltersNoXMP = [
+            "Nessun filtro", 
+            "KodakGold200", 
+            "KodakPortra400", 
+            "KodakPortra800", 
+            "KodakEktar", 
+            "Ilford HP5", 
+            "LomoChrome 92", 
+            "Fuji Velvia", 
+            "CineStill800T"
+        ]
         
         // DEBUG: Verifica disponibilità dei filtri CUBE
         print("🧪 DEBUG disponibilità filtri:")
@@ -517,6 +527,8 @@ class PhotoEditViewController: UIViewController {
             case "LomoChrome 92":
                 // al momento mostra la miniatura; se hai un LomoChrome92Filter puoi usarlo qui
                 return thumbnail
+            case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                return FujiVelviaFilter.shared.applyFujiVelvia(to: thumbnail) ?? thumbnail
             case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
                 return CineStill800TFilter.shared.applyCineStill800T(to: thumbnail) ?? thumbnail
             default:
@@ -541,8 +553,8 @@ class PhotoEditViewController: UIViewController {
                 self?.applyFilter(at: index)
             }
         )
-        
-        // Crea l'hosting controller per la vista SwiftUI
+
+        // ▶️ hosting controller tipizzato, senza AnyView e .id()
         let hostingController = UIHostingController(rootView: filtersBarView)
         filtersBarController = hostingController
         
@@ -571,7 +583,17 @@ class PhotoEditViewController: UIViewController {
         selectedFilterIndex = index
         
         // Ottieni il filtro selezionato dall'array usato nella UI della barra filtri
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "LomoChrome 92", "CineStill800T"]
+        let availableFiltersNoXMP = [
+            "Nessun filtro", 
+            "KodakGold200", 
+            "KodakPortra400", 
+            "KodakPortra800", 
+            "KodakEktar", 
+            "Ilford HP5", 
+            "LomoChrome 92", 
+            "Fuji Velvia", 
+            "CineStill800T"
+        ]
         
         // Assicuriamoci che l'indice sia valido
         guard index < availableFiltersNoXMP.count else {
@@ -869,6 +891,25 @@ class PhotoEditViewController: UIViewController {
                     }
                 }
             }
+        } else if filterName == "Fuji Velvia" && FujiVelviaFilter.shared.isCUBEFileAvailable {
+            let loadingView = showLoadingIndicator()
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { DispatchQueue.main.async { loadingView.removeFromSuperview() }; return }
+                if let filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage) {
+                    DispatchQueue.main.async {
+                        self.filteredImage = filteredImage
+                        self.currentImage = filteredImage
+                        self.imageView.image = filteredImage
+                        loadingView.removeFromSuperview()
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        loadingView.removeFromSuperview()
+                        self.showToast(message: "Impossibile applicare il filtro Fuji Velvia")
+                    }
+                }
+            }
         } else if filterName == "CineStill800T" && CineStill800TFilter.shared.isCUBEFileAvailable {
             // Applica CineStill800T solo se CUBE disponibile
             let loadingView = showLoadingIndicator()
@@ -903,7 +944,7 @@ class PhotoEditViewController: UIViewController {
     
     // Nuovo metodo per applicare un filtro per nome - versione più sicura
     private func applyFilterByName(_ filterName: String) {
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "LomoChrome 92", "CineStill800T"]
+        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "LomoChrome 92", "Fuji Velvia", "CineStill800T"]
         if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
             // Aggiorna l'indice selezionato
             selectedFilterIndex = index
@@ -922,23 +963,51 @@ class PhotoEditViewController: UIViewController {
         selectedFilterIndex = index
         
         // Aggiorna la barra dei filtri con il nuovo indice selezionato
-        if let filtersBar = filtersBarController?.rootView as? FiltersBarView {
-            // Crea una nuova vista con lo stesso contenuto ma indice selezionato aggiornato
-            let updatedBarView = FiltersBarView(
-                filters: filtersBar.filters,
-                abbreviations: filtersBar.abbreviations,
-                filterPreviews: filtersBar.filterPreviews,
-                selectedIndex: .constant(index),
-                onFilterSelected: filtersBar.onFilterSelected
-            )
-            
-            // Sostituisci la rootView con la vista aggiornata
-            DispatchQueue.main.async {
-                self.filtersBarController?.rootView = updatedBarView
-                print("✅ Vista filtri aggiornata con indice selezionato: \(index)")
+        let availableFiltersNoXMP = [
+            "Nessun filtro", 
+            "KodakGold200", 
+            "KodakPortra400", 
+            "KodakPortra800", 
+            "KodakEktar", 
+            "Ilford HP5", 
+            "LomoChrome 92", 
+            "Fuji Velvia", 
+            "CineStill800T"
+        ]
+        // ▶️ ricostruisci sempre previews da availableFiltersNoXMP, non da filtersBarController
+        let previews: [UIImage] = availableFiltersNoXMP.map { filterName in
+            let thumb = originalImage.resized(to: thumbnailSize)
+            switch filterName {
+            case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                return KodakGoldFilter.shared.applyKodakGold(to: thumb) ?? thumb
+            case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                return KodakPortra400Filter.shared.applyKodakPortra400(to: thumb) ?? thumb
+            case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                return KodakPortra800Filter.shared.applyKodakPortra800(to: thumb) ?? thumb
+            case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                return KodakEktarFilter.shared.applyKodakEktar(to: thumb) ?? thumb
+            case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                return IlfordHP5Filter.shared.applyIlfordHP5(to: thumb) ?? thumb
+            case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                return FujiVelviaFilter.shared.applyFujiVelvia(to: thumb) ?? thumb
+            case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                return CineStill800TFilter.shared.applyCineStill800T(to: thumb) ?? thumb
+            default:
+                return thumb
             }
-        } else {
-            print("⚠️ Impossibile aggiornare la selezione del filtro - filtersBarController non disponibile")
+        }
+
+        let updatedBarView = FiltersBarView(
+            filters: availableFiltersNoXMP,
+            abbreviations: filtersManager.filterAbbreviations,
+            filterPreviews: previews,
+            selectedIndex: .constant(index),
+            onFilterSelected: { [weak self] idx in self?.applyFilter(at: idx) }
+        )
+
+        DispatchQueue.main.async {
+            self.filtersBarController?.rootView = updatedBarView
+            print("✅ Vista filtri aggiornata con indice selezionato: \(index)")
         }
     }
     
@@ -1340,7 +1409,7 @@ class PhotoEditViewController: UIViewController {
             selectedFilterIndex = 0
             updateFilterSelection(0)
             
-            // Fornisci feedback aptico
+            // ▶️ aggiungi self. quando usi selectedFilterIndex in closure
             let generator = UIImpactFeedbackGenerator(style: .medium)
             generator.impactOccurred()
             

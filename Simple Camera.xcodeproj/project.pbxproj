@@ -18,6 +18,7 @@
 		A55363E02DDD08BB008DF3B6 /* CineStill800T.png in Resources */ = {isa = PBXBuildFile; fileRef = A55363DF2DDD08BB008DF3B6 /* CineStill800T.png */; };
 		A55363E22DDDD919008DF3B6 /* Kodak Sunset.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55363E12DDDD919008DF3B6 /* Kodak Sunset.cube */; };
 		A55363EE2DDE0AE0008DF3B6 /* LomoChrome92.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55363ED2DDE0AE0008DF3B6 /* LomoChrome92.cube */; };
+		A55363F02DDE3115008DF3B6 /* Fuji Velvia 100.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55363EF2DDE3115008DF3B6 /* Fuji Velvia 100.cube */; };
 		A569902E2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */; };
 		A56990302DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */; };
 		A56990322DCCBB0400459837 /* PlayfairDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */; };
@@ -55,6 +56,7 @@
 		A55363DF2DDD08BB008DF3B6 /* CineStill800T.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = CineStill800T.png; sourceTree = "<group>"; };
 		A55363E12DDDD919008DF3B6 /* Kodak Sunset.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Kodak Sunset.cube"; sourceTree = "<group>"; };
 		A55363ED2DDE0AE0008DF3B6 /* LomoChrome92.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = LomoChrome92.cube; sourceTree = "<group>"; };
+		A55363EF2DDE3115008DF3B6 /* Fuji Velvia 100.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Fuji Velvia 100.cube"; sourceTree = "<group>"; };
 		A5698FE02DC639EB00459837 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Simple Camera.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5698FE22DC639EB00459837 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -135,6 +137,7 @@
 				A55363D52DDC9B9F008DF3B6 /* KodakPortra400.png */,
 				A55363ED2DDE0AE0008DF3B6 /* LomoChrome92.cube */,
 				A55363D62DDC9B9F008DF3B6 /* KodakPortra800.png */,
+				A55363EF2DDE3115008DF3B6 /* Fuji Velvia 100.cube */,
 				A55363DB2DDC9BAB008DF3B6 /* IlfordHP5.png */,
 				A55363DF2DDD08BB008DF3B6 /* CineStill800T.png */,
 				A55363E12DDDD919008DF3B6 /* Kodak Sunset.cube */,
@@ -287,6 +290,7 @@
 				A56990322DCCBB0400459837 /* PlayfairDisplay-Regular.ttf in Resources */,
 				A569902E2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf in Resources */,
 				A56990682DD23FCF00459837 /* KodakGold200.cube in Resources */,
+				A55363F02DDE3115008DF3B6 /* Fuji Velvia 100.cube in Resources */,
 				A55363E02DDD08BB008DF3B6 /* CineStill800T.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
