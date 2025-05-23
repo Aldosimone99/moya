@@ -129,6 +129,13 @@ class PhotoEditViewController: UIViewController {
         if let id = identifier {
             self.photoIdentifier = id
             print("📱 PhotoEditViewController inizializzato con ID: \(id)")
+            
+            // IMPORTANTE: Se abbiamo un identificatore, proviamo subito a caricare l'originale
+            if let originalFromDisk = loadOriginalImage(withIdentifier: id) {
+                print("✅ Immagine originale caricata durante l'inizializzazione")
+                self.originalImage = originalFromDisk
+                self.currentImage = originalFromDisk
+            }
         } else {
             print("⚠️ PhotoEditViewController inizializzato senza ID")
         }
@@ -141,7 +148,7 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    // Modifico il metodo loadSavedEdits per aggiornare anche l'UI quando carica le modifiche
+    // Modifico il metodo loadSavedEdits per caricare l'immagine originale dal disco
     private func loadSavedEdits(identifier: String) {
         print("🔍 Cercando modifiche salvate per identificatore: \(identifier)")
         
@@ -152,16 +159,55 @@ class PhotoEditViewController: UIViewController {
             if let photoData = editedPhotos[identifier] {
                 print("✅ Trovati dati salvati per l'identificatore: \(identifier)")
                 
+                // CORREZIONE IMPORTANTE: Carica l'immagine originale dal disco
+                if let originalImageFromDisk = loadOriginalImage(withIdentifier: identifier) {
+                    print("✅ Immagine originale caricata dal disco per l'editing")
+                    self.originalImage = originalImageFromDisk
+                    self.currentImage = originalImageFromDisk
+                    
+                    // Aggiorna l'imageView se già esiste
+                    if let imageView = self.imageView {
+                        imageView.image = originalImageFromDisk
+                    }
+                } else {
+                    print("⚠️ Impossibile caricare l'immagine originale dal disco, uso quella in memoria")
+                }
+                
                 // Attiva il pulsante di ripristino poiché questa foto ha modifiche salvate
                 self.showRestoreButton = true
                 print("✅ Pulsante ripristino attivato: showRestoreButton = \(self.showRestoreButton)")
                 
                 // Salva il filtro da applicare inizialmente
                 if let filterName = photoData["filter"] as? String {
-                    // Mantieni solo l'indice del filtro
-                    let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "CineStill800T"]
+                    print("🎞️ Filtro trovato nei dati salvati: \(filterName)")
+                    
+                    let availableFiltersNoXMP = [
+                        "Nessun filtro", 
+                        "KodakGold200", 
+                        "KodakPortra400", 
+                        "KodakPortra800", 
+                        "KodakEktar", 
+                        "Ilford HP5", 
+                        "LomoChrome 92", 
+                        "Fuji Velvia", 
+                        "CineStill800T"
+                    ]
+                    
                     if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
                         self.selectedFilterIndex = index
+                        print("✅ Filtro trovato all'indice \(index): \(filterName)")
+                        
+                        // IMPORTANTE: Reset della variabile filteredImage per forzare riapplicazione
+                        self.filteredImage = nil
+                        
+                        // CORREZIONE: Aggiorna la UI per mostrare il filtro corretto
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                            self.updateFilterSelection(index)
+                            print("🔄 UI filtri aggiornata per mostrare: \(filterName)")
+                        }
+                    } else {
+                        print("❌ Filtro non trovato negli array disponibili: \(filterName)")
+                        print("📋 Filtri disponibili: \(availableFiltersNoXMP)")
                     }
                 }
             } else {
@@ -174,32 +220,59 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
+    // Nuovo metodo per applicare il filtro all'avvio
+    private func applyFilterOnStartup(_ index: Int) {
+        // Applica il filtro solo se necessario
+        if self.imageView != nil && index > 0 {
+            print("🔄 Applicazione filtro \(index) all'avvio su immagine originale")
+            
+            // Assicurati che l'imageView mostri l'immagine originale prima di applicare il filtro
+            self.imageView.image = self.originalImage
+            self.currentImage = self.originalImage
+            
+            // Reset esplicito per forzare riapplicazione del filtro
+            self.filteredImage = nil
+            
+            // Ora applica il filtro all'immagine originale
+            self.applyFilter(at: index)
+        }
+    }
+    
     // MARK: - Lifecycle
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        
         // Debug all'avvio
         debugEditedPhotos()
-        
         // Carica le modifiche salvate PRIMA di setupUI
         if let identifier = self.photoIdentifier {
             loadSavedEdits(identifier: identifier)
         }
-        
         setupUI()
     }
     
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        
         // Assicurati che lo zoom sia resettato anche dopo che la vista ha completato il layout
         if scrollView != nil && scrollView.zoomScale != minimumZoomScale {
             scrollView.zoomScale = minimumZoomScale
         }
-        
         // Assicurati che l'immagine sia centrata nello scrollview
         scrollViewDidZoom(scrollView)
+    }
+    
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        
+        // Applica il filtro se necessario
+        if selectedFilterIndex > 0 {
+            print("🔄 Applicazione filtro necessaria all'avvio - Filtro: \(selectedFilterIndex)")
+            DispatchQueue.main.async {
+                self.applyFilterOnStartup(self.selectedFilterIndex)
+            }
+        } else {
+            print("ℹ️ Nessun filtro da applicare all'avvio")
+        }
     }
     
     // MARK: - UI Setup
@@ -226,7 +299,7 @@ class PhotoEditViewController: UIViewController {
         // Mostra l'UI appropriata per la modalità corrente
         updateUIForCurrentMode()
     }
-
+    
     private func setupButtons() {
         // Configura il pulsante Annulla
         cancelButton = UIButton(type: .system)
@@ -239,7 +312,7 @@ class PhotoEditViewController: UIViewController {
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancelButton)
         
-        // Configura il pulsante Applica
+        // Configura il pulsante Applica (nascosta inizialmente)
         applyButton = UIButton(type: .system)
         applyButton.setTitle("Applica", for: .normal)
         applyButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
@@ -263,7 +336,7 @@ class PhotoEditViewController: UIViewController {
             applyButton.heightAnchor.constraint(equalToConstant: 44)
         ])
     }
-
+    
     private func setupScrollViewForZoom() {
         // Crea uno ScrollView che contiene l'ImageView per supportare zoom e panning
         scrollView = UIScrollView(frame: view.bounds)
@@ -301,10 +374,8 @@ class PhotoEditViewController: UIViewController {
         let aspectRatio = imgSize.width / imgSize.height
         let screenWidth = view.bounds.width
         let screenHeight = view.bounds.height - 210 // Spazio per button e tools
-        
         var imageWidth: CGFloat
         var imageHeight: CGFloat
-        
         if aspectRatio > screenWidth / screenHeight {
             // L'immagine è più larga che alta
             imageWidth = screenWidth
@@ -335,7 +406,7 @@ class PhotoEditViewController: UIViewController {
         doubleTapGesture.numberOfTapsRequired = 2
         imageView.addGestureRecognizer(doubleTapGesture)
     }
-
+    
     // Nuovo handler per il doppio tap
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
         if scrollView.zoomScale > minimumZoomScale {
@@ -348,7 +419,7 @@ class PhotoEditViewController: UIViewController {
             scrollView.zoom(to: zoomRect, animated: true)
         }
     }
-
+    
     // Helper per calcolare il rettangolo di zoom
     private func calculateZoomRectForScale(_ scale: CGFloat, withCenter center: CGPoint) -> CGRect {
         var zoomRect = CGRect.zero
@@ -358,7 +429,7 @@ class PhotoEditViewController: UIViewController {
         zoomRect.origin.y = center.y - (zoomRect.size.height / 2)
         return zoomRect
     }
-
+    
     private func setupEditModeButtons() {
         // Crea i pulsanti per le due modalità (rimuovo ritaglio)
         let filtersButton = createEditModeButton(title: "Filtri", image: "camera.filters", mode: .filters)
@@ -418,18 +489,15 @@ class PhotoEditViewController: UIViewController {
         button.tintColor = MOYAColors.uiElements
         button.backgroundColor = MOYAColors.texture
         button.layer.cornerRadius = 10
-        
         // Ordina icona a sinistra e testo a destra (orizzontalmente)
         button.titleEdgeInsets = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: -8)
         button.imageEdgeInsets = UIEdgeInsets(top: 0, left: -8, bottom: 0, right: 8)
         button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        
         // Aggiungi il tag per identificare la modalità
         button.tag = mode.rawValue
         
         // Aggiungi l'azione
         button.addTarget(self, action: #selector(editModeButtonTapped), for: .touchUpInside)
-        
         button.translatesAutoresizingMaskIntoConstraints = false
         return button
     }
@@ -437,13 +505,10 @@ class PhotoEditViewController: UIViewController {
     // Handler per i pulsanti delle modalità di editing
     @objc private func editModeButtonTapped(_ sender: UIButton) {
         guard let mode = EditMode(rawValue: sender.tag) else { return }
-        
         // Aggiorna la modalità corrente
         currentEditMode = mode
-        
         // Aggiorna l'UI per la nuova modalità
         updateUIForCurrentMode()
-        
         // Fornisci feedback aptico
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
@@ -553,7 +618,6 @@ class PhotoEditViewController: UIViewController {
                 self?.applyFilter(at: index)
             }
         )
-
         // ▶️ hosting controller tipizzato, senza AnyView e .id()
         let hostingController = UIHostingController(rootView: filtersBarView)
         filtersBarController = hostingController
@@ -582,7 +646,6 @@ class PhotoEditViewController: UIViewController {
     private func applyFilter(at index: Int) {
         selectedFilterIndex = index
         
-        // Ottieni il filtro selezionato dall'array usato nella UI della barra filtri
         let availableFiltersNoXMP = [
             "Nessun filtro", 
             "KodakGold200", 
@@ -595,306 +658,181 @@ class PhotoEditViewController: UIViewController {
             "CineStill800T"
         ]
         
-        // Assicuriamoci che l'indice sia valido
         guard index < availableFiltersNoXMP.count else {
             print("❌ Indice filtro non valido: \(index)")
             return
         }
         
         let filterName = availableFiltersNoXMP[index]
-        
-        // Aggiungi log di debug
         print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
         
         if filterName == "Nessun filtro" {
-            // Ripristina l'immagine originale senza filtri
+            print("🔄 Ripristino immagine originale senza filtri")
             currentImage = originalImage
             imageView.image = originalImage
-            
-            // Reset dell'immagine con filtro
             self.filteredImage = nil
             
-            // Fornisci feedback aptico
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
-            
         } else if filterName == "KodakGold200" && KodakGoldFilter.shared.isCUBEFileAvailable {
-            // Utilizzo del filtro KodakGold con file CUBE
-            
-            // Mostra un indicatore di caricamento
             let loadingView = showLoadingIndicator()
-            
-            // Applica il filtro in background
+            print("🔄 Applicando KodakGold200 all'immagine originale")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else {
                     DispatchQueue.main.async { loadingView.removeFromSuperview() }
                     return
                 }
                 
-                // Applica il filtro CUBE KodakGold200
                 if let filteredImage = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage) {
-                    // Applica grana aggiuntiva se necessario
-                    let finalImage = filteredImage
-                    
-                    // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
-                        // Salva l'immagine filtrata
-                        self.filteredImage = finalImage
-                        
-                        // Aggiorna l'immagine visualizzata
-                        self.currentImage = finalImage
-                        self.imageView.image = finalImage
-                        
-                        // Rimuovi l'indicatore di caricamento
+                        self.filteredImage = filteredImage
+                        self.currentImage = filteredImage
+                        self.imageView.image = filteredImage
                         loadingView.removeFromSuperview()
-                        
-                        // Fornisci feedback aptico
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
-                        
-                        print("✅ Filtro KodakGold200 da CUBE applicato con successo")
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        print("✅ Filtro KodakGold200 applicato con successo")
                     }
                 } else {
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
                         self.showToast(message: "Impossibile applicare il filtro")
-                        print("❌ Filtro CUBE KodakGold200 fallito")
                     }
                 }
             }
         } else if filterName == "KodakPortra400" && KodakPortra400Filter.shared.isCUBEFileAvailable {
-            // Utilizzo del filtro KodakPortra400 con file CUBE
-            
-            // Mostra un indicatore di caricamento
             let loadingView = showLoadingIndicator()
-            
-            // Applica il filtro in background
+            print("🔄 Applicando KodakPortra400 all'immagine originale")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else {
                     DispatchQueue.main.async { loadingView.removeFromSuperview() }
                     return
                 }
                 
-                // Applica il filtro CUBE KodakPortra400
                 if let filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage) {
-                    // Applica grana aggiuntiva se necessario
-                    let finalImage = filteredImage
-                    
-                    // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
-                        // Salva l'immagine filtrata
-                        self.filteredImage = finalImage
-                        
-                        // Aggiorna l'immagine visualizzata
-                        self.currentImage = finalImage
-                        self.imageView.image = finalImage
-                        
-                        // Rimuovi l'indicatore di caricamento
+                        self.filteredImage = filteredImage
+                        self.currentImage = filteredImage
+                        self.imageView.image = filteredImage
                         loadingView.removeFromSuperview()
-                        
-                        // Fornisci feedback aptico
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
-                        
-                        print("✅ Filtro KodakPortra400 da CUBE applicato con successo")
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        print("✅ Filtro KodakPortra400 applicato con successo")
                     }
                 } else {
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
                         self.showToast(message: "Impossibile applicare il filtro")
-                        print("❌ Filtro CUBE KodakPortra400 fallito")
                     }
                 }
             }
         } else if filterName == "KodakPortra800" && KodakPortra800Filter.shared.isCUBEFileAvailable {
-            // Utilizzo del filtro KodakPortra800 con file CUBE
-            
-            // Mostra un indicatore di caricamento
             let loadingView = showLoadingIndicator()
-            
-            // Applica il filtro in background
+            print("🔄 Applicando KodakPortra800 all'immagine originale")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else {
                     DispatchQueue.main.async { loadingView.removeFromSuperview() }
                     return
                 }
                 
-                // Applica il filtro CUBE KodakPortra800
                 if let filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage) {
-                    // Applica grana aggiuntiva se necessario
-                    let finalImage = filteredImage
-                    
-                    // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
-                        // Salva l'immagine filtrata
-                        self.filteredImage = finalImage
-                        
-                        // Aggiorna l'immagine visualizzata
-                        self.currentImage = finalImage
-                        self.imageView.image = finalImage
-                        
-                        // Rimuovi l'indicatore di caricamento
+                        self.filteredImage = filteredImage
+                        self.currentImage = filteredImage
+                        self.imageView.image = filteredImage
                         loadingView.removeFromSuperview()
-                        
-                        // Fornisci feedback aptico
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
-                        
-                        print("✅ Filtro KodakPortra800 da CUBE applicato con successo")
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        print("✅ Filtro KodakPortra800 applicato con successo")
                     }
                 } else {
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
                         self.showToast(message: "Impossibile applicare il filtro")
-                        print("❌ Filtro CUBE KodakPortra800 fallito")
                     }
                 }
             }
         } else if filterName == "KodakEktar" && KodakEktarFilter.shared.isCUBEFileAvailable {
-            // Utilizzo del filtro Kodak Ektar con file CUBE
-            
-            // Mostra un indicatore di caricamento
             let loadingView = showLoadingIndicator()
-            
-            // Log aggiuntivo per debug
-            print("🎞️ Inizio applicazione filtro Kodak Ektar...")
-            print("✅ File CUBE disponibile: \(KodakEktarFilter.shared.isCUBEFileAvailable)")
-            
-            // Applica il filtro in background
+            print("🔄 Applicando KodakEktar all'immagine originale")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else {
                     DispatchQueue.main.async { loadingView.removeFromSuperview() }
                     return
                 }
                 
-                // Applica il filtro CUBE Kodak Ektar
                 if let filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage) {
-                    // Applica grana aggiuntiva se necessario
-                    let finalImage = filteredImage
-                    
-                    // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
-                        // Salva l'immagine filtrata
-                        self.filteredImage = finalImage
-                        
-                        // Aggiorna l'immagine visualizzata
-                        self.currentImage = finalImage
-                        self.imageView.image = finalImage
-                        
-                        // Rimuovi l'indicatore di caricamento
+                        self.filteredImage = filteredImage
+                        self.currentImage = filteredImage
+                        self.imageView.image = filteredImage
                         loadingView.removeFromSuperview()
-                        
-                        // Fornisci feedback aptico
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
-                        
-                        print("✅ Filtro Kodak Ektar da CUBE applicato con successo")
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        print("✅ Filtro KodakEktar applicato con successo")
                     }
                 } else {
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro Kodak Ektar")
-                        print("❌ Filtro CUBE Kodak Ektar fallito")
+                        self.showToast(message: "Impossibile applicare il filtro")
                     }
                 }
             }
         } else if filterName == "Ilford HP5" && IlfordHP5Filter.shared.isCUBEFileAvailable {
-            // Utilizzo del filtro Ilford HP5 con file CUBE
-            
-            // Mostra un indicatore di caricamento
             let loadingView = showLoadingIndicator()
-            
-            // Log aggiuntivo per debug
-            print("📸 Inizio applicazione filtro Ilford HP5...")
-            print("✅ File CUBE disponibile: \(IlfordHP5Filter.shared.isCUBEFileAvailable)")
-            
-            // Applica il filtro in background
+            print("🔄 Applicando Ilford HP5 all'immagine originale")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else {
                     DispatchQueue.main.async { loadingView.removeFromSuperview() }
                     return
                 }
                 
-                // Applica il filtro CUBE Ilford HP5
                 if let filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage) {
-                    // Applica grana aggiuntiva se necessario
-                    let finalImage = filteredImage
-                    
-                    // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
-                        // Salva l'immagine filtrata
-                        self.filteredImage = finalImage
-                        
-                        // Aggiorna l'immagine visualizzata
-                        self.currentImage = finalImage
-                        self.imageView.image = finalImage
-                        
-                        // Rimuovi l'indicatore di caricamento
+                        self.filteredImage = filteredImage
+                        self.currentImage = filteredImage
+                        self.imageView.image = filteredImage
                         loadingView.removeFromSuperview()
-                        
-                        // Fornisci feedback aptico
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
-                        
-                        print("✅ Filtro Ilford HP5 da CUBE applicato con successo")
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        print("✅ Filtro Ilford HP5 applicato con successo")
                     }
                 } else {
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro Ilford HP5")
-                        print("❌ Filtro CUBE Ilford HP5 fallito")
+                        self.showToast(message: "Impossibile applicare il filtro")
                     }
                 }
             }
         } else if filterName == "LomoChrome 92" && LomoChrome92Filter.shared.isCUBEFileAvailable {
-            // Utilizzo del filtro LomoChrome 92 con file CUBE
-            
-            // Mostra un indicatore di caricamento
             let loadingView = showLoadingIndicator()
-            
-            // Log aggiuntivo per debug
-            print("📸 Inizio applicazione filtro LomoChrome 92...")
-            print("✅ File CUBE disponibile: \(LomoChrome92Filter.shared.isCUBEFileAvailable)")
-            
-            // Applica il filtro in background
+            print("🔄 Applicando LomoChrome 92 all'immagine originale")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else {
                     DispatchQueue.main.async { loadingView.removeFromSuperview() }
                     return
                 }
                 
-                // Applica il filtro CUBE LomoChrome 92
                 if let filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage) {
-                    // Torna al thread principale per aggiornare l'UI
                     DispatchQueue.main.async {
-                        // Salva l'immagine filtrata
                         self.filteredImage = filteredImage
-                        
-                        // Aggiorna l'immagine visualizzata
                         self.currentImage = filteredImage
                         self.imageView.image = filteredImage
-                        
-                        // Rimuovi l'indicatore di caricamento
                         loadingView.removeFromSuperview()
-                        
-                        // Fornisci feedback aptico
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
-                        
-                        print("✅ Filtro LomoChrome 92 da CUBE applicato con successo")
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        print("✅ Filtro LomoChrome 92 applicato con successo")
                     }
                 } else {
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro LomoChrome 92")
-                        print("❌ Filtro CUBE LomoChrome 92 fallito")
+                        self.showToast(message: "Impossibile applicare il filtro")
                     }
                 }
             }
         } else if filterName == "Fuji Velvia" && FujiVelviaFilter.shared.isCUBEFileAvailable {
             let loadingView = showLoadingIndicator()
+            print("🔄 Applicando Fuji Velvia all'immagine originale")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else { DispatchQueue.main.async { loadingView.removeFromSuperview() }; return }
+                guard let self = self else {
+                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
+                    return
+                }
+                
                 if let filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage) {
                     DispatchQueue.main.async {
                         self.filteredImage = filteredImage
@@ -902,44 +840,46 @@ class PhotoEditViewController: UIViewController {
                         self.imageView.image = filteredImage
                         loadingView.removeFromSuperview()
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        print("✅ Filtro Fuji Velvia applicato con successo")
                     }
                 } else {
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro Fuji Velvia")
+                        self.showToast(message: "Impossibile applicare il filtro")
                     }
                 }
             }
         } else if filterName == "CineStill800T" && CineStill800TFilter.shared.isCUBEFileAvailable {
-            // Applica CineStill800T solo se CUBE disponibile
             let loadingView = showLoadingIndicator()
+            print("🔄 Applicando CineStill800T all'immagine originale")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else {
                     DispatchQueue.main.async { loadingView.removeFromSuperview() }
                     return
                 }
+                
                 if let filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage) {
-                    // Applica grana se necessario
-                    let finalImage = filteredImage
                     DispatchQueue.main.async {
-                        self.filteredImage = finalImage
-                        self.currentImage = finalImage
-                        self.imageView.image = finalImage
+                        self.filteredImage = filteredImage
+                        self.currentImage = filteredImage
+                        self.imageView.image = filteredImage
                         loadingView.removeFromSuperview()
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        print("✅ Filtro CineStill800T applicato con successo")
                     }
                 } else {
                     DispatchQueue.main.async {
                         loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro CineStill800T")
+                        self.showToast(message: "Impossibile applicare il filtro")
                     }
                 }
             }
         } else {
-            // Nessun fallback: uso solo filtri CUBE
             showToast(message: "Filtro \(filterName) non disponibile")
             return
         }
+        
+        updateFilterSelection(index)
     }
     
     // Nuovo metodo per applicare un filtro per nome - versione più sicura
@@ -948,12 +888,13 @@ class PhotoEditViewController: UIViewController {
         if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
             // Aggiorna l'indice selezionato
             selectedFilterIndex = index
-            
             // Aggiorna la UI della barra filtri per mostrare la selezione
             updateFilterSelection(index)
-            
             // Applica il filtro in modo sicuro
             applyFilter(at: index)
+        } else {
+            showToast(message: "Filtro \(filterName) non disponibile")
+            return
         }
     }
     
@@ -996,7 +937,7 @@ class PhotoEditViewController: UIViewController {
                 return thumb
             }
         }
-
+        
         let updatedBarView = FiltersBarView(
             filters: availableFiltersNoXMP,
             abbreviations: filtersManager.filterAbbreviations,
@@ -1004,7 +945,7 @@ class PhotoEditViewController: UIViewController {
             selectedIndex: .constant(index),
             onFilterSelected: { [weak self] idx in self?.applyFilter(at: idx) }
         )
-
+        
         DispatchQueue.main.async {
             self.filtersBarController?.rootView = updatedBarView
             print("✅ Vista filtri aggiornata con indice selezionato: \(index)")
@@ -1020,7 +961,7 @@ class PhotoEditViewController: UIViewController {
     }
     
     @objc private func applyButtonTapped() {
-        // Mostra indicatore di caricamento
+        // Mostra indicatore di caricamento,
         let loadingIndicator = showLoadingIndicator()
         
         // Crea una copia dell'immagine per evitare problemi di riferimento
@@ -1034,7 +975,7 @@ class PhotoEditViewController: UIViewController {
             let identifier = self.photoIdentifier ?? UUID().uuidString
             print("🔑 Salvando modifiche con identificatore: \(identifier)")
             
-            // Estrai i metadati EXIF dall'immagine originale 
+            // Estrai i metadati EXIF dall'immagine originale
             let imageMetadata = self.extractImageMetadata(from: self.originalImage)
             
             // Salva l'immagine originale in Documents directory se non è già salvata
@@ -1057,14 +998,31 @@ class PhotoEditViewController: UIViewController {
     // Salva i metadati dell'editing per collegare la foto modificata all'originale
     private func saveEditMetadata(identifier: String, metadata: [String: Any]?) {
         print("💾 Salvataggio metadati per identificatore: \(identifier)")
-        
         let defaults = UserDefaults.standard
         var editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
         
+        // Ottieni l'array completo di filtri
+        let availableFiltersNoXMP = [
+            "Nessun filtro", 
+            "KodakGold200", 
+            "KodakPortra400", 
+            "KodakPortra800", 
+            "KodakEktar", 
+            "Ilford HP5", 
+            "LomoChrome 92", 
+            "Fuji Velvia", 
+            "CineStill800T"
+        ]
+        
+        // Usa il nome diretto del filtro, non l'array FiltersManager che potrebbe essere diverso
+        let filterName = selectedFilterIndex < availableFiltersNoXMP.count ? 
+            availableFiltersNoXMP[selectedFilterIndex] : "Nessun filtro"
+        
         var photoData: [String: Any] = [
             "date": Date().timeIntervalSince1970,
-            "filter": availableFilters[selectedFilterIndex]
+            "filter": filterName
         ]
+        print("💾 Salvando filtro: \(filterName) (indice \(selectedFilterIndex))")
         
         // Aggiungi i metadati EXIF se disponibili
         if let metadata = metadata {
@@ -1076,9 +1034,10 @@ class PhotoEditViewController: UIViewController {
         defaults.synchronize() // Forza il salvataggio immediato
         
         // Verifica dopo il salvataggio
-        let savedData = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]]
-        if let saved = savedData?[identifier] {
-            print("✓ Verifica salvataggio: dati per \(identifier) salvati correttamente")
+        if let savedData = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]],
+           let saved = savedData[identifier],
+           let savedFilter = saved["filter"] as? String {
+            print("✓ Verifica salvataggio: filtro \(savedFilter) salvato per \(identifier)")
         } else {
             print("❌ Verifica salvataggio: dati per \(identifier) NON trovati dopo il salvataggio!")
         }
@@ -1087,15 +1046,13 @@ class PhotoEditViewController: UIViewController {
     // Nuovo metodo per estrarre i metadati EXIF dall'immagine
     private func extractImageMetadata(from image: UIImage) -> [String: Any]? {
         guard let imageData = image.jpegData(compressionQuality: 1.0) else { return nil }
-        
         let source = CGImageSourceCreateWithData(imageData as CFData, nil)
         guard let cgSource = source else { return nil }
-        
         guard let metadata = CGImageSourceCopyPropertiesAtIndex(cgSource, 0, nil) as? [String: Any] else { 
             return nil 
         }
         
-        // Log per debug
+        // Log per debug il salvataggio
         print("📸 Metadati estratti: \(metadata)")
         
         // Creiamo una versione semplificata con i metadati più rilevanti
@@ -1134,17 +1091,14 @@ class PhotoEditViewController: UIViewController {
         // Aggiungi metadati di geolocalizzazione se disponibili
         if let gps = metadata["{GPS}"] as? [String: Any] {
             var locationInfo: [String: Any] = [:]
-            
             if let latitude = gps["Latitude"] as? Double, 
                let longitude = gps["Longitude"] as? Double {
                 locationInfo["latitude"] = latitude
                 locationInfo["longitude"] = longitude
             }
-            
             if let altitude = gps["Altitude"] as? Double {
                 locationInfo["altitude"] = altitude
             }
-            
             if !locationInfo.isEmpty {
                 simplifiedMetadata["location"] = locationInfo
             }
@@ -1196,7 +1150,7 @@ class PhotoEditViewController: UIViewController {
         // Crea il toast container
         let toastContainer = UIView()
         toastContainer.backgroundColor = MOYAColors.uiElements
-        toastContainer.alpha = 0
+        toastContainer.alpha = 0.0
         toastContainer.layer.cornerRadius = 20
         toastContainer.clipsToBounds = true
         toastContainer.translatesAutoresizingMaskIntoConstraints = false
@@ -1238,7 +1192,7 @@ class PhotoEditViewController: UIViewController {
         ])
         
         // Mostra il toast con animazione
-        UIView.animate(withDuration: 0.3, animations: {
+        UIView.animate(withDuration: 0.3, animations: {  
             toastContainer.alpha = 1
         }, completion: { _ in
             // Nascondi dopo 1.2 secondi
@@ -1258,7 +1212,6 @@ class PhotoEditViewController: UIViewController {
             message: message,
             preferredStyle: .alert
         )
-        
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)
     }
@@ -1298,7 +1251,7 @@ class PhotoEditViewController: UIViewController {
         
         return blended
     }
-
+    
     // Extract a value from an XMP string using a key
     func extractValue(from xmpString: String, key: String) -> Double? {
         let pattern = "\(key)=\"([^\"]+)\""
@@ -1354,7 +1307,6 @@ class PhotoEditViewController: UIViewController {
                 let defaults = UserDefaults.standard
                 if let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]],
                    editedPhotos[identifier] != nil {
-                    
                     print("✅ Trovate modifiche salvate, ricaricamento in corso...")
                     
                     // Salva lo stato attuale della UI (per poter animare il ripristino)
@@ -1412,7 +1364,7 @@ class PhotoEditViewController: UIViewController {
             // ▶️ aggiungi self. quando usi selectedFilterIndex in closure
             let generator = UIImpactFeedbackGenerator(style: .medium)
             generator.impactOccurred()
-            
+                    
             // Mostra notifica di reset (messaggio più chiaro)
             showToast(message: "Modifiche annullate")
         }
@@ -1425,14 +1377,11 @@ class PhotoEditViewController: UIViewController {
             message: "Sei sicuro di voler ripristinare la foto originale? Questa azione eliminerà tutte le modifiche salvate e non può essere annullata.",
             preferredStyle: .alert
         )
-        
         alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
         alert.addAction(UIAlertAction(title: "Ripristina", style: .destructive) { [weak self] _ in
             guard let self = self, let identifier = self.photoIdentifier else { return }
-            
             // Elimina i metadati di modifica da UserDefaults
             self.deleteEditMetadata(identifier: identifier)
-            
             // Carica l'immagine originale dal percorso di salvataggio
             let originalImage = self.loadOriginalImage(withIdentifier: identifier)
             
@@ -1449,7 +1398,6 @@ class PhotoEditViewController: UIViewController {
                 self.currentImage = self.originalImage
                 self.imageView.image = self.originalImage
             }
-            
             // Ripristina tutti i valori ai default
             self.resetAllValues()
             
@@ -1469,10 +1417,9 @@ class PhotoEditViewController: UIViewController {
                 }
             }
         })
-        
         present(alert, animated: true)
     }
-
+    
     // Nuovo metodo per caricare l'immagine originale salvata
     private func loadOriginalImage(withIdentifier identifier: String) -> UIImage? {
         // Crea il percorso nel Documents directory
@@ -1486,7 +1433,6 @@ class PhotoEditViewController: UIViewController {
         ]
         
         print("🔍 Cercando l'immagine originale nelle posizioni:")
-        
         for path in possiblePaths {
             print("   - \(path.path)")
             if FileManager.default.fileExists(atPath: path.path),
@@ -1495,11 +1441,10 @@ class PhotoEditViewController: UIViewController {
                 return image
             }
         }
-        
         print("❌ Nessuna immagine originale trovata per l'ID: \(identifier)")
         return nil
     }
-
+    
     // Miglioriamo il salvataggio dell'immagine originale
     private func saveOriginalImage(_ image: UIImage, withIdentifier identifier: String) {
         // Create a path in the Documents directory
@@ -1611,6 +1556,31 @@ class PhotoEditViewController: UIViewController {
             scrollView.contentOffset = oldContentOffset
         }
     }
+    
+    // Aggiungi un nuovo metodo statico per creare un PhotoEditViewController per foto già modificate
+    static func forEditingExistingPhoto(withIdentifier identifier: String) -> PhotoEditViewController? {
+        // Carica l'immagine originale dal disco
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let possiblePaths = [
+            documentsPath.appendingPathComponent("OriginalImages/\(identifier).jpg"),
+            documentsPath.appendingPathComponent("\(identifier)_original.jpg"),
+            documentsPath.appendingPathComponent("OriginalImages").appendingPathComponent("\(identifier).jpg")
+        ]
+        
+        for path in possiblePaths {
+            if FileManager.default.fileExists(atPath: path.path),
+               let originalImage = UIImage(contentsOfFile: path.path) {
+                print("✅ Immagine originale caricata per editing: \(path.path)")
+                
+                // Crea il controller con l'immagine originale
+                let editController = PhotoEditViewController(image: originalImage, identifier: identifier)
+                return editController
+            }
+        }
+        
+        print("❌ Impossibile caricare l'immagine originale per l'editing dell'ID: \(identifier)")
+        return nil
+    }
 }
 
 // MARK: - UIScrollViewDelegate
@@ -1628,7 +1598,6 @@ extension PhotoEditViewController: UIScrollViewDelegate {
         // Centra l'immagine durante lo zoom
         let offsetX = max((scrollView.bounds.width - scrollView.contentSize.width) * 0.5, 0)
         let offsetY = max((scrollView.bounds.height - scrollView.contentSize.height) * 0.5, 0)
-        
         scrollView.contentInset = UIEdgeInsets(
             top: offsetY,
             left: offsetX,

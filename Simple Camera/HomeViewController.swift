@@ -568,7 +568,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             if let selectedImage = info[.originalImage] as? UIImage {
                 // Crea un nuovo ImageItem che salverà l'immagine sul disco
                 let imageItem = ImageItem(image: selectedImage)
-                self.selectedImages.append(imageItem)
+                
+                // Inserisci all'inizio dell'array invece che alla fine
+                self.selectedImages.insert(imageItem, at: 0)  // ← MODIFICATO: inserisci all'inizio
                 
                 // Salva gli aggiornamenti
                 self.saveImages()
@@ -576,6 +578,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 // Aggiorna la collezione
                 DispatchQueue.main.async {
                     self.collectionView.reloadData()
+                    
+                    // Scroll all'inizio per mostrare la nuova foto
+                    if !self.selectedImages.isEmpty {
+                        self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), 
+                                                      at: .top, 
+                                                      animated: true)
+                    }
                 }
             }
         }
