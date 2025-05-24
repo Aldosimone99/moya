@@ -727,78 +727,52 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - Filter Generation and Application
     
-    // Versione ottimizzata dell'indicatore per apparizione immediata
+    // Versione ottimizzata dell'indicatore per apparizione ISTANTANEA
     private func showFilterApplicationIndicator() -> UIView {
-        // Rimuovi eventuali indicatori esistenti
-        view.subviews.forEach { subview in
-            if subview.tag == 999 {
-                subview.removeFromSuperview()
-            }
-        }
-        
-        // Container con sfondo semitrasparente elegante
-        let containerView = UIView()
-        containerView.frame = self.view.bounds
+        // Container con frame predefinito per velocità
+        let containerView = UIView(frame: self.view.bounds)
         containerView.backgroundColor = UIColor.black.withAlphaComponent(0.6)
         containerView.tag = 999
-        containerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         
-        // Contenuto con design coerente con l'app
-        let contentView = UIView()
-        contentView.backgroundColor = MOYAColors.texture
-        contentView.layer.cornerRadius = 20
-        contentView.layer.shadowColor = UIColor.black.cgColor
-        contentView.layer.shadowOpacity = 0.3
-        contentView.layer.shadowOffset = CGSize(width: 0, height: 2)
-        contentView.layer.shadowRadius = 8
-        
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        activityIndicator.color = MOYAColors.uiElements
-        activityIndicator.startAnimating()
-        
-        let loadingLabel = UILabel()
-        loadingLabel.text = "Applicazione filtro..."
-        loadingLabel.textColor = MOYAColors.uiElements
-        loadingLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        loadingLabel.textAlignment = .center
-        loadingLabel.numberOfLines = 0
-        
-        // Dimensioni e posizionamento ottimizzati
+        // Dimensioni fisse pre-calcolate
         let contentWidth: CGFloat = 220
         let contentHeight: CGFloat = 100
         let contentX = (view.bounds.width - contentWidth) / 2
         let contentY = (view.bounds.height - contentHeight) / 2
         
-        contentView.frame = CGRect(x: contentX, y: contentY, width: contentWidth, height: contentHeight)
+        // Contenuto con frame fisso
+        let contentView = UIView(frame: CGRect(x: contentX, y: contentY, width: contentWidth, height: contentHeight))
+        contentView.backgroundColor = MOYAColors.texture
+        contentView.layer.cornerRadius = 20
         
-        let indicatorSize: CGFloat = 40
-        let indicatorX = (contentWidth - indicatorSize) / 2
-        let indicatorY: CGFloat = 20
-        activityIndicator.frame = CGRect(x: indicatorX, y: indicatorY, width: indicatorSize, height: indicatorSize)
+        // Activity indicator con frame fisso
+        let activityIndicator = UIActivityIndicatorView(style: .large)
+        activityIndicator.color = MOYAColors.uiElements
+        activityIndicator.frame = CGRect(x: 90, y: 20, width: 40, height: 40)
+        activityIndicator.startAnimating()
         
-        let labelX: CGFloat = 12
-        let labelY = indicatorY + indicatorSize + 8
-        let labelWidth = contentWidth - (labelX * 2)
-        let labelHeight: CGFloat = 20
-        loadingLabel.frame = CGRect(x: labelX, y: labelY, width: labelWidth, height: labelHeight)
+        // Label con frame fisso
+        let loadingLabel = UILabel(frame: CGRect(x: 12, y: 68, width: 196, height: 20))
+        loadingLabel.text = "Applicazione filtro..."
+        loadingLabel.textColor = MOYAColors.uiElements
+        loadingLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        loadingLabel.textAlignment = .center
         
-        // Assembla la gerarchia
+        // Assemblaggio immediato
         contentView.addSubview(activityIndicator)
         contentView.addSubview(loadingLabel)
         containerView.addSubview(contentView)
         
-        // Aggiungi alla view principale
+        // Aggiungi IMMEDIATAMENTE alla view
         self.view.addSubview(containerView)
-        self.view.bringSubviewToFront(containerView)
-        
-        // Mostra IMMEDIATAMENTE senza animazione per essere più responsivo
-        contentView.alpha = 1
-        contentView.transform = CGAffineTransform.identity
         
         return containerView
     }
     
     private func applyFilter(at index: Int) {
+        // Mostra l'indicatore IMMEDIATAMENTE come prima cosa
+        let loadingView = showFilterApplicationIndicator()
+        
         selectedFilterIndex = index
         
         let availableFiltersNoXMP = [
@@ -815,16 +789,15 @@ class PhotoEditViewController: UIViewController {
         
         guard index < availableFiltersNoXMP.count else {
             print("❌ Indice filtro non valido: \(index)")
+            // Rimuovi l'indicatore se l'indice non è valido
+            loadingView.removeFromSuperview()
             return
         }
         
         let filterName = availableFiltersNoXMP[index]
         print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
         
-        // Mostra IMMEDIATAMENTE l'indicatore
-        let loadingView = showFilterApplicationIndicator()
-        
-        // Tempo fisso per TUTTI i filtri - aumentato a 2 secondi
+        // Tempo fisso per TUTTI i filtri - 2 secondi
         let displayDuration: TimeInterval = 2.0
         
         // Avvia timer che nasconderà l'indicatore dopo il tempo fisso
