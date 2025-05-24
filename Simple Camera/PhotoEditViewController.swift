@@ -600,10 +600,13 @@ class PhotoEditViewController: UIViewController {
         filtersLoadingIndicator = containerView
     }
     
-    // Nuovo metodo per caricare i filtri in modo asincrono
+    // Nuovo metodo per caricare i filtri in modo asincrono - ottimizzato
     private func loadFiltersAsync() {
         guard !isLoadingFilters else { return }
         isLoadingFilters = true
+        
+        // Verifica se i filtri sono già stati precaricati
+        let startTime = CFAbsoluteTimeGetCurrent()
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
@@ -646,6 +649,10 @@ class PhotoEditViewController: UIViewController {
                     return thumbnail
                 }
             }
+            
+            let endTime = CFAbsoluteTimeGetCurrent()
+            let timeElapsed = endTime - startTime
+            print("⚡ Anteprime filtri generate in \(String(format: "%.2f", timeElapsed))s")
             
             DispatchQueue.main.async {
                 self.setupFiltersBarWithPreviews(availableFiltersNoXMP, filterPreviews)
@@ -789,13 +796,32 @@ class PhotoEditViewController: UIViewController {
         
         guard index < availableFiltersNoXMP.count else {
             print("❌ Indice filtro non valido: \(index)")
-            // Rimuovi l'indicatore se l'indice non è valido
             loadingView.removeFromSuperview()
             return
         }
         
         let filterName = availableFiltersNoXMP[index]
         print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
+        
+        // Debug specifico per KodakGold200
+        if filterName == "KodakGold200" {
+            print("🧪 DEBUG KodakGold200:")
+            print("   - File nel bundle presente: \(Bundle.main.url(forResource: "KodakGold200", withExtension: "cube") != nil)")
+            print("   - isCUBEFileAvailable: \(KodakGoldFilter.shared.isCUBEFileAvailable)")
+            print("   - Immagine originale size: \(originalImage.size)")
+            
+            // Verifica diretta del file
+            if let cubeURL = Bundle.main.url(forResource: "KodakGold200", withExtension: "cube") {
+                print("   - File trovato al percorso: \(cubeURL.path)")
+                if let cubeData = try? Data(contentsOf: cubeURL) {
+                    print("   - File leggibile, dimensione: \(cubeData.count) bytes")
+                } else {
+                    print("   - ❌ File non leggibile!")
+                }
+            } else {
+                print("   - ❌ File KodakGold200.cube NON trovato nel bundle!")
+            }
+        }
         
         // Tempo fisso per TUTTI i filtri - 2 secondi
         let displayDuration: TimeInterval = 2.0
@@ -816,7 +842,6 @@ class PhotoEditViewController: UIViewController {
         if filterName == "Nessun filtro" {
             print("🔄 Ripristino immagine originale senza filtri")
             
-            // Applica l'immagine SUBITO ma l'indicatore rimane visibile per il tempo fisso
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 self.currentImage = self.originalImage
                 self.imageView.image = self.originalImage
@@ -825,36 +850,52 @@ class PhotoEditViewController: UIViewController {
         } else {
             // Applica il filtro in background
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else {
-                    return
-                }
+                guard let self = self else { return }
                 
                 var filteredImage: UIImage?
                 
-                // Applica il filtro
-                switch filterName {
-                case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                // Debug e applicazione per KodakGold200
+                if filterName == "KodakGold200" {
+                    print("🎞️ Inizio applicazione KodakGold200...")
+                    let startTime = CFAbsoluteTimeGetCurrent()
+                    
                     filteredImage = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
-                case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                    filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
-                case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                    filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
-                case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                    filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
-                case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
-                    filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
-                case "LomoChrome 92" where LomoChrome92Filter.shared.isCUBEFileAvailable:
-                    filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
-                case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
-                    filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
-                case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
-                    filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
-                default:
-                    print("⚠️ Filtro non disponibile o non riconosciuto: \(filterName)")
-                    break
+                    
+                    let endTime = CFAbsoluteTimeGetCurrent()
+                    let timeElapsed = endTime - startTime
+                    
+                    print("🎞️ Applicazione KodakGold200 completata in \(String(format: "%.2f", timeElapsed))s")
+                    print("🎞️ Risultato: \(filteredImage != nil ? "✅ Successo" : "❌ Fallimento")")
+                    
+                    if filteredImage == nil {
+                        print("🔍 Debug fallimento KodakGold200:")
+                        print("   - Filtro shared disponibile: \(KodakGoldFilter.shared.isCUBEFileAvailable)")
+                        print("   - Immagine input valida: \(self.originalImage.cgImage != nil)")
+                    }
+                } else {
+                    // Applica altri filtri
+                    switch filterName {
+                    case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                        filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
+                    case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                        filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
+                    case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                        filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
+                    case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                        filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
+                    case "LomoChrome 92" where LomoChrome92Filter.shared.isCUBEFileAvailable:
+                        filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
+                    case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                        filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
+                    case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                        filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
+                    default:
+                        print("⚠️ Filtro non disponibile o non riconosciuto: \(filterName)")
+                        break
+                    }
                 }
                 
-                // Aggiorna l'UI quando il filtro è pronto (ma l'indicatore continua)
+                // Aggiorna l'UI quando il filtro è pronto
                 DispatchQueue.main.async {
                     if let result = filteredImage {
                         self.filteredImage = result

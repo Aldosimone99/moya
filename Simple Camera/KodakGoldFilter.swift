@@ -2,69 +2,112 @@ import UIKit
 import CoreImage
 
 class KodakGoldFilter {
-    
-    // Singleton accessor
     static let shared = KodakGoldFilter()
     
-    // CUBE file name (make sure this matches your actual file name without extension)
-    private let cubeFileName = "KodakGold200"
+    private var cubeFilter: CIFilter?
+    private var _isCUBEFileAvailable: Bool?
     
-    // Check if the CUBE file exists in the bundle
     var isCUBEFileAvailable: Bool {
-        Bundle.main.url(forResource: cubeFileName, withExtension: "cube") != nil
+        if let cached = _isCUBEFileAvailable {
+            return cached
+        }
+        
+        // Carica e cache il risultato
+        _isCUBEFileAvailable = loadCUBEFilter() != nil
+        return _isCUBEFileAvailable ?? false
+    }
+    
+    private func loadCUBEFilter() -> CIFilter? {
+        if let cached = cubeFilter {
+            return cached
+        }
+        
+        // Debug più dettagliato per trovare il problema
+        print("🔍 Cercando file CUBE per KodakGold200...")
+        print("📁 Bundle main path: \(Bundle.main.bundlePath)")
+        
+        // Lista tutti i file .cube nel bundle per debug
+        if let bundleContents = try? FileManager.default.contentsOfDirectory(atPath: Bundle.main.bundlePath) {
+            let cubeFiles = bundleContents.filter { $0.contains(".cube") }
+            print("📋 File .cube trovati nel bundle: \(cubeFiles)")
+        }
+        
+        guard let cubeURL = Bundle.main.url(forResource: "KodakGold200", withExtension: "cube") else {
+            print("❌ File KodakGold200.cube non trovato nel bundle")
+            
+            // Prova anche con percorsi alternativi
+            let alternativeNames = ["kodak_gold_200", "KodakGold", "kodakgold200"]
+            for altName in alternativeNames {
+                if let altURL = Bundle.main.url(forResource: altName, withExtension: "cube") {
+                    print("✅ Trovato file alternativo: \(altName).cube")
+                    return loadCUBEFromURL(altURL)
+                }
+            }
+            
+            return nil
+        }
+        
+        print("✅ File KodakGold200.cube trovato: \(cubeURL.path)")
+        return loadCUBEFromURL(cubeURL)
+    }
+    
+    // Nuovo metodo helper per caricare il filtro da URL
+    private func loadCUBEFromURL(_ cubeURL: URL) -> CIFilter? {
+        do {
+            let cubeData = try Data(contentsOf: cubeURL)
+            print("📊 Dimensione file CUBE: \(cubeData.count) bytes")
+            
+            // Parse the CUBE file instead of using raw data
+            guard let (parsedData, dimension) = parseCUBEFile(fileData: cubeData) else {
+                print("❌ Errore nel parsing del file CUBE")
+                return nil
+            }
+            
+            let filter = CIFilter(name: "CIColorCube")
+            filter?.setValue(parsedData, forKey: "inputCubeData")
+            filter?.setValue(dimension, forKey: "inputCubeDimension")
+            
+            // Cache il filtro
+            cubeFilter = filter
+            print("✅ Filtro KodakGold200 caricato e cached con successo")
+            return filter
+        } catch {
+            print("❌ Errore nel caricamento del file CUBE: \(error)")
+            return nil
+        }
     }
     
     // Apply the KodakGold filter using CUBE file
     func applyKodakGold(to image: UIImage) -> UIImage? {
-        // Create CIImage from UIImage
-        guard let ciImage = CIImage(image: image) else {
-            print("❌ KodakGold: Failed to create CIImage from input image")
+        print("🎞️ Tentativo di applicare KodakGold200 a immagine")
+        
+        guard let filter = loadCUBEFilter() else {
+            print("❌ Impossibile caricare il filtro KodakGold200")
             return nil
         }
         
-        // Check if the CUBE file exists
-        guard let cubeURL = Bundle.main.url(forResource: cubeFileName, withExtension: "cube") else {
-            print("❌ KodakGold: CUBE file not found in bundle")
+        guard let cgImage = image.cgImage else {
+            print("❌ Impossibile ottenere cgImage dall'UIImage")
             return nil
         }
         
-        // Apply the ColorCube filter with the CUBE file
-        guard let filter = CIFilter(name: "CIColorCubeWithColorSpace") else {
-            print("❌ KodakGold: CIColorCubeWithColorSpace filter not available")
+        let ciImage = CIImage(cgImage: cgImage)
+        filter.setValue(ciImage, forKey: kCIInputImageKey)
+        
+        guard let outputImage = filter.outputImage else {
+            print("❌ Filtro KodakGold200 non ha prodotto output")
             return nil
         }
         
-        do {
-            // Read the CUBE data
-            let cubeData = try Data(contentsOf: cubeURL)
-            
-            // Parse the CUBE file to extract dimensions and data
-            if let (cubeData, cubeDimension) = parseCUBEFile(fileData: cubeData) {
-                // Set filter parameters
-                filter.setValue(ciImage, forKey: kCIInputImageKey)
-                filter.setValue(cubeData, forKey: "inputCubeData")
-                filter.setValue(cubeDimension, forKey: "inputCubeDimension")
-                
-                // Optional: set color space
-                // filter.setValue(NSNull(), forKey: "inputColorSpace") // Uses working color space
-                
-                // Apply the filter
-                if let outputImage = filter.outputImage {
-                    // Create context and render to CGImage
-                    let context = CIContext(options: nil)
-                    if let cgImage = context.createCGImage(outputImage, from: outputImage.extent) {
-                        // Create UIImage with the same orientation as the original
-                        let filteredImage = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-                        print("✅ KodakGold: Successfully applied CUBE filter")
-                        return filteredImage
-                    }
-                }
-            }
-        } catch {
-            print("❌ KodakGold: Error reading CUBE file: \(error.localizedDescription)")
+        let context = CIContext()
+        guard let resultCGImage = context.createCGImage(outputImage, from: outputImage.extent) else {
+            print("❌ Impossibile creare CGImage dal risultato del filtro")
+            return nil
         }
         
-        return nil
+        let resultImage = UIImage(cgImage: resultCGImage)
+        print("✅ Filtro KodakGold200 applicato con successo")
+        return resultImage
     }
     
     // Parse the CUBE file format

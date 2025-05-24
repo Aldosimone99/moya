@@ -225,6 +225,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private var previewImageView: UIImageView?
     private var previewBackground: UIView?
     
+    // Aggiungi proprietà per il precaricamento filtri
+    private var filtersPreloadingQueue = DispatchQueue(label: "com.simplecamera.filtersPreloading", qos: .utility)
+    private var filtersPreloaded = false
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         loadSavedImages()
@@ -232,6 +236,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         setupTabBar()
         setupCollectionView()
         setupLongPressGesture() // Aggiungiamo il riconoscitore di pressione lunga
+        
+        // Avvia il precaricamento dei filtri in background
+        preloadFiltersInBackground()
     }
     
     private func setupUI() {
@@ -1105,6 +1112,74 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         let filePath = originalImagesDirectory.appendingPathComponent("\(identifier).jpg")
         
         return fileManager.fileExists(atPath: filePath.path)
+    }
+    
+    // MARK: - Filter Preloading
+    
+    private func preloadFiltersInBackground() {
+        guard !filtersPreloaded else { return }
+        
+        print("🚀 Avvio precaricamento filtri...")
+        
+        filtersPreloadingQueue.async { [weak self] in
+            guard let self = self else { return }
+            
+            // Precarica tutti i filtri disponibili
+            let startTime = CFAbsoluteTimeGetCurrent()
+            
+            var preloadedCount = 0
+            let totalFilters = 8
+            
+            // Precarica ogni filtro individualmente
+            if KodakGoldFilter.shared.isCUBEFileAvailable {
+                preloadedCount += 1
+                print("✅ Filtro KodakGold200 precaricato")
+            }
+            
+            if KodakPortra400Filter.shared.isCUBEFileAvailable {
+                preloadedCount += 1
+                print("✅ Filtro KodakPortra400 precaricato")
+            }
+            
+            if KodakPortra800Filter.shared.isCUBEFileAvailable {
+                preloadedCount += 1
+                print("✅ Filtro KodakPortra800 precaricato")
+            }
+            
+            if KodakEktarFilter.shared.isCUBEFileAvailable {
+                preloadedCount += 1
+                print("✅ Filtro KodakEktar precaricato")
+            }
+            
+            if IlfordHP5Filter.shared.isCUBEFileAvailable {
+                preloadedCount += 1
+                print("✅ Filtro Ilford HP5 precaricato")
+            }
+            
+            if LomoChrome92Filter.shared.isCUBEFileAvailable {
+                preloadedCount += 1
+                print("✅ Filtro LomoChrome 92 precaricato")
+            }
+            
+            if FujiVelviaFilter.shared.isCUBEFileAvailable {
+                preloadedCount += 1
+                print("✅ Filtro Fuji Velvia precaricato")
+            }
+            
+            if CineStill800TFilter.shared.isCUBEFileAvailable {
+                preloadedCount += 1
+                print("✅ Filtro CineStill800T precaricato")
+            }
+            
+            let endTime = CFAbsoluteTimeGetCurrent()
+            let timeElapsed = endTime - startTime
+            
+            print("🎯 Precaricamento completato: \(preloadedCount)/\(totalFilters) filtri in \(String(format: "%.2f", timeElapsed))s")
+            
+            DispatchQueue.main.async {
+                self.filtersPreloaded = true
+            }
+        }
     }
     
     // MARK: - Helper Methods
