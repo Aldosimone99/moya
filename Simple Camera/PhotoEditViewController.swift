@@ -85,6 +85,10 @@ class PhotoEditViewController: UIViewController {
     private var minimumZoomScale: CGFloat = 1.0
     private var maximumZoomScale: CGFloat = 5.0 // L'utente può ingrandire fino a 5 volte
     
+    // Aggiungi proprietà per gestire il caricamento
+    private var isLoadingFilters = false
+    private var filtersLoadingIndicator: UIView!
+    
     // MARK: - Initialization
     
     init(image: UIImage) {
@@ -525,6 +529,7 @@ class PhotoEditViewController: UIViewController {
     private func updateUIForCurrentMode() {
         // Nascondi tutti i controlli specifici
         filtersBarController?.view.isHidden = true
+        hideFiltersLoadingIndicator()
         
         // Update the appearance of mode buttons
         for (index, button) in modeButtons.enumerated() {
@@ -542,75 +547,130 @@ class PhotoEditViewController: UIViewController {
         // Mostra i controlli appropriati per la modalità corrente
         switch currentEditMode {
         case .filters:
-            filtersBarController?.view.isHidden = false
+            // Se la barra filtri non esiste ancora, caricala
+            if filtersBarController == nil && !isLoadingFilters {
+                showFiltersLoadingIndicator()
+                loadFiltersAsync()
+            } else if let filtersBar = filtersBarController {
+                // Se esiste già, mostrala semplicemente
+                filtersBar.view.isHidden = false
+            }
         case .tools:
             break
         }
     }
     
-    // MARK: - Filters Mode
+    // Nuovo metodo per mostrare l'indicatore di caricamento filtri
+    private func showFiltersLoadingIndicator() {
+        guard filtersLoadingIndicator == nil else { return }
+        
+        let containerView = UIView()
+        containerView.backgroundColor = UIColor.clear
+        containerView.translatesAutoresizingMaskIntoConstraints = false
+        
+        let activityIndicator = UIActivityIndicatorView(style: .medium)
+        activityIndicator.color = MOYAColors.uiElements
+        activityIndicator.startAnimating()
+        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
+        
+        let loadingLabel = UILabel()
+        loadingLabel.text = "Caricamento filtri..."
+        loadingLabel.textColor = MOYAColors.uiElements
+        loadingLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        loadingLabel.textAlignment = .center
+        loadingLabel.translatesAutoresizingMaskIntoConstraints = false
+        
+        containerView.addSubview(activityIndicator)
+        containerView.addSubview(loadingLabel)
+        view.addSubview(containerView)
+        
+        NSLayoutConstraint.activate([
+            containerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            containerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            containerView.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -10),
+            containerView.heightAnchor.constraint(equalToConstant: 90),
+            
+            activityIndicator.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
+            activityIndicator.centerYAnchor.constraint(equalTo: containerView.centerYAnchor, constant: -10),
+            
+            loadingLabel.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
+            loadingLabel.topAnchor.constraint(equalTo: activityIndicator.bottomAnchor, constant: 8)
+        ])
+        
+        filtersLoadingIndicator = containerView
+    }
     
-    private func setupFiltersBar() {
-        // Usa solo filtri disponibili (no XMP)
-        let availableFiltersNoXMP = [
-            "Nessun filtro", 
-            "KodakGold200", 
-            "KodakPortra400", 
-            "KodakPortra800", 
-            "KodakEktar", 
-            "Ilford HP5", 
-            "LomoChrome 92", 
-            "Fuji Velvia", 
-            "CineStill800T"
-        ]
+    // Nuovo metodo per caricare i filtri in modo asincrono
+    private func loadFiltersAsync() {
+        guard !isLoadingFilters else { return }
+        isLoadingFilters = true
         
-        // DEBUG: Verifica disponibilità dei filtri CUBE
-        print("🧪 DEBUG disponibilità filtri:")
-        print("- KodakGold200: \(KodakGoldFilter.shared.isCUBEFileAvailable)")
-        print("- KodakPortra400: \(KodakPortra400Filter.shared.isCUBEFileAvailable)")
-        print("- KodakPortra800: \(KodakPortra800Filter.shared.isCUBEFileAvailable)")
-        print("- Kodak Ektar: \(KodakEktarFilter.shared.isCUBEFileAvailable)")
-        print("- Ilford HP5: \(IlfordHP5Filter.shared.isCUBEFileAvailable)")
-        print("- CineStill800T: \(CineStill800TFilter.shared.isCUBEFileAvailable)")
-        
-        // Crea anteprime per la barra filtri con miniature e filtri applicati
-        let thumbnail = originalImage.resized(to: thumbnailSize)
-        let filterPreviews: [UIImage] = availableFiltersNoXMP.map { filterName in
-            switch filterName {
-            case "Nessun filtro":
-                return thumbnail
-            case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
-                return KodakGoldFilter.shared.applyKodakGold(to: thumbnail) ?? thumbnail
-            case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                return KodakPortra400Filter.shared.applyKodakPortra400(to: thumbnail) ?? thumbnail
-            case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                return KodakPortra800Filter.shared.applyKodakPortra800(to: thumbnail) ?? thumbnail
-            case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                return KodakEktarFilter.shared.applyKodakEktar(to: thumbnail) ?? thumbnail
-            case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
-                return IlfordHP5Filter.shared.applyIlfordHP5(to: thumbnail) ?? thumbnail
-            case "LomoChrome 92":
-                // al momento mostra la miniatura; se hai un LomoChrome92Filter puoi usarlo qui
-                return thumbnail
-            case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
-                return FujiVelviaFilter.shared.applyFujiVelvia(to: thumbnail) ?? thumbnail
-            case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
-                return CineStill800TFilter.shared.applyCineStill800T(to: thumbnail) ?? thumbnail
-            default:
-                return thumbnail
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            
+            let availableFiltersNoXMP = [
+                "Nessun filtro", 
+                "KodakGold200", 
+                "KodakPortra400", 
+                "KodakPortra800", 
+                "KodakEktar", 
+                "Ilford HP5", 
+                "LomoChrome 92", 
+                "Fuji Velvia", 
+                "CineStill800T"
+            ]
+            
+            // Crea anteprime per la barra filtri con miniature e filtri applicati
+            let thumbnail = self.originalImage.resized(to: self.thumbnailSize)
+            let filterPreviews: [UIImage] = availableFiltersNoXMP.map { filterName in
+                switch filterName {
+                case "Nessun filtro":
+                    return thumbnail
+                case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                    return KodakGoldFilter.shared.applyKodakGold(to: thumbnail) ?? thumbnail
+                case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                    return KodakPortra400Filter.shared.applyKodakPortra400(to: thumbnail) ?? thumbnail
+                case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                    return KodakPortra800Filter.shared.applyKodakPortra800(to: thumbnail) ?? thumbnail
+                case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                    return KodakEktarFilter.shared.applyKodakEktar(to: thumbnail) ?? thumbnail
+                case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                    return IlfordHP5Filter.shared.applyIlfordHP5(to: thumbnail) ?? thumbnail
+                case "LomoChrome 92" where LomoChrome92Filter.shared.isCUBEFileAvailable:
+                    return LomoChrome92Filter.shared.applyLomoChrome92(to: thumbnail) ?? thumbnail
+                case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                    return FujiVelviaFilter.shared.applyFujiVelvia(to: thumbnail) ?? thumbnail
+                case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                    return CineStill800TFilter.shared.applyCineStill800T(to: thumbnail) ?? thumbnail
+                default:
+                    return thumbnail
+                }
+            }
+            
+            DispatchQueue.main.async {
+                self.setupFiltersBarWithPreviews(availableFiltersNoXMP, filterPreviews)
+                self.hideFiltersLoadingIndicator()
+                self.isLoadingFilters = false
             }
         }
-        
-        // Crea la vista SwiftUI per la barra dei filtri
+    }
+    
+    // Nuovo metodo per nascondere l'indicatore di caricamento filtri
+    private func hideFiltersLoadingIndicator() {
+        filtersLoadingIndicator?.removeFromSuperview()
+        filtersLoadingIndicator = nil
+    }
+    
+    // Nuovo metodo separato per configurare la barra filtri con anteprime pre-generate
+    private func setupFiltersBarWithPreviews(_ filters: [String], _ previews: [UIImage]) {
         let filtersBarView = FiltersBarView(
-            filters: availableFiltersNoXMP,
+            filters: filters,
             abbreviations: filtersManager.filterAbbreviations,
-            filterPreviews: filterPreviews,
+            filterPreviews: previews,
             selectedIndex: Binding<Int>(
                 get: { self.selectedFilterIndex },
                 set: { 
                     self.selectedFilterIndex = $0
-                    // CORREZIONE: Assicurati che la selezione sia visivamente aggiornata
                     self.updateFilterSelection($0)
                 }
             ),
@@ -618,14 +678,22 @@ class PhotoEditViewController: UIViewController {
                 self?.applyFilter(at: index)
             }
         )
-        // ▶️ hosting controller tipizzato, senza AnyView e .id()
+        
         let hostingController = UIHostingController(rootView: filtersBarView)
+        
+        // Rimuovi il vecchio controller se esiste
+        if let oldController = filtersBarController {
+            oldController.willMove(toParent: nil)
+            oldController.view.removeFromSuperview()
+            oldController.removeFromParent()
+        }
+        
         filtersBarController = hostingController
         
-        // Configura l'hosting controller - assicurati che sia correttamente nascosto
+        // Configura il nuovo controller
         hostingController.view.backgroundColor = UIColor.clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.isHidden = true // Nascosto esplicitamente
+        hostingController.view.isHidden = false
         
         // Aggiungi alla gerarchia delle view
         addChild(hostingController)
@@ -636,12 +704,99 @@ class PhotoEditViewController: UIViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -10), // Ridotto da -20 a -10
-            hostingController.view.heightAnchor.constraint(equalToConstant: 90) // Ridotto da 100 a 90
+            hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -10),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 90)
         ])
+        
+        print("✅ Barra filtri configurata e visibile")
     }
     
+    // Modifica il metodo setupFiltersBar esistente per essere più leggero
+    private func setupFiltersBar() {
+        // Non fare nulla qui inizialmente - i filtri verranno caricati quando necessario
+        print("🧪 DEBUG disponibilità filtri:")
+        print("- KodakGold200: \(KodakGoldFilter.shared.isCUBEFileAvailable)")
+        print("- KodakPortra400: \(KodakPortra400Filter.shared.isCUBEFileAvailable)")
+        print("- KodakPortra800: \(KodakPortra800Filter.shared.isCUBEFileAvailable)")
+        print("- Kodak Ektar: \(KodakEktarFilter.shared.isCUBEFileAvailable)")
+        print("- Ilford HP5: \(IlfordHP5Filter.shared.isCUBEFileAvailable)")
+        print("- CineStill800T: \(CineStill800TFilter.shared.isCUBEFileAvailable)")
+    }
+    
+    // MARK: - Filters Mode
+    
     // MARK: - Filter Generation and Application
+    
+    // Versione ottimizzata dell'indicatore per apparizione immediata
+    private func showFilterApplicationIndicator() -> UIView {
+        // Rimuovi eventuali indicatori esistenti
+        view.subviews.forEach { subview in
+            if subview.tag == 999 {
+                subview.removeFromSuperview()
+            }
+        }
+        
+        // Container con sfondo semitrasparente elegante
+        let containerView = UIView()
+        containerView.frame = self.view.bounds
+        containerView.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        containerView.tag = 999
+        containerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        
+        // Contenuto con design coerente con l'app
+        let contentView = UIView()
+        contentView.backgroundColor = MOYAColors.texture
+        contentView.layer.cornerRadius = 20
+        contentView.layer.shadowColor = UIColor.black.cgColor
+        contentView.layer.shadowOpacity = 0.3
+        contentView.layer.shadowOffset = CGSize(width: 0, height: 2)
+        contentView.layer.shadowRadius = 8
+        
+        let activityIndicator = UIActivityIndicatorView(style: .large)
+        activityIndicator.color = MOYAColors.uiElements
+        activityIndicator.startAnimating()
+        
+        let loadingLabel = UILabel()
+        loadingLabel.text = "Applicazione filtro..."
+        loadingLabel.textColor = MOYAColors.uiElements
+        loadingLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        loadingLabel.textAlignment = .center
+        loadingLabel.numberOfLines = 0
+        
+        // Dimensioni e posizionamento ottimizzati
+        let contentWidth: CGFloat = 220
+        let contentHeight: CGFloat = 100
+        let contentX = (view.bounds.width - contentWidth) / 2
+        let contentY = (view.bounds.height - contentHeight) / 2
+        
+        contentView.frame = CGRect(x: contentX, y: contentY, width: contentWidth, height: contentHeight)
+        
+        let indicatorSize: CGFloat = 40
+        let indicatorX = (contentWidth - indicatorSize) / 2
+        let indicatorY: CGFloat = 20
+        activityIndicator.frame = CGRect(x: indicatorX, y: indicatorY, width: indicatorSize, height: indicatorSize)
+        
+        let labelX: CGFloat = 12
+        let labelY = indicatorY + indicatorSize + 8
+        let labelWidth = contentWidth - (labelX * 2)
+        let labelHeight: CGFloat = 20
+        loadingLabel.frame = CGRect(x: labelX, y: labelY, width: labelWidth, height: labelHeight)
+        
+        // Assembla la gerarchia
+        contentView.addSubview(activityIndicator)
+        contentView.addSubview(loadingLabel)
+        containerView.addSubview(contentView)
+        
+        // Aggiungi alla view principale
+        self.view.addSubview(containerView)
+        self.view.bringSubviewToFront(containerView)
+        
+        // Mostra IMMEDIATAMENTE senza animazione per essere più responsivo
+        contentView.alpha = 1
+        contentView.transform = CGAffineTransform.identity
+        
+        return containerView
+    }
     
     private func applyFilter(at index: Int) {
         selectedFilterIndex = index
@@ -666,217 +821,82 @@ class PhotoEditViewController: UIViewController {
         let filterName = availableFiltersNoXMP[index]
         print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
         
+        // Mostra IMMEDIATAMENTE l'indicatore
+        let loadingView = showFilterApplicationIndicator()
+        
+        // Tempo fisso per TUTTI i filtri - aumentato a 2 secondi
+        let displayDuration: TimeInterval = 2.0
+        
+        // Avvia timer che nasconderà l'indicatore dopo il tempo fisso
+        let hideTimer = DispatchWorkItem {
+            UIView.animate(withDuration: 0.3, animations: {
+                loadingView.alpha = 0
+            }, completion: { _ in
+                loadingView.removeFromSuperview()
+                let generator = UIImpactFeedbackGenerator(style: filterName == "Nessun filtro" ? .light : .medium)
+                generator.impactOccurred()
+            })
+        }
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + displayDuration, execute: hideTimer)
+        
         if filterName == "Nessun filtro" {
             print("🔄 Ripristino immagine originale senza filtri")
-            currentImage = originalImage
-            imageView.image = originalImage
-            self.filteredImage = nil
             
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
-        } else if filterName == "KodakGold200" && KodakGoldFilter.shared.isCUBEFileAvailable {
-            let loadingView = showLoadingIndicator()
-            print("🔄 Applicando KodakGold200 all'immagine originale")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else {
-                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
-                    return
-                }
-                
-                if let filteredImage = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage) {
-                    DispatchQueue.main.async {
-                        self.filteredImage = filteredImage
-                        self.currentImage = filteredImage
-                        self.imageView.image = filteredImage
-                        loadingView.removeFromSuperview()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        print("✅ Filtro KodakGold200 applicato con successo")
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro")
-                    }
-                }
-            }
-        } else if filterName == "KodakPortra400" && KodakPortra400Filter.shared.isCUBEFileAvailable {
-            let loadingView = showLoadingIndicator()
-            print("🔄 Applicando KodakPortra400 all'immagine originale")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else {
-                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
-                    return
-                }
-                
-                if let filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage) {
-                    DispatchQueue.main.async {
-                        self.filteredImage = filteredImage
-                        self.currentImage = filteredImage
-                        self.imageView.image = filteredImage
-                        loadingView.removeFromSuperview()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        print("✅ Filtro KodakPortra400 applicato con successo")
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro")
-                    }
-                }
-            }
-        } else if filterName == "KodakPortra800" && KodakPortra800Filter.shared.isCUBEFileAvailable {
-            let loadingView = showLoadingIndicator()
-            print("🔄 Applicando KodakPortra800 all'immagine originale")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else {
-                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
-                    return
-                }
-                
-                if let filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage) {
-                    DispatchQueue.main.async {
-                        self.filteredImage = filteredImage
-                        self.currentImage = filteredImage
-                        self.imageView.image = filteredImage
-                        loadingView.removeFromSuperview()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        print("✅ Filtro KodakPortra800 applicato con successo")
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro")
-                    }
-                }
-            }
-        } else if filterName == "KodakEktar" && KodakEktarFilter.shared.isCUBEFileAvailable {
-            let loadingView = showLoadingIndicator()
-            print("🔄 Applicando KodakEktar all'immagine originale")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else {
-                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
-                    return
-                }
-                
-                if let filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage) {
-                    DispatchQueue.main.async {
-                        self.filteredImage = filteredImage
-                        self.currentImage = filteredImage
-                        self.imageView.image = filteredImage
-                        loadingView.removeFromSuperview()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        print("✅ Filtro KodakEktar applicato con successo")
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro")
-                    }
-                }
-            }
-        } else if filterName == "Ilford HP5" && IlfordHP5Filter.shared.isCUBEFileAvailable {
-            let loadingView = showLoadingIndicator()
-            print("🔄 Applicando Ilford HP5 all'immagine originale")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else {
-                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
-                    return
-                }
-                
-                if let filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage) {
-                    DispatchQueue.main.async {
-                        self.filteredImage = filteredImage
-                        self.currentImage = filteredImage
-                        self.imageView.image = filteredImage
-                        loadingView.removeFromSuperview()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        print("✅ Filtro Ilford HP5 applicato con successo")
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro")
-                    }
-                }
-            }
-        } else if filterName == "LomoChrome 92" && LomoChrome92Filter.shared.isCUBEFileAvailable {
-            let loadingView = showLoadingIndicator()
-            print("🔄 Applicando LomoChrome 92 all'immagine originale")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else {
-                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
-                    return
-                }
-                
-                if let filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage) {
-                    DispatchQueue.main.async {
-                        self.filteredImage = filteredImage
-                        self.currentImage = filteredImage
-                        self.imageView.image = filteredImage
-                        loadingView.removeFromSuperview()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        print("✅ Filtro LomoChrome 92 applicato con successo")
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro")
-                    }
-                }
-            }
-        } else if filterName == "Fuji Velvia" && FujiVelviaFilter.shared.isCUBEFileAvailable {
-            let loadingView = showLoadingIndicator()
-            print("🔄 Applicando Fuji Velvia all'immagine originale")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else {
-                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
-                    return
-                }
-                
-                if let filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage) {
-                    DispatchQueue.main.async {
-                        self.filteredImage = filteredImage
-                        self.currentImage = filteredImage
-                        self.imageView.image = filteredImage
-                        loadingView.removeFromSuperview()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        print("✅ Filtro Fuji Velvia applicato con successo")
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro")
-                    }
-                }
-            }
-        } else if filterName == "CineStill800T" && CineStill800TFilter.shared.isCUBEFileAvailable {
-            let loadingView = showLoadingIndicator()
-            print("🔄 Applicando CineStill800T all'immagine originale")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else {
-                    DispatchQueue.main.async { loadingView.removeFromSuperview() }
-                    return
-                }
-                
-                if let filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage) {
-                    DispatchQueue.main.async {
-                        self.filteredImage = filteredImage
-                        self.currentImage = filteredImage
-                        self.imageView.image = filteredImage
-                        loadingView.removeFromSuperview()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        print("✅ Filtro CineStill800T applicato con successo")
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        loadingView.removeFromSuperview()
-                        self.showToast(message: "Impossibile applicare il filtro")
-                    }
-                }
+            // Applica l'immagine SUBITO ma l'indicatore rimane visibile per il tempo fisso
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                self.currentImage = self.originalImage
+                self.imageView.image = self.originalImage
+                self.filteredImage = nil
             }
         } else {
-            showToast(message: "Filtro \(filterName) non disponibile")
-            return
+            // Applica il filtro in background
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else {
+                    return
+                }
+                
+                var filteredImage: UIImage?
+                
+                // Applica il filtro
+                switch filterName {
+                case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                    filteredImage = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
+                case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                    filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
+                case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                    filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
+                case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                    filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
+                case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                    filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
+                case "LomoChrome 92" where LomoChrome92Filter.shared.isCUBEFileAvailable:
+                    filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
+                case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                    filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
+                case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                    filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
+                default:
+                    print("⚠️ Filtro non disponibile o non riconosciuto: \(filterName)")
+                    break
+                }
+                
+                // Aggiorna l'UI quando il filtro è pronto (ma l'indicatore continua)
+                DispatchQueue.main.async {
+                    if let result = filteredImage {
+                        self.filteredImage = result
+                        self.currentImage = result
+                        self.imageView.image = result
+                        print("✅ Filtro \(filterName) applicato con successo")
+                    } else {
+                        // Se il filtro non è disponibile, ripristina l'originale
+                        self.currentImage = self.originalImage
+                        self.imageView.image = self.originalImage
+                        self.filteredImage = nil
+                        self.showToast(message: "Filtro \(filterName) non disponibile")
+                    }
+                }
+            }
         }
         
         updateFilterSelection(index)
@@ -961,7 +981,7 @@ class PhotoEditViewController: UIViewController {
     }
     
     @objc private func applyButtonTapped() {
-        // Mostra indicatore di caricamento,
+        // Mostra indicatore di caricamento
         let loadingIndicator = showLoadingIndicator()
         
         // Crea una copia dell'immagine per evitare problemi di riferimento
