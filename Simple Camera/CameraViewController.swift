@@ -87,6 +87,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var currentZoomIndex: Int = 0
     var zoomButtons: [UIButton] = [] // Array di bottoni zoom (0.5x, 1x, 2x, 5x)
     var zoomSwitchButton: UIButton? // Questo verrà rimosso, mantenuto per compatibilità
+    var mainZoomButton: UIButton? // Nuovo bottone principale per il cambio telecamere
 
     var isFrontCamera = false // Flag per tenere traccia della fotocamera attuale
 
@@ -308,12 +309,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(switchButton)
         
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
-        let zoomButtonsHeight: CGFloat = 30
+        let zoomButtonsHeight: CGFloat = 50 // Aumentato per il bottone singolo
         let zoomButtonsSpacing: CGFloat = 20
         let zoomButtonsY = view.bounds.height - buttonDiameter - 40 - zoomButtonsHeight - 30
         
-        // Creare i bottoni di zoom con stile MOYA
-        createZoomButtons(y: zoomButtonsY, spacing: zoomButtonsSpacing, height: zoomButtonsHeight)
+        // Creare il bottone di zoom singolo con stile MOYA
+        createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
 
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
         if startWithFilmFilter {
@@ -465,14 +466,13 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             print("⚠️ Error setting up camera: \(error)")
         }
 
-        // Aggiorna il layout dei bottoni di zoom 
+        // Aggiorna il layout del bottone di zoom 
         DispatchQueue.main.async {
-            // Aggiorna i bottoni di zoom in base alle camere disponibili
-            let zoomButtonsHeight: CGFloat = 30
-            let zoomButtonsSpacing: CGFloat = 20
+            // Aggiorna il bottone di zoom in base alle camere disponibili
+            let zoomButtonsHeight: CGFloat = 50
             let captureButtonHeight: CGFloat = 80 // La dimensione del bottone scatta
             let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 40 - zoomButtonsHeight - 30
-            self.createZoomButtons(y: zoomButtonsY, spacing: zoomButtonsSpacing, height: zoomButtonsHeight)
+            self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
         }
     }
     
@@ -841,18 +841,16 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         filtersBarHostingController?.view.isHidden = false
         view.bringSubviewToFront(filtersBarHostingController!.view)
         
-        // Nascondi i bottoni zoom quando la barra filtri è visibile
-        for button in zoomButtons {
-            button.isHidden = true
-        }
+        // Nascondi il bottone zoom quando la barra filtri è visibile
+        mainZoomButton?.isHidden = true
     }
 
     @objc func hideFilterBar() {
         filtersBarHostingController?.view.isHidden = true
         
-        // Mostra di nuovo i bottoni zoom quando la barra filtri è nascosta
-        for button in zoomButtons {
-            button.isHidden = false
+        // Mostra di nuovo il bottone zoom quando la barra filtri è nascosta
+        if !isFrontCamera || availableZoomFactors.count > 1 {
+            mainZoomButton?.isHidden = false
         }
     }
 
@@ -874,83 +872,13 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             self.setupCamera()
             
             // Aggiorna i bottoni di zoom
-            let zoomButtonsHeight: CGFloat = 30
-            let zoomButtonsSpacing: CGFloat = 20
+            let zoomButtonsHeight: CGFloat = 50
             let captureButtonHeight: CGFloat = 80
             let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 40 - zoomButtonsHeight - 30
-            self.createZoomButtons(y: zoomButtonsY, spacing: zoomButtonsSpacing, height: zoomButtonsHeight)
+            self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
         }
     }
 
-    // Nuovo metodo per creare i bottoni zoom in stile MOYA
-    private func createZoomButtons(y: CGFloat, spacing: CGFloat, height: CGFloat) {
-        // Rimuovi eventuali bottoni esistenti
-        for button in zoomButtons {
-            button.removeFromSuperview()
-        }
-        zoomButtons.removeAll()
-        
-        // Zoom supportati con aggiunta di 1.5× (35 mm)
-        var availableZooms: [CGFloat] = [1.0] // 1× sempre
-        if !isFrontCamera {
-            let cameraTypes = availableCameras.map { $0.deviceType }
-            if cameraTypes.contains(.builtInUltraWideCamera) {
-                availableZooms.append(0.5)    // ultra-wide
-            }
-            // 1.5× per simulare 35 mm se supportato
-            if let device = backCamera, device.activeFormat.videoMaxZoomFactor >= 1.5 {
-                availableZooms.append(1.5)
-            }
-            if cameraTypes.contains(.builtInTelephotoCamera) {
-                availableZooms.append(5.0)    // telephoto
-            }
-            availableZooms = Array(Set(availableZooms)).sorted()
-        }
-        
-        // Aggiorna l'array delle zoom disponibili
-        availableZoomFactors = availableZooms
-        
-        // Se siamo in camera frontale, mostriamo solo 1x
-        if isFrontCamera {
-            availableZoomFactors = [1.0]
-            currentZoomIndex = 0
-        }
-        
-        // Calcola la larghezza totale dei bottoni
-        let totalButtons = availableZoomFactors.count
-        let buttonWidth: CGFloat = 52
-        let totalWidth = CGFloat(totalButtons) * buttonWidth + CGFloat(totalButtons - 1) * spacing
-        let startX = (view.bounds.width - totalWidth) / 2
-        
-        // Crea un bottone per ogni zoom disponibile con stile MOYA
-        for (index, zoom) in availableZoomFactors.enumerated() {
-            let button = UIButton(type: .system)
-            let x = startX + CGFloat(index) * (buttonWidth + spacing)
-            button.frame = CGRect(x: x, y: y, width: buttonWidth, height: height)
-            
-            // Stile del bottone MOYA
-            button.backgroundColor = (index == currentZoomIndex) ? MOYAColors.uiElements : UIColor.black.withAlphaComponent(0.6)
-            button.layer.cornerRadius = height / 2
-            let title = (zoom == 1.5) ? "35mm" : "\(zoom.clean)×"
-            button.setTitle(title, for: .normal)
-            button.setTitleColor((index == currentZoomIndex) ? .white : .white, for: .normal)
-            button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-            
-            // Aggiungi ombra per migliorare la visibilità
-            button.layer.shadowColor = UIColor.black.cgColor
-            button.layer.shadowOffset = CGSize(width: 0, height: 1)
-            button.layer.shadowRadius = 2
-            button.layer.shadowOpacity = 0.25
-            
-            // Aggiungi l'azione
-            button.tag = index
-            button.addTarget(self, action: #selector(zoomButtonTapped(_:)), for: .touchUpInside)
-            
-            view.addSubview(button)
-            zoomButtons.append(button)
-        }
-    }
-    
     func setZoomFactor(_ zoom: CGFloat) {
         guard let device = backCamera else { return }
         do {
@@ -978,24 +906,152 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             print("❌ Impossibile applicare zoom: \(error)")
         }
     }
-    
-    @objc func zoomButtonTapped(_ sender: UIButton) {
-        // Imposta il nuovo indice di zoom
-        let newIndex = sender.tag
-        if (newIndex != currentZoomIndex && newIndex < availableZoomFactors.count) {
-            // Aggiorna lo stile dei bottoni con colori MOYA
-            for (index, button) in zoomButtons.enumerated() {
-                if (index == newIndex) {
-                    button.backgroundColor = MOYAColors.uiElements
-                    button.setTitleColor(.white, for: .normal)
-                } else {
-                    button.backgroundColor = UIColor.black.withAlphaComponent(0.6)
-                    button.setTitleColor(.white, for: .normal)
-                }
+
+    // Nuovo metodo per creare un singolo bottone zoom circolare
+    private func createMainZoomButton(y: CGFloat, height: CGFloat) {
+        // Rimuovi eventuali bottoni esistenti
+        for button in zoomButtons {
+            button.removeFromSuperview()
+        }
+        zoomButtons.removeAll()
+        
+        // Rimuovi il bottone principale esistente se presente
+        mainZoomButton?.removeFromSuperview()
+        
+        // Zoom supportati - iniziamo sempre con 1x come prima opzione
+        var availableZooms: [CGFloat] = []
+        if !isFrontCamera {
+            let cameraTypes = availableCameras.map { $0.deviceType }
+            
+            // Ordine: 1x (wide) sempre per primo
+            availableZooms.append(1.0)
+            
+            if cameraTypes.contains(.builtInUltraWideCamera) {
+                availableZooms.append(0.5)    // ultra-wide
             }
             
-            currentZoomIndex = newIndex
-            let targetZoom = availableZoomFactors[newIndex]
+            // 1.5× per simulare 35 mm se supportato
+            if let device = backCamera, device.activeFormat.videoMaxZoomFactor >= 1.5 {
+                availableZooms.append(1.5)
+            }
+            
+            if cameraTypes.contains(.builtInTelephotoCamera) {
+                availableZooms.append(5.0)    // telephoto
+            }
+        } else {
+            availableZooms = [1.0] // Solo 1x per camera frontale
+        }
+        
+        // Aggiorna l'array delle zoom disponibili
+        availableZoomFactors = availableZooms
+        
+        // Assicurati che currentZoomIndex sia valido e inizi da 0 (1x)
+        if currentZoomIndex >= availableZoomFactors.count {
+            currentZoomIndex = 0
+        }
+        
+        // Crea il bottone principale centrato
+        let buttonSize: CGFloat = height
+        let button = UIButton(type: .system)
+        let x = (view.bounds.width - buttonSize) / 2
+        button.frame = CGRect(x: x, y: y, width: buttonSize, height: buttonSize)
+        
+        // Stile del bottone MOYA - circolare
+        button.backgroundColor = MOYAColors.uiElements
+        button.layer.cornerRadius = buttonSize / 2
+        
+        // Configurazione del testo basato sul zoom corrente
+        let currentZoom = availableZoomFactors[currentZoomIndex]
+        if currentZoom == 1.5 {
+            // Testo formattato per 35mm: "35" grande sopra e "mm" piccolo sotto
+            let attributedText = NSMutableAttributedString()
+            
+            // "35" più grande
+            let largeText = NSAttributedString(string: "35\n", attributes: [
+                .font: UIFont.systemFont(ofSize: 20, weight: .bold),
+                .foregroundColor: UIColor.white
+            ])
+            attributedText.append(largeText)
+            
+            // "mm" più piccolo
+            let smallText = NSAttributedString(string: "mm", attributes: [
+                .font: UIFont.systemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: UIColor.white
+            ])
+            attributedText.append(smallText)
+            
+            button.setAttributedTitle(attributedText, for: .normal)
+            button.titleLabel?.numberOfLines = 2
+            button.titleLabel?.textAlignment = .center
+            button.titleLabel?.lineBreakMode = .byWordWrapping
+        } else {
+            // Testo normale per altri zoom
+            let title = "\(currentZoom.clean)×"
+            button.setTitle(title, for: .normal)
+            button.setTitleColor(.white, for: .normal)
+            button.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
+            button.titleLabel?.numberOfLines = 1
+            button.titleLabel?.textAlignment = .center
+        }
+        
+        // Aggiungi ombra per migliorare la visibilità
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOffset = CGSize(width: 0, height: 2)
+        button.layer.shadowRadius = 4
+        button.layer.shadowOpacity = 0.25
+        
+        // Aggiungi l'azione per il cambio telecamera
+        button.addTarget(self, action: #selector(mainZoomButtonTapped), for: .touchUpInside)
+        
+        // Nascondi se siamo in camera frontale e c'è solo 1x
+        if isFrontCamera && availableZoomFactors.count <= 1 {
+            button.isHidden = true
+        }
+        
+        view.addSubview(button)
+        mainZoomButton = button
+    }
+    
+    @objc func mainZoomButtonTapped() {
+        // Cicla tra le telecamere disponibili
+        let nextIndex = (currentZoomIndex + 1) % availableZoomFactors.count
+        
+        if nextIndex != currentZoomIndex && nextIndex < availableZoomFactors.count {
+            currentZoomIndex = nextIndex
+            let targetZoom = availableZoomFactors[nextIndex]
+            
+            // Aggiorna il titolo del bottone con formattazione appropriata
+            if targetZoom == 1.5 {
+                // Testo formattato per 35mm: "35" grande sopra e "mm" piccolo sotto
+                let attributedText = NSMutableAttributedString()
+                
+                // "35" più grande
+                let largeText = NSAttributedString(string: "35\n", attributes: [
+                    .font: UIFont.systemFont(ofSize: 20, weight: .bold),
+                    .foregroundColor: UIColor.white
+                ])
+                attributedText.append(largeText)
+                
+                // "mm" più piccolo
+                let smallText = NSAttributedString(string: "mm", attributes: [
+                    .font: UIFont.systemFont(ofSize: 12, weight: .medium),
+                    .foregroundColor: UIColor.white
+                ])
+                attributedText.append(smallText)
+                
+                mainZoomButton?.setAttributedTitle(attributedText, for: .normal)
+                mainZoomButton?.titleLabel?.numberOfLines = 2
+                mainZoomButton?.titleLabel?.textAlignment = .center
+                mainZoomButton?.titleLabel?.lineBreakMode = .byWordWrapping
+            } else {
+                // Testo normale per altri zoom
+                let title = "\(targetZoom.clean)×"
+                mainZoomButton?.setTitle(title, for: .normal)
+                mainZoomButton?.setTitleColor(.white, for: .normal)
+                mainZoomButton?.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
+                mainZoomButton?.titleLabel?.numberOfLines = 1
+                mainZoomButton?.titleLabel?.textAlignment = .center
+            }
             
             // Per i dispositivi con più fotocamere fisiche, trova la fotocamera appropriata
             if !isFrontCamera {
