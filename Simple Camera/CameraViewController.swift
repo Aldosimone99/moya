@@ -38,65 +38,6 @@ extension UIImage {
     }
 }
 
-// MARK: - FiltersBarView for CameraViewController - Renamed to avoid conflict
-fileprivate struct CameraFiltersBarView: View {
-    let filters: [String]
-    let abbreviations: [String: String]
-    let filterPreviews: [UIImage]
-    @Binding var selectedIndex: Int
-    let onFilterSelected: (Int) -> Void
-    
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 15) {
-                ForEach(0..<filters.count, id: \.self) { index in
-                    CameraFilterItemView(
-                        name: abbreviations[filters[index]] ?? filters[index],
-                        preview: filterPreviews[index],
-                        isSelected: selectedIndex == index
-                    )
-                    .onTapGesture {
-                        selectedIndex = index
-                        onFilterSelected(index)
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
-        }
-        .frame(height: 100)
-        .background(Color(MOYAColors.uiElements).opacity(0.85))
-        .cornerRadius(15)
-    }
-}
-
-// Renamed to avoid conflict
-fileprivate struct CameraFilterItemView: View {
-    let name: String
-    let preview: UIImage
-    let isSelected: Bool
-    
-    var body: some View {
-        VStack {
-            // Miniatura del filtro con la preview effettiva
-            Image(uiImage: preview)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: 60, height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(isSelected ? Color(MOYAColors.uiElements) : Color.clear, lineWidth: 3)
-                )
-            
-            // Nome del filtro
-            Text(name)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(isSelected ? Color(MOYAColors.uiElements) : Color(MOYAColors.mainText))
-                .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-}
-
 class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
     
     // Aggiungi il delegato
@@ -163,31 +104,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Riferimento al FiltersManager
     private let filtersManager = FiltersManager.shared
-
-    // Filtri CUBE supportati
-    private let cubeFilters = [
-        "Normale",
-        "Kodak Ektar",
-        "KodakGold200",
-        "KodakPortra400",
-        "KodakPortra800",
-        "CineStill800T",
-        "Ilford HP5",
-        "LomoChrome 92",
-        "Fuji Velvia"
-    ]
-    // Mappa filtro → nome immagine in Assets.xcassets (assicurati di avere kodakektar.png, kodakgold200.png, …)
-    private let filterThumbnailNames: [String: String] = [
-        "Normale": "normal",
-        "Kodak Ektar": "KodakEktar",
-        "KodakGold200": "KodakGold200",
-        "KodakPortra400": "KodakPortra400",
-        "KodakPortra800": "KodakPortra800",
-        "CineStill800T": "CineStill800T",
-        "Ilford HP5": "IlfordHP5",
-        "LomoChrome 92": "LomoChrome92",
-        "Fuji Velvia": "FujiVelvia100"
-    ]
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -1067,7 +983,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                 }
             }
             
-            // ...resto del codice esistente...
             currentZoomIndex = newIndex
             let targetZoom = availableZoomFactors[newIndex]
             
@@ -1165,56 +1080,28 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
     }
     
-    // Nuovo metodo per configurare la barra dei filtri SwiftUI
+    // Nuovo metodo per configurare la barra dei filtri SwiftUI utilizzando FiltersBarManager
     private func setupFiltersBarSwiftUI() {
-        // usa le immagini da Assets.xcassets
-        let filterPreviews = cubeFilters.map { f -> UIImage in
-            let imgName = filterThumbnailNames[f] ?? "placeholder"
-            return UIImage(named: imgName)
-                ?? UIImage(named: "placeholder")
-                ?? UIImage()
-        }
-        // ...existing hosting setup...
-        let filtersBarView = CameraFiltersBarView(
-            filters: cubeFilters,
-            abbreviations: filtersManager.filterAbbreviations,
-            filterPreviews: filterPreviews,
+        filtersBarHostingController = FiltersBarManager.shared.setupFiltersBarHostingController(
+            in: self,
             selectedIndex: Binding(
                 get: { self.selectedFilterIndex },
                 set: { self.selectedFilterIndex = $0 }
             ),
             onFilterSelected: { [weak self] idx in self?.applyFilter(at: idx) }
         )
-        // ...existing constraints...
-        // Crea l'hosting controller per la vista SwiftUI
-        let hostingController = UIHostingController(rootView: AnyView(filtersBarView))
-        filtersBarHostingController = hostingController
         
-        // Configura l'hosting controller
-        hostingController.view.backgroundColor = .clear
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.isHidden = true  // Nascondi inizialmente la barra
-        
-        // Aggiungi alla gerarchia delle view
-        addChild(hostingController)
-        // inserisci la barra filtri sopra la preview
-        view.insertSubview(hostingController.view, aboveSubview: cameraView)
-        // forza z-order alto per evitare che venga coperta
-        hostingController.view.layer.zPosition = 1000
-        hostingController.didMove(toParent: self)
-        
-        // Posiziona la barra dei filtri in basso
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -128),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 120)
-        ])
+        // Posiziona la barra dei filtri
+        if let hostingController = filtersBarHostingController {
+            view.insertSubview(hostingController.view, aboveSubview: cameraView)
+            FiltersBarManager.shared.addConstraints(to: hostingController, in: self)
+        }
     }
 
-    // Nuovo metodo per applicare il filtro selezionato
+    // Nuovo metodo per applicare il filtro selezionato utilizzando FiltersBarManager
     private func applyFilter(at index: Int) {
-        let f = cubeFilters[index]
+        let filters = FiltersBarManager.shared.cubeFilters
+        let f = filters[index]
         selectedFilterIndex = index
         switch f {
         case "Normale":

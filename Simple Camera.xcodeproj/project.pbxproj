@@ -24,6 +24,9 @@
 		A56990322DCCBB0400459837 /* PlayfairDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */; };
 		A56990682DD23FCF00459837 /* KodakGold200.cube in Resources */ = {isa = PBXBuildFile; fileRef = A56990672DD23FCF00459837 /* KodakGold200.cube */; };
 		A569906E2DD241E600459837 /* KodakPortra800.cube in Resources */ = {isa = PBXBuildFile; fileRef = A569906D2DD241E600459837 /* KodakPortra800.cube */; };
+		A5DD9AF82DE4C4B200CA47ED /* FujiVelvia100.png in Resources */ = {isa = PBXBuildFile; fileRef = A5DD9AF72DE4C4B200CA47ED /* FujiVelvia100.png */; };
+		A5DD9AFA2DE4C4B900CA47ED /* LomoChrome92.png in Resources */ = {isa = PBXBuildFile; fileRef = A5DD9AF92DE4C4B900CA47ED /* LomoChrome92.png */; };
+		A5DD9AFC2DE4C4C000CA47ED /* normal.png in Resources */ = {isa = PBXBuildFile; fileRef = A5DD9AFB2DE4C4C000CA47ED /* normal.png */; };
 		A5FFE7432DD368AC0082AC10 /* Ilford HP5.cube in Resources */ = {isa = PBXBuildFile; fileRef = A5FFE7422DD368AC0082AC10 /* Ilford HP5.cube */; };
 /* End PBXBuildFile section */
 
@@ -65,6 +68,9 @@
 		A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PlayfairDisplay-Regular.ttf"; sourceTree = "<group>"; };
 		A56990672DD23FCF00459837 /* KodakGold200.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakGold200.cube; sourceTree = "<group>"; };
 		A569906D2DD241E600459837 /* KodakPortra800.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakPortra800.cube; sourceTree = "<group>"; };
+		A5DD9AF72DE4C4B200CA47ED /* FujiVelvia100.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = FujiVelvia100.png; sourceTree = "<group>"; };
+		A5DD9AF92DE4C4B900CA47ED /* LomoChrome92.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = LomoChrome92.png; sourceTree = "<group>"; };
+		A5DD9AFB2DE4C4C000CA47ED /* normal.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = normal.png; sourceTree = "<group>"; };
 		A5FFE7422DD368AC0082AC10 /* Ilford HP5.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Ilford HP5.cube"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -141,14 +147,17 @@
 				A55363DB2DDC9BAB008DF3B6 /* IlfordHP5.png */,
 				A55363DF2DDD08BB008DF3B6 /* CineStill800T.png */,
 				A55363E12DDDD919008DF3B6 /* Kodak Sunset.cube */,
+				A5DD9AF72DE4C4B200CA47ED /* FujiVelvia100.png */,
 				A55363D92DDC9BA8008DF3B6 /* KodakEktar.png */,
 				A55351F62DD4C2E3006C5546 /* KodakPortra400.cube */,
+				A5DD9AF92DE4C4B900CA47ED /* LomoChrome92.png */,
 				A5FFE7422DD368AC0082AC10 /* Ilford HP5.cube */,
 				A56990672DD23FCF00459837 /* KodakGold200.cube */,
 				A569906D2DD241E600459837 /* KodakPortra800.cube */,
 				A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */,
 				A55352422DD7796B006C5546 /* Kodak Ektar.cube */,
 				A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */,
+				A5DD9AFB2DE4C4C000CA47ED /* normal.png */,
 				A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */,
 				A55363CD2DD911F9008DF3B6 /* CineStill800T.cube */,
 			);
@@ -280,10 +289,13 @@
 				A56990302DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf in Resources */,
 				A55363DA2DDC9BA8008DF3B6 /* KodakEktar.png in Resources */,
 				A55363DE2DDD03EF008DF3B6 /* KodakGold200.png in Resources */,
+				A5DD9AFC2DE4C4C000CA47ED /* normal.png in Resources */,
+				A5DD9AF82DE4C4B200CA47ED /* FujiVelvia100.png in Resources */,
 				A55352432DD7796B006C5546 /* Kodak Ektar.cube in Resources */,
 				A569906E2DD241E600459837 /* KodakPortra800.cube in Resources */,
 				A5FFE7432DD368AC0082AC10 /* Ilford HP5.cube in Resources */,
 				A55363D72DDC9B9F008DF3B6 /* KodakPortra400.png in Resources */,
+				A5DD9AFA2DE4C4B900CA47ED /* LomoChrome92.png in Resources */,
 				A55363D82DDC9B9F008DF3B6 /* KodakPortra800.png in Resources */,
 				A55363DC2DDC9BAB008DF3B6 /* IlfordHP5.png in Resources */,
 				A55351F72DD4C2E3006C5546 /* KodakPortra400.cube in Resources */,
@@ -368,6 +380,7 @@
 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -400,6 +413,7 @@
 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
