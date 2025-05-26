@@ -12,7 +12,6 @@ class PhotoEditViewController: UIViewController {
     private var originalImage: UIImage
     private var currentImage: UIImage
     private var imageView: UIImageView!
-    private var filtersBarController: UIHostingController<FiltersBarView>?
     private var applyButton: UIButton!
     private var cancelButton: UIButton!
     
@@ -24,7 +23,8 @@ class PhotoEditViewController: UIViewController {
     // Segmented control per la selezione della modalità di editing
     private var editModeSegmentedControl: UISegmentedControl!
     
-    // AGGIUNGI: Proprietà mancante per FiltersBarManager
+    // SOSTITUISCO: Rimuovo filtersBarController e uso solo FiltersBarManager
+    // private var filtersBarController: UIHostingController<FiltersBarView>?
     private var filtersBarHostingController: UIHostingController<AnyView>?
     
     // Rimuovo tutte le proprietà relative al ritaglio
@@ -173,8 +173,15 @@ class PhotoEditViewController: UIViewController {
         }
         setupUI()
         
-        // RIMUOVO: Setup della barra filtri utilizzando FiltersBarManager
-        // setupFiltersBarSwiftUI()
+        // Setup della barra filtri utilizzando FiltersBarManager DOPO setupUI
+        setupFiltersBarWithManager()
+        
+        // IMPORTANTE: Mostra la barra filtri di default se siamo in modalità filtri
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            if self.currentEditMode == .filters {
+                self.filtersBarHostingController?.view.isHidden = false
+            }
+        }
     }
     
     override func viewDidLayoutSubviews() {
@@ -249,19 +256,10 @@ class PhotoEditViewController: UIViewController {
                 if let filterName = photoData["filter"] as? String {
                     print("🎞️ Filtro trovato nei dati salvati: \(filterName)")
                     
-                    let availableFiltersNoXMP = [
-                        "Nessun filtro", 
-                        "KodakGold200", 
-                        "KodakPortra400", 
-                        "KodakPortra800", 
-                        "KodakEktar", 
-                        "Ilford HP5", 
-                        "LomoChrome 92", 
-                        "Fuji Velvia", 
-                        "CineStill800T"
-                    ]
+                    // CORREZIONE: Usa esplicitamente FiltersBarManager.shared.cubeFilters
+                    let filters = FiltersBarManager.shared.cubeFilters
                     
-                    if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
+                    if let index = filters.firstIndex(of: filterName) {
                         self.selectedFilterIndex = index
                         print("✅ Filtro trovato all'indice \(index): \(filterName)")
                         
@@ -275,7 +273,7 @@ class PhotoEditViewController: UIViewController {
                         }
                     } else {
                         print("❌ Filtro non trovato negli array disponibili: \(filterName)")
-                        print("📋 Filtri disponibili: \(availableFiltersNoXMP)")
+                        print("📋 Filtri disponibili: \(filters)")
                     }
                 }
             } else {
@@ -581,8 +579,7 @@ class PhotoEditViewController: UIViewController {
     
     private func updateUIForCurrentMode() {
         // Nascondi tutti i controlli specifici
-        filtersBarController?.view.isHidden = true
-        // RIMUOVO: filtersBarHostingController?.view.isHidden = true
+        filtersBarHostingController?.view.isHidden = true
         hideFiltersLoadingIndicator()
         
         // Update the appearance of mode buttons
@@ -601,149 +598,163 @@ class PhotoEditViewController: UIViewController {
         // Mostra i controlli appropriati per la modalità corrente
         switch currentEditMode {
         case .filters:
-            // Se la barra filtri non esiste ancora, caricala
-            if filtersBarController == nil && !isLoadingFilters {
-                showFiltersLoadingIndicator()
-                loadFiltersAsync()
-            } else if let filtersBar = filtersBarController {
-                // Se esiste già, mostrala semplicemente
-                filtersBar.view.isHidden = false
+            // CORREZIONE: Assicurati che la barra filtri sia configurata e visibile
+            if filtersBarHostingController == nil {
+                setupFiltersBarWithManager()
+            }
+            // Mostra la barra filtri gestita da FiltersBarManager
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                self.filtersBarHostingController?.view.isHidden = false
+                print("✅ Barra filtri mostrata per modalità filtri")
             }
         case .tools:
             break
         }
     }
     
-    // Nuovo metodo per mostrare l'indicatore di caricamento filtri
-    private func showFiltersLoadingIndicator() {
-        guard filtersLoadingIndicator == nil else { return }
-        
-        let containerView = UIView()
-        containerView.backgroundColor = UIColor.clear
-        containerView.translatesAutoresizingMaskIntoConstraints = false
-        
-        let activityIndicator = UIActivityIndicatorView(style: .medium)
-        activityIndicator.color = MOYAColors.uiElements
-        activityIndicator.startAnimating()
-        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
-        
-        let loadingLabel = UILabel()
-        loadingLabel.text = "Caricamento filtri..."
-        loadingLabel.textColor = MOYAColors.uiElements
-        loadingLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        loadingLabel.textAlignment = .center
-        loadingLabel.translatesAutoresizingMaskIntoConstraints = false
-        
-        containerView.addSubview(activityIndicator)
-        containerView.addSubview(loadingLabel)
-        view.addSubview(containerView)
-        
-        NSLayoutConstraint.activate([
-            containerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            containerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            containerView.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -10),
-            containerView.heightAnchor.constraint(equalToConstant: 90),
-            
-            activityIndicator.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
-            activityIndicator.centerYAnchor.constraint(equalTo: containerView.centerYAnchor, constant: -10),
-            
-            loadingLabel.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
-            loadingLabel.topAnchor.constraint(equalTo: activityIndicator.bottomAnchor, constant: 8)
-        ])
-        
-        filtersLoadingIndicator = containerView
-    }
-    
-    // Nuovo metodo per caricare i filtri in modo asincrono - ottimizzato
-    private func loadFiltersAsync() {
-        guard !isLoadingFilters else { return }
-        isLoadingFilters = true
-        
-        // Verifica se i filtri sono già stati precaricati
-        let startTime = CFAbsoluteTimeGetCurrent()
-        
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else { return }
-            
-            let availableFiltersNoXMP = [
-                "Nessun filtro", 
-                "KodakGold200", 
-                "KodakPortra400", 
-                "KodakPortra800", 
-                "KodakEktar", 
-                "Ilford HP5", 
-                "LomoChrome 92", 
-                "Fuji Velvia", 
-                "CineStill800T"
-            ]
-            
-            let endTime = CFAbsoluteTimeGetCurrent()
-            let timeElapsed = endTime - startTime
-            print("⚡ Filtri preparati in \(String(format: "%.2f", timeElapsed))s")
-            
-            DispatchQueue.main.async {
-                self.setupFiltersBarWithStaticImages(availableFiltersNoXMP)
-                self.hideFiltersLoadingIndicator()
-                self.isLoadingFilters = false
-            }
+    // NUOVO: Setup con FiltersBarManager - VERSIONE CORRETTA
+    private func setupFiltersBarWithManager() {
+        // Rimuovi il controller esistente se presente
+        if let existingController = filtersBarHostingController {
+            existingController.willMove(toParent: nil)
+            existingController.view.removeFromSuperview()
+            existingController.removeFromParent()
         }
-    }
-    
-    // Nuovo metodo per configurare la barra filtri con immagini statiche
-    private func setupFiltersBarWithStaticImages(_ filters: [String]) {
-        let filtersBarView = FiltersBarView(
-            filters: filters,
-            abbreviations: filtersManager.filterAbbreviations,
-            filterThumbnailNames: filterThumbnailNames,
-            selectedIndex: Binding<Int>(
+        
+        // CORREZIONE: Usa esplicitamente FiltersBarManager.shared
+        filtersBarHostingController = FiltersBarManager.shared.setupFiltersBarHostingController(
+            in: self,
+            selectedIndex: Binding(
                 get: { self.selectedFilterIndex },
-                set: { 
-                    self.selectedFilterIndex = $0
-                    self.updateFilterSelection($0)
-                }
+                set: { self.selectedFilterIndex = $0 }
             ),
-            onFilterSelected: { [weak self] index in
-                self?.applyFilter(at: index)
+            onFilterSelected: { [weak self] idx in 
+                print("🎯 Filtro selezionato all'indice: \(idx)")
+                self?.applyFilter(at: idx) 
             }
         )
         
-        let hostingController = UIHostingController(rootView: filtersBarView)
-        
-        // Rimuovi il vecchio controller se esiste
-        if let oldController = filtersBarController {
-            oldController.willMove(toParent: nil)
-            oldController.view.removeFromSuperview()
-            oldController.removeFromParent()
+        // CORREZIONE: Posiziona la barra dei filtri con constraints corretti per PhotoEditViewController
+        if let hostingController = filtersBarHostingController {
+            // Rimuovi i constraints di default di FiltersBarManager
+            hostingController.view.removeFromSuperview()
+            view.addSubview(hostingController.view)
+            
+            // Applica constraints specifici per PhotoEditViewController
+            NSLayoutConstraint.activate([
+                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
+                hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -10),
+                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+            ])
+            
+            // Nascondi inizialmente solo se non siamo in modalità filtri
+            hostingController.view.isHidden = (currentEditMode != .filters)
+            
+            print("✅ Barra filtri configurata con FiltersBarManager per PhotoEditViewController")
         }
-        
-        filtersBarController = hostingController
-        
-        // Configura il nuovo controller
-        hostingController.view.backgroundColor = UIColor.clear
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.isHidden = false
-        
-        // Aggiungi alla gerarchia delle view
-        addChild(hostingController)
-        view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
-        
-        // Posiziona la barra dei filtri
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 90)
-        ])
-        
-        print("✅ Barra filtri configurata con immagini statiche")
     }
     
-    // MARK: - Filters Mode
+    private func applyFilter(at index: Int) {
+        // Mostra l'indicatore IMMEDIATAMENTE come prima cosa
+        let loadingView = showFilterApplicationIndicator()
+        
+        selectedFilterIndex = index
+        
+        // CORREZIONE: Usa esplicitamente FiltersBarManager.shared.cubeFilters
+        let filters = FiltersBarManager.shared.cubeFilters
+        
+        guard index < filters.count else {
+            print("❌ Indice filtro non valido: \(index)")
+            loadingView.removeFromSuperview()
+            return
+        }
+        
+        let filterName = filters[index]
+        print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
+        
+        // Tempo fisso per TUTTI i filtri - 2 secondi
+        let displayDuration: TimeInterval = 2.0
+        
+        // Avvia timer che nasconderà l'indicatore dopo il tempo fisso
+        let hideTimer = DispatchWorkItem {
+            UIView.animate(withDuration: 0.3, animations: {
+                loadingView.alpha = 0
+            }, completion: { _ in
+                loadingView.removeFromSuperview()
+                let generator = UIImpactFeedbackGenerator(style: filterName == "Normale" ? .light : .medium)
+                generator.impactOccurred()
+            })
+        }
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + displayDuration, execute: hideTimer)
+        
+        if filterName == "Normale" {
+            print("🔄 Ripristino immagine originale senza filtri")
+            
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                self.currentImage = self.originalImage
+                self.imageView.image = self.originalImage
+                self.filteredImage = nil
+            }
+        } else {
+            // Applica il filtro in background
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                
+                var filteredImage: UIImage?
+                
+                // Usa lo stesso mapping di CameraViewController
+                switch filterName {
+                case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                    filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
+                case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                    filteredImage = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
+                case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                    filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
+                case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                    filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
+                case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                    filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
+                case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                    filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
+                case "LomoChrome 92":
+                    filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
+                case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                    filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
+                default:
+                    print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
+                }
+                
+                // Aggiorna l'UI quando il filtro è pronto
+                DispatchQueue.main.async {
+                    if let result = filteredImage {
+                        self.filteredImage = result
+                        self.currentImage = result
+                        self.imageView.image = result
+                        print("✅ Filtro \(filterName) applicato con successo")
+                    } else {
+                        // Se il filtro non è disponibile, ripristina l'originale
+                        self.currentImage = self.originalImage
+                        self.imageView.image = self.originalImage
+                        self.filteredImage = nil
+                        self.showToast(message: "Filtro \(filterName) non disponibile")
+                    }
+                }
+            }
+        }
+    }
     
-    // MARK: - Filter Generation and Application
+    // AGGIUNGO: Metodo mancante updateFilterSelection
+    private func updateFilterSelection(_ index: Int) {
+        print("🔄 Aggiornamento della selezione del filtro all'indice: \(index)")
+        selectedFilterIndex = index
+        
+        // Non necessiamo aggiornare manualmente la vista - FiltersBarManager gestisce automaticamente
+        // l'aggiornamento del selectedIndex binding
+    }
     
-    // Versione ottimizzata dell'indicatore per apparizione ISTANTANEA
+    // AGGIUNGO: Metodo mancante showFilterApplicationIndicator
     private func showFilterApplicationIndicator() -> UIView {
         // Container con frame predefinito per velocità
         let containerView = UIView(frame: self.view.bounds)
@@ -783,195 +794,6 @@ class PhotoEditViewController: UIViewController {
         self.view.addSubview(containerView)
         
         return containerView
-    }
-    
-    private func applyFilter(at index: Int) {
-        // Mostra l'indicatore IMMEDIATAMENTE come prima cosa
-        let loadingView = showFilterApplicationIndicator()
-        
-        selectedFilterIndex = index
-        
-        let availableFiltersNoXMP = [
-            "Nessun filtro", 
-            "KodakGold200", 
-            "KodakPortra400", 
-            "KodakPortra800", 
-            "KodakEktar", 
-            "Ilford HP5", 
-            "LomoChrome 92", 
-            "Fuji Velvia", 
-            "CineStill800T"
-        ]
-        
-        guard index < availableFiltersNoXMP.count else {
-            print("❌ Indice filtro non valido: \(index)")
-            loadingView.removeFromSuperview()
-            return
-        }
-        
-        let filterName = availableFiltersNoXMP[index]
-        print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
-        
-        // Debug specifico per KodakGold200
-        if filterName == "KodakGold200" {
-            print("🧪 DEBUG KodakGold200:")
-            print("   - File nel bundle presente: \(Bundle.main.url(forResource: "KodakGold200", withExtension: "cube") != nil)")
-            print("   - isCUBEFileAvailable: \(KodakGoldFilter.shared.isCUBEFileAvailable)")
-            print("   - Immagine originale size: \(originalImage.size)")
-            
-            // Verifica diretta del file
-            if let cubeURL = Bundle.main.url(forResource: "KodakGold200", withExtension: "cube") {
-                print("   - File trovato al percorso: \(cubeURL.path)")
-                if let cubeData = try? Data(contentsOf: cubeURL) {
-                    print("   - File leggibile, dimensione: \(cubeData.count) bytes")
-                } else {
-                    print("   - ❌ File non leggibile!")
-                }
-            } else {
-                print("   - ❌ File KodakGold200.cube NON trovato nel bundle!")
-            }
-        }
-        
-        // Tempo fisso per TUTTI i filtri - 2 secondi
-        let displayDuration: TimeInterval = 2.0
-        
-        // Avvia timer che nasconderà l'indicatore dopo il tempo fisso
-        let hideTimer = DispatchWorkItem {
-            UIView.animate(withDuration: 0.3, animations: {
-                loadingView.alpha = 0
-            }, completion: { _ in
-                loadingView.removeFromSuperview()
-                let generator = UIImpactFeedbackGenerator(style: filterName == "Nessun filtro" ? .light : .medium)
-                generator.impactOccurred()
-            })
-        }
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + displayDuration, execute: hideTimer)
-        
-        if filterName == "Nessun filtro" {
-            print("🔄 Ripristino immagine originale senza filtri")
-            
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                self.currentImage = self.originalImage
-                self.imageView.image = self.originalImage
-                self.filteredImage = nil
-            }
-        } else {
-            // Applica il filtro in background
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else { return }
-                
-                var filteredImage: UIImage?
-                
-                // Debug e applicazione per KodakGold200
-                if filterName == "KodakGold200" {
-                    print("🎞️ Inizio applicazione KodakGold200...")
-                    let startTime = CFAbsoluteTimeGetCurrent()
-                    
-                    filteredImage = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
-                    
-                    let endTime = CFAbsoluteTimeGetCurrent()
-                    let timeElapsed = endTime - startTime
-                    
-                    print("🎞️ Applicazione KodakGold200 completata in \(String(format: "%.2f", timeElapsed))s")
-                    print("🎞️ Risultato: \(filteredImage != nil ? "✅ Successo" : "❌ Fallimento")")
-                    
-                    if filteredImage == nil {
-                        print("🔍 Debug fallimento KodakGold200:")
-                        print("   - Filtro shared disponibile: \(KodakGoldFilter.shared.isCUBEFileAvailable)")
-                        print("   - Immagine input valida: \(self.originalImage.cgImage != nil)")
-                    }
-                } else {
-                    // Applica altri filtri
-                    switch filterName {
-                    case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                        filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
-                    case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                        filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
-                    case "KodakEktar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                        filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
-                    case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
-                        filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
-                    case "LomoChrome 92":
-                        // CORREZIONE: Usa sempre la simulazione per LomoChrome92
-                        print("🎨 Applicando simulazione LomoChrome92...")
-                        filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
-                    case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
-                        filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
-                    case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
-                        filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
-                    default:
-                        print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
-                    }
-                }
-                
-                // Aggiorna l'UI quando il filtro è pronto
-                DispatchQueue.main.async {
-                    if let result = filteredImage {
-                        self.filteredImage = result
-                        self.currentImage = result
-                        self.imageView.image = result
-                        print("✅ Filtro \(filterName) applicato con successo")
-                    } else {
-                        // Se il filtro non è disponibile, ripristina l'originale
-                        self.currentImage = self.originalImage
-                        self.imageView.image = self.originalImage
-                        self.filteredImage = nil
-                        self.showToast(message: "Filtro \(filterName) non disponibile")
-                    }
-                }
-            }
-        }
-        
-        updateFilterSelection(index)
-    }
-    
-    // Nuovo metodo per applicare un filtro per nome - versione più sicura
-    private func applyFilterByName(_ filterName: String) {
-        let availableFiltersNoXMP = ["Nessun filtro", "KodakGold200", "KodakPortra400", "KodakPortra800", "KodakEktar", "Ilford HP5", "LomoChrome 92", "Fuji Velvia", "CineStill800T"]
-        if let index = availableFiltersNoXMP.firstIndex(of: filterName) {
-            // Aggiorna l'indice selezionato
-            selectedFilterIndex = index
-            // Aggiorna la UI della barra filtri per mostrare la selezione
-            updateFilterSelection(index)
-            // Applica il filtro in modo sicuro
-            applyFilter(at: index)
-        } else {
-            showToast(message: "Filtro \(filterName) non disponibile")
-            return
-        }
-    }
-    
-    // CORREZIONE: Nuovo metodo per aggiornare la selezione nella UI
-    private func updateFilterSelection(_ index: Int) {
-        print("🔄 Aggiornamento della selezione del filtro all'indice: \(index)")
-        selectedFilterIndex = index
-        
-        // Aggiorna la barra dei filtri con il nuovo indice selezionato
-        let availableFiltersNoXMP = [
-            "Nessun filtro", 
-            "KodakGold200", 
-            "KodakPortra400", 
-            "KodakPortra800", 
-            "KodakEktar", 
-            "Ilford HP5", 
-            "LomoChrome 92", 
-            "Fuji Velvia", 
-            "CineStill800T"
-        ]
-        
-        let updatedBarView = FiltersBarView(
-            filters: availableFiltersNoXMP,
-            abbreviations: filtersManager.filterAbbreviations,
-            filterThumbnailNames: filterThumbnailNames, // Usa la mappa dei nomi delle immagini
-            selectedIndex: .constant(index),
-            onFilterSelected: { [weak self] idx in self?.applyFilter(at: idx) }
-        )
-        
-        DispatchQueue.main.async {
-            self.filtersBarController?.rootView = updatedBarView
-            print("✅ Vista filtri aggiornata con indice selezionato: \(index)")
-        }
     }
 }
 
