@@ -52,7 +52,7 @@ struct FiltersBarView: View {
     }
 }
 
-// MARK: - FilterItemView Unificata
+// MARK: - FilterItemView Unificata  
 struct FilterItemView: View {
     let name: String
     let imageName: String
@@ -84,3 +84,6 @@ struct FilterItemView: View {
         }
     }
 }
+
+// MARK: - FiltersBarManager per centralizzare la logica
+// NOTA: Questa classe è già presente nel file, non ridichiarare
