@@ -353,8 +353,21 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             return
         }
         
-        // Usa la camera corrente (default: prima disponibile)
-        currentCameraIndex = min(currentCameraIndex, availableCameras.count - 1) // Assicura che l'indice sia valido
+        // Mantieni la fotocamera precedentemente scelta se ancora disponibile,
+        // altrimenti ricadi sulla wide camera come default.
+        if !isFrontCamera {
+            if currentCameraIndex >= availableCameras.count {
+                for (index, camera) in availableCameras.enumerated() {
+                    if camera.deviceType == .builtInWideAngleCamera {
+                        currentCameraIndex = index
+                        break
+                    }
+                }
+            }
+        } else {
+            currentCameraIndex = 0 // Per la frontale usa la prima disponibile
+        }
+        
         let backCamera = availableCameras[currentCameraIndex]
         self.backCamera = backCamera
 
@@ -385,19 +398,18 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                 }
             }
             
-            // Costruisci l'array di zoom in ordine crescente
-            availableZoomFactors = []
+            // Costruisci l'array di zoom in ordine con 1x come primo
+            availableZoomFactors = [1.0] // Inizia sempre con 1x
             
             if hasUltraWide {
                 availableZoomFactors.append(0.5)
             }
             
-            if hasWide {
-                availableZoomFactors.append(1.0)
+            // 1.5× per simulare 35 mm se supportato
+            if hasWide && backCamera.activeFormat.videoMaxZoomFactor >= 1.5 {
+                availableZoomFactors.append(1.5)
             }
             
-            // Aggiungiamo sempre l'opzione 5x se c'è una telephoto, 
-            // indipendentemente dal modello di iPhone
             if hasTelephoto {
                 availableZoomFactors.append(5.0)
             }
@@ -406,13 +418,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             print("📱 Fotocamere disponibili: UltraWide: \(hasUltraWide), Wide: \(hasWide), Telephoto: \(hasTelephoto)")
             print("📱 Fattori zoom disponibili: \(availableZoomFactors)")
             
-            // Assicurati che ci sia almeno un valore
-            if availableZoomFactors.isEmpty {
-                availableZoomFactors = [1.0]
-            }
-            
-            // Mantieni l'indice di zoom corrente se possibile
-            currentZoomIndex = min(currentZoomIndex, availableZoomFactors.count - 1)
+            // Inizia sempre con 1x (indice 0)
+            currentZoomIndex = 0
         }
         
         // Aggiorna il testo del bottone zoom
@@ -472,7 +479,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             let zoomButtonsHeight: CGFloat = 50
             let captureButtonHeight: CGFloat = 80 // La dimensione del bottone scatta
             let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 40 - zoomButtonsHeight - 30
-            self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
+
+            if self.availableZoomFactors.count > 1 {
+                self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
+            } else {
+                // Rimuovi eventuali bottoni se non più necessari
+                for btn in self.zoomButtons { btn.removeFromSuperview() }
+                self.zoomButtons.removeAll()
+            }
         }
     }
     
@@ -841,16 +855,20 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         filtersBarHostingController?.view.isHidden = false
         view.bringSubviewToFront(filtersBarHostingController!.view)
         
-        // Nascondi il bottone zoom quando la barra filtri è visibile
-        mainZoomButton?.isHidden = true
+        // Nascondi tutti i bottoni zoom quando la barra filtri è visibile
+        for button in zoomButtons {
+            button.isHidden = true
+        }
     }
 
     @objc func hideFilterBar() {
         filtersBarHostingController?.view.isHidden = true
         
-        // Mostra di nuovo il bottone zoom quando la barra filtri è nascosta
+        // Mostra di nuovo tutti i bottoni zoom quando la barra filtri è nascosta
         if !isFrontCamera || availableZoomFactors.count > 1 {
-            mainZoomButton?.isHidden = false
+            for button in zoomButtons {
+                button.isHidden = false
+            }
         }
     }
 
@@ -866,17 +884,15 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // Semplicemente alterna tra fotocamera frontale e posteriore
         isFrontCamera.toggle()
         
-        // Applica effetto blur durante il cambio di fotocamera
-        applyBlurTransition {
-            self.captureSession.stopRunning()
-            self.setupCamera()
-            
-            // Aggiorna i bottoni di zoom
-            let zoomButtonsHeight: CGFloat = 50
-            let captureButtonHeight: CGFloat = 80
-            let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 40 - zoomButtonsHeight - 30
-            self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
-        }
+        // Transizione immediata senza blur
+        self.captureSession.stopRunning()
+        self.setupCamera()
+        
+        // Aggiorna i bottoni di zoom
+        let zoomButtonsHeight: CGFloat = 50
+        let captureButtonHeight: CGFloat = 80
+        let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 40 - zoomButtonsHeight - 30
+        self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
     }
 
     func setZoomFactor(_ zoom: CGFloat) {
@@ -884,21 +900,29 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         do {
             try device.lockForConfiguration()
             
-            // Per zoom ultra-wide (0.5x) su una fotocamera che non lo supporta nativamente,
-            // settiamo lo zoom minimo possibile
-            if zoom < 1.0 && device.minAvailableVideoZoomFactor >= 1.0 {
-                device.videoZoomFactor = device.minAvailableVideoZoomFactor
-            }
-            // Per 5x sulla telephoto
-            else if zoom == 5.0 && device.deviceType == .builtInTelephotoCamera {
-                // Se siamo su una telephoto 5x nativa, usiamo 1.0x (che darà 5x ottico)
+            // CORREZIONE: Logica migliorata per gestire le diverse fotocamere
+            switch device.deviceType {
+            case .builtInUltraWideCamera:
+                // Per ultra-wide, usa sempre 1.0x (che corrisponde al 0.5x equivalente)
                 device.videoZoomFactor = 1.0
-            }
-            // Per altri zoom, applichiamo il fattore di zoom digitale
-            else {
-                // Assicurati che lo zoom richiesto sia entro i limiti
+                print("📸 DEBUG: Ultra-wide camera - impostato zoom nativo 1.0x (equivalente 0.5x)")
+                
+            case .builtInTelephotoCamera:
+                // Per telephoto, usa sempre 1.0x (che corrisponde al 5x equivalente)
+                device.videoZoomFactor = 1.0
+                print("📸 DEBUG: Telephoto camera - impostato zoom nativo 1.0x (equivalente 5x)")
+                
+            case .builtInWideAngleCamera:
+                // Per wide camera, applica il fattore di zoom richiesto
                 let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
                 device.videoZoomFactor = validZoom
+                print("📸 DEBUG: Wide camera - impostato zoom \(validZoom)x")
+                
+            default:
+                // Fallback per altre fotocamere
+                let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+                device.videoZoomFactor = validZoom
+                print("📸 DEBUG: Camera sconosciuta - impostato zoom \(validZoom)x")
             }
             
             device.unlockForConfiguration()
@@ -907,7 +931,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
     }
 
-    // Nuovo metodo per creare un singolo bottone zoom circolare
+    // Nuovo metodo per creare 3 bottoni zoom separati
     private func createMainZoomButton(y: CGFloat, height: CGFloat) {
         // Rimuovi eventuali bottoni esistenti
         for button in zoomButtons {
@@ -918,22 +942,18 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // Rimuovi il bottone principale esistente se presente
         mainZoomButton?.removeFromSuperview()
         
-        // Zoom supportati - iniziamo sempre con 1x come prima opzione
+        // CORREZIONE: Zoom supportati nell'ordine corretto (0.5x, 1x, 5x)
         var availableZooms: [CGFloat] = []
         if !isFrontCamera {
             let cameraTypes = availableCameras.map { $0.deviceType }
             
-            // Ordine: 1x (wide) sempre per primo
-            availableZooms.append(1.0)
-            
+            // Ordine corretto: prima 0.5x, poi 1x, poi 5x
             if cameraTypes.contains(.builtInUltraWideCamera) {
                 availableZooms.append(0.5)    // ultra-wide
             }
             
-            // 1.5× per simulare 35 mm se supportato
-            if let device = backCamera, device.activeFormat.videoMaxZoomFactor >= 1.5 {
-                availableZooms.append(1.5)
-            }
+            // 1x (wide) sempre presente
+            availableZooms.append(1.0)
             
             if cameraTypes.contains(.builtInTelephotoCamera) {
                 availableZooms.append(5.0)    // telephoto
@@ -941,212 +961,293 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         } else {
             availableZooms = [1.0] // Solo 1x per camera frontale
         }
-        
-        // Aggiorna l'array delle zoom disponibili
-        availableZoomFactors = availableZooms
-        
-        // Assicurati che currentZoomIndex sia valido e inizi da 0 (1x)
+
+        // Se non ci sono almeno due livelli di zoom, non creare l'interfaccia
+        if availableZooms.count <= 1 {
+            return
+        }
+        // Assicura che currentZoomIndex sia valido
         if currentZoomIndex >= availableZoomFactors.count {
             currentZoomIndex = 0
         }
-        
-        // Crea il bottone principale centrato
-        let buttonSize: CGFloat = height
-        let button = UIButton(type: .system)
-        let x = (view.bounds.width - buttonSize) / 2
-        button.frame = CGRect(x: x, y: y, width: buttonSize, height: buttonSize)
-        
-        // Stile del bottone MOYA - circolare
-        button.backgroundColor = MOYAColors.uiElements
-        button.layer.cornerRadius = buttonSize / 2
-        
-        // Configurazione del testo basato sul zoom corrente
-        let currentZoom = availableZoomFactors[currentZoomIndex]
-        if currentZoom == 1.5 {
-            // Testo formattato per 35mm: "35" grande sopra e "mm" piccolo sotto
-            let attributedText = NSMutableAttributedString()
-            
-            // "35" più grande
-            let largeText = NSAttributedString(string: "35\n", attributes: [
-                .font: UIFont.systemFont(ofSize: 20, weight: .bold),
-                .foregroundColor: UIColor.white
-            ])
-            attributedText.append(largeText)
-            
-            // "mm" più piccolo
-            let smallText = NSAttributedString(string: "mm", attributes: [
-                .font: UIFont.systemFont(ofSize: 12, weight: .medium),
-                .foregroundColor: UIColor.white
-            ])
-            attributedText.append(smallText)
-            
-            button.setAttributedTitle(attributedText, for: .normal)
-            button.titleLabel?.numberOfLines = 2
-            button.titleLabel?.textAlignment = .center
-            button.titleLabel?.lineBreakMode = .byWordWrapping
+
+        // Aggiorna l'array delle zoom disponibili
+        availableZoomFactors = availableZooms
+
+        // All'avvio vogliamo che il bottone 1× risulti selezionato
+        if let idx1x = availableZoomFactors.firstIndex(of: 1.0) {
+            currentZoomIndex = idx1x
         } else {
-            // Testo normale per altri zoom
-            let title = "\(currentZoom.clean)×"
+            currentZoomIndex = 0
+        }
+
+        // Calcola layout per i bottoni
+        let buttonSize: CGFloat = height
+        let spacing: CGFloat = 15
+        let totalWidth = CGFloat(availableZooms.count) * buttonSize + CGFloat(availableZooms.count - 1) * spacing
+        let startX = (view.bounds.width - totalWidth) / 2
+        
+        // Crea i bottoni per ogni zoom disponibile
+        for (index, zoom) in availableZooms.enumerated() {
+            let button = UIButton(type: .system)
+            let x = startX + CGFloat(index) * (buttonSize + spacing)
+            button.frame = CGRect(x: x, y: y, width: buttonSize, height: buttonSize)
+            
+            // Stile del bottone MOYA - circolare
+            button.backgroundColor = MOYAColors.uiElements
+            button.layer.cornerRadius = buttonSize / 2
+            
+            // Configurazione del testo
+            let title = "\(zoom.clean)×"
             button.setTitle(title, for: .normal)
             button.setTitleColor(.white, for: .normal)
-            button.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
-            button.titleLabel?.numberOfLines = 1
+            button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .bold)
             button.titleLabel?.textAlignment = .center
-        }
-        
-        // Aggiungi ombra per migliorare la visibilità
-        button.layer.shadowColor = UIColor.black.cgColor
-        button.layer.shadowOffset = CGSize(width: 0, height: 2)
-        button.layer.shadowRadius = 4
-        button.layer.shadowOpacity = 0.25
-        
-        // Aggiungi l'azione per il cambio telecamera
-        button.addTarget(self, action: #selector(mainZoomButtonTapped), for: .touchUpInside)
-        
-        // Nascondi se siamo in camera frontale e c'è solo 1x
-        if isFrontCamera && availableZoomFactors.count <= 1 {
-            button.isHidden = true
-        }
-        
-        view.addSubview(button)
-        mainZoomButton = button
-    }
-    
-    @objc func mainZoomButtonTapped() {
-        // Cicla tra le telecamere disponibili
-        let nextIndex = (currentZoomIndex + 1) % availableZoomFactors.count
-        
-        if nextIndex != currentZoomIndex && nextIndex < availableZoomFactors.count {
-            currentZoomIndex = nextIndex
-            let targetZoom = availableZoomFactors[nextIndex]
             
-            // Aggiorna il titolo del bottone con formattazione appropriata
-            if targetZoom == 1.5 {
-                // Testo formattato per 35mm: "35" grande sopra e "mm" piccolo sotto
-                let attributedText = NSMutableAttributedString()
-                
-                // "35" più grande
-                let largeText = NSAttributedString(string: "35\n", attributes: [
-                    .font: UIFont.systemFont(ofSize: 20, weight: .bold),
-                    .foregroundColor: UIColor.white
-                ])
-                attributedText.append(largeText)
-                
-                // "mm" più piccolo
-                let smallText = NSAttributedString(string: "mm", attributes: [
-                    .font: UIFont.systemFont(ofSize: 12, weight: .medium),
-                    .foregroundColor: UIColor.white
-                ])
-                attributedText.append(smallText)
-                
-                mainZoomButton?.setAttributedTitle(attributedText, for: .normal)
-                mainZoomButton?.titleLabel?.numberOfLines = 2
-                mainZoomButton?.titleLabel?.textAlignment = .center
-                mainZoomButton?.titleLabel?.lineBreakMode = .byWordWrapping
-            } else {
-                // Testo normale per altri zoom
-                let title = "\(targetZoom.clean)×"
-                mainZoomButton?.setTitle(title, for: .normal)
-                mainZoomButton?.setTitleColor(.white, for: .normal)
-                mainZoomButton?.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
-                mainZoomButton?.titleLabel?.numberOfLines = 1
-                mainZoomButton?.titleLabel?.textAlignment = .center
+            // Evidenzia il bottone attualmente selezionato
+            if index == currentZoomIndex {
+                button.backgroundColor = MOYAColors.texture
             }
             
-            // Per i dispositivi con più fotocamere fisiche, trova la fotocamera appropriata
-            if !isFrontCamera {
-                var targetCameraType: AVCaptureDevice.DeviceType?
+            // Aggiungi ombra per migliorare la visibilità
+            button.layer.shadowColor = UIColor.black.cgColor
+            button.layer.shadowOffset = CGSize(width: 0, height: 2)
+            button.layer.shadowRadius = 4
+            button.layer.shadowOpacity = 0.25
+            
+            // Aggiungi l'azione per il cambio telecamera
+            button.tag = index
+            button.addTarget(self, action: #selector(zoomButtonTapped(_:)), for: .touchUpInside)
+            
+            view.addSubview(button)
+            zoomButtons.append(button)
+        }
+        
+        // Mantieni il riferimento al bottone principale per compatibilità
+        if !zoomButtons.isEmpty {
+            mainZoomButton = zoomButtons[currentZoomIndex]
+        }
+        
+        print("📸 DEBUG: Creati \(zoomButtons.count) bottoni zoom per: \(availableZooms)")
+    }
+
+    // Nuova variabile per tracciare se siamo in modalità 35mm (1.5x)
+    private var isIn35mmMode = false
+    
+    // Nuovo metodo per gestire il tap sui bottoni zoom
+    @objc func zoomButtonTapped(_ sender: UIButton) {
+        let tappedIndex = sender.tag
+        let targetZoom = availableZoomFactors[tappedIndex]
+        
+        print("📸 DEBUG: Bottone tappato - indice: \(tappedIndex), zoom: \(targetZoom)x")
+        
+        // Comportamento speciale per 1x: alterna tra 1x e 1.5x (35mm)
+        if targetZoom == 1.0 && tappedIndex == currentZoomIndex {
+            if !isIn35mmMode {
+                // Passa a modalità 35mm (1.5x)
+                isIn35mmMode = true
+                updateZoomButtonForMode35mm(sender)
                 
-                switch targetZoom {
-                case 0.5:
-                    targetCameraType = .builtInUltraWideCamera
-                case 1.0:
-                    targetCameraType = .builtInWideAngleCamera
-                case 5.0:
-                    targetCameraType = .builtInTelephotoCamera
-                default:
-                    targetCameraType = .builtInWideAngleCamera
-                }
-                
-                // Trova la fotocamera appropriata
-                var bestCameraIndex = -1
-                
-                // Caso speciale per la 5x - cerchiamo la telephoto più appropriata
-                if targetZoom == 5.0 && targetCameraType == .builtInTelephotoCamera {
-                    var highestZoomFactor = CGFloat.zero
-                    var bestTelephotoCameraIndex = -1
-                    
-                    // Cerca la telephoto con lo zoom nativo più alto (dovrebbe essere la 5x)
-                    for (index, camera) in availableCameras.enumerated() {
-                        if camera.deviceType == .builtInTelephotoCamera {
-                            // Ottieni i formati della fotocamera per determinarne lo zoom nativo
-                            let maxZoomFactor = camera.activeFormat.videoMaxZoomFactor
-                            print("📸 Telephoto camera at index \(index): max zoom \(maxZoomFactor)")
-                            
-                            // La fotocamera 5x avrà probabilmente lo zoom massimo più alto
-                            if maxZoomFactor > highestZoomFactor {
-                                highestZoomFactor = maxZoomFactor
-                                bestTelephotoCameraIndex = index
-                            }
-                        }
-                    }
-                    
-                    if bestTelephotoCameraIndex >= 0 {
-                        bestCameraIndex = bestTelephotoCameraIndex
-                        print("📸 Selected telephoto camera at index \(bestCameraIndex) with max zoom factor \(highestZoomFactor)")
+                // Assicurati che siamo sulla wide camera e applica zoom 1.5x
+                if let currentDevice = backCamera, currentDevice.deviceType != .builtInWideAngleCamera {
+                    // Cambia alla wide camera prima
+                    switchToWideCamera {
+                        self.setZoomFactor(1.5)
                     }
                 } else {
-                    // Per le altre fotocamere (wide, ultra-wide)
-                    for (index, camera) in availableCameras.enumerated() {
-                        if camera.deviceType == targetCameraType {
-                            bestCameraIndex = index
-                            break
-                        }
-                    }
+                    setZoomFactor(1.5)
                 }
-                
-                // Debug log per verificare la selezione della fotocamera
-                print("Zoom target: \(targetZoom)x, Camera selezionata: \(bestCameraIndex)")
-                
-                // Se abbiamo trovato una fotocamera appropriata
-                if bestCameraIndex >= 0 && bestCameraIndex != currentCameraIndex {
-                    currentCameraIndex = bestCameraIndex
-                    
-                    // Aggiungi effetto blur durante la transizione tra fotocamere
-                    applyBlurTransition {
-                        self.captureSession.stopRunning()
-                        self.setupCamera()
-                    }
-                    return
-                }
+            } else {
+                // Torna a 1x normale
+                isIn35mmMode = false
+                updateZoomButtonForMode1x(sender)
+                setZoomFactor(1.0)
             }
-            
-            // Se non abbiamo cambiato fotocamera, applica zoom digitale
-            setZoomFactor(targetZoom)
+        } else {
+            // Cambio di telecamera/zoom
+            isIn35mmMode = false
+            switchToZoom(at: tappedIndex)
+        }
+        
+        // Animazione di feedback visivo
+        UIView.animate(withDuration: 0.1, animations: {
+            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+        }) { _ in
+            UIView.animate(withDuration: 0.1) {
+                sender.transform = .identity
+            }
         }
     }
 
-    // Aggiungi una funzione per applicare l'effetto blur durante le transizioni
-    private func applyBlurTransition(completion: @escaping () -> Void) {
-        // crea blur nella stessa area di cameraView con coordinate nella superview
-        let blurView = UIVisualEffectView(effect: nil)
-        // converte i bounds di cameraView in coordinate di self.view
-        blurView.frame = view.convert(cameraView.bounds, from: cameraView)
-        view.insertSubview(blurView, aboveSubview: cameraView)
-        // animazione blur in entrata
-        UIView.animate(withDuration: 0.25, animations: {
-            blurView.effect = UIBlurEffect(style: .light)
-        }) { _ in
-            completion()
-            // animazione blur in uscita
-            UIView.animate(withDuration: 0.25, delay: 0.1, options: [], animations: {
-                blurView.effect = nil
-            }) { _ in
-                blurView.removeFromSuperview()
+    // Metodo per aggiornare il bottone 1x in modalità 35mm
+    private func updateZoomButtonForMode35mm(_ button: UIButton) {
+        let attributedText = NSMutableAttributedString()
+        
+        // "35" più grande
+        let largeText = NSAttributedString(string: "35\n", attributes: [
+            .font: UIFont.systemFont(ofSize: 16, weight: .bold),
+            .foregroundColor: UIColor.white
+        ])
+        attributedText.append(largeText)
+        
+        // "mm" più piccolo
+        let smallText = NSAttributedString(string: "mm", attributes: [
+            .font: UIFont.systemFont(ofSize: 10, weight: .medium),
+            .foregroundColor: UIColor.white
+        ])
+        attributedText.append(smallText)
+        
+        button.setAttributedTitle(attributedText, for: .normal)
+        button.titleLabel?.numberOfLines = 2
+        button.titleLabel?.textAlignment = .center
+        button.titleLabel?.lineBreakMode = .byWordWrapping
+    }
+    
+    // Metodo per aggiornare il bottone 1x in modalità normale
+    private func updateZoomButtonForMode1x(_ button: UIButton) {
+        // Pulisci qualsiasi titolo attribuito precedente
+        button.setAttributedTitle(nil, for: .normal)
+        
+        // Imposta il titolo standard 1×
+        button.setTitle("1×", for: .normal)
+        button.setTitleColor(.white, for: .normal)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .bold)
+        
+        // Assicura il layout su una singola riga
+        button.titleLabel?.numberOfLines = 1
+        button.titleLabel?.textAlignment = .center
+        button.titleLabel?.lineBreakMode = .byClipping
+    }
+    
+    // Metodo per cambiare zoom
+    private func switchToZoom(at index: Int) {
+        guard index < availableZoomFactors.count else { 
+            print("📸 ERROR: Indice \(index) fuori range per \(availableZoomFactors.count) zoom disponibili")
+            return 
+        }
+
+        // Ricorda l'indice di zoom selezionato prima di rifare la sessione
+        self.currentZoomIndex = index
+
+        let targetZoom = availableZoomFactors[index]
+        print("📸 DEBUG: Cambio a zoom \(targetZoom)x (indice \(index))")
+        
+        // Aggiorna lo stato visuale dei bottoni
+        for (buttonIndex, button) in zoomButtons.enumerated() {
+            if buttonIndex == index {
+                button.backgroundColor = MOYAColors.texture
+            } else {
+                button.backgroundColor = MOYAColors.uiElements
+                // Reset del bottone 1x se non è più selezionato
+                if availableZoomFactors[buttonIndex] == 1.0 {
+                    updateZoomButtonForMode1x(button)
+                }
+            }
+        }
+        
+        mainZoomButton = zoomButtons[index]
+        
+        // CORREZIONE: Logica migliorata per il cambio fotocamera
+        if !isFrontCamera {
+            var targetCameraType: AVCaptureDevice.DeviceType?
+            
+            switch targetZoom {
+            case 0.5:
+                targetCameraType = .builtInUltraWideCamera
+                print("📸 DEBUG: Cerco ultra-wide camera per 0.5x")
+            case 1.0:
+                targetCameraType = .builtInWideAngleCamera
+                print("📸 DEBUG: Cerco wide camera per 1x")
+            case 5.0:
+                targetCameraType = .builtInTelephotoCamera
+                print("📸 DEBUG: Cerco telephoto camera per 5x")
+            default:
+                targetCameraType = .builtInWideAngleCamera
+                print("📸 DEBUG: Default a wide camera per zoom \(targetZoom)x")
+            }
+            
+            // Trova la fotocamera appropriata
+            var bestCameraIndex = -1
+            
+            for (cameraIndex, camera) in availableCameras.enumerated() {
+                print("📸 DEBUG: Camera \(cameraIndex): \(camera.deviceType.rawValue)")
+                if camera.deviceType == targetCameraType {
+                    bestCameraIndex = cameraIndex
+                    print("📸 DEBUG: Trovata camera matching all'indice \(cameraIndex)")
+                    break
+                }
+            }
+            
+            // Se abbiamo trovato una fotocamera appropriata e non è quella corrente
+            if bestCameraIndex >= 0 && bestCameraIndex != currentCameraIndex {
+                print("📸 DEBUG: Cambio da camera \(currentCameraIndex) a camera \(bestCameraIndex)")
+                currentCameraIndex = bestCameraIndex
+                
+                // Transizione immediata senza blur
+                self.captureSession.stopRunning()
+                self.setupCamera()
+                
+                // Aggiorna i bottoni dopo il cambio camera
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    // Riaggiorna lo stato dei bottoni dopo il cambio camera
+                    for (buttonIndex, button) in self.zoomButtons.enumerated() {
+                        if buttonIndex == index {
+                            button.backgroundColor = MOYAColors.texture
+                        } else {
+                            button.backgroundColor = MOYAColors.uiElements
+                        }
+                    }
+                    print("📸 DEBUG: Cambio camera completato")
+                }
+                return
+            } else if bestCameraIndex >= 0 {
+                print("📸 DEBUG: Già sulla camera corretta (\(bestCameraIndex))")
+            } else {
+                print("📸 ERROR: Nessuna camera trovata per tipo \(targetCameraType?.rawValue ?? "unknown")")
+            }
+        }
+        
+        // Se non abbiamo cambiato fotocamera, applica zoom digitale
+        print("📸 DEBUG: Applicazione zoom digitale: \(targetZoom)x sulla camera corrente")
+        setZoomFactor(targetZoom)
+    }
+    
+    // Metodo helper per cambiare alla wide camera
+    private func switchToWideCamera(completion: @escaping () -> Void) {
+        for (index, camera) in availableCameras.enumerated() {
+            if camera.deviceType == .builtInWideAngleCamera {
+                if index != currentCameraIndex {
+                    currentCameraIndex = index
+                    
+                    // Transizione immediata senza blur
+                    self.captureSession.stopRunning()
+                    self.setupCamera()
+                    
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        completion()
+                    }
+                } else {
+                    completion()
+                }
+                break
             }
         }
     }
+
+    // Rimuovi i metodi obsoleti
+    @objc func mainZoomButtonTapped() {
+        // Questo metodo non è più utilizzato
+    }
     
+    private func goToNextZoom() {
+        // Questo metodo non è più utilizzato
+    }
+    
+    private func updateZoomButtonText(for zoom: CGFloat) {
+        // Questo metodo non è più utilizzato
+    }
+
+// MARK: - FiltersBarManager integration
     // Nuovo metodo per configurare la barra dei filtri SwiftUI
     private func setupFiltersBarWithManager() {
         // Rimuovi il controller esistente se presente
