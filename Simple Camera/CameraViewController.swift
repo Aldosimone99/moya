@@ -59,6 +59,16 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     var backCamera: AVCaptureDevice? // Salva riferimento per focus/exposure
 
+    // Helper per sapere se la camera posteriore è una virtual-camera (triple/dual)
+    private var isVirtualBackCamera: Bool {
+        if let dev = backCamera {
+            return dev.deviceType == .builtInTripleCamera ||
+                   dev.deviceType == .builtInDualWideCamera ||
+                   dev.deviceType == .builtInDualCamera
+        }
+        return false
+    }
+
     // Overlay per il quadrato di focus
     var focusView: UIView?
 
@@ -85,7 +95,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var currentCameraIndex: Int = 0
     var availableZoomFactors: [CGFloat] = [1.0]
     var currentZoomIndex: Int = 0
+    /// Ultimo fattore di zoom visualizzato (usato per animare la transizione)
+    var lastZoomFactor: CGFloat = 1.0
     var zoomButtons: [UIButton] = [] // Array di bottoni zoom (0.5x, 1x, 2x, 5x)
+    /// Contenitore a pillola che fa da sfondo ai bottoni di zoom
+    var zoomContainerView: UIView?
     var zoomSwitchButton: UIButton? // Questo verrà rimosso, mantenuto per compatibilità
     var mainZoomButton: UIButton? // Nuovo bottone principale per il cambio telecamere
 
@@ -96,6 +110,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Aggiungi un bottone per tornare alla home
     var backButton: UIButton?
+    /// Pulsante per alternare tra camera frontale / posteriore
+    var switchCameraButton: UIButton?
 
     // Nuova proprietà per il FiltersBarView SwiftUI hosting controller
     private var filtersBarHostingController: UIHostingController<AnyView>?
@@ -113,8 +129,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // --- AGGIUNGI: Bottone per tornare alla home con stile MOYA ---
         let backButton = UIButton(type: .system)
         backButton.frame = CGRect(x: 20, y: 44, width: 44, height: 44)
-        backButton.backgroundColor = MOYAColors.uiElements
+        backButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         backButton.layer.cornerRadius = 22
+        backButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        backButton.layer.borderWidth = 1
         let backIcon = UIImage(systemName: "xmark")
         backButton.setImage(backIcon, for: .normal)
         backButton.tintColor = .white
@@ -130,11 +148,13 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
         let showFiltersButton = UIButton(type: .system)
         showFiltersButton.frame = CGRect(x: view.bounds.width - 70, y: view.bounds.height - 100, width: 50, height: 50)
-        showFiltersButton.backgroundColor = MOYAColors.uiElements
+        showFiltersButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        showFiltersButton.layer.cornerRadius = 25
+        showFiltersButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        showFiltersButton.layer.borderWidth = 1
         let filtersIcon = UIImage(systemName: "slider.horizontal.3")
         showFiltersButton.setImage(filtersIcon, for: .normal)
         showFiltersButton.tintColor = .white
-        showFiltersButton.layer.cornerRadius = 25 // Rendiamolo circolare
         showFiltersButton.addTarget(self, action: #selector(toggleFilterBar), for: .touchUpInside)
         // Aggiungi ombra per migliorare la visibilità
         showFiltersButton.layer.shadowColor = UIColor.black.cgColor
@@ -265,19 +285,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         cameraView.isUserInteractionEnabled = true
         cameraView.addGestureRecognizer(pinchGesture)
 
-        // --- SPOSTA LA PREVIEW PIU' IN ALTO PER LASCIARE SPAZIO ALLA BARRA FILTRI ---
+        // --- RICOLLOCA LA PREVIEW CREATA DA setupCamera() ---
         let screenWidth = view.bounds.width
         let previewWidth = screenWidth
-        let previewHeight = screenWidth * 2 / 3
-        let filterBarHeight: CGFloat = 120 // Aumentiamo leggermente
-        // Sposta la preview più in alto per lasciare spazio alla barra filtri sotto
+        let previewHeight = screenWidth * 4 / 3
+        let filterBarHeight: CGFloat = 120 // spazio riservato per la barra filtri
         let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 + 20)
-        let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
-        cameraView = UIImageView(frame: previewFrame)
-        cameraView.contentMode = .scaleAspectFill
-        cameraView.transform = .identity
-        view.addSubview(cameraView)
-        view.sendSubviewToBack(cameraView)
+        cameraView.frame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
+        previewLayer?.frame = cameraView.bounds
 
         // --- AGGIUNGI: Barra filtri SwiftUI subito dopo la preview ---
         setupFiltersBarWithManager()
@@ -294,9 +309,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
         // --- AGGIUNGI: Bottone switch camera con stile MOYA ---
         let switchButton = UIButton(type: .system)
-        switchButton.frame = CGRect(x: view.bounds.width - 64, y: 44, width: 44, height: 44)
-        switchButton.backgroundColor = MOYAColors.uiElements
+        switchButton.translatesAutoresizingMaskIntoConstraints = false
+        switchButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         switchButton.layer.cornerRadius = 22
+        switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        switchButton.layer.borderWidth = 1
         let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera")
         switchButton.setImage(switchIcon, for: .normal)
         switchButton.tintColor = .white
@@ -307,6 +324,18 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         switchButton.layer.shadowOpacity = 0.25
         switchButton.addTarget(self, action: #selector(switchCamera), for: .touchUpInside)
         view.addSubview(switchButton)
+        self.switchCameraButton = switchButton
+
+        // Posiziona con Auto‑Layout dentro la safe area
+        NSLayoutConstraint.activate([
+            switchButton.widthAnchor.constraint(equalToConstant: 44),
+            switchButton.heightAnchor.constraint(equalToConstant: 44),
+            switchButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            switchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20)
+        ])
+
+        // Porta in primo piano nel caso venga coperto da altre subview
+        view.bringSubviewToFront(switchButton)
         
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
         let zoomButtonsHeight: CGFloat = 50 // Aumentato per il bottone singolo
@@ -337,35 +366,36 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
         // Determina la posizione desiderata della fotocamera (frontale o posteriore)
         let position: AVCaptureDevice.Position = isFrontCamera ? .front : .back
-        
-        // Trova tutte le fotocamere della posizione specificata
+
+        // Prima cerca se il dispositivo ha una camera "virtuale" (triple / dual)
+        var deviceTypes: [AVCaptureDevice.DeviceType] = []
+        if #available(iOS 13.0, *) {
+            deviceTypes.append(contentsOf: [.builtInTripleCamera, .builtInDualWideCamera])
+        }
+        deviceTypes.append(contentsOf: [.builtInDualCamera,           // vecchi iPhone dual
+                                        .builtInWideAngleCamera,
+                                        .builtInUltraWideCamera,
+                                        .builtInTelephotoCamera])
+
         let discoverySession = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera],
+            deviceTypes: deviceTypes,
             mediaType: .video,
             position: position
         )
-        
+
         // Ottieni le fotocamere disponibili
         availableCameras = discoverySession.devices
-        
+
+        // Se è la prima volta, forza la wide camera (1×) come default
+        if !isFrontCamera {
+            if let wideIndex = availableCameras.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) {
+                currentCameraIndex = wideIndex
+            }
+        }
+
         guard !availableCameras.isEmpty else {
             print("⚠️ No camera available at position: \(position)")
             return
-        }
-        
-        // Mantieni la fotocamera precedentemente scelta se ancora disponibile,
-        // altrimenti ricadi sulla wide camera come default.
-        if !isFrontCamera {
-            if currentCameraIndex >= availableCameras.count {
-                for (index, camera) in availableCameras.enumerated() {
-                    if camera.deviceType == .builtInWideAngleCamera {
-                        currentCameraIndex = index
-                        break
-                    }
-                }
-            }
-        } else {
-            currentCameraIndex = 0 // Per la frontale usa la prima disponibile
         }
         
         let backCamera = availableCameras[currentCameraIndex]
@@ -379,47 +409,45 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             availableZoomFactors = [1.0]
             currentZoomIndex = 0
         } else {
-            // Per la fotocamera posteriore, organizza le fotocamere per zoom logico
-            // Categorizza le fotocamere disponibili
-            var hasUltraWide = false
-            var hasWide = false
-            var hasTelephoto = false
+            // Per la fotocamera posteriore
+            availableZoomFactors = []
             
-            for camera in availableCameras {
-                switch camera.deviceType {
-                case .builtInUltraWideCamera:
-                    hasUltraWide = true
-                case .builtInWideAngleCamera:
-                    hasWide = true
-                case .builtInTelephotoCamera:
-                    hasTelephoto = true
-                default:
-                    break
+            if isVirtualBackCamera {
+                // Virtual‑camera (triple/dual‑wide) – simuliamo le tre ottiche classiche
+                availableZoomFactors = [0.5, 1.0, 5.0]
+                print("📱 Virtual back camera rilevata → zoom logici 0.5×, 1×, 5×")
+            } else {
+                // Categorizza le fotocamere fisiche disponibili
+                var hasUltraWide = false
+                var hasWide = false
+                var hasTelephoto = false
+                
+                for camera in availableCameras {
+                    switch camera.deviceType {
+                    case .builtInUltraWideCamera:
+                        hasUltraWide = true
+                    case .builtInWideAngleCamera:
+                        hasWide = true
+                    case .builtInTelephotoCamera:
+                        hasTelephoto = true
+                    default:
+                        break
+                    }
+                }
+                
+                // Costruisci l'array di zoom in ordine con 1x come primo
+                availableZoomFactors = [1.0]
+                if hasUltraWide { availableZoomFactors.insert(0.5, at: 0) }
+                if hasTelephoto { availableZoomFactors.append(5.0) }
+                // 1.5× simulazione 35 mm se supportato
+                if hasWide && backCamera.activeFormat.videoMaxZoomFactor >= 1.5 {
+                    availableZoomFactors.insert(1.5, at: hasUltraWide ? 2 : 1)
                 }
             }
             
-            // Costruisci l'array di zoom in ordine con 1x come primo
-            availableZoomFactors = [1.0] // Inizia sempre con 1x
-            
-            if hasUltraWide {
-                availableZoomFactors.append(0.5)
-            }
-            
-            // 1.5× per simulare 35 mm se supportato
-            if hasWide && backCamera.activeFormat.videoMaxZoomFactor >= 1.5 {
-                availableZoomFactors.append(1.5)
-            }
-            
-            if hasTelephoto {
-                availableZoomFactors.append(5.0)
-            }
-            
-            // Debug info
-            print("📱 Fotocamere disponibili: UltraWide: \(hasUltraWide), Wide: \(hasWide), Telephoto: \(hasTelephoto)")
+            // DEBUG
             print("📱 Fattori zoom disponibili: \(availableZoomFactors)")
-            
-            // Inizia sempre con 1x (indice 0)
-            currentZoomIndex = 0
+            currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
         }
         
         // Aggiorna il testo del bottone zoom
@@ -445,10 +473,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             photoOutput = AVCapturePhotoOutput()
             if captureSession.canAddOutput(photoOutput) { captureSession.addOutput(photoOutput) }
             
-            // Calcola frame 3:2 centrato verticalmente
+            // Calcola frame 4:3 centrato verticalmente
             let screenWidth = view.bounds.width
             let previewWidth = screenWidth
-            let previewHeight = screenWidth * 2 / 3
+            let previewHeight = screenWidth * 4 / 3
             let previewY = max(0, (view.bounds.height - previewHeight) / 2 + 20)
             let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
             
@@ -457,6 +485,13 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             cameraView.transform = .identity // Nessuna rotazione
             view.addSubview(cameraView)
             view.sendSubviewToBack(cameraView)
+
+            // Usa un AVCaptureVideoPreviewLayer per una preview fluida
+            previewLayer?.removeFromSuperlayer()
+            previewLayer = AVCaptureVideoPreviewLayer(session: captureSession)
+            previewLayer.videoGravity = .resizeAspectFill
+            previewLayer.frame = cameraView.bounds
+            cameraView.layer.insertSublayer(previewLayer, at: 0)
 
             // Imposta l'orientamento della connessione video in portrait
             if let connection = videoOutput.connection(with: .video) {
@@ -489,6 +524,74 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             }
         }
     }
+
+    /// Ri‑configura la `captureSession` sostituendo l'input video con quello della fotocamera corrente (`isFrontCamera`)
+    private func reconfigureSessionForCurrentCamera() {
+        guard let session = captureSession else { return }
+
+        // Trova il nuovo dispositivo
+        let position: AVCaptureDevice.Position = isFrontCamera ? .front : .back
+        guard let newDevice = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position) else {
+            print("❌ Impossibile trovare camera \(position.rawValue)")
+            return
+        }
+        backCamera = newDevice
+        
+        do {
+            let newInput = try AVCaptureDeviceInput(device: newDevice)
+            
+            session.beginConfiguration()
+            // Rimuovi tutti gli input video esistenti
+            for input in session.inputs where (input as? AVCaptureDeviceInput)?.device.hasMediaType(.video) == true {
+                session.removeInput(input)
+            }
+            // Aggiungi il nuovo input se possibile
+            if session.canAddInput(newInput) {
+                session.addInput(newInput)
+            } else {
+                print("❌ Impossibile aggiungere il nuovo input camera")
+            }
+            session.commitConfiguration()
+            
+            // Aggiorna l'orientamento della connessione video
+            if let connection = videoOutput.connection(with: .video),
+               connection.isVideoOrientationSupported {
+                connection.videoOrientation = .portrait
+            }
+        } catch {
+            print("❌ Errore creando nuovo input camera: \(error)")
+        }
+    }
+
+    /// Sostituisce l'input video con `newDevice` senza fermare la sessione.
+    private func reconfigureSession(to newDevice: AVCaptureDevice) {
+        guard let session = captureSession else { return }
+        do {
+            let newInput = try AVCaptureDeviceInput(device: newDevice)
+
+            session.beginConfiguration()
+            // Rimuovi l'input video corrente
+            for input in session.inputs where (input as? AVCaptureDeviceInput)?.device.hasMediaType(.video) == true {
+                session.removeInput(input)
+            }
+            // Aggiungi il nuovo input se possibile
+            if session.canAddInput(newInput) {
+                session.addInput(newInput)
+                backCamera = newDevice
+            } else {
+                print("❌ Impossibile aggiungere nuovo input video")
+            }
+            session.commitConfiguration()
+
+            // Mantieni orientamento
+            if let connection = videoOutput.connection(with: .video),
+               connection.isVideoOrientationSupported {
+                connection.videoOrientation = .portrait
+            }
+        } catch {
+            print("❌ Errore switch input camera: \(error)")
+        }
+    }
     
     // Sostituisci con riferimento al nuovo bottone toggle (se serve in futuro)
     var showFiltersButton: UIButton?
@@ -518,6 +621,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // MARK: - Delegate frame live
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        // Se non stiamo applicando un filtro live, lasciamo che il previewLayer mostri il feed
+        if !isApplyingLUT { return }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
         
@@ -593,7 +698,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         
         if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
             DispatchQueue.main.async {
-                self.cameraView?.image = UIImage(cgImage: cgImage)
+                // Mostra l’overlay filtrato solo se serve
+                if self.isApplyingLUT {
+                    self.cameraView?.alpha = 1.0
+                    self.cameraView?.image = UIImage(cgImage: cgImage)
+                }
             }
         }
     }
@@ -612,10 +721,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         flashView.isUserInteractionEnabled = false
         view.addSubview(flashView)
         view.bringSubviewToFront(flashView)
-        UIView.animate(withDuration: 0.08, animations: {
+        UIView.animate(withDuration: 0.04, animations: {
             flashView.alpha = 1
         }) { _ in
-            UIView.animate(withDuration: 0.25, animations: {
+            UIView.animate(withDuration: 0.15, animations: {
                 flashView.alpha = 0
             }, completion: { _ in
                 flashView.removeFromSuperview()
@@ -878,17 +987,57 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         UIView.animate(withDuration: 0.3, animations: {
             hostingController.view.isHidden.toggle()
         })
+        // Aggiorna stile del bottone in base allo stato della barra
+        if hostingController.view.isHidden {
+            self.showFiltersButton?.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+            self.showFiltersButton?.tintColor = .white
+        } else {
+            self.showFiltersButton?.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
+            self.showFiltersButton?.tintColor = .systemYellow
+        }
     }
 
     @objc func switchCamera() {
-        // Semplicemente alterna tra fotocamera frontale e posteriore
+        // Cattura un'istantanea dell'anteprima corrente per il cross‑fade
+        let snapshotImage = cameraView.image
+        let overlayView = UIImageView(image: snapshotImage)
+        overlayView.frame = cameraView.frame
+        overlayView.contentMode = .scaleAspectFill
+        overlayView.clipsToBounds = true
+        if let snapshot = snapshotImage {
+            view.addSubview(overlayView)
+            view.bringSubviewToFront(overlayView)
+        }
+
+        // Toggles front/back
         isFrontCamera.toggle()
-        
-        // Transizione immediata senza blur
-        self.captureSession.stopRunning()
-        self.setupCamera()
-        
-        // Aggiorna i bottoni di zoom
+
+        // Mostra overlay prima della riconfigurazione
+        self.cameraView.alpha = 1   // assicura visibilità costante
+
+        // Ri‑configura la sessione senza interromperla
+        reconfigureSessionForCurrentCamera()
+        // Aggiorna il fattore di zoom corrente per le prossime animazioni
+        self.lastZoomFactor = self.availableZoomFactors[self.currentZoomIndex]
+
+        // Animazione di feedback sul pulsante
+        UIView.animate(withDuration: 0.1, animations: {
+            self.switchCameraButton?.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+        }) { _ in
+            UIView.animate(withDuration: 0.1) {
+                self.switchCameraButton?.transform = .identity
+            }
+        }
+
+        // Esegui un cross‑fade fluido tra le due anteprime
+        UIView.animate(withDuration: 0.6, delay: 0, options: [.curveEaseInOut], animations: {
+            self.cameraView.alpha = 1.0
+            overlayView.alpha = 0.0
+        }) { _ in
+            overlayView.removeFromSuperview()
+        }
+
+        // Ricostruisci i bottoni di zoom per il nuovo set di lenti
         let zoomButtonsHeight: CGFloat = 50
         let captureButtonHeight: CGFloat = 80
         let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 40 - zoomButtonsHeight - 30
@@ -941,25 +1090,24 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         
         // Rimuovi il bottone principale esistente se presente
         mainZoomButton?.removeFromSuperview()
+
+        // Rimuovi il contenitore se presente
+        zoomContainerView?.removeFromSuperview()
+        zoomContainerView = nil
         
-        // CORREZIONE: Zoom supportati nell'ordine corretto (0.5x, 1x, 5x)
+        // Nuova logica per i fattori di zoom disponibili
         var availableZooms: [CGFloat] = []
         if !isFrontCamera {
-            let cameraTypes = availableCameras.map { $0.deviceType }
-            
-            // Ordine corretto: prima 0.5x, poi 1x, poi 5x
-            if cameraTypes.contains(.builtInUltraWideCamera) {
-                availableZooms.append(0.5)    // ultra-wide
-            }
-            
-            // 1x (wide) sempre presente
-            availableZooms.append(1.0)
-            
-            if cameraTypes.contains(.builtInTelephotoCamera) {
-                availableZooms.append(5.0)    // telephoto
+            if isVirtualBackCamera {
+                availableZooms = [0.5, 1.0, 5.0]
+            } else {
+                let cameraTypes = availableCameras.map { $0.deviceType }
+                if cameraTypes.contains(.builtInUltraWideCamera) { availableZooms.append(0.5) }
+                availableZooms.append(1.0)
+                if cameraTypes.contains(.builtInTelephotoCamera) { availableZooms.append(5.0) }
             }
         } else {
-            availableZooms = [1.0] // Solo 1x per camera frontale
+            availableZooms = [1.0]
         }
 
         // Se non ci sono almeno due livelli di zoom, non creare l'interfaccia
@@ -981,32 +1129,59 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             currentZoomIndex = 0
         }
 
-        // Calcola layout per i bottoni
+        // --- Crea il contenitore pill ---
+        let containerPadding: CGFloat = 10
         let buttonSize: CGFloat = height
         let spacing: CGFloat = 15
+        let containerHeight = buttonSize + containerPadding * 2
         let totalWidth = CGFloat(availableZooms.count) * buttonSize + CGFloat(availableZooms.count - 1) * spacing
-        let startX = (view.bounds.width - totalWidth) / 2
+        let containerWidth = totalWidth + containerPadding * 2
+        let containerFrame = CGRect(
+            x: (view.bounds.width - containerWidth) / 2,
+            y: y - containerPadding,
+            width: containerWidth,
+            height: containerHeight
+        )
+        
+        let container = UIView(frame: containerFrame)
+        container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.3)
+        container.layer.cornerRadius = containerHeight / 2
+        container.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        container.layer.borderWidth = 1
+        view.addSubview(container)
+        zoomContainerView = container
+        
+        // Ora tutti i bottoni verranno aggiunti *dentro* il contenitore
+
+        // Calcola layout per i bottoni
+        // let buttonSize: CGFloat = height
+        // let spacing: CGFloat = 15
+        // let totalWidth = CGFloat(availableZooms.count) * buttonSize + CGFloat(availableZooms.count - 1) * spacing
+        // let startX = (view.bounds.width - totalWidth) / 2
         
         // Crea i bottoni per ogni zoom disponibile
         for (index, zoom) in availableZooms.enumerated() {
             let button = UIButton(type: .system)
-            let x = startX + CGFloat(index) * (buttonSize + spacing)
-            button.frame = CGRect(x: x, y: y, width: buttonSize, height: buttonSize)
+            let x = containerPadding + CGFloat(index) * (buttonSize + spacing)
+            button.frame = CGRect(x: x, y: containerPadding, width: buttonSize, height: buttonSize)
             
-            // Stile del bottone MOYA - circolare
-            button.backgroundColor = MOYAColors.uiElements
+            // Stile circolare
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
             button.layer.cornerRadius = buttonSize / 2
+            button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+            button.layer.borderWidth = 1
             
-            // Configurazione del testo
             let title = "\(zoom.clean)×"
             button.setTitle(title, for: .normal)
             button.setTitleColor(.white, for: .normal)
-            button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .bold)
+            button.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
             button.titleLabel?.textAlignment = .center
             
-            // Evidenzia il bottone attualmente selezionato
+            // Evidenzia il bottone selezionato
             if index == currentZoomIndex {
-                button.backgroundColor = MOYAColors.texture
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
+                button.setTitleColor(UIColor.systemYellow, for: .normal)
+                button.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
             }
             
             // Aggiungi ombra per migliorare la visibilità
@@ -1019,7 +1194,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             button.tag = index
             button.addTarget(self, action: #selector(zoomButtonTapped(_:)), for: .touchUpInside)
             
-            view.addSubview(button)
+            container.addSubview(button)
             zoomButtons.append(button)
         }
         
@@ -1121,9 +1296,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Metodo per cambiare zoom
     private func switchToZoom(at index: Int) {
-        guard index < availableZoomFactors.count else { 
+        guard index < availableZoomFactors.count else {
             print("📸 ERROR: Indice \(index) fuori range per \(availableZoomFactors.count) zoom disponibili")
-            return 
+            return
         }
 
         // Ricorda l'indice di zoom selezionato prima di rifare la sessione
@@ -1131,85 +1306,110 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
         let targetZoom = availableZoomFactors[index]
         print("📸 DEBUG: Cambio a zoom \(targetZoom)x (indice \(index))")
-        
-        // Aggiorna lo stato visuale dei bottoni
+        // Salva il nuovo fattore di zoom per la prossima transizione
+        let previousZoom = lastZoomFactor
+        lastZoomFactor = targetZoom
+
+        // Usa il ramp hardware di AVCaptureDevice per uno zoom fluido
+        guard let device = backCamera else { return }
+        do {
+            try device.lockForConfiguration()
+            let requested = targetZoom
+            let factor: CGFloat
+            switch device.deviceType {
+            case .builtInUltraWideCamera, .builtInTelephotoCamera:
+                factor = 1.0            // sempre 1× sulle lenti fisiche 0.5× e 5×
+            default:
+                factor = requested      // zoom digitale solo sulla wide
+            }
+            let capped = min(max(factor, device.minAvailableVideoZoomFactor),
+                             device.maxAvailableVideoZoomFactor)
+            device.ramp(toVideoZoomFactor: capped, withRate: 8.0)
+            device.unlockForConfiguration()
+        } catch {
+            print("❌ Impossibile applicare ramp di zoom: \(error)")
+        }
+
+        // Se serve cambiare la lente fisica, fallo subito DOPO aver iniziato il ramp
+        if !self.isFrontCamera {
+            var targetCameraType: AVCaptureDevice.DeviceType?
+            switch targetZoom {
+            case 0.5:
+                targetCameraType = .builtInUltraWideCamera
+            case 1.0, 1.5:
+                targetCameraType = .builtInWideAngleCamera
+            case 5.0:
+                targetCameraType = .builtInTelephotoCamera
+            default:
+                targetCameraType = .builtInWideAngleCamera
+            }
+            if let tType = targetCameraType,
+               let bestIndex = self.availableCameras.firstIndex(where: { $0.deviceType == tType }),
+               bestIndex != self.currentCameraIndex {
+                // Snapshot overlay per mascherare il micro‑freeze del cambio lente
+                let snapshotOverlay: UIView
+                if let snap = self.cameraView.snapshotView(afterScreenUpdates: false) {
+                    snapshotOverlay = snap
+                } else {
+                    let imgView = UIImageView(image: self.cameraView.image)
+                    snapshotOverlay = imgView
+                }
+                snapshotOverlay.frame = self.cameraView.frame
+                snapshotOverlay.contentMode = .scaleAspectFill
+                snapshotOverlay.clipsToBounds = true
+                self.view.addSubview(snapshotOverlay)
+                self.view.bringSubviewToFront(snapshotOverlay)
+
+                self.currentCameraIndex = bestIndex
+                let newDevice = self.availableCameras[bestIndex]
+                // Cambia input senza interrompere la sessione
+                self.reconfigureSession(to: newDevice)
+
+                // Esegui un secondo ramp sul nuovo device per continuità visiva
+                do {
+                    try newDevice.lockForConfiguration()
+                    let factor2: CGFloat
+                    switch newDevice.deviceType {
+                    case .builtInUltraWideCamera, .builtInTelephotoCamera:
+                        factor2 = 1.0
+                    default:
+                        factor2 = targetZoom
+                    }
+                    let cappedTarget = min(max(factor2, newDevice.minAvailableVideoZoomFactor),
+                                           newDevice.maxAvailableVideoZoomFactor)
+                    newDevice.ramp(toVideoZoomFactor: cappedTarget, withRate: 8.0)
+                    newDevice.unlockForConfiguration()
+                } catch {
+                    print("❌ Impossibile rampare sul nuovo device: \(error)")
+                }
+
+                // Dissolvi l'overlay per rivelare la nuova lente
+                UIView.animate(withDuration: 0.45, delay: 0, options: [.curveEaseOut], animations: {
+                    snapshotOverlay.alpha = 0.0
+                }) { _ in
+                    snapshotOverlay.removeFromSuperview()
+                }
+            }
+        }
+
+        // Aggiorna lo stato visuale dei bottoni subito dopo l'animazione
         for (buttonIndex, button) in zoomButtons.enumerated() {
             if buttonIndex == index {
-                button.backgroundColor = MOYAColors.texture
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
+                button.setTitleColor(UIColor.systemYellow, for: .normal)
+                button.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
             } else {
-                button.backgroundColor = MOYAColors.uiElements
-                // Reset del bottone 1x se non è più selezionato
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+                button.setTitleColor(.white, for: .normal)
+                button.transform = .identity
+
+                // Reset 1× se necessario
                 if availableZoomFactors[buttonIndex] == 1.0 {
                     updateZoomButtonForMode1x(button)
                 }
             }
         }
-        
         mainZoomButton = zoomButtons[index]
-        
-        // CORREZIONE: Logica migliorata per il cambio fotocamera
-        if !isFrontCamera {
-            var targetCameraType: AVCaptureDevice.DeviceType?
-            
-            switch targetZoom {
-            case 0.5:
-                targetCameraType = .builtInUltraWideCamera
-                print("📸 DEBUG: Cerco ultra-wide camera per 0.5x")
-            case 1.0:
-                targetCameraType = .builtInWideAngleCamera
-                print("📸 DEBUG: Cerco wide camera per 1x")
-            case 5.0:
-                targetCameraType = .builtInTelephotoCamera
-                print("📸 DEBUG: Cerco telephoto camera per 5x")
-            default:
-                targetCameraType = .builtInWideAngleCamera
-                print("📸 DEBUG: Default a wide camera per zoom \(targetZoom)x")
-            }
-            
-            // Trova la fotocamera appropriata
-            var bestCameraIndex = -1
-            
-            for (cameraIndex, camera) in availableCameras.enumerated() {
-                print("📸 DEBUG: Camera \(cameraIndex): \(camera.deviceType.rawValue)")
-                if camera.deviceType == targetCameraType {
-                    bestCameraIndex = cameraIndex
-                    print("📸 DEBUG: Trovata camera matching all'indice \(cameraIndex)")
-                    break
-                }
-            }
-            
-            // Se abbiamo trovato una fotocamera appropriata e non è quella corrente
-            if bestCameraIndex >= 0 && bestCameraIndex != currentCameraIndex {
-                print("📸 DEBUG: Cambio da camera \(currentCameraIndex) a camera \(bestCameraIndex)")
-                currentCameraIndex = bestCameraIndex
-                
-                // Transizione immediata senza blur
-                self.captureSession.stopRunning()
-                self.setupCamera()
-                
-                // Aggiorna i bottoni dopo il cambio camera
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    // Riaggiorna lo stato dei bottoni dopo il cambio camera
-                    for (buttonIndex, button) in self.zoomButtons.enumerated() {
-                        if buttonIndex == index {
-                            button.backgroundColor = MOYAColors.texture
-                        } else {
-                            button.backgroundColor = MOYAColors.uiElements
-                        }
-                    }
-                    print("📸 DEBUG: Cambio camera completato")
-                }
-                return
-            } else if bestCameraIndex >= 0 {
-                print("📸 DEBUG: Già sulla camera corretta (\(bestCameraIndex))")
-            } else {
-                print("📸 ERROR: Nessuna camera trovata per tipo \(targetCameraType?.rawValue ?? "unknown")")
-            }
-        }
-        
-        // Se non abbiamo cambiato fotocamera, applica zoom digitale
-        print("📸 DEBUG: Applicazione zoom digitale: \(targetZoom)x sulla camera corrente")
-        setZoomFactor(targetZoom)
     }
     
     // Metodo helper per cambiare alla wide camera
@@ -1310,12 +1510,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             print("🔄 Disattivazione filtro camera")
             isApplyingLUT = false
             currentXMP = "KodakPortra800" // Default
+            cameraView.image = nil   // rimuove l'overlay lasciando visibile la preview live
         } else {
             print("🔄 Attivazione filtro camera: \(filterName)")
             isApplyingLUT = true
             currentXMP = filterName
         }
-        
         // Feedback tattile
         let generator = UIImpactFeedbackGenerator(style: filterName == "Normale" ? .light : .medium)
         generator.impactOccurred()
