@@ -113,6 +113,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     /// Pulsante per alternare tra camera frontale / posteriore
     var switchCameraButton: UIButton?
 
+    // Overlay ri‑utilizzabile per il blur durante le transizioni
+    private var blurOverlayView: UIVisualEffectView = {
+        let blur = UIVisualEffectView(effect: nil)
+        blur.alpha = 0.0
+        blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        return blur
+    }()
+
     // Nuova proprietà per il FiltersBarView SwiftUI hosting controller
     private var filtersBarHostingController: UIHostingController<AnyView>?
     
@@ -124,6 +132,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         
         // Cambiamo lo sfondo per utilizzare il colore MOYA
         view.backgroundColor = MOYAColors.background
+        // Aggiungi il blur overlay come subview permanente (nascosto)
+        blurOverlayView.frame = view.bounds
+        view.addSubview(blurOverlayView)
         setupCamera()
         
         // --- AGGIUNGI: Bottone per tornare alla home con stile MOYA ---
@@ -435,7 +446,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                     }
                 }
                 
-                // Costruisci l'array di zoom in ordine con 1x come primo
+                // Costruisci l'array di zoom in ordine con 1.0 come primo
                 availableZoomFactors = [1.0]
                 if hasUltraWide { availableZoomFactors.insert(0.5, at: 0) }
                 if hasTelephoto { availableZoomFactors.append(5.0) }
@@ -1007,7 +1018,21 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         if let snapshot = snapshotImage {
             view.addSubview(overlayView)
             view.bringSubviewToFront(overlayView)
+
+            // —— Effetto blur leggero sull'overlay —— //
+            let blurEffect = UIBlurEffect(style: .systemThinMaterial)
+            let blurView = UIVisualEffectView(effect: blurEffect)
+            blurView.frame = overlayView.bounds
+            blurView.alpha = 0.0
+            overlayView.addSubview(blurView)
+
+            UIView.animate(withDuration: 0.15) {
+                blurView.alpha = 1.0
+            }
         }
+
+        // Mostra blur condiviso
+        presentBlur()
 
         // Toggles front/back
         isFrontCamera.toggle()
@@ -1035,6 +1060,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             overlayView.alpha = 0.0
         }) { _ in
             overlayView.removeFromSuperview()
+            // Fade‑out e rimozione del blur overlay (durata aumentata)
+            self.dismissBlur()
         }
 
         // Ricostruisci i bottoni di zoom per il nuovo set di lenti
@@ -1044,6 +1071,224 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
     }
 
+    // Metodo per cambiare zoom
+    private func switchToZoom(at index: Int) {
+        guard index < availableZoomFactors.count else {
+            print("📸 ERROR: Indice \(index) fuori range per \(availableZoomFactors.count) zoom disponibili")
+            return
+        }
+
+        // Mostra il blur immediatamente prima di qualsiasi operazione
+        presentBlur(duration: 0.15)
+
+        // Ricorda l'indice di zoom selezionato prima di rifare la sessione
+        self.currentZoomIndex = index
+
+        let targetZoom = availableZoomFactors[index]
+        print("📸 DEBUG: Cambio a zoom \(targetZoom)x (indice \(index))")
+        // Salva il nuovo fattore di zoom per la prossima transizione
+        let previousZoom = lastZoomFactor
+        lastZoomFactor = targetZoom
+
+        // Breve delay per assicurare che il blur sia visibile prima del cambio camera
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            // Usa il ramp hardware di AVCaptureDevice per uno zoom fluido
+            guard let device = self.backCamera else { return }
+            do {
+                try device.lockForConfiguration()
+                let requested = targetZoom
+                let factor: CGFloat
+                switch device.deviceType {
+                case .builtInUltraWideCamera, .builtInTelephotoCamera:
+                    factor = 1.0            // sempre 1× sulle lenti fisiche 0.5× e 5×
+                default:
+                    factor = requested      // zoom digitale solo sulla wide
+                }
+                let capped = min(max(factor, device.minAvailableVideoZoomFactor),
+                                 device.maxAvailableVideoZoomFactor)
+                device.ramp(toVideoZoomFactor: capped, withRate: 6.0) // velocità più lenta
+                device.unlockForConfiguration()
+            } catch {
+                print("❌ Impossibile applicare ramp di zoom: \(error)")
+            }
+
+            // Se serve cambiare la lente fisica, fallo subito DOPO aver iniziato il ramp
+            if !self.isFrontCamera {
+                var targetCameraType: AVCaptureDevice.DeviceType?
+                switch targetZoom {
+                case 0.5:
+                    targetCameraType = .builtInUltraWideCamera
+                case 1.0, 1.5:
+                    targetCameraType = .builtInWideAngleCamera
+                case 5.0:
+                    targetCameraType = .builtInTelephotoCamera
+                default:
+                    targetCameraType = .builtInWideAngleCamera
+                }
+                if let tType = targetCameraType,
+                   let bestIndex = self.availableCameras.firstIndex(where: { $0.deviceType == tType }),
+                   bestIndex != self.currentCameraIndex {
+
+                    self.currentCameraIndex = bestIndex
+                    let newDevice = self.availableCameras[bestIndex]
+                    // Cambia input senza interrompere la sessione
+                    self.reconfigureSession(to: newDevice)
+
+                    // Esegui un secondo ramp sul nuovo device per continuità visiva
+                    do {
+                        try newDevice.lockForConfiguration()
+                        let factor2: CGFloat
+                        switch newDevice.deviceType {
+                        case .builtInUltraWideCamera, .builtInTelephotoCamera:
+                            factor2 = 1.0
+                        default:
+                            factor2 = targetZoom
+                        }
+                        let cappedTarget = min(max(factor2, newDevice.minAvailableVideoZoomFactor),
+                                               newDevice.maxAvailableVideoZoomFactor)
+                        newDevice.ramp(toVideoZoomFactor: cappedTarget, withRate: 6.0) // velocità più lenta
+                        newDevice.unlockForConfiguration()
+                    } catch {
+                        print("❌ Impossibile rampare sul nuovo device: \(error)")
+                    }
+                }
+            }
+
+            // Dissolvi il blur dopo un delay maggiore
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                self.dismissBlur()
+            }
+        }
+
+        // Aggiorna lo stato visuale dei bottoni immediatamente
+        for (buttonIndex, button) in zoomButtons.enumerated() {
+            if buttonIndex == index {
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
+                button.setTitleColor(UIColor.systemYellow, for: .normal)
+                button.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
+            } else {
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+                button.setTitleColor(.white, for: .normal)
+                button.transform = .identity
+
+                // Reset 1× se necessario
+                if availableZoomFactors[buttonIndex] == 1.0 {
+                    updateZoomButtonForMode1x(button)
+                }
+            }
+        }
+        mainZoomButton = zoomButtons[index]
+    }
+
+    // Nuovo metodo per cambiare alla wide camera
+    private func switchToWideCamera(completion: @escaping () -> Void) {
+        for (index, camera) in availableCameras.enumerated() {
+            if camera.deviceType == .builtInWideAngleCamera {
+                if index != currentCameraIndex {
+                    currentCameraIndex = index
+                    
+                    // Transizione immediata senza blur
+                    self.captureSession.stopRunning()
+                    self.setupCamera()
+                    
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        completion()
+                    }
+                } else {
+                    completion()
+                }
+                break
+            }
+        }
+    }
+
+    // Rimuovi i metodi obsoleti
+    @objc func mainZoomButtonTapped() {
+        // Questo metodo non è più utilizzato
+    }
+    
+    private func goToNextZoom() {
+        // Questo metodo non è più utilizzato
+    }
+    
+    private func updateZoomButtonText(for zoom: CGFloat) {
+        // Questo metodo non è più utilizzato
+    }
+
+// MARK: - FiltersBarManager integration
+    // Nuovo metodo per configurare la barra dei filtri SwiftUI
+    private func setupFiltersBarWithManager() {
+        // Rimuovi il controller esistente se presente
+        if let existingController = filtersBarHostingController {
+            existingController.willMove(toParent: nil)
+            existingController.view.removeFromSuperview()
+            existingController.removeFromParent()
+        }
+        
+        // CORREZIONE: Specifica esplicitamente FiltersBarManager.shared per evitare ambiguità
+        filtersBarHostingController = FiltersBarManager.shared.setupFiltersBarHostingController(
+            in: self,
+            selectedIndex: Binding(
+                get: { self.selectedFilterIndex },
+                set: { self.selectedFilterIndex = $0 }
+            ),
+            onFilterSelected: { [weak self] idx in 
+                print("🎯 Filtro selezionato all'indice: \(idx)")
+                self?.applyFilterToCamera(at: idx)
+            }
+        )
+        
+        // Posiziona la barra dei filtri per CameraViewController
+        if let hostingController = filtersBarHostingController {
+            // Rimuovi i constraints di default di FiltersBarManager
+            hostingController.view.removeFromSuperview()
+            view.addSubview(hostingController.view)
+            
+            // Applica constraints specifici per CameraViewController
+            NSLayoutConstraint.activate([
+                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
+                hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -160),
+                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+            ])
+            
+            // Nascondi inizialmente
+            hostingController.view.isHidden = true
+            
+            print("✅ Barra filtri configurata con FiltersBarManager per CameraViewController")
+        }
+    }
+
+    // AGGIUNGO: Metodo per applicare filtri alla camera
+    private func applyFilterToCamera(at index: Int) {
+        selectedFilterIndex = index
+        
+        // CORREZIONE: Specifica esplicitamente FiltersManager.shared per evitare ambiguità
+        let filters = FiltersBarManager.shared.cubeFilters
+        
+        guard index < filters.count else {
+            print("❌ Indice filtro non valido: \(index)")
+            return
+        }
+        
+        let filterName = filters[index]
+        print("🔍 Applicazione filtro alla camera: \(filterName) (indice \(index))")
+        
+        if filterName == "Normale" {
+            print("🔄 Disattivazione filtro camera")
+            isApplyingLUT = false
+            currentXMP = "KodakPortra800" // Default
+            cameraView.image = nil   // rimuove l'overlay lasciando visibile la preview live
+        } else {
+            print("🔄 Attivazione filtro camera: \(filterName)")
+            isApplyingLUT = true
+            currentXMP = filterName
+        }
+        // Feedback tattile
+        let generator = UIImpactFeedbackGenerator(style: filterName == "Normale" ? .light : .medium)
+        generator.impactOccurred()
+    }
+    
     func setZoomFactor(_ zoom: CGFloat) {
         guard let device = backCamera else { return }
         do {
@@ -1150,14 +1395,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         container.layer.borderWidth = 1
         view.addSubview(container)
         zoomContainerView = container
-        
-        // Ora tutti i bottoni verranno aggiunti *dentro* il contenitore
-
-        // Calcola layout per i bottoni
-        // let buttonSize: CGFloat = height
-        // let spacing: CGFloat = 15
-        // let totalWidth = CGFloat(availableZooms.count) * buttonSize + CGFloat(availableZooms.count - 1) * spacing
-        // let startX = (view.bounds.width - totalWidth) / 2
         
         // Crea i bottoni per ogni zoom disponibile
         for (index, zoom) in availableZooms.enumerated() {
@@ -1293,233 +1530,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         button.titleLabel?.textAlignment = .center
         button.titleLabel?.lineBreakMode = .byClipping
     }
-    
-    // Metodo per cambiare zoom
-    private func switchToZoom(at index: Int) {
-        guard index < availableZoomFactors.count else {
-            print("📸 ERROR: Indice \(index) fuori range per \(availableZoomFactors.count) zoom disponibili")
-            return
-        }
-
-        // Ricorda l'indice di zoom selezionato prima di rifare la sessione
-        self.currentZoomIndex = index
-
-        let targetZoom = availableZoomFactors[index]
-        print("📸 DEBUG: Cambio a zoom \(targetZoom)x (indice \(index))")
-        // Salva il nuovo fattore di zoom per la prossima transizione
-        let previousZoom = lastZoomFactor
-        lastZoomFactor = targetZoom
-
-        // Usa il ramp hardware di AVCaptureDevice per uno zoom fluido
-        guard let device = backCamera else { return }
-        do {
-            try device.lockForConfiguration()
-            let requested = targetZoom
-            let factor: CGFloat
-            switch device.deviceType {
-            case .builtInUltraWideCamera, .builtInTelephotoCamera:
-                factor = 1.0            // sempre 1× sulle lenti fisiche 0.5× e 5×
-            default:
-                factor = requested      // zoom digitale solo sulla wide
-            }
-            let capped = min(max(factor, device.minAvailableVideoZoomFactor),
-                             device.maxAvailableVideoZoomFactor)
-            device.ramp(toVideoZoomFactor: capped, withRate: 8.0)
-            device.unlockForConfiguration()
-        } catch {
-            print("❌ Impossibile applicare ramp di zoom: \(error)")
-        }
-
-        // Se serve cambiare la lente fisica, fallo subito DOPO aver iniziato il ramp
-        if !self.isFrontCamera {
-            var targetCameraType: AVCaptureDevice.DeviceType?
-            switch targetZoom {
-            case 0.5:
-                targetCameraType = .builtInUltraWideCamera
-            case 1.0, 1.5:
-                targetCameraType = .builtInWideAngleCamera
-            case 5.0:
-                targetCameraType = .builtInTelephotoCamera
-            default:
-                targetCameraType = .builtInWideAngleCamera
-            }
-            if let tType = targetCameraType,
-               let bestIndex = self.availableCameras.firstIndex(where: { $0.deviceType == tType }),
-               bestIndex != self.currentCameraIndex {
-                // Snapshot overlay per mascherare il micro‑freeze del cambio lente
-                let snapshotOverlay: UIView
-                if let snap = self.cameraView.snapshotView(afterScreenUpdates: false) {
-                    snapshotOverlay = snap
-                } else {
-                    let imgView = UIImageView(image: self.cameraView.image)
-                    snapshotOverlay = imgView
-                }
-                snapshotOverlay.frame = self.cameraView.frame
-                snapshotOverlay.contentMode = .scaleAspectFill
-                snapshotOverlay.clipsToBounds = true
-                self.view.addSubview(snapshotOverlay)
-                self.view.bringSubviewToFront(snapshotOverlay)
-
-                self.currentCameraIndex = bestIndex
-                let newDevice = self.availableCameras[bestIndex]
-                // Cambia input senza interrompere la sessione
-                self.reconfigureSession(to: newDevice)
-
-                // Esegui un secondo ramp sul nuovo device per continuità visiva
-                do {
-                    try newDevice.lockForConfiguration()
-                    let factor2: CGFloat
-                    switch newDevice.deviceType {
-                    case .builtInUltraWideCamera, .builtInTelephotoCamera:
-                        factor2 = 1.0
-                    default:
-                        factor2 = targetZoom
-                    }
-                    let cappedTarget = min(max(factor2, newDevice.minAvailableVideoZoomFactor),
-                                           newDevice.maxAvailableVideoZoomFactor)
-                    newDevice.ramp(toVideoZoomFactor: cappedTarget, withRate: 8.0)
-                    newDevice.unlockForConfiguration()
-                } catch {
-                    print("❌ Impossibile rampare sul nuovo device: \(error)")
-                }
-
-                // Dissolvi l'overlay per rivelare la nuova lente
-                UIView.animate(withDuration: 0.45, delay: 0, options: [.curveEaseOut], animations: {
-                    snapshotOverlay.alpha = 0.0
-                }) { _ in
-                    snapshotOverlay.removeFromSuperview()
-                }
-            }
-        }
-
-        // Aggiorna lo stato visuale dei bottoni subito dopo l'animazione
-        for (buttonIndex, button) in zoomButtons.enumerated() {
-            if buttonIndex == index {
-                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
-                button.setTitleColor(UIColor.systemYellow, for: .normal)
-                button.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
-            } else {
-                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-                button.setTitleColor(.white, for: .normal)
-                button.transform = .identity
-
-                // Reset 1× se necessario
-                if availableZoomFactors[buttonIndex] == 1.0 {
-                    updateZoomButtonForMode1x(button)
-                }
-            }
-        }
-        mainZoomButton = zoomButtons[index]
-    }
-    
-    // Metodo helper per cambiare alla wide camera
-    private func switchToWideCamera(completion: @escaping () -> Void) {
-        for (index, camera) in availableCameras.enumerated() {
-            if camera.deviceType == .builtInWideAngleCamera {
-                if index != currentCameraIndex {
-                    currentCameraIndex = index
-                    
-                    // Transizione immediata senza blur
-                    self.captureSession.stopRunning()
-                    self.setupCamera()
-                    
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        completion()
-                    }
-                } else {
-                    completion()
-                }
-                break
-            }
-        }
-    }
-
-    // Rimuovi i metodi obsoleti
-    @objc func mainZoomButtonTapped() {
-        // Questo metodo non è più utilizzato
-    }
-    
-    private func goToNextZoom() {
-        // Questo metodo non è più utilizzato
-    }
-    
-    private func updateZoomButtonText(for zoom: CGFloat) {
-        // Questo metodo non è più utilizzato
-    }
-
-// MARK: - FiltersBarManager integration
-    // Nuovo metodo per configurare la barra dei filtri SwiftUI
-    private func setupFiltersBarWithManager() {
-        // Rimuovi il controller esistente se presente
-        if let existingController = filtersBarHostingController {
-            existingController.willMove(toParent: nil)
-            existingController.view.removeFromSuperview()
-            existingController.removeFromParent()
-        }
-        
-        // CORREZIONE: Specifica esplicitamente FiltersBarManager.shared per evitare ambiguità
-        filtersBarHostingController = FiltersBarManager.shared.setupFiltersBarHostingController(
-            in: self,
-            selectedIndex: Binding(
-                get: { self.selectedFilterIndex },
-                set: { self.selectedFilterIndex = $0 }
-            ),
-            onFilterSelected: { [weak self] idx in 
-                print("🎯 Filtro selezionato all'indice: \(idx)")
-                self?.applyFilterToCamera(at: idx)
-            }
-        )
-        
-        // Posiziona la barra dei filtri per CameraViewController
-        if let hostingController = filtersBarHostingController {
-            // Rimuovi i constraints di default di FiltersBarManager
-            hostingController.view.removeFromSuperview()
-            view.addSubview(hostingController.view)
-            
-            // Applica constraints specifici per CameraViewController
-            NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
-                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
-                hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -160),
-                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
-            ])
-            
-            // Nascondi inizialmente
-            hostingController.view.isHidden = true
-            
-            print("✅ Barra filtri configurata con FiltersBarManager per CameraViewController")
-        }
-    }
-
-    // AGGIUNGO: Metodo per applicare filtri alla camera
-    private func applyFilterToCamera(at index: Int) {
-        selectedFilterIndex = index
-        
-        // CORREZIONE: Specifica esplicitamente FiltersManager.shared per evitare ambiguità
-        let filters = FiltersBarManager.shared.cubeFilters
-        
-        guard index < filters.count else {
-            print("❌ Indice filtro non valido: \(index)")
-            return
-        }
-        
-        let filterName = filters[index]
-        print("🔍 Applicazione filtro alla camera: \(filterName) (indice \(index))")
-        
-        if filterName == "Normale" {
-            print("🔄 Disattivazione filtro camera")
-            isApplyingLUT = false
-            currentXMP = "KodakPortra800" // Default
-            cameraView.image = nil   // rimuove l'overlay lasciando visibile la preview live
-        } else {
-            print("🔄 Attivazione filtro camera: \(filterName)")
-            isApplyingLUT = true
-            currentXMP = filterName
-        }
-        // Feedback tattile
-        let generator = UIImpactFeedbackGenerator(style: filterName == "Normale" ? .light : .medium)
-        generator.impactOccurred()
-    }
 }
 
 // MARK: - UIImagePickerControllerDelegate
@@ -1549,5 +1559,26 @@ extension CameraViewController: UIImagePickerControllerDelegate, UINavigationCon
         cameraView.image = img
         processedImage = img
         savePhotoButton?.isHidden = false
+    }
+}
+
+// MARK: - Blur helpers
+extension CameraViewController {
+    func presentBlur(duration: TimeInterval = 0.3) {
+        blurOverlayView.alpha = 1.0
+        let animator = UIViewPropertyAnimator(duration: duration, curve: .easeInOut) {
+            self.blurOverlayView.effect = UIBlurEffect(style: .regular)
+        }
+        animator.startAnimation()
+    }
+
+    func dismissBlur(duration: TimeInterval = 0.4) {
+        let animator = UIViewPropertyAnimator(duration: duration, curve: .easeOut) {
+            self.blurOverlayView.effect = nil
+        }
+        animator.addCompletion { _ in
+            self.blurOverlayView.alpha = 0.0
+        }
+        animator.startAnimation()
     }
 }
