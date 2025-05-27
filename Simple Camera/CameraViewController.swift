@@ -1155,7 +1155,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             }
 
             // Dissolvi il blur dopo un delay maggiore
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 self.dismissBlur()
             }
         }
@@ -1567,7 +1567,7 @@ extension CameraViewController {
     func presentBlur(duration: TimeInterval = 0.3) {
         blurOverlayView.alpha = 1.0
         let animator = UIViewPropertyAnimator(duration: duration, curve: .easeInOut) {
-            self.blurOverlayView.effect = UIBlurEffect(style: .regular)
+            self.blurOverlayView.effect = UIBlurEffect(style: .systemThickMaterial)
         }
         animator.startAnimation()
     }
