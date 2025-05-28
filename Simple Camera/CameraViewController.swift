@@ -112,6 +112,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var backButton: UIButton?
     /// Pulsante per alternare tra camera frontale / posteriore
     var switchCameraButton: UIButton?
+    /// Pulsante di scatto
+    var captureButton: UIButton?
 
     // Overlay ri‑utilizzabile per il blur durante le transizioni
     private var blurOverlayView: UIVisualEffectView = {
@@ -130,8 +132,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        // Cambiamo lo sfondo per utilizzare il colore MOYA
-        view.backgroundColor = MOYAColors.background
+        // Cambiamo lo sfondo per un colore più scuro
+        view.backgroundColor = UIColor.black
         // Aggiungi il blur overlay come subview permanente (nascosto)
         blurOverlayView.frame = view.bounds
         view.addSubview(blurOverlayView)
@@ -166,14 +168,15 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
         let showFiltersButton = UIButton(type: .system)
-        showFiltersButton.frame = CGRect(x: view.bounds.width - 70, y: view.bounds.height - 100, width: 50, height: 50)
+        showFiltersButton.translatesAutoresizingMaskIntoConstraints = false
         showFiltersButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         showFiltersButton.layer.cornerRadius = 25
         showFiltersButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         showFiltersButton.layer.borderWidth = 1
-        let filtersIcon = UIImage(systemName: "slider.horizontal.3")
-        showFiltersButton.setImage(filtersIcon, for: .normal)
-        showFiltersButton.tintColor = .white
+        
+        // Inizializza con l'anteprima "nessun" filtro
+        updateFilterButtonPreview()
+        
         showFiltersButton.addTarget(self, action: #selector(toggleFilterBar), for: .touchUpInside)
         // Aggiungi ombra per migliorare la visibilità
         showFiltersButton.layer.shadowColor = UIColor.black.cgColor
@@ -183,30 +186,64 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(showFiltersButton)
         self.showFiltersButton = showFiltersButton
 
-        // Bottone per scattare foto: tutto bianco, stile MOYA ma mantenendo il design circolare
-        let buttonDiameter: CGFloat = 80
-        let buttonY = view.bounds.height - buttonDiameter - 40
-        let buttonX = (view.bounds.width - buttonDiameter) / 2
-        let captureButton = UIButton(type: .custom)
-        captureButton.frame = CGRect(x: buttonX, y: buttonY, width: buttonDiameter, height: buttonDiameter)
-        captureButton.backgroundColor = .white
-        captureButton.layer.cornerRadius = buttonDiameter / 2
-        captureButton.layer.borderColor = MOYAColors.texture.cgColor
-        captureButton.layer.borderWidth = 6
-        captureButton.layer.masksToBounds = true
-        // Aggiungi ombra per effetto in rilievo
-        captureButton.layer.shadowColor = UIColor.black.cgColor
-        captureButton.layer.shadowOffset = CGSize(width: 0, height: 3)
-        captureButton.layer.shadowRadius = 5
-        captureButton.layer.shadowOpacity = 0.3
-        
-        captureButton.addTarget(self, action: #selector(capturePhoto), for: .touchUpInside)
+    // Bottone per scattare foto: tutto bianco, stile MOYA ma mantenendo il design circolare
+    let buttonDiameter: CGFloat = 100   // enlarged from 80
+    let buttonY = view.bounds.height - buttonDiameter - 40
+    let buttonX = (view.bounds.width - buttonDiameter) / 2
+    let captureButton = UIButton(type: .custom)
+    captureButton.frame = CGRect(x: buttonX, y: buttonY, width: buttonDiameter, height: buttonDiameter)
+    // ———  Inner yellow ring  ———
+captureButton.backgroundColor = .clear   // trasparente
+let innerRing = CAShapeLayer()
+let innerRadius: CGFloat = buttonDiameter / 2 - 10         // margine interno
+let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
+let innerPath = UIBezierPath(arcCenter: center,
+                             radius: innerRadius,
+                             startAngle: 0,
+                             endAngle: .pi*2,
+                             clockwise: true)
+innerRing.path = innerPath.cgPath
+innerRing.strokeColor = UIColor.systemYellow.cgColor
+innerRing.fillColor = UIColor.clear.cgColor
+innerRing.lineWidth = 6
+captureButton.layer.addSublayer(innerRing)
+
+// ———  Outer dashed ring  ———
+let outerRing = CAShapeLayer()
+let outerRadius: CGFloat = innerRadius + 8
+let outerPath = UIBezierPath(arcCenter: center,
+                             radius: outerRadius,
+                             startAngle: 0,
+                             endAngle: .pi*2,
+                             clockwise: true)
+outerRing.path = outerPath.cgPath
+outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
+outerRing.fillColor = UIColor.clear.cgColor
+outerRing.lineWidth = 4
+outerRing.lineDashPattern = [2, 4]   // 2 pt dash, 4 pt gap
+captureButton.layer.addSublayer(outerRing)
+
+// Tocco visivo: ombra leggera
+captureButton.layer.shadowColor = UIColor.black.cgColor
+captureButton.layer.shadowOffset = CGSize(width: 0, height: 3)
+captureButton.layer.shadowRadius = 6
+captureButton.layer.shadowOpacity = 0.4
+
+        captureButton.addTarget(self, action: #selector(pressDown(_:)), for: .touchDown)
+        captureButton.addTarget(self, action: #selector(pressUp(_:)), for: [.touchUpInside, .touchDragExit, .touchCancel])
+
+        // Aggiungi il pulsante alla gerarchia e mantieni il riferimento
         view.addSubview(captureButton)
-        
-        // Gesture per tap-to-focus/exposure sulla preview
-        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
-        cameraView.isUserInteractionEnabled = true
-        cameraView.addGestureRecognizer(tapGesture)
+        self.captureButton = captureButton
+        view.bringSubviewToFront(captureButton)
+
+        // SPOSTO QUI: Posiziona il bottone filtri DOPO aver creato il bottone di scatto
+        NSLayoutConstraint.activate([
+            showFiltersButton.widthAnchor.constraint(equalToConstant: 50),
+            showFiltersButton.heightAnchor.constraint(equalToConstant: 50),
+            showFiltersButton.centerYAnchor.constraint(equalTo: captureButton.centerYAnchor),
+            showFiltersButton.trailingAnchor.constraint(equalTo: captureButton.leadingAnchor, constant: -30)
+        ])
 
         // Crea il quadrato di focus (inizialmente nascosto) con stile MOYA
         let focusSize: CGFloat = 80
@@ -363,9 +400,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.bringSubviewToFront(backButton)
         
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
-        let zoomButtonsHeight: CGFloat = 50 // Aumentato per il bottone singolo
+        let zoomButtonsHeight: CGFloat = 50
         let zoomButtonsSpacing: CGFloat = 20
-        let zoomButtonsY = view.bounds.height - buttonDiameter - 40 - zoomButtonsHeight - 30
+        let captureButtonHeight: CGFloat = 100   // match new button size
+        // Alza la barra di 10 pt extra
+        let zoomButtonsY = view.bounds.height - captureButtonHeight - 45 - zoomButtonsHeight - 30
         
         // Creare il bottone di zoom singolo con stile MOYA
         createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
@@ -553,8 +592,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         DispatchQueue.main.async {
             // Aggiorna il bottone di zoom in base alle camere disponibili
             let zoomButtonsHeight: CGFloat = 50
-            let captureButtonHeight: CGFloat = 80 // La dimensione del bottone scatta
-            let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 40 - zoomButtonsHeight - 30
+            let captureButtonHeight: CGFloat = 100
+            let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 45 - zoomButtonsHeight - 30
 
             if self.availableZoomFactors.count > 1 {
                 self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
@@ -745,6 +784,17 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // Rimuovi la funzione toggleFilter (non serve più)
     // @objc func toggleFilter(_ sender: UIButton) { ... }
+
+    // MARK: - Capture button press animation
+    @objc private func pressDown(_ sender: UIButton) {
+        sender.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+    }
+
+    @objc private func pressUp(_ sender: UIButton) {
+        UIView.animate(withDuration: 0.15) {
+            sender.transform = .identity
+        }
+    }
 
     // MARK: - Flash animation
     func showFlashAnimation() {
@@ -1679,7 +1729,58 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
     }
 
-    // AGGIUNGO: Metodo per applicare filtri alla camera
+    // AGGIORNO: Metodo per aggiornare l'anteprima del bottone filtri
+    private func updateFilterButtonPreview() {
+        guard let button = showFiltersButton else { return }
+        
+        // Determina quale filtro è attualmente applicato
+        let currentFilterName = isApplyingLUT ? currentXMP : "Normale"
+        
+        // Mappa i nomi dei filtri agli asset delle anteprime
+        let filterAssetMap: [String: String] = [
+            "Normale": "nessun",
+            "KodakPortra400": "kodakportra400",
+            "KodakPortra800": "kodakportra800", 
+            "KodakGold200": "kodakgold200",
+            "Kodak Ektar": "kodakektar",
+            "CineStill800T": "cinestill800t",
+            "Ilford HP5": "ilfordhp5",
+            "LomoChrome 92": "lomochrome92",
+            "Fuji Velvia": "fujivelvia"
+        ]
+        
+        let assetName = filterAssetMap[currentFilterName] ?? "nessun"
+        
+        if let filterPreview = UIImage(named: assetName) {
+            // Ridimensiona l'anteprima per adattarla al bottone circolare
+            let targetSize = CGSize(width: 40, height: 40)
+            UIGraphicsBeginImageContextWithOptions(targetSize, false, 0.0)
+            
+            // Disegna l'immagine in un cerchio
+            let rect = CGRect(origin: .zero, size: targetSize)
+            UIBezierPath(ovalIn: rect).addClip()
+            filterPreview.draw(in: rect)
+            
+            let circularPreview = UIGraphicsGetImageFromCurrentImageContext()
+            UIGraphicsEndImageContext()
+            
+            button.setImage(circularPreview, for: .normal)
+            button.imageView?.contentMode = .scaleAspectFill
+            button.imageView?.layer.cornerRadius = 20
+            button.imageView?.layer.masksToBounds = true
+            button.tintColor = nil // Rimuovi tint per mostrare l'immagine colorata
+            
+            print("✅ Aggiornata anteprima bottone filtri con: \(assetName)")
+        } else {
+            // Fallback all'icona di sistema se l'asset non è trovato
+            let filtersIcon = UIImage(systemName: "slider.horizontal.3")
+            button.setImage(filtersIcon, for: .normal)
+            button.tintColor = .white
+            print("⚠️ Asset '\(assetName)' non trovato, usando icona di sistema")
+        }
+    }
+
+    // AGGIUNGO: Metodo per applicare filtri alla camera (aggiornato)
     private func applyFilterToCamera(at index: Int) {
         selectedFilterIndex = index
         
@@ -1725,6 +1826,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             let filterExists = isFilterAvailable(filterName: filterName)
             print("🔍 Filtro '\(filterName)' disponibile: \(filterExists)")
         }
+        
+        // Aggiorna l'anteprima del bottone filtri
+        updateFilterButtonPreview()
         
         // Feedback tattile migliorato - diverso per rimozione e applicazione filtro
         if filterName == "Normale" {
