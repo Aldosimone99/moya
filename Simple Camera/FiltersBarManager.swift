@@ -22,7 +22,7 @@ class FiltersBarManager {
     let filterThumbnailNames: [String: String] = [
         "Normale": "normal",
         "Kodak Ektar": "KodakEktar",
-        "KodakGold200": "KodakGold200",
+        "KodakGold200": "KodakGold200", 
         "KodakPortra400": "KodakPortra400",
         "KodakPortra800": "KodakPortra800",
         "CineStill800T": "CineStill800T",
@@ -98,5 +98,30 @@ class FiltersBarManager {
         }
         
         print("✅ Constraints applicati per \(String(describing: type(of: viewController)))")
+    }
+    
+    // MIGLIORATO: Metodo per debug mappings con verifica dettagliata
+    func debugFilterMappings() {
+        print("🔍 DEBUG: Mappings filtri disponibili:")
+        for (filter, asset) in filterThumbnailNames {
+            if let image = UIImage(named: asset) {
+                print("  ✅ '\(filter)' → '\(asset)' (dimensioni: \(image.size))")
+            } else {
+                print("  ❌ '\(filter)' → '\(asset)' (NON TROVATO)")
+                
+                // Suggerisci alternative
+                let bundle = Bundle.main
+                if let resourcePath = bundle.resourcePath {
+                    let enumerator = FileManager.default.enumerator(atPath: resourcePath)
+                    while let fileName = enumerator?.nextObject() as? String {
+                        if fileName.lowercased().contains(asset.lowercased()) && 
+                           (fileName.lowercased().hasSuffix(".png") || fileName.lowercased().hasSuffix(".jpg")) {
+                            print("    💡 Possibile alternativa: '\(fileName)'")
+                            break
+                        }
+                    }
+                }
+            }
+        }
     }
 }

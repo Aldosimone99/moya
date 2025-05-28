@@ -167,15 +167,29 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         ])
 
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
-        let showFiltersButton = UIButton(type: .system)
+        let showFiltersButton = UIButton(type: .custom) // CORRETTO: usa .custom invece di .system
         showFiltersButton.translatesAutoresizingMaskIntoConstraints = false
         showFiltersButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        showFiltersButton.layer.cornerRadius = 25
+        showFiltersButton.layer.cornerRadius = 8
         showFiltersButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         showFiltersButton.layer.borderWidth = 1
         
-        // Inizializza con l'anteprima "nessun" filtro
-        updateFilterButtonPreview()
+        // CORRETTO: Configurazione immagine pulita senza tinting
+        if let normalPreview = UIImage(named: "normal") {
+            showFiltersButton.setImage(normalPreview, for: .normal)
+            showFiltersButton.imageView?.contentMode = .scaleAspectFill
+            showFiltersButton.imageView?.clipsToBounds = true
+            showFiltersButton.imageView?.layer.cornerRadius = 6
+            showFiltersButton.adjustsImageWhenHighlighted = false // IMPORTANTE: disabilita effetti automatici
+            showFiltersButton.adjustsImageWhenDisabled = false
+            print("✅ Caricata anteprima iniziale: normal")
+        } else {
+            // Fallback solo se l'asset non esiste
+            let filtersIcon = UIImage(systemName: "slider.horizontal.3")
+            showFiltersButton.setImage(filtersIcon, for: .normal)
+            showFiltersButton.tintColor = .white
+            print("⚠️ Asset 'normal' non trovato, usando icona di sistema")
+        }
         
         showFiltersButton.addTarget(self, action: #selector(toggleFilterBar), for: .touchUpInside)
         // Aggiungi ombra per migliorare la visibilità
@@ -239,8 +253,8 @@ captureButton.layer.shadowOpacity = 0.4
 
         // SPOSTO QUI: Posiziona il bottone filtri DOPO aver creato il bottone di scatto
         NSLayoutConstraint.activate([
-            showFiltersButton.widthAnchor.constraint(equalToConstant: 50),
-            showFiltersButton.heightAnchor.constraint(equalToConstant: 50),
+            showFiltersButton.widthAnchor.constraint(equalToConstant: 120), // CORRETTO: nuove dimensioni
+            showFiltersButton.heightAnchor.constraint(equalToConstant: 60),  // CORRETTO: nuove dimensioni
             showFiltersButton.centerYAnchor.constraint(equalTo: captureButton.centerYAnchor),
             showFiltersButton.trailingAnchor.constraint(equalTo: captureButton.leadingAnchor, constant: -30)
         ])
@@ -1091,6 +1105,68 @@ captureButton.layer.shadowOpacity = 0.4
         }
     }
 
+    // CORRETTO: Metodo completamente riscritto per gestire correttamente le anteprime
+    private func updateFilterButtonPreview() {
+        guard let button = showFiltersButton else {
+            print("❌ showFiltersButton è nil")
+            return
+        }
+        
+        // Determina quale filtro è attualmente applicato
+        let currentFilterName = isApplyingLUT ? currentXMP : "Normale"
+        let assetName = FiltersBarManager.shared.filterThumbnailNames[currentFilterName] ?? "normal"
+        
+        print("🔍 DEBUG: Aggiornamento anteprima bottone")
+        print("  - Filtro corrente: '\(currentFilterName)'")
+        print("  - Asset richiesto: '\(assetName)'")
+        
+        DispatchQueue.main.async {
+            if let filterPreview = UIImage(named: assetName) {
+                print("✅ Immagine '\(assetName)' caricata - Dimensioni: \(filterPreview.size)")
+                
+                // PULISCI completamente il bottone prima di impostare la nuova immagine
+                button.setImage(nil, for: .normal)
+                button.setImage(nil, for: .highlighted)
+                button.setImage(nil, for: .selected)
+                button.imageView?.image = nil
+                button.tintColor = nil
+                
+                // Imposta la nuova immagine
+                button.setImage(filterPreview, for: .normal)
+                
+                // FORZA la configurazione dell'imageView
+                button.imageView?.contentMode = .scaleAspectFill
+                button.imageView?.clipsToBounds = true
+                button.imageView?.layer.cornerRadius = 6
+                button.imageView?.layer.masksToBounds = true
+                
+                // DISABILITA tutti gli effetti automatici del bottone
+                button.adjustsImageWhenHighlighted = false
+                button.adjustsImageWhenDisabled = false
+                
+                // Forza il layout
+                button.setNeedsLayout()
+                button.layoutIfNeeded()
+                
+                print("✅ Anteprima aggiornata nel bottone con successo")
+            } else {
+                print("❌ Impossibile caricare asset '\(assetName)'")
+                
+                // Fallback pulito all'icona di sistema
+                button.setImage(nil, for: .normal)
+                button.imageView?.image = nil
+                
+                let filtersIcon = UIImage(systemName: "slider.horizontal.3")
+                button.setImage(filtersIcon, for: .normal)
+                button.tintColor = .white
+                
+                // Ripristina il content mode per l'icona
+                button.imageView?.contentMode = .scaleAspectFit
+                button.imageView?.clipsToBounds = false
+            }
+        }
+    }
+
     @objc func toggleFilterBar() {
         guard let hostingController = filtersBarHostingController else { return }
         
@@ -1101,16 +1177,21 @@ captureButton.layer.shadowOpacity = 0.4
         UIView.animate(withDuration: 0.3, animations: {
             hostingController.view.isHidden.toggle()
         })
-        // Aggiorna stile del bottone in base allo stato della barra
-        if hostingController.view.isHidden {
-            self.showFiltersButton?.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-            self.showFiltersButton?.tintColor = .white
-        } else {
-            self.showFiltersButton?.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
-            self.showFiltersButton?.tintColor = .systemYellow
+        
+        // CORRETTO: Aggiorna solo il bordo del bottone, non l'immagine
+        if let button = showFiltersButton {
+            if hostingController.view.isHidden {
+                // Barra nascosta - stile normale
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+                button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+            } else {
+                // Barra visibile - stile attivo
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
+                button.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.5).cgColor
+            }
         }
     }
-
+    
     @objc func switchCamera() {
         // Feedback haptico per cambio camera
         let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -1178,41 +1259,6 @@ captureButton.layer.shadowOpacity = 0.4
         self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
     }
 
-    // Nuovo metodo per cambiare alla wide camera
-    private func switchToWideCamera(completion: @escaping () -> Void) {
-        for (index, camera) in availableCameras.enumerated() {
-            if camera.deviceType == .builtInWideAngleCamera {
-                if index != currentCameraIndex {
-                    currentCameraIndex = index
-                    
-                    // Transizione immediata senza blur
-                    self.captureSession.stopRunning()
-                    self.setupCamera()
-                    
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        completion()
-                    }
-                } else {
-                    completion()
-                }
-                break
-            }
-        }
-    }
-
-    // Rimuovi i metodi obsoleti
-    @objc func mainZoomButtonTapped() {
-        // Questo metodo non è più utilizzato
-    }
-    
-    private func goToNextZoom() {
-        // Questo metodo non è più utilizzato
-    }
-    
-    private func updateZoomButtonText(for zoom: CGFloat) {
-        // Questo metodo non è più utilizzato
-    }
-    
     func setZoomFactor(_ zoom: CGFloat) {
         guard let device = backCamera else { return }
         do {
@@ -1249,156 +1295,123 @@ captureButton.layer.shadowOpacity = 0.4
         }
     }
 
-    // Metodo per cambiare zoom
-    private func switchToZoom(at index: Int) {
-        guard index < availableZoomFactors.count else {
-            print("📸 ERROR: Indice \(index) fuori range per \(availableZoomFactors.count) zoom disponibili")
+    // MARK: - FiltersBarManager integration
+    // Nuovo metodo per configurare la barra dei filtri SwiftUI
+    private func setupFiltersBarWithManager() {
+        // Rimuovi il controller esistente se presente
+        if let existingController = filtersBarHostingController {
+            existingController.willMove(toParent: nil)
+            existingController.view.removeFromSuperview()
+            existingController.removeFromParent()
+        }
+        
+        // CORREZIONE: Specifica esplicitamente FiltersBarManager.shared per evitare ambiguità
+        filtersBarHostingController = FiltersBarManager.shared.setupFiltersBarHostingController(
+            in: self,
+            selectedIndex: Binding(
+                get: { self.selectedFilterIndex },
+                set: { self.selectedFilterIndex = $0 }
+            ),
+            onFilterSelected: { [weak self] idx in
+                print("🎯 Filtro selezionato all'indice: \(idx)")
+                self?.applyFilterToCamera(at: idx)
+            }
+        )
+        
+        // Posiziona la barra dei filtri per CameraViewController
+        if let hostingController = filtersBarHostingController {
+            // Rimuovi i constraints di default di FiltersBarManager
+            hostingController.view.removeFromSuperview()
+            view.addSubview(hostingController.view)
+            
+            // Applica constraints specifici per CameraViewController
+            NSLayoutConstraint.activate([
+                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
+                hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -160),
+                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+            ])
+            
+            // Nascondi inizialmente
+            hostingController.view.isHidden = true
+            
+            print("✅ Barra filtri configurata con FiltersBarManager per CameraViewController")
+        }
+    }
+
+    // AGGIUNGO: Metodo per applicare filtri alla camera con aggiornamento anteprima
+    private func applyFilterToCamera(at index: Int) {
+        selectedFilterIndex = index
+        
+        let filters = FiltersBarManager.shared.cubeFilters
+        
+        guard index < filters.count else {
+            print("❌ Indice filtro non valido: \(index)")
             return
         }
+        
+        let filterName = filters[index]
+        print("🔍 Applicazione filtro alla camera: '\(filterName)' (indice \(index))")
+        
+        if filterName == "Normale" {
+            print("🔄 Disattivazione filtro camera")
+            isApplyingLUT = false
+            currentXMP = ""
+            isProcessingFrame = false
 
-        // Mostra il blur immediatamente prima di qualsiasi operazione
-        showBlurOverlay(duration: 0.15)
+            // Ri‑mostra la previewLayer in tempo reale
+            self.previewLayer.isHidden = false
 
-        // Ricorda l'indice di zoom selezionato prima di rifare la sessione
-        currentZoomIndex = index
+            // Forza aggiornamento immediato per rimuovere filtro dalla preview
+            DispatchQueue.main.async {
+                self.cameraView?.image = nil
+                print("✅ Filtro rimosso dalla preview")
+            }
+        } else {
+            print("🔄 Attivazione filtro camera: '\(filterName)'")
+            // Nascondi la preview non filtrata
+            self.previewLayer.isHidden = true
+            isApplyingLUT = true
+            currentXMP = filterName
+            isProcessingFrame = false
 
-        let targetZoom = availableZoomFactors[index]
-        print("📸 DEBUG: Cambio a zoom \(targetZoom)x (indice \(index))")
-        // Salva il nuovo fattore di zoom per la prossima transizione
-        lastZoomFactor = targetZoom
-
-        // Breve delay per assicurare che il blur sia visibile prima del cambio camera
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            // Usa il ramp hardware di AVCaptureDevice per uno zoom fluido
-            guard let device = self.backCamera else { return }
-            do {
-                try device.lockForConfiguration()
-                let requested = targetZoom
-                let factor: CGFloat
-                switch device.deviceType {
-                case .builtInUltraWideCamera, .builtInTelephotoCamera:
-                    factor = 1.0            // sempre 1× sulle lenti fisiche 0.5× e 5×
-                default:
-                    factor = requested      // zoom digitale solo sulla wide
-                }
-                let capped = min(max(factor, device.minAvailableVideoZoomFactor),
-                                 device.maxAvailableVideoZoomFactor)
-                device.ramp(toVideoZoomFactor: capped, withRate: 6.0) // velocità più lenta
-                device.unlockForConfiguration()
-            } catch {
-                print("❌ Impossibile applicare ramp di zoom: \(error)")
+            // CORREZIONE: Forza immediatamente l'applicazione del filtro
+            DispatchQueue.main.async {
+                print("🎯 Forzando applicazione immediata filtro: \(filterName)")
+                // Il filtro verrà applicato nel prossimo frame di captureOutput
             }
 
-            // Se serve cambiare la lente fisica, fallo subito DOPO aver iniziato il ramp
-            if !self.isFrontCamera {
-                var targetCameraType: AVCaptureDevice.DeviceType?
-                switch targetZoom {
-                case 0.5:
-                    targetCameraType = .builtInUltraWideCamera
-                case 1.0, 1.5:
-                    targetCameraType = .builtInWideAngleCamera
-                case 5.0:
-                    targetCameraType = .builtInTelephotoCamera
-                default:
-                    targetCameraType = .builtInWideAngleCamera
-                }
-                if let tType = targetCameraType,
-                   let bestIndex = self.availableCameras.firstIndex(where: { $0.deviceType == tType }),
-                   bestIndex != self.currentCameraIndex {
-
-                    self.currentCameraIndex = bestIndex
-                    let newDevice = self.availableCameras[bestIndex]
-                    // Cambia input senza interrompere la sessione
-                    self.reconfigureSession(to: newDevice)
-
-                    // Esegui un secondo ramp sul nuovo device per continuità visiva
-                    do {
-                        try newDevice.lockForConfiguration()
-                        let factor2: CGFloat
-                        switch newDevice.deviceType {
-                        case .builtInUltraWideCamera, .builtInTelephotoCamera:
-                            factor2 = 1.0
-                        default:
-                            factor2 = targetZoom
-                        }
-                        let cappedTarget = min(max(factor2, newDevice.minAvailableVideoZoomFactor),
-                                               newDevice.maxAvailableVideoZoomFactor)
-                        newDevice.ramp(toVideoZoomFactor: cappedTarget, withRate: 6.0) // velocità più lenta
-                        newDevice.unlockForConfiguration()
-                    } catch {
-                        print("❌ Impossibile rampare sul nuovo device: \(error)")
-                    }
-                }
-            }
-
-            // Dissolvi il blur dopo un delay maggiore
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                self.hideBlurOverlay()
-            }
+            // Verifica che il filtro sia disponibile
+            let filterExists = isFilterAvailable(filterName: filterName)
+            print("🔍 Filtro '\(filterName)' disponibile: \(filterExists)")
         }
-
-        // --- Aggiorna bottoni e riallinea orizzontalmente ---
-        let baseButtonSize: CGFloat = 50
-        let selectedButtonSize: CGFloat = 58
-        let spacing: CGFloat = 15
-        let containerPadding: CGFloat = 10
-        let container = zoomContainerView!
-
-        // 1. Pre‑calcola le nuove larghezze
-        var buttonWidths: [CGFloat] = []
-        for bIndex in 0..<zoomButtons.count {
-            buttonWidths.append(bIndex == index ? selectedButtonSize : baseButtonSize)
+        
+        // CORRETTO: Aggiorna l'anteprima del bottone filtri dopo ogni cambio con delay
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            self.updateFilterButtonPreview()
         }
-
-        // 2. Calcola la larghezza totale
-        var totalWidth: CGFloat = 0
-        for (bIndex, w) in buttonWidths.enumerated() {
-            totalWidth += w
-            if bIndex < buttonWidths.count - 1 { totalWidth += spacing }
+        
+        // Feedback tattile migliorato - diverso per rimozione e applicazione filtro
+        if filterName == "Normale" {
+            // Feedback più delicato per rimozione filtro
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+        } else {
+            // Feedback più intenso per applicazione filtro
+            let generator = UIImpactFeedbackGenerator(style: .medium)
+            generator.impactOccurred()
         }
+    }
 
-        // 3. Aggiorna (facoltativamente) la larghezza del contenitore
-        let newContainerWidth = totalWidth + containerPadding * 2
-        container.frame.size.width = newContainerWidth
-        container.frame.origin.x = (view.bounds.width - newContainerWidth) / 2
-
-        // 4. Posiziona i bottoni uno dopo l’altro centrati nel contenitore
-        var currentX: CGFloat = containerPadding
-        for (bIndex, button) in zoomButtons.enumerated() {
-            let newSize = buttonWidths[bIndex]
-            let newY = containerPadding + (container.bounds.height - containerPadding * 2 - newSize) / 2
-
-            // Aggiorna frame
-            button.frame = CGRect(x: currentX, y: newY, width: newSize, height: newSize)
-            button.layer.cornerRadius = newSize / 2
-
-            // Aggiorna stile selezione
-            if bIndex == index {
-                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
-                button.setTitleColor(UIColor.systemYellow, for: .normal)
-                button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-            } else {
-                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-                button.setTitleColor(.white, for: .normal)
-                button.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
-
-                // Reset 1× se necessario - solo se non selezionato
-                if availableZoomFactors[bIndex] == 1.0 {
-                    // Ripristina il testo normale bianco per bottoni non selezionati
-                    button.setAttributedTitle(nil, for: .normal)
-                    button.setTitle("1×", for: .normal)
-                    button.setTitleColor(.white, for: .normal)
-                    button.titleLabel?.numberOfLines = 1
-                    // Ripristina pallini bianchi
-                    updateDotsForMode(button: button, leftDotActive: false, rightDotActive: false)
-                }
-            }
-
-            currentX += newSize + spacing
+    // Helper method to check if a filter is available
+    private func isFilterAvailable(filterName: String) -> Bool {
+        switch filterName {
+        case "Kodak Ektar", "KodakGold200", "KodakPortra400", "KodakPortra800", 
+             "CineStill800T", "Ilford HP5", "LomoChrome 92", "Fuji Velvia":
+            return true
+        default:
+            return false
         }
-
-        // 5. Aggiorna riferimento al bottone selezionato
-        mainZoomButton = zoomButtons[index]
     }
 
     // Nuovo metodo per creare 3 bottoni zoom separati
@@ -1517,40 +1530,6 @@ captureButton.layer.shadowOpacity = 0.4
             container.addSubview(button)
             zoomButtons.append(button)
             
-            // Aggiungi i due puntini **dentro** il bottone 1×
-            if zoom == 1.0 {
-                let dot1 = UIView()
-                let dot2 = UIView()
-                [dot1, dot2].forEach {
-                    $0.translatesAutoresizingMaskIntoConstraints = false
-                    // Inizialmente bianchi, verranno aggiornati dalla logica di selezione
-                    $0.backgroundColor = isSelected ?
-                        (index == 0 ? UIColor.systemYellow : UIColor.white.withAlphaComponent(0.75)) :
-                        UIColor.white.withAlphaComponent(0.75)
-                    $0.layer.cornerRadius = 2
-                    $0.widthAnchor.constraint(equalToConstant: 4).isActive = true
-                    $0.heightAnchor.constraint(equalToConstant: 4).isActive = true
-                }
-
-                let dotsStack = UIStackView(arrangedSubviews: [dot1, dot2])
-                dotsStack.axis = .horizontal
-                dotsStack.alignment = .center
-                dotsStack.spacing = 4
-                dotsStack.translatesAutoresizingMaskIntoConstraints = false
-                button.addSubview(dotsStack)
-
-                // Centra orizzontalmente e posiziona 6 pt sopra il bordo inferiore del bottone
-                NSLayoutConstraint.activate([
-                    dotsStack.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-                    dotsStack.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -6)
-                ])
-                
-                // Se questo è il bottone selezionato, applica lo stato corretto
-                if isSelected {
-                    updateZoomButtonForMode1x(button)
-                }
-            }
-            
             currentX += buttonSize + spacing
         }
         
@@ -1562,9 +1541,6 @@ captureButton.layer.shadowOpacity = 0.4
         print("📸 DEBUG: Creati \(zoomButtons.count) bottoni zoom per: \(availableZooms)")
     }
 
-    // Nuovo variabile per tracciare se siamo in modalità 35mm (1.5x)
-    private var isIn35mmMode = false
-    
     // Nuovo metodo per gestire il tap sui bottoni zoom
     @objc func zoomButtonTapped(_ sender: UIButton) {
         let tappedIndex = sender.tag
@@ -1572,44 +1548,12 @@ captureButton.layer.shadowOpacity = 0.4
         
         print("📸 DEBUG: Bottone tappato - indice: \(tappedIndex), zoom: \(targetZoom)x")
         
-        // Feedback haptico per cambio zoom - stile diverso in base al tipo di cambio
-        if targetZoom == 1.0 && tappedIndex == currentZoomIndex {
-            // Feedback più delicato per toggle 1x/35mm
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
-        } else {
-            // Feedback più intenso per cambio telecamera
-            let generator = UIImpactFeedbackGenerator(style: .medium)
-            generator.impactOccurred()
-        }
+        // Feedback haptico per cambio zoom
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
         
-        // Comportamento speciale per 1x: alterna tra 1x e 1.5x (35mm)
-        if targetZoom == 1.0 && tappedIndex == currentZoomIndex {
-            if !isIn35mmMode {
-                // Passa a modalità 35mm (1.5x)
-                isIn35mmMode = true
-                updateZoomButtonForMode35mm(sender)
-                
-                // Assicurati che siamo sulla wide camera e applica zoom 1.5x
-                if let currentDevice = backCamera, currentDevice.deviceType != .builtInWideAngleCamera {
-                    // Cambia alla wide camera prima
-                    switchToWideCamera {
-                        self.setZoomFactor(1.5)
-                    }
-                } else {
-                    setZoomFactor(1.5)
-                }
-            } else {
-                // Torna a 1x normale
-                isIn35mmMode = false
-                updateZoomButtonForMode1x(sender)
-                setZoomFactor(1.0)
-            }
-        } else {
-            // Cambio di telecamera/zoom
-            isIn35mmMode = false
-            switchToZoom(at: tappedIndex)
-        }
+        // Cambia zoom
+        switchToZoom(at: tappedIndex)
         
         // Animazione di feedback visivo
         UIView.animate(withDuration: 0.1, animations: {
@@ -1621,275 +1565,34 @@ captureButton.layer.shadowOpacity = 0.4
         }
     }
 
-    // Metodo per aggiornare il bottone 1x in modalità 35mm
-    private func updateZoomButtonForMode35mm(_ button: UIButton) {
-        let attributedText = NSMutableAttributedString()
-        
-        // "35" più grande in giallo
-        let largeText = NSAttributedString(string: "35\n", attributes: [
-            .font: UIFont.systemFont(ofSize: 16, weight: .bold),
-            .foregroundColor: UIColor.systemYellow
-        ])
-        attributedText.append(largeText)
-        
-        // "mm" più piccolo in giallo
-        let smallText = NSAttributedString(string: "mm", attributes: [
-            .font: UIFont.systemFont(ofSize: 10, weight: .medium),
-            .foregroundColor: UIColor.systemYellow
-        ])
-        attributedText.append(smallText)
-        
-        button.setAttributedTitle(attributedText, for: .normal)
-        button.titleLabel?.numberOfLines = 2
-        button.titleLabel?.textAlignment = .center
-        button.titleLabel?.lineBreakMode = .byWordWrapping
-        
-        // Aggiorna i pallini: destra giallo, sinistra bianco
-        updateDotsForMode(button: button, leftDotActive: false, rightDotActive: true)
-    }
-    
-    // Metodo per aggiornare il bottone 1x in modalità normale
-    private func updateZoomButtonForMode1x(_ button: UIButton) {
-        // Pulisci qualsiasi titolo attribuito precedente
-        button.setAttributedTitle(nil, for: .normal)
-        
-        // Imposta il titolo standard 1× in giallo se selezionato
-        button.setTitle("1×", for: .normal)
-        button.setTitleColor(UIColor.systemYellow, for: .normal)
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .bold)
-        
-        // Assicura il layout su una singola riga
-        button.titleLabel?.numberOfLines = 1
-        button.titleLabel?.textAlignment = .center
-        button.titleLabel?.lineBreakMode = .byClipping
-        
-        // Aggiorna i pallini: sinistra giallo, destra bianco
-        updateDotsForMode(button: button, leftDotActive: true, rightDotActive: false)
-    }
-
-    // Nuovo metodo per aggiornare i colori dei pallini
-    private func updateDotsForMode(button: UIButton, leftDotActive: Bool, rightDotActive: Bool) {
-        // Trova lo stack dei pallini nel bottone
-        for subview in button.subviews {
-            if let stackView = subview as? UIStackView {
-                if stackView.arrangedSubviews.count >= 2 {
-                    let leftDot = stackView.arrangedSubviews[0]
-                    let rightDot = stackView.arrangedSubviews[1]
-                    
-                    // Aggiorna colori
-                    leftDot.backgroundColor = leftDotActive ? UIColor.systemYellow : UIColor.white.withAlphaComponent(0.75)
-                    rightDot.backgroundColor = rightDotActive ? UIColor.systemYellow : UIColor.white.withAlphaComponent(0.75)
-                }
-                break
-            }
-        }
-    }
-
-    // MARK: - FiltersBarManager integration
-    // Nuovo metodo per configurare la barra dei filtri SwiftUI
-    private func setupFiltersBarWithManager() {
-        // Rimuovi il controller esistente se presente
-        if let existingController = filtersBarHostingController {
-            existingController.willMove(toParent: nil)
-            existingController.view.removeFromSuperview()
-            existingController.removeFromParent()
-        }
-        
-        // CORREZIONE: Specifica esplicitamente FiltersBarManager.shared per evitare ambiguità
-        filtersBarHostingController = FiltersBarManager.shared.setupFiltersBarHostingController(
-            in: self,
-            selectedIndex: Binding(
-                get: { self.selectedFilterIndex },
-                set: { self.selectedFilterIndex = $0 }
-            ),
-            onFilterSelected: { [weak self] idx in
-                print("🎯 Filtro selezionato all'indice: \(idx)")
-                self?.applyFilterToCamera(at: idx)
-            }
-        )
-        
-        // Posiziona la barra dei filtri per CameraViewController
-        if let hostingController = filtersBarHostingController {
-            // Rimuovi i constraints di default di FiltersBarManager
-            hostingController.view.removeFromSuperview()
-            view.addSubview(hostingController.view)
-            
-            // Applica constraints specifici per CameraViewController
-            NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
-                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
-                hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -160),
-                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
-            ])
-            
-            // Nascondi inizialmente
-            hostingController.view.isHidden = true
-            
-            print("✅ Barra filtri configurata con FiltersBarManager per CameraViewController")
-        }
-    }
-
-    // AGGIORNO: Metodo per aggiornare l'anteprima del bottone filtri
-    private func updateFilterButtonPreview() {
-        guard let button = showFiltersButton else { return }
-        
-        // Determina quale filtro è attualmente applicato
-        let currentFilterName = isApplyingLUT ? currentXMP : "Normale"
-        
-        // Mappa i nomi dei filtri agli asset delle anteprime
-        let filterAssetMap: [String: String] = [
-            "Normale": "nessun",
-            "KodakPortra400": "kodakportra400",
-            "KodakPortra800": "kodakportra800", 
-            "KodakGold200": "kodakgold200",
-            "Kodak Ektar": "kodakektar",
-            "CineStill800T": "cinestill800t",
-            "Ilford HP5": "ilfordhp5",
-            "LomoChrome 92": "lomochrome92",
-            "Fuji Velvia": "fujivelvia"
-        ]
-        
-        let assetName = filterAssetMap[currentFilterName] ?? "nessun"
-        
-        if let filterPreview = UIImage(named: assetName) {
-            // Ridimensiona l'anteprima per adattarla al bottone circolare
-            let targetSize = CGSize(width: 40, height: 40)
-            UIGraphicsBeginImageContextWithOptions(targetSize, false, 0.0)
-            
-            // Disegna l'immagine in un cerchio
-            let rect = CGRect(origin: .zero, size: targetSize)
-            UIBezierPath(ovalIn: rect).addClip()
-            filterPreview.draw(in: rect)
-            
-            let circularPreview = UIGraphicsGetImageFromCurrentImageContext()
-            UIGraphicsEndImageContext()
-            
-            button.setImage(circularPreview, for: .normal)
-            button.imageView?.contentMode = .scaleAspectFill
-            button.imageView?.layer.cornerRadius = 20
-            button.imageView?.layer.masksToBounds = true
-            button.tintColor = nil // Rimuovi tint per mostrare l'immagine colorata
-            
-            print("✅ Aggiornata anteprima bottone filtri con: \(assetName)")
-        } else {
-            // Fallback all'icona di sistema se l'asset non è trovato
-            let filtersIcon = UIImage(systemName: "slider.horizontal.3")
-            button.setImage(filtersIcon, for: .normal)
-            button.tintColor = .white
-            print("⚠️ Asset '\(assetName)' non trovato, usando icona di sistema")
-        }
-    }
-
-    // AGGIUNGO: Metodo per applicare filtri alla camera (aggiornato)
-    private func applyFilterToCamera(at index: Int) {
-        selectedFilterIndex = index
-        
-        let filters = FiltersBarManager.shared.cubeFilters
-        
-        guard index < filters.count else {
-            print("❌ Indice filtro non valido: \(index)")
+    // Metodo per cambiare zoom
+    private func switchToZoom(at index: Int) {
+        guard index < availableZoomFactors.count else {
+            print("📸 ERROR: Indice \(index) fuori range per \(availableZoomFactors.count) zoom disponibili")
             return
         }
+
+        // Mostra il blur immediatamente prima di qualsiasi operazione
+        showBlurOverlay(duration: 0.15)
+
+        // Ricorda l'indice di zoom selezionato prima di rifare la sessione
+        currentZoomIndex = index
+
+        let targetZoom = availableZoomFactors[index]
+        print("📸 DEBUG: Cambio a zoom \(targetZoom)x (indice \(index))")
         
-        let filterName = filters[index]
-        print("🔍 Applicazione filtro alla camera: '\(filterName)' (indice \(index))")
-        
-        if filterName == "Normale" {
-            print("🔄 Disattivazione filtro camera")
-            isApplyingLUT = false
-            currentXMP = ""
-            isProcessingFrame = false
+        // Applica immediatamente il nuovo zoom
+        setZoomFactor(targetZoom)
 
-            // Ri‑mostra la previewLayer in tempo reale
-            self.previewLayer.isHidden = false
-
-            // Forza aggiornamento immediato per rimuovere filtro dalla preview
-            DispatchQueue.main.async {
-                self.cameraView?.image = nil
-                print("✅ Filtro rimosso dalla preview")
-            }
-        } else {
-            print("🔄 Attivazione filtro camera: '\(filterName)'")
-            // Nascondi la preview non filtrata
-            self.previewLayer.isHidden = true
-            isApplyingLUT = true
-            currentXMP = filterName
-            isProcessingFrame = false
-
-            // CORREZIONE: Forza immediatamente l'applicazione del filtro
-            DispatchQueue.main.async {
-                print("🎯 Forzando applicazione immediata filtro: \(filterName)")
-                // Il filtro verrà applicato nel prossimo frame di captureOutput
-            }
-
-            // Verifica che il filtro sia disponibile
-            let filterExists = isFilterAvailable(filterName: filterName)
-            print("🔍 Filtro '\(filterName)' disponibile: \(filterExists)")
+        // Dissolvi il blur dopo un delay
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            self.hideBlurOverlay()
         }
-        
-        // Aggiorna l'anteprima del bottone filtri
-        updateFilterButtonPreview()
-        
-        // Feedback tattile migliorato - diverso per rimozione e applicazione filtro
-        if filterName == "Normale" {
-            // Feedback più delicato per rimozione filtro
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
-        } else {
-            // Feedback più intenso per applicazione filtro
-            let generator = UIImpactFeedbackGenerator(style: .medium)
-            generator.impactOccurred()
-        }
-    }
 
-    // Helper method to check if a filter is available
-    private func isFilterAvailable(filterName: String) -> Bool {
-        switch filterName {
-        case "Kodak Ektar", "KodakGold200", "KodakPortra400", "KodakPortra800", 
-             "CineStill800T", "Ilford HP5", "LomoChrome 92", "Fuji Velvia":
-            return true
-        default:
-            return false
+        // Aggiorna il riferimento al bottone selezionato
+        if index < zoomButtons.count {
+            mainZoomButton = zoomButtons[index]
         }
-    }
-
-    // MARK: - UIImagePickerControllerDelegate
-    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
-        picker.dismiss(animated: true, completion: nil)
-        
-        guard let selectedImage = info[.originalImage] as? UIImage else {
-            print("❌ Impossibile caricare l'immagine selezionata.")
-            return
-        }
-        
-        var img = selectedImage
-        if isApplyingLUT {
-            // CORRETTO: Usa i filtri CUBE invece degli XMP
-            switch currentXMP {
-            case "Kodak Ektar": 
-                img = KodakEktarFilter.shared.applyKodakEktar(to: img) ?? img
-            case "KodakGold200": 
-                img = KodakGoldFilter.shared.applyKodakGold(to: img) ?? img
-            case "KodakPortra400": 
-                img = KodakPortra400Filter.shared.applyKodakPortra400(to: img) ?? img
-            case "KodakPortra800": 
-                img = KodakPortra800Filter.shared.applyKodakPortra800(to: img) ?? img
-            case "CineStill800T": 
-                img = CineStill800TFilter.shared.applyCineStill800T(to: img) ?? img
-            case "Ilford HP5": 
-                img = IlfordHP5Filter.shared.applyIlfordHP5(to: img) ?? img
-            case "LomoChrome 92": 
-                img = LomoChrome92Filter.shared.applyLomoChrome92(to: img) ?? img
-            case "Fuji Velvia": 
-                img = FujiVelviaFilter.shared.applyFujiVelvia(to: img) ?? img
-            default:
-                print("⚠️ Filtro non riconosciuto: \(currentXMP)")
-            }
-        }
-        
-        cameraView.image = img
-        processedImage = img
-        savePhotoButton?.isHidden = false
     }
 
     // MARK: - Blur helpers
