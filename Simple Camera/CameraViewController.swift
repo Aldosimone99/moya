@@ -38,7 +38,7 @@ extension UIImage {
     }
 }
 
-class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
+class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     
     // Aggiungi il delegato
     weak var delegate: CameraViewControllerDelegate?
@@ -139,9 +139,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         
         // --- AGGIUNGI: Bottone per tornare alla home con stile MOYA ---
         let backButton = UIButton(type: .system)
-        backButton.frame = CGRect(x: 20, y: 44, width: 44, height: 44)
+        backButton.translatesAutoresizingMaskIntoConstraints = false
         backButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        backButton.layer.cornerRadius = 22
+        backButton.layer.cornerRadius = 25 // Aumentato da 22 a 25
         backButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         backButton.layer.borderWidth = 1
         let backIcon = UIImage(systemName: "xmark")
@@ -155,6 +155,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         backButton.layer.shadowOpacity = 0.25
         view.addSubview(backButton)
         self.backButton = backButton
+
+        // Posiziona con Auto‑Layout allineato al bottone switch camera
+        NSLayoutConstraint.activate([
+            backButton.widthAnchor.constraint(equalToConstant: 50), // Aumentato da 44 a 50
+            backButton.heightAnchor.constraint(equalToConstant: 50), // Aumentato da 44 a 50
+            backButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            backButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20)
+        ])
 
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
         let showFiltersButton = UIButton(type: .system)
@@ -261,7 +269,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         self.exposureValueLabel = label
         view.addSubview(label)
 
-        // Pan gesture per esposizione 
+        // Pan gesture per esposizione
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
         cameraView.addGestureRecognizer(pan)
         self.exposurePanGesture = pan
@@ -297,12 +305,17 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         cameraView.addGestureRecognizer(pinchGesture)
 
         // --- RICOLLOCA LA PREVIEW CREATA DA setupCamera() ---
-        let screenWidth = view.bounds.width
-        let previewWidth = screenWidth
-        let previewHeight = screenWidth * 4 / 3
+        // Mantieni rapporto 4:3, con barre laterali (“letterbox”) se necessario
+        let previewAspect: CGFloat = 3.0 / 4.0   // width / height
+        // Imposta la larghezza al 90 % dello schermo per avere margini laterali
+        let previewWidth  = view.bounds.width * 0.9
+        let previewHeight = previewWidth / previewAspect
         let filterBarHeight: CGFloat = 120 // spazio riservato per la barra filtri
         let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 + 20)
-        cameraView.frame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
+        cameraView.frame = CGRect(x: (view.bounds.width - previewWidth) / 2,
+                                  y: previewY,
+                                  width: previewWidth,
+                                  height: previewHeight)
         previewLayer?.frame = cameraView.bounds
 
         // --- AGGIUNGI: Barra filtri SwiftUI subito dopo la preview ---
@@ -322,7 +335,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let switchButton = UIButton(type: .system)
         switchButton.translatesAutoresizingMaskIntoConstraints = false
         switchButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        switchButton.layer.cornerRadius = 22
+        switchButton.layer.cornerRadius = 25 // Aumentato da 22 a 25
         switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         switchButton.layer.borderWidth = 1
         let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera")
@@ -339,14 +352,15 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
         // Posiziona con Auto‑Layout dentro la safe area
         NSLayoutConstraint.activate([
-            switchButton.widthAnchor.constraint(equalToConstant: 44),
-            switchButton.heightAnchor.constraint(equalToConstant: 44),
+            switchButton.widthAnchor.constraint(equalToConstant: 50), // Aumentato da 44 a 50
+            switchButton.heightAnchor.constraint(equalToConstant: 50), // Aumentato da 44 a 50
             switchButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             switchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20)
         ])
 
         // Porta in primo piano nel caso venga coperto da altre subview
         view.bringSubviewToFront(switchButton)
+        view.bringSubviewToFront(backButton)
         
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
         let zoomButtonsHeight: CGFloat = 50 // Aumentato per il bottone singolo
@@ -366,6 +380,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     }
 
     @objc func dismissCamera() {
+        // Feedback haptico per dismissal
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
         // Ferma la sessione della fotocamera prima di uscire
         captureSession?.stopRunning()
         dismiss(animated: true)
@@ -484,24 +502,36 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             photoOutput = AVCapturePhotoOutput()
             if captureSession.canAddOutput(photoOutput) { captureSession.addOutput(photoOutput) }
             
-            // Calcola frame 4:3 centrato verticalmente
-            let screenWidth = view.bounds.width
-            let previewWidth = screenWidth
-            let previewHeight = screenWidth * 4 / 3
+            // Calcola frame 4:3 con “letterbox” laterale (bordi neri)
+            let previewAspect: CGFloat = 3.0 / 4.0   // width / height
+            let previewWidth  = view.bounds.width * 0.9   // 90 % larghezza schermo
+            let previewHeight = previewWidth / previewAspect
             let previewY = max(0, (view.bounds.height - previewHeight) / 2 + 20)
-            let previewFrame = CGRect(x: 0, y: previewY, width: previewWidth, height: previewHeight)
+            let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
+                                      y: previewY,
+                                      width: previewWidth,
+                                      height: previewHeight)
             
             cameraView = UIImageView(frame: previewFrame)
             cameraView.contentMode = .scaleAspectFill
             cameraView.transform = .identity // Nessuna rotazione
+            // Aggiungi bordi smussati per un aspetto moderno
+            cameraView.layer.cornerRadius = 20
+            cameraView.layer.masksToBounds = true
+            // Aggiungi un sottile bordo per definire meglio i contorni
+            cameraView.layer.borderWidth = 2
+            cameraView.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
             view.addSubview(cameraView)
             view.sendSubviewToBack(cameraView)
 
             // Usa un AVCaptureVideoPreviewLayer per una preview fluida
             previewLayer?.removeFromSuperlayer()
             previewLayer = AVCaptureVideoPreviewLayer(session: captureSession)
-            previewLayer.videoGravity = .resizeAspectFill
+            previewLayer.videoGravity = .resizeAspect
             previewLayer.frame = cameraView.bounds
+            // Applica lo stesso corner radius al preview layer
+            previewLayer.cornerRadius = 20
+            previewLayer.masksToBounds = true
             cameraView.layer.insertSublayer(previewLayer, at: 0)
 
             // Imposta l'orientamento della connessione video in portrait
@@ -519,7 +549,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             print("⚠️ Error setting up camera: \(error)")
         }
 
-        // Aggiorna il layout del bottone di zoom 
+        // Aggiorna il layout del bottone di zoom
         DispatchQueue.main.async {
             // Aggiorna il bottone di zoom in base alle camere disponibili
             let zoomButtonsHeight: CGFloat = 50
@@ -632,8 +662,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // MARK: - Delegate frame live
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        // Se non stiamo applicando un filtro live, lasciamo che il previewLayer mostri il feed
-        if !isApplyingLUT { return }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
         
@@ -644,76 +672,70 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             processedImage = processedImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1))
         }
         
-        let finalCIImage: CIImage
-        if isApplyingLUT {
-            // Log debug per filtro applicato
+        if isApplyingLUT && !currentXMP.isEmpty {
+            // CORREZIONE: Applica il filtro anche alla preview live
+            var filteredImage: UIImage?
+
+            // Crea UIImage per l'applicazione del filtro
+            if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) {
+                let uiImage = UIImage(cgImage: cgImage)
+
+                // Applica il filtro CUBE corretto - STESSA LOGICA della foto
+                switch currentXMP {
+                case "Kodak Ektar":
+                    filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: uiImage)
+                case "KodakGold200":
+                    filteredImage = KodakGoldFilter.shared.applyKodakGold(to: uiImage)
+                case "KodakPortra400":
+                    filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: uiImage)
+                case "KodakPortra800":
+                    filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: uiImage)
+                case "CineStill800T":
+                    filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: uiImage)
+                case "Ilford HP5":
+                    filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: uiImage)
+                case "LomoChrome 92":
+                    filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: uiImage)
+                case "Fuji Velvia":
+                    filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: uiImage)
+                default:
+                    print("⚠️ Filtro non riconosciuto: \(currentXMP)")
+                    filteredImage = uiImage
+                }
+            }
+
+            // Log solo occasionalmente per debug
             if !isProcessingFrame {
                 isProcessingFrame = true
-                print("🎞️ Applicazione filtro dal vivo: \(currentXMP)")
-            }
-            
-            var filteredCI = processedImage
-            if let cg = ciContext.createCGImage(processedImage, from: processedImage.extent) {
-                let ui = UIImage(cgImage: cg)
-                
-                // AGGIORNO: Usa lo stesso mapping di PhotoEditViewController
-                switch currentXMP {
-                case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                    if let filtered = KodakEktarFilter.shared.applyKodakEktar(to: ui),
-                       let newCI = CIImage(image: filtered) {
-                        filteredCI = newCI
-                    }
-                case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
-                    if let filtered = KodakGoldFilter.shared.applyKodakGold(to: ui),
-                       let newCI = CIImage(image: filtered) {
-                        filteredCI = newCI
-                    }
-                case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                    if let filtered = KodakPortra400Filter.shared.applyKodakPortra400(to: ui),
-                       let newCI = CIImage(image: filtered) {
-                        filteredCI = newCI
-                    }
-                case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                    if let filtered = KodakPortra800Filter.shared.applyKodakPortra800(to: ui),
-                       let newCI = CIImage(image: filtered) {
-                        filteredCI = newCI
-                    }
-                case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
-                    if let filtered = CineStill800TFilter.shared.applyCineStill800T(to: ui),
-                       let newCI = CIImage(image: filtered) {
-                        filteredCI = newCI
-                    }
-                case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
-                    if let filtered = IlfordHP5Filter.shared.applyIlfordHP5(to: ui),
-                       let newCI = CIImage(image: filtered) {
-                        filteredCI = newCI
-                    }
-                case "LomoChrome 92":
-                    if let filtered = LomoChrome92Filter.shared.applyLomoChrome92(to: ui),
-                       let newCI = CIImage(image: filtered) {
-                        filteredCI = newCI
-                    }
-                case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
-                    if let filtered = FujiVelviaFilter.shared.applyFujiVelvia(to: ui),
-                       let newCI = CIImage(image: filtered) {
-                        filteredCI = newCI
-                    }
-                default:
-                    break
+                print("🎞️ Applicando filtro alla preview: \(currentXMP)")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                    self.isProcessingFrame = false
                 }
             }
-            finalCIImage = filteredCI
-        } else {
-            finalCIImage = processedImage
-        }
-        
-        if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
+
+            // Nascondi il previewLayer di AVFoundation mentre mostri l'overlay filtrato
             DispatchQueue.main.async {
-                // Mostra l’overlay filtrato solo se serve
-                if self.isApplyingLUT {
-                    self.cameraView?.alpha = 1.0
-                    self.cameraView?.image = UIImage(cgImage: cgImage)
+                self.previewLayer.isHidden = true
+            }
+
+            // Mostra il risultato filtrato NELLA PREVIEW
+            DispatchQueue.main.async {
+                if let filtered = filteredImage {
+                    self.cameraView?.image = filtered
+                    print("✅ Filtro applicato alla preview: \(self.currentXMP)")
+                } else {
+                    print("❌ Errore applicazione filtro alla preview: \(self.currentXMP)")
+                    // Fallback: nascondi overlay per mostrare preview live normale
+                    self.cameraView?.image = nil
                 }
+            }
+        } else {
+            // Nessun filtro attivo - nascondi l'overlay per mostrare la preview live del sistema
+            DispatchQueue.main.async {
+                self.cameraView?.image = nil
+                self.previewLayer.isHidden = false  // ri‑mostra la preview live
+                self.isProcessingFrame = false
+                print("🔄 Preview live senza filtri attiva")
             }
         }
     }
@@ -744,6 +766,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     }
     
     @objc func capturePhoto() {
+        // Feedback haptico per scatto foto - più intenso
+        let generator = UIImpactFeedbackGenerator(style: .heavy)
+        generator.impactOccurred()
+        
         // Animazione flash
         showFlashAnimation()
         let settings = AVCapturePhotoSettings()
@@ -767,23 +793,23 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         if isApplyingLUT {
             print("🎞️ Applicazione filtro alla foto catturata: \(currentXMP)")
             
-            // AGGIORNO: Usa lo stesso mapping di PhotoEditViewController
+            // CORRETTO: Usa i filtri CUBE invece degli XMP
             switch currentXMP {
-            case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+            case "Kodak Ektar":
                 finalImage = KodakEktarFilter.shared.applyKodakEktar(to: uiImage) ?? uiImage
-            case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+            case "KodakGold200":
                 finalImage = KodakGoldFilter.shared.applyKodakGold(to: uiImage) ?? uiImage
-            case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+            case "KodakPortra400":
                 finalImage = KodakPortra400Filter.shared.applyKodakPortra400(to: uiImage) ?? uiImage
-            case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+            case "KodakPortra800":
                 finalImage = KodakPortra800Filter.shared.applyKodakPortra800(to: uiImage) ?? uiImage
-            case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+            case "CineStill800T":
                 finalImage = CineStill800TFilter.shared.applyCineStill800T(to: uiImage) ?? uiImage
-            case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+            case "Ilford HP5":
                 finalImage = IlfordHP5Filter.shared.applyIlfordHP5(to: uiImage) ?? uiImage
             case "LomoChrome 92":
                 finalImage = LomoChrome92Filter.shared.applyLomoChrome92(to: uiImage) ?? uiImage
-            case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+            case "Fuji Velvia":
                 finalImage = FujiVelviaFilter.shared.applyFujiVelvia(to: uiImage) ?? uiImage
             default:
                 print("⚠️ Filtro non riconosciuto o non disponibile: \(currentXMP)")
@@ -821,6 +847,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                 device.exposurePointOfInterest = focusPoint
                 device.exposureMode = .continuousAutoExposure
             }
+            
+            // Feedback haptico leggero per tap-to-focus
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            
             // Mostra slider esposizione verticale, label, icona e barra
             if let slider = self.exposureSlider,
                let label = self.exposureValueLabel,
@@ -917,6 +948,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             device.setExposureTargetBias(sender.value, completionHandler: nil)
             lastExposureTargetBias = sender.value
             device.unlockForConfiguration()
+            
+            // Feedback haptico molto leggero per regolazione esposizione
+            let generator = UISelectionFeedbackGenerator()
+            generator.selectionChanged()
+            
             // Aggiorna label esposizione
             exposureValueLabel?.text = String(format: "%.1f", sender.value)
             NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
@@ -945,6 +981,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             print("❌ Nessuna immagine da salvare.")
             return
         }
+        
+        // Feedback haptico per salvataggio
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        
         UIImageWriteToSavedPhotosAlbum(imageToSave, nil, nil, nil)
         print("✅ Foto salvata con successo!")
         savePhotoButton?.isHidden = true // Hide the save button after saving
@@ -972,6 +1013,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // MARK: - Barra filtri VSCO
     @objc func showFilterBar() {
+        // Feedback haptico per mostrare barra filtri con swipe
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
         filtersBarHostingController?.view.isHidden = false
         view.bringSubviewToFront(filtersBarHostingController!.view)
         
@@ -982,6 +1027,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     }
 
     @objc func hideFilterBar() {
+        // Feedback haptico per nascondere barra filtri con swipe
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
         filtersBarHostingController?.view.isHidden = true
         
         // Mostra di nuovo tutti i bottoni zoom quando la barra filtri è nascosta
@@ -994,6 +1043,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     @objc func toggleFilterBar() {
         guard let hostingController = filtersBarHostingController else { return }
+        
+        // Feedback haptico per toggle filtri
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
         
         UIView.animate(withDuration: 0.3, animations: {
             hostingController.view.isHidden.toggle()
@@ -1009,6 +1062,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     }
 
     @objc func switchCamera() {
+        // Feedback haptico per cambio camera
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
         // Cattura un'istantanea dell'anteprima corrente per il cross‑fade
         let snapshotImage = cameraView.image
         let overlayView = UIImageView(image: snapshotImage)
@@ -1032,7 +1089,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
 
         // Mostra blur condiviso
-        presentBlur()
+        showBlurOverlay()
 
         // Toggles front/back
         isFrontCamera.toggle()
@@ -1061,7 +1118,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }) { _ in
             overlayView.removeFromSuperview()
             // Fade‑out e rimozione del blur overlay (durata aumentata)
-            self.dismissBlur()
+            self.hideBlurOverlay()
         }
 
         // Ricostruisci i bottoni di zoom per il nuovo set di lenti
@@ -1069,6 +1126,77 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let captureButtonHeight: CGFloat = 80
         let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 40 - zoomButtonsHeight - 30
         self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
+    }
+
+    // Nuovo metodo per cambiare alla wide camera
+    private func switchToWideCamera(completion: @escaping () -> Void) {
+        for (index, camera) in availableCameras.enumerated() {
+            if camera.deviceType == .builtInWideAngleCamera {
+                if index != currentCameraIndex {
+                    currentCameraIndex = index
+                    
+                    // Transizione immediata senza blur
+                    self.captureSession.stopRunning()
+                    self.setupCamera()
+                    
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        completion()
+                    }
+                } else {
+                    completion()
+                }
+                break
+            }
+        }
+    }
+
+    // Rimuovi i metodi obsoleti
+    @objc func mainZoomButtonTapped() {
+        // Questo metodo non è più utilizzato
+    }
+    
+    private func goToNextZoom() {
+        // Questo metodo non è più utilizzato
+    }
+    
+    private func updateZoomButtonText(for zoom: CGFloat) {
+        // Questo metodo non è più utilizzato
+    }
+    
+    func setZoomFactor(_ zoom: CGFloat) {
+        guard let device = backCamera else { return }
+        do {
+            try device.lockForConfiguration()
+            
+            // CORREZIONE: Logica migliorata per gestire le diverse fotocamere
+            switch device.deviceType {
+            case .builtInUltraWideCamera:
+                // Per ultra-wide, usa sempre 1.0x (che corrisponde al 0.5x equivalente)
+                device.videoZoomFactor = 1.0
+                print("📸 DEBUG: Ultra-wide camera - impostato zoom nativo 1.0x (equivalente 0.5x)")
+                
+            case .builtInTelephotoCamera:
+                // Per telephoto, usa sempre 1.0x (che corrisponde al 5x equivalente)
+                device.videoZoomFactor = 1.0
+                print("📸 DEBUG: Telephoto camera - impostato zoom nativo 1.0x (equivalente 5x)")
+                
+            case .builtInWideAngleCamera:
+                // Per wide camera, applica il fattore di zoom richiesto
+                let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+                device.videoZoomFactor = validZoom
+                print("📸 DEBUG: Wide camera - impostato zoom \(validZoom)x")
+                
+            default:
+                // Fallback per altre fotocamere
+                let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+                device.videoZoomFactor = validZoom
+                print("📸 DEBUG: Camera sconosciuta - impostato zoom \(validZoom)x")
+            }
+            
+            device.unlockForConfiguration()
+        } catch {
+            print("❌ Impossibile applicare zoom: \(error)")
+        }
     }
 
     // Metodo per cambiare zoom
@@ -1079,15 +1207,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
 
         // Mostra il blur immediatamente prima di qualsiasi operazione
-        presentBlur(duration: 0.15)
+        showBlurOverlay(duration: 0.15)
 
         // Ricorda l'indice di zoom selezionato prima di rifare la sessione
-        self.currentZoomIndex = index
+        currentZoomIndex = index
 
         let targetZoom = availableZoomFactors[index]
         print("📸 DEBUG: Cambio a zoom \(targetZoom)x (indice \(index))")
         // Salva il nuovo fattore di zoom per la prossima transizione
-        let previousZoom = lastZoomFactor
         lastZoomFactor = targetZoom
 
         // Breve delay per assicurare che il blur sia visibile prima del cambio camera
@@ -1156,173 +1283,72 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
             // Dissolvi il blur dopo un delay maggiore
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                self.dismissBlur()
+                self.hideBlurOverlay()
             }
         }
 
-        // Aggiorna lo stato visuale dei bottoni immediatamente
-        for (buttonIndex, button) in zoomButtons.enumerated() {
-            if buttonIndex == index {
+        // --- Aggiorna bottoni e riallinea orizzontalmente ---
+        let baseButtonSize: CGFloat = 50
+        let selectedButtonSize: CGFloat = 58
+        let spacing: CGFloat = 15
+        let containerPadding: CGFloat = 10
+        let container = zoomContainerView!
+
+        // 1. Pre‑calcola le nuove larghezze
+        var buttonWidths: [CGFloat] = []
+        for bIndex in 0..<zoomButtons.count {
+            buttonWidths.append(bIndex == index ? selectedButtonSize : baseButtonSize)
+        }
+
+        // 2. Calcola la larghezza totale
+        var totalWidth: CGFloat = 0
+        for (bIndex, w) in buttonWidths.enumerated() {
+            totalWidth += w
+            if bIndex < buttonWidths.count - 1 { totalWidth += spacing }
+        }
+
+        // 3. Aggiorna (facoltativamente) la larghezza del contenitore
+        let newContainerWidth = totalWidth + containerPadding * 2
+        container.frame.size.width = newContainerWidth
+        container.frame.origin.x = (view.bounds.width - newContainerWidth) / 2
+
+        // 4. Posiziona i bottoni uno dopo l’altro centrati nel contenitore
+        var currentX: CGFloat = containerPadding
+        for (bIndex, button) in zoomButtons.enumerated() {
+            let newSize = buttonWidths[bIndex]
+            let newY = containerPadding + (container.bounds.height - containerPadding * 2 - newSize) / 2
+
+            // Aggiorna frame
+            button.frame = CGRect(x: currentX, y: newY, width: newSize, height: newSize)
+            button.layer.cornerRadius = newSize / 2
+
+            // Aggiorna stile selezione
+            if bIndex == index {
                 button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
                 button.setTitleColor(UIColor.systemYellow, for: .normal)
-                button.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
+                button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
             } else {
                 button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
                 button.setTitleColor(.white, for: .normal)
-                button.transform = .identity
+                button.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
 
-                // Reset 1× se necessario
-                if availableZoomFactors[buttonIndex] == 1.0 {
-                    updateZoomButtonForMode1x(button)
+                // Reset 1× se necessario - solo se non selezionato
+                if availableZoomFactors[bIndex] == 1.0 {
+                    // Ripristina il testo normale bianco per bottoni non selezionati
+                    button.setAttributedTitle(nil, for: .normal)
+                    button.setTitle("1×", for: .normal)
+                    button.setTitleColor(.white, for: .normal)
+                    button.titleLabel?.numberOfLines = 1
+                    // Ripristina pallini bianchi
+                    updateDotsForMode(button: button, leftDotActive: false, rightDotActive: false)
                 }
             }
+
+            currentX += newSize + spacing
         }
+
+        // 5. Aggiorna riferimento al bottone selezionato
         mainZoomButton = zoomButtons[index]
-    }
-
-    // Nuovo metodo per cambiare alla wide camera
-    private func switchToWideCamera(completion: @escaping () -> Void) {
-        for (index, camera) in availableCameras.enumerated() {
-            if camera.deviceType == .builtInWideAngleCamera {
-                if index != currentCameraIndex {
-                    currentCameraIndex = index
-                    
-                    // Transizione immediata senza blur
-                    self.captureSession.stopRunning()
-                    self.setupCamera()
-                    
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        completion()
-                    }
-                } else {
-                    completion()
-                }
-                break
-            }
-        }
-    }
-
-    // Rimuovi i metodi obsoleti
-    @objc func mainZoomButtonTapped() {
-        // Questo metodo non è più utilizzato
-    }
-    
-    private func goToNextZoom() {
-        // Questo metodo non è più utilizzato
-    }
-    
-    private func updateZoomButtonText(for zoom: CGFloat) {
-        // Questo metodo non è più utilizzato
-    }
-
-// MARK: - FiltersBarManager integration
-    // Nuovo metodo per configurare la barra dei filtri SwiftUI
-    private func setupFiltersBarWithManager() {
-        // Rimuovi il controller esistente se presente
-        if let existingController = filtersBarHostingController {
-            existingController.willMove(toParent: nil)
-            existingController.view.removeFromSuperview()
-            existingController.removeFromParent()
-        }
-        
-        // CORREZIONE: Specifica esplicitamente FiltersBarManager.shared per evitare ambiguità
-        filtersBarHostingController = FiltersBarManager.shared.setupFiltersBarHostingController(
-            in: self,
-            selectedIndex: Binding(
-                get: { self.selectedFilterIndex },
-                set: { self.selectedFilterIndex = $0 }
-            ),
-            onFilterSelected: { [weak self] idx in 
-                print("🎯 Filtro selezionato all'indice: \(idx)")
-                self?.applyFilterToCamera(at: idx)
-            }
-        )
-        
-        // Posiziona la barra dei filtri per CameraViewController
-        if let hostingController = filtersBarHostingController {
-            // Rimuovi i constraints di default di FiltersBarManager
-            hostingController.view.removeFromSuperview()
-            view.addSubview(hostingController.view)
-            
-            // Applica constraints specifici per CameraViewController
-            NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
-                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
-                hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -160),
-                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
-            ])
-            
-            // Nascondi inizialmente
-            hostingController.view.isHidden = true
-            
-            print("✅ Barra filtri configurata con FiltersBarManager per CameraViewController")
-        }
-    }
-
-    // AGGIUNGO: Metodo per applicare filtri alla camera
-    private func applyFilterToCamera(at index: Int) {
-        selectedFilterIndex = index
-        
-        // CORREZIONE: Specifica esplicitamente FiltersManager.shared per evitare ambiguità
-        let filters = FiltersBarManager.shared.cubeFilters
-        
-        guard index < filters.count else {
-            print("❌ Indice filtro non valido: \(index)")
-            return
-        }
-        
-        let filterName = filters[index]
-        print("🔍 Applicazione filtro alla camera: \(filterName) (indice \(index))")
-        
-        if filterName == "Normale" {
-            print("🔄 Disattivazione filtro camera")
-            isApplyingLUT = false
-            currentXMP = "KodakPortra800" // Default
-            cameraView.image = nil   // rimuove l'overlay lasciando visibile la preview live
-        } else {
-            print("🔄 Attivazione filtro camera: \(filterName)")
-            isApplyingLUT = true
-            currentXMP = filterName
-        }
-        // Feedback tattile
-        let generator = UIImpactFeedbackGenerator(style: filterName == "Normale" ? .light : .medium)
-        generator.impactOccurred()
-    }
-    
-    func setZoomFactor(_ zoom: CGFloat) {
-        guard let device = backCamera else { return }
-        do {
-            try device.lockForConfiguration()
-            
-            // CORREZIONE: Logica migliorata per gestire le diverse fotocamere
-            switch device.deviceType {
-            case .builtInUltraWideCamera:
-                // Per ultra-wide, usa sempre 1.0x (che corrisponde al 0.5x equivalente)
-                device.videoZoomFactor = 1.0
-                print("📸 DEBUG: Ultra-wide camera - impostato zoom nativo 1.0x (equivalente 0.5x)")
-                
-            case .builtInTelephotoCamera:
-                // Per telephoto, usa sempre 1.0x (che corrisponde al 5x equivalente)
-                device.videoZoomFactor = 1.0
-                print("📸 DEBUG: Telephoto camera - impostato zoom nativo 1.0x (equivalente 5x)")
-                
-            case .builtInWideAngleCamera:
-                // Per wide camera, applica il fattore di zoom richiesto
-                let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
-                device.videoZoomFactor = validZoom
-                print("📸 DEBUG: Wide camera - impostato zoom \(validZoom)x")
-                
-            default:
-                // Fallback per altre fotocamere
-                let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
-                device.videoZoomFactor = validZoom
-                print("📸 DEBUG: Camera sconosciuta - impostato zoom \(validZoom)x")
-            }
-            
-            device.unlockForConfiguration()
-        } catch {
-            print("❌ Impossibile applicare zoom: \(error)")
-        }
     }
 
     // Nuovo metodo per creare 3 bottoni zoom separati
@@ -1376,11 +1402,21 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
         // --- Crea il contenitore pill ---
         let containerPadding: CGFloat = 10
-        let buttonSize: CGFloat = height
+        let baseButtonSize: CGFloat = height
+        let selectedButtonSize: CGFloat = height + 8 // Bottone selezionato più grande
         let spacing: CGFloat = 15
-        let containerHeight = buttonSize + containerPadding * 2
-        let totalWidth = CGFloat(availableZooms.count) * buttonSize + CGFloat(availableZooms.count - 1) * spacing
+        let containerHeight = selectedButtonSize + containerPadding * 2
+        
+        // Calcola larghezza considerando il bottone selezionato più grande
+        var totalWidth: CGFloat = 0
+        for (index, _) in availableZooms.enumerated() {
+            totalWidth += index == currentZoomIndex ? selectedButtonSize : baseButtonSize
+            if index < availableZooms.count - 1 {
+                totalWidth += spacing
+            }
+        }
         let containerWidth = totalWidth + containerPadding * 2
+        
         let containerFrame = CGRect(
             x: (view.bounds.width - containerWidth) / 2,
             y: y - containerPadding,
@@ -1397,29 +1433,26 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         zoomContainerView = container
         
         // Crea i bottoni per ogni zoom disponibile
+        var currentX: CGFloat = containerPadding
         for (index, zoom) in availableZooms.enumerated() {
+            let isSelected = index == currentZoomIndex
+            let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
+            let buttonY = containerPadding + (containerHeight - containerPadding * 2 - buttonSize) / 2
+            
             let button = UIButton(type: .system)
-            let x = containerPadding + CGFloat(index) * (buttonSize + spacing)
-            button.frame = CGRect(x: x, y: containerPadding, width: buttonSize, height: buttonSize)
+            button.frame = CGRect(x: currentX, y: buttonY, width: buttonSize, height: buttonSize)
             
             // Stile circolare
-            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+            button.backgroundColor = isSelected ? MOYAColors.uiElements.withAlphaComponent(0.45) : MOYAColors.uiElements.withAlphaComponent(0.25)
             button.layer.cornerRadius = buttonSize / 2
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
             button.layer.borderWidth = 1
             
             let title = "\(zoom.clean)×"
             button.setTitle(title, for: .normal)
-            button.setTitleColor(.white, for: .normal)
-            button.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+            button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
+            button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 16 : 15, weight: .semibold)
             button.titleLabel?.textAlignment = .center
-            
-            // Evidenzia il bottone selezionato
-            if index == currentZoomIndex {
-                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
-                button.setTitleColor(UIColor.systemYellow, for: .normal)
-                button.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
-            }
             
             // Aggiungi ombra per migliorare la visibilità
             button.layer.shadowColor = UIColor.black.cgColor
@@ -1433,6 +1466,42 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             
             container.addSubview(button)
             zoomButtons.append(button)
+            
+            // Aggiungi i due puntini **dentro** il bottone 1×
+            if zoom == 1.0 {
+                let dot1 = UIView()
+                let dot2 = UIView()
+                [dot1, dot2].forEach {
+                    $0.translatesAutoresizingMaskIntoConstraints = false
+                    // Inizialmente bianchi, verranno aggiornati dalla logica di selezione
+                    $0.backgroundColor = isSelected ?
+                        (index == 0 ? UIColor.systemYellow : UIColor.white.withAlphaComponent(0.75)) :
+                        UIColor.white.withAlphaComponent(0.75)
+                    $0.layer.cornerRadius = 2
+                    $0.widthAnchor.constraint(equalToConstant: 4).isActive = true
+                    $0.heightAnchor.constraint(equalToConstant: 4).isActive = true
+                }
+
+                let dotsStack = UIStackView(arrangedSubviews: [dot1, dot2])
+                dotsStack.axis = .horizontal
+                dotsStack.alignment = .center
+                dotsStack.spacing = 4
+                dotsStack.translatesAutoresizingMaskIntoConstraints = false
+                button.addSubview(dotsStack)
+
+                // Centra orizzontalmente e posiziona 6 pt sopra il bordo inferiore del bottone
+                NSLayoutConstraint.activate([
+                    dotsStack.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+                    dotsStack.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -6)
+                ])
+                
+                // Se questo è il bottone selezionato, applica lo stato corretto
+                if isSelected {
+                    updateZoomButtonForMode1x(button)
+                }
+            }
+            
+            currentX += buttonSize + spacing
         }
         
         // Mantieni il riferimento al bottone principale per compatibilità
@@ -1443,7 +1512,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         print("📸 DEBUG: Creati \(zoomButtons.count) bottoni zoom per: \(availableZooms)")
     }
 
-    // Nuova variabile per tracciare se siamo in modalità 35mm (1.5x)
+    // Nuovo variabile per tracciare se siamo in modalità 35mm (1.5x)
     private var isIn35mmMode = false
     
     // Nuovo metodo per gestire il tap sui bottoni zoom
@@ -1452,6 +1521,17 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let targetZoom = availableZoomFactors[tappedIndex]
         
         print("📸 DEBUG: Bottone tappato - indice: \(tappedIndex), zoom: \(targetZoom)x")
+        
+        // Feedback haptico per cambio zoom - stile diverso in base al tipo di cambio
+        if targetZoom == 1.0 && tappedIndex == currentZoomIndex {
+            // Feedback più delicato per toggle 1x/35mm
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+        } else {
+            // Feedback più intenso per cambio telecamera
+            let generator = UIImpactFeedbackGenerator(style: .medium)
+            generator.impactOccurred()
+        }
         
         // Comportamento speciale per 1x: alterna tra 1x e 1.5x (35mm)
         if targetZoom == 1.0 && tappedIndex == currentZoomIndex {
@@ -1495,17 +1575,17 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     private func updateZoomButtonForMode35mm(_ button: UIButton) {
         let attributedText = NSMutableAttributedString()
         
-        // "35" più grande
+        // "35" più grande in giallo
         let largeText = NSAttributedString(string: "35\n", attributes: [
             .font: UIFont.systemFont(ofSize: 16, weight: .bold),
-            .foregroundColor: UIColor.white
+            .foregroundColor: UIColor.systemYellow
         ])
         attributedText.append(largeText)
         
-        // "mm" più piccolo
+        // "mm" più piccolo in giallo
         let smallText = NSAttributedString(string: "mm", attributes: [
             .font: UIFont.systemFont(ofSize: 10, weight: .medium),
-            .foregroundColor: UIColor.white
+            .foregroundColor: UIColor.systemYellow
         ])
         attributedText.append(smallText)
         
@@ -1513,6 +1593,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         button.titleLabel?.numberOfLines = 2
         button.titleLabel?.textAlignment = .center
         button.titleLabel?.lineBreakMode = .byWordWrapping
+        
+        // Aggiorna i pallini: destra giallo, sinistra bianco
+        updateDotsForMode(button: button, leftDotActive: false, rightDotActive: true)
     }
     
     // Metodo per aggiornare il bottone 1x in modalità normale
@@ -1520,20 +1603,153 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // Pulisci qualsiasi titolo attribuito precedente
         button.setAttributedTitle(nil, for: .normal)
         
-        // Imposta il titolo standard 1×
+        // Imposta il titolo standard 1× in giallo se selezionato
         button.setTitle("1×", for: .normal)
-        button.setTitleColor(.white, for: .normal)
+        button.setTitleColor(UIColor.systemYellow, for: .normal)
         button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .bold)
         
         // Assicura il layout su una singola riga
         button.titleLabel?.numberOfLines = 1
         button.titleLabel?.textAlignment = .center
         button.titleLabel?.lineBreakMode = .byClipping
+        
+        // Aggiorna i pallini: sinistra giallo, destra bianco
+        updateDotsForMode(button: button, leftDotActive: true, rightDotActive: false)
     }
-}
 
-// MARK: - UIImagePickerControllerDelegate
-extension CameraViewController: UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    // Nuovo metodo per aggiornare i colori dei pallini
+    private func updateDotsForMode(button: UIButton, leftDotActive: Bool, rightDotActive: Bool) {
+        // Trova lo stack dei pallini nel bottone
+        for subview in button.subviews {
+            if let stackView = subview as? UIStackView {
+                if stackView.arrangedSubviews.count >= 2 {
+                    let leftDot = stackView.arrangedSubviews[0]
+                    let rightDot = stackView.arrangedSubviews[1]
+                    
+                    // Aggiorna colori
+                    leftDot.backgroundColor = leftDotActive ? UIColor.systemYellow : UIColor.white.withAlphaComponent(0.75)
+                    rightDot.backgroundColor = rightDotActive ? UIColor.systemYellow : UIColor.white.withAlphaComponent(0.75)
+                }
+                break
+            }
+        }
+    }
+
+    // MARK: - FiltersBarManager integration
+    // Nuovo metodo per configurare la barra dei filtri SwiftUI
+    private func setupFiltersBarWithManager() {
+        // Rimuovi il controller esistente se presente
+        if let existingController = filtersBarHostingController {
+            existingController.willMove(toParent: nil)
+            existingController.view.removeFromSuperview()
+            existingController.removeFromParent()
+        }
+        
+        // CORREZIONE: Specifica esplicitamente FiltersBarManager.shared per evitare ambiguità
+        filtersBarHostingController = FiltersBarManager.shared.setupFiltersBarHostingController(
+            in: self,
+            selectedIndex: Binding(
+                get: { self.selectedFilterIndex },
+                set: { self.selectedFilterIndex = $0 }
+            ),
+            onFilterSelected: { [weak self] idx in
+                print("🎯 Filtro selezionato all'indice: \(idx)")
+                self?.applyFilterToCamera(at: idx)
+            }
+        )
+        
+        // Posiziona la barra dei filtri per CameraViewController
+        if let hostingController = filtersBarHostingController {
+            // Rimuovi i constraints di default di FiltersBarManager
+            hostingController.view.removeFromSuperview()
+            view.addSubview(hostingController.view)
+            
+            // Applica constraints specifici per CameraViewController
+            NSLayoutConstraint.activate([
+                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
+                hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -160),
+                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+            ])
+            
+            // Nascondi inizialmente
+            hostingController.view.isHidden = true
+            
+            print("✅ Barra filtri configurata con FiltersBarManager per CameraViewController")
+        }
+    }
+
+    // AGGIUNGO: Metodo per applicare filtri alla camera
+    private func applyFilterToCamera(at index: Int) {
+        selectedFilterIndex = index
+        
+        let filters = FiltersBarManager.shared.cubeFilters
+        
+        guard index < filters.count else {
+            print("❌ Indice filtro non valido: \(index)")
+            return
+        }
+        
+        let filterName = filters[index]
+        print("🔍 Applicazione filtro alla camera: '\(filterName)' (indice \(index))")
+        
+        if filterName == "Normale" {
+            print("🔄 Disattivazione filtro camera")
+            isApplyingLUT = false
+            currentXMP = ""
+            isProcessingFrame = false
+
+            // Ri‑mostra la previewLayer in tempo reale
+            self.previewLayer.isHidden = false
+
+            // Forza aggiornamento immediato per rimuovere filtro dalla preview
+            DispatchQueue.main.async {
+                self.cameraView?.image = nil
+                print("✅ Filtro rimosso dalla preview")
+            }
+        } else {
+            print("🔄 Attivazione filtro camera: '\(filterName)'")
+            // Nascondi la preview non filtrata
+            self.previewLayer.isHidden = true
+            isApplyingLUT = true
+            currentXMP = filterName
+            isProcessingFrame = false
+
+            // CORREZIONE: Forza immediatamente l'applicazione del filtro
+            DispatchQueue.main.async {
+                print("🎯 Forzando applicazione immediata filtro: \(filterName)")
+                // Il filtro verrà applicato nel prossimo frame di captureOutput
+            }
+
+            // Verifica che il filtro sia disponibile
+            let filterExists = isFilterAvailable(filterName: filterName)
+            print("🔍 Filtro '\(filterName)' disponibile: \(filterExists)")
+        }
+        
+        // Feedback tattile migliorato - diverso per rimozione e applicazione filtro
+        if filterName == "Normale" {
+            // Feedback più delicato per rimozione filtro
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+        } else {
+            // Feedback più intenso per applicazione filtro
+            let generator = UIImpactFeedbackGenerator(style: .medium)
+            generator.impactOccurred()
+        }
+    }
+
+    // Helper method to check if a filter is available
+    private func isFilterAvailable(filterName: String) -> Bool {
+        switch filterName {
+        case "Kodak Ektar", "KodakGold200", "KodakPortra400", "KodakPortra800", 
+             "CineStill800T", "Ilford HP5", "LomoChrome 92", "Fuji Velvia":
+            return true
+        default:
+            return false
+        }
+    }
+
+    // MARK: - UIImagePickerControllerDelegate
     func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
         picker.dismiss(animated: true, completion: nil)
         
@@ -1544,27 +1760,36 @@ extension CameraViewController: UIImagePickerControllerDelegate, UINavigationCon
         
         var img = selectedImage
         if isApplyingLUT {
+            // CORRETTO: Usa i filtri CUBE invece degli XMP
             switch currentXMP {
-            case "Kodak Ektar": img = KodakEktarFilter.shared.applyKodakEktar(to: img) ?? img
-            case "KodakGold200": img = KodakGoldFilter.shared.applyKodakGold(to: img) ?? img
-            case "KodakPortra400": img = KodakPortra400Filter.shared.applyKodakPortra400(to: img) ?? img
-            case "KodakPortra800": img = KodakPortra800Filter.shared.applyKodakPortra800(to: img) ?? img
-            case "CineStill800T": img = CineStill800TFilter.shared.applyCineStill800T(to: img) ?? img
-            case "Ilford HP5": img = IlfordHP5Filter.shared.applyIlfordHP5(to: img) ?? img
-            case "LomoChrome 92": img = LomoChrome92Filter.shared.applyLomoChrome92(to: img) ?? img
-            case "Fuji Velvia": img = FujiVelviaFilter.shared.applyFujiVelvia(to: img) ?? img
-            default: break
+            case "Kodak Ektar": 
+                img = KodakEktarFilter.shared.applyKodakEktar(to: img) ?? img
+            case "KodakGold200": 
+                img = KodakGoldFilter.shared.applyKodakGold(to: img) ?? img
+            case "KodakPortra400": 
+                img = KodakPortra400Filter.shared.applyKodakPortra400(to: img) ?? img
+            case "KodakPortra800": 
+                img = KodakPortra800Filter.shared.applyKodakPortra800(to: img) ?? img
+            case "CineStill800T": 
+                img = CineStill800TFilter.shared.applyCineStill800T(to: img) ?? img
+            case "Ilford HP5": 
+                img = IlfordHP5Filter.shared.applyIlfordHP5(to: img) ?? img
+            case "LomoChrome 92": 
+                img = LomoChrome92Filter.shared.applyLomoChrome92(to: img) ?? img
+            case "Fuji Velvia": 
+                img = FujiVelviaFilter.shared.applyFujiVelvia(to: img) ?? img
+            default:
+                print("⚠️ Filtro non riconosciuto: \(currentXMP)")
             }
         }
+        
         cameraView.image = img
         processedImage = img
         savePhotoButton?.isHidden = false
     }
-}
 
-// MARK: - Blur helpers
-extension CameraViewController {
-    func presentBlur(duration: TimeInterval = 0.3) {
+    // MARK: - Blur helpers
+    private func showBlurOverlay(duration: TimeInterval = 0.3) {
         blurOverlayView.alpha = 1.0
         let animator = UIViewPropertyAnimator(duration: duration, curve: .easeInOut) {
             self.blurOverlayView.effect = UIBlurEffect(style: .systemThickMaterial)
@@ -1572,7 +1797,7 @@ extension CameraViewController {
         animator.startAnimation()
     }
 
-    func dismissBlur(duration: TimeInterval = 0.4) {
+    private func hideBlurOverlay(duration: TimeInterval = 0.4) {
         let animator = UIViewPropertyAnimator(duration: duration, curve: .easeOut) {
             self.blurOverlayView.effect = nil
         }

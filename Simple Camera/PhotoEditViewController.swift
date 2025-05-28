@@ -656,6 +656,14 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func applyFilter(at index: Int) {
+        // Protezione contro accessi concorrenti
+        guard !isCurrentlyProcessing else {
+            print("⚠️ Filter application already in progress, skipping")
+            return
+        }
+        
+        isCurrentlyProcessing = true
+        
         // Mostra l'indicatore IMMEDIATAMENTE come prima cosa
         let loadingView = showFilterApplicationIndicator()
         
@@ -667,6 +675,7 @@ class PhotoEditViewController: UIViewController {
         guard index < filters.count else {
             print("❌ Indice filtro non valido: \(index)")
             loadingView.removeFromSuperview()
+            isCurrentlyProcessing = false
             return
         }
         
@@ -677,13 +686,14 @@ class PhotoEditViewController: UIViewController {
         let displayDuration: TimeInterval = 2.0
         
         // Avvia timer che nasconderà l'indicatore dopo il tempo fisso
-        let hideTimer = DispatchWorkItem {
+        let hideTimer = DispatchWorkItem { [weak self] in
             UIView.animate(withDuration: 0.3, animations: {
                 loadingView.alpha = 0
             }, completion: { _ in
                 loadingView.removeFromSuperview()
                 let generator = UIImpactFeedbackGenerator(style: filterName == "Normale" ? .light : .medium)
                 generator.impactOccurred()
+                self?.isCurrentlyProcessing = false
             })
         }
         
@@ -692,42 +702,51 @@ class PhotoEditViewController: UIViewController {
         if filterName == "Normale" {
             print("🔄 Ripristino immagine originale senza filtri")
             
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                guard let self = self else { return }
                 self.currentImage = self.originalImage
                 self.imageView.image = self.originalImage
                 self.filteredImage = nil
             }
         } else {
-            // Applica il filtro in background
+            // Applica il filtro in background con protezioni
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else { return }
                 
-                var filteredImage: UIImage?
-                
-                // Usa lo stesso mapping di CameraViewController
-                switch filterName {
-                case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                    filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
-                case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
-                    filteredImage = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
-                case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                    filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
-                case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                    filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
-                case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
-                    filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
-                case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
-                    filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
-                case "LomoChrome 92":
-                    filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
-                case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
-                    filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
-                default:
-                    print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
+                // Usa autoreleasepool per gestire meglio la memoria
+                let filteredImage = autoreleasepool { () -> UIImage? in
+                    var result: UIImage?
+                    
+                    // Usa lo stesso mapping di CameraViewController con protezioni
+                    switch filterName {
+                    case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                        result = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
+                    case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                        result = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
+                    case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                        result = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
+                    case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                        result = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
+                    case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                        result = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
+                    case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                        result = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
+                    case "LomoChrome 92":
+                        result = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
+                    case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                        result = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
+                    default:
+                        print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
+                        result = nil
+                    }
+                    
+                    return result
                 }
                 
                 // Aggiorna l'UI quando il filtro è pronto
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    
                     if let result = filteredImage {
                         self.filteredImage = result
                         self.currentImage = result
