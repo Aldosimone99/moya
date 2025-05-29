@@ -1750,7 +1750,7 @@ captureButton.layer.shadowOpacity = 0.4
         // Applica lo zoom appropriato
         applyZoomFactor(targetZoom)
         
-        // Gestione speciale per il passaggio da 1x a 35mm (1.5x)
+        // Gestione speciale per il passaggio da 1x a 35mm (1.5x) e 0.5x ultra-wide
         switch targetZoom {
         case 1.0, 1.5:
             // Usa la wide camera per 1x e 1.5x
@@ -1762,7 +1762,16 @@ captureButton.layer.shadowOpacity = 0.4
                 print("⚠️ Wide camera non disponibile")
                 applyZoomFactor(targetZoom)
             }
-            
+        case 0.5:
+            // Usa la lente ultra‑wide fisica per 0.5× e disattiva zoom digitale
+            if let ultraCamera = availableCameras.first(where: { $0.deviceType == .builtInUltraWideCamera }) {
+                print("📸 DEBUG: Passaggio a ultra‑wide camera fisica per 0.5×")
+                reconfigureSession(to: ultraCamera)
+                applyZoomFactor(1.0)          // nessun zoom digitale sull’ultra‑wide
+            } else {
+                print("⚠️ Ultra‑wide camera non disponibile, uso zoom digitale")
+                applyZoomFactor(0.5)
+            }
         default:
             // Per altri zoom, usa la wide camera con zoom digitale
             if let wideCamera = availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
