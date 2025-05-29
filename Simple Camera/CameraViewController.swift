@@ -672,6 +672,7 @@ captureButton.layer.shadowOpacity = 0.4
             if session.canAddInput(newInput) {
                 session.addInput(newInput)
                 backCamera = newDevice
+                print("✅ Camera cambiata a: \(newDevice.deviceType.rawValue)")
             } else {
                 print("❌ Impossibile aggiungere nuovo input video")
             }
@@ -1105,68 +1106,6 @@ captureButton.layer.shadowOpacity = 0.4
         }
     }
 
-    // CORRETTO: Metodo completamente riscritto per gestire correttamente le anteprime
-    private func updateFilterButtonPreview() {
-        guard let button = showFiltersButton else {
-            print("❌ showFiltersButton è nil")
-            return
-        }
-        
-        // Determina quale filtro è attualmente applicato
-        let currentFilterName = isApplyingLUT ? currentXMP : "Normale"
-        let assetName = FiltersBarManager.shared.filterThumbnailNames[currentFilterName] ?? "normal"
-        
-        print("🔍 DEBUG: Aggiornamento anteprima bottone")
-        print("  - Filtro corrente: '\(currentFilterName)'")
-        print("  - Asset richiesto: '\(assetName)'")
-        
-        DispatchQueue.main.async {
-            if let filterPreview = UIImage(named: assetName) {
-                print("✅ Immagine '\(assetName)' caricata - Dimensioni: \(filterPreview.size)")
-                
-                // PULISCI completamente il bottone prima di impostare la nuova immagine
-                button.setImage(nil, for: .normal)
-                button.setImage(nil, for: .highlighted)
-                button.setImage(nil, for: .selected)
-                button.imageView?.image = nil
-                button.tintColor = nil
-                
-                // Imposta la nuova immagine
-                button.setImage(filterPreview, for: .normal)
-                
-                // FORZA la configurazione dell'imageView
-                button.imageView?.contentMode = .scaleAspectFill
-                button.imageView?.clipsToBounds = true
-                button.imageView?.layer.cornerRadius = 6
-                button.imageView?.layer.masksToBounds = true
-                
-                // DISABILITA tutti gli effetti automatici del bottone
-                button.adjustsImageWhenHighlighted = false
-                button.adjustsImageWhenDisabled = false
-                
-                // Forza il layout
-                button.setNeedsLayout()
-                button.layoutIfNeeded()
-                
-                print("✅ Anteprima aggiornata nel bottone con successo")
-            } else {
-                print("❌ Impossibile caricare asset '\(assetName)'")
-                
-                // Fallback pulito all'icona di sistema
-                button.setImage(nil, for: .normal)
-                button.imageView?.image = nil
-                
-                let filtersIcon = UIImage(systemName: "slider.horizontal.3")
-                button.setImage(filtersIcon, for: .normal)
-                button.tintColor = .white
-                
-                // Ripristina il content mode per l'icona
-                button.imageView?.contentMode = .scaleAspectFit
-                button.imageView?.clipsToBounds = false
-            }
-        }
-    }
-
     @objc func toggleFilterBar() {
         guard let hostingController = filtersBarHostingController else { return }
         
@@ -1191,7 +1130,7 @@ captureButton.layer.shadowOpacity = 0.4
             }
         }
     }
-    
+
     @objc func switchCamera() {
         // Feedback haptico per cambio camera
         let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -1264,34 +1203,214 @@ captureButton.layer.shadowOpacity = 0.4
         do {
             try device.lockForConfiguration()
             
-            // CORREZIONE: Logica migliorata per gestire le diverse fotocamere
-            switch device.deviceType {
-            case .builtInUltraWideCamera:
-                // Per ultra-wide, usa sempre 1.0x (che corrisponde al 0.5x equivalente)
-                device.videoZoomFactor = 1.0
-                print("📸 DEBUG: Ultra-wide camera - impostato zoom nativo 1.0x (equivalente 0.5x)")
-                
-            case .builtInTelephotoCamera:
-                // Per telephoto, usa sempre 1.0x (che corrisponde al 5x equivalente)
-                device.videoZoomFactor = 1.0
-                print("📸 DEBUG: Telephoto camera - impostato zoom nativo 1.0x (equivalente 5x)")
-                
-            case .builtInWideAngleCamera:
-                // Per wide camera, applica il fattore di zoom richiesto
-                let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
-                device.videoZoomFactor = validZoom
-                print("📸 DEBUG: Wide camera - impostato zoom \(validZoom)x")
-                
-            default:
-                // Fallback per altre fotocamere
-                let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
-                device.videoZoomFactor = validZoom
-                print("📸 DEBUG: Camera sconosciuta - impostato zoom \(validZoom)x")
-            }
+            // CORREZIONE: Logica semplificata - applica sempre il zoom richiesto
+            let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+            device.videoZoomFactor = validZoom
+            print("📸 DEBUG: \(device.deviceType.rawValue) - impostato zoom \(validZoom)x")
             
             device.unlockForConfiguration()
         } catch {
             print("❌ Impossibile applicare zoom: \(error)")
+        }
+    }
+
+    // Metodo per cambiare zoom
+    private func switchToZoom(at index: Int) {
+        guard index < availableZoomFactors.count else {
+            print("📸 ERROR: Indice \(index) fuori range per \(availableZoomFactors.count) zoom disponibili")
+            return
+        }
+
+        // Mostra il blur immediatamente prima di qualsiasi operazione
+        showBlurOverlay(duration: 0.15)
+
+        // Ricorda l'indice di zoom selezionato prima di rifare la sessione
+        currentZoomIndex = index
+
+        let targetZoom = availableZoomFactors[index]
+        print("📸 DEBUG: Cambio a zoom \(targetZoom)x (indice \(index))")
+        
+        // CORREZIONE: Gestisci il cambio di fotocamera fisica per 0.5x e 5x
+        switch targetZoom {
+        case 0.5:
+            // Passa alla ultra-wide camera
+            if let ultraWideCamera = availableCameras.first(where: { $0.deviceType == .builtInUltraWideCamera }) {
+                print("📸 DEBUG: Passaggio a ultra-wide camera per 0.5x")
+                reconfigureSession(to: ultraWideCamera)
+                setZoomFactor(1.0) // Ultra-wide usa zoom nativo 1.0x
+            } else {
+                print("⚠️ Ultra-wide camera non disponibile, uso zoom digitale")
+                setZoomFactor(targetZoom)
+            }
+            
+        case 5.0:
+            // Passa alla telephoto camera
+            if let telephotoCamera = availableCameras.first(where: { $0.deviceType == .builtInTelephotoCamera }) {
+                print("📸 DEBUG: Passaggio a telephoto camera per 5x")
+                reconfigureSession(to: telephotoCamera)
+                setZoomFactor(1.0) // Telephoto usa zoom nativo 1.0x
+            } else {
+                print("⚠️ Telephoto camera non disponibile, uso zoom digitale")
+                setZoomFactor(targetZoom)
+            }
+            
+        case 1.0, 1.5:
+            // Usa la wide camera per 1x e 1.5x
+            if let wideCamera = availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
+                print("📸 DEBUG: Passaggio a wide camera per \(targetZoom)x")
+                reconfigureSession(to: wideCamera)
+                setZoomFactor(targetZoom) // Wide camera può gestire sia 1.0x che 1.5x
+            } else {
+                print("⚠️ Wide camera non disponibile")
+                setZoomFactor(targetZoom)
+            }
+            
+        default:
+            // Per altri zoom, usa la wide camera con zoom digitale
+            if let wideCamera = availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
+                print("📸 DEBUG: Passaggio a wide camera per zoom \(targetZoom)x")
+                reconfigureSession(to: wideCamera)
+            }
+            setZoomFactor(targetZoom)
+        }
+        
+        // Aggiorna visivamente tutti i bottoni zoom
+        updateAllZoomButtonsAppearance()
+
+        // Dissolvi il blur dopo un delay più lungo per permettere il cambio camera
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            self.hideBlurOverlay()
+        }
+
+        // Aggiorna il riferimento al bottone selezionato
+        if index < zoomButtons.count {
+            mainZoomButton = zoomButtons[index]
+        }
+    }
+
+    // Nuovo metodo per gestire il tap sui bottoni zoom
+    @objc func zoomButtonTapped(_ sender: UIButton) {
+        let tappedIndex = sender.tag
+        
+        // Continua con la logica normale
+        guard tappedIndex < availableZoomFactors.count else {
+            print("📸 ERROR: Indice \(tappedIndex) fuori range per \(availableZoomFactors.count) zoom disponibili")
+            return
+        }
+        
+        let targetZoom = availableZoomFactors[tappedIndex]
+        print("📸 DEBUG: Bottone tappato - indice: \(tappedIndex), zoom: \(targetZoom)x")
+        
+        // Feedback haptico per cambio zoom
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
+        // Cambia zoom
+        switchToZoom(at: tappedIndex)
+        
+        // Animazione di feedback visivo
+        UIView.animate(withDuration: 0.1, animations: {
+            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+        }) { _ in
+            UIView.animate(withDuration: 0.1) {
+                sender.transform = .identity
+            }
+        }
+    }
+
+    // Nuovo metodo per alternare tra 1x e 35mm (1.5x)
+    @objc func toggleOneXTo35mm(_ sender: UIButton) {
+        // Feedback haptico
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
+        let currentZoom = availableZoomFactors[currentZoomIndex]
+        let targetZoom: CGFloat
+        
+        if currentZoom == 1.0 {
+            // Se siamo a 1x, passa a 35mm (1.5x)
+            targetZoom = 1.5
+        } else {
+            // Se siamo a 35mm, torna a 1x
+            targetZoom = 1.0
+        }
+        
+        // Trova l'indice del nuovo zoom
+        if let newIndex = availableZoomFactors.firstIndex(of: targetZoom) {
+            switchToZoom(at: newIndex)
+        }
+        
+        // Animazione di feedback visivo
+        UIView.animate(withDuration: 0.1, animations: {
+            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+        }) { _ in
+            UIView.animate(withDuration: 0.1) {
+                sender.transform = .identity
+            }
+        }
+        
+        print("📸 DEBUG: Toggle da \(currentZoom)x a \(targetZoom)x")
+    }
+
+    // CORRETTO: Metodo completamente riscritto per gestire correttamente le anteprime
+    private func updateFilterButtonPreview() {
+        guard let button = showFiltersButton else {
+            print("❌ showFiltersButton è nil")
+            return
+        }
+        
+        // Determina quale filtro è attualmente applicato
+        let currentFilterName = isApplyingLUT ? currentXMP : "Normale"
+        let assetName = FiltersBarManager.shared.filterThumbnailNames[currentFilterName] ?? "normal"
+        
+        print("🔍 DEBUG: Aggiornamento anteprima bottone")
+        print("  - Filtro corrente: '\(currentFilterName)'")
+        print("  - Asset richiesto: '\(assetName)'")
+        
+        DispatchQueue.main.async {
+            if let filterPreview = UIImage(named: assetName) {
+                print("✅ Immagine '\(assetName)' caricata - Dimensioni: \(filterPreview.size)")
+                
+                // PULISCI completamente il bottone prima di impostare la nuova immagine
+                button.setImage(nil, for: .normal)
+                button.setImage(nil, for: .highlighted)
+                button.setImage(nil, for: .selected)
+                button.imageView?.image = nil
+                button.tintColor = nil
+                
+                // Imposta la nuova immagine
+                button.setImage(filterPreview, for: .normal)
+                
+                // FORZA la configurazione dell'imageView
+                button.imageView?.contentMode = .scaleAspectFill
+                button.imageView?.clipsToBounds = true
+                button.imageView?.layer.cornerRadius = 6
+                button.imageView?.layer.masksToBounds = true
+                
+                // DISABILITA tutti gli effetti automatici del bottone
+                button.adjustsImageWhenHighlighted = false
+                button.adjustsImageWhenDisabled = false
+                
+                // Forza il layout
+                button.setNeedsLayout()
+                button.layoutIfNeeded()
+                
+                print("✅ Anteprima aggiornata nel bottone con successo")
+            } else {
+                print("❌ Impossibile caricare asset '\(assetName)'")
+                
+                // Fallback pulito all'icona di sistema
+                button.setImage(nil, for: .normal)
+                button.imageView?.image = nil
+                
+                let filtersIcon = UIImage(systemName: "slider.horizontal.3")
+                button.setImage(filtersIcon, for: .normal)
+                button.tintColor = .white
+                
+                // Ripristina il content mode per l'icona
+                button.imageView?.contentMode = .scaleAspectFit
+                button.imageView?.clipsToBounds = false
+            }
         }
     }
 
@@ -1414,6 +1533,25 @@ captureButton.layer.shadowOpacity = 0.4
         }
     }
 
+    // MARK: - Blur helpers
+    private func showBlurOverlay(duration: TimeInterval = 0.3) {
+        blurOverlayView.alpha = 1.0
+        let animator = UIViewPropertyAnimator(duration: duration, curve: .easeInOut) {
+            self.blurOverlayView.effect = UIBlurEffect(style: .systemThickMaterial)
+        }
+        animator.startAnimation()
+    }
+
+    private func hideBlurOverlay(duration: TimeInterval = 0.4) {
+        let animator = UIViewPropertyAnimator(duration: duration, curve: .easeOut) {
+            self.blurOverlayView.effect = nil
+        }
+        animator.addCompletion { _ in
+            self.blurOverlayView.alpha = 0.0
+        }
+        animator.startAnimation()
+    }
+    
     // Nuovo metodo per creare 3 bottoni zoom separati
     private func createMainZoomButton(y: CGFloat, height: CGFloat) {
         // Rimuovi eventuali bottoni esistenti
@@ -1433,11 +1571,15 @@ captureButton.layer.shadowOpacity = 0.4
         var availableZooms: [CGFloat] = []
         if !isFrontCamera {
             if isVirtualBackCamera {
-                availableZooms = [0.5, 1.0, 5.0]
+                availableZooms = [0.5, 1.0, 1.5, 5.0] // Aggiungi 1.5x per 35mm
             } else {
                 let cameraTypes = availableCameras.map { $0.deviceType }
                 if cameraTypes.contains(.builtInUltraWideCamera) { availableZooms.append(0.5) }
                 availableZooms.append(1.0)
+                // Aggiungi 1.5x se la camera wide supporta questo zoom
+                if let device = backCamera, device.activeFormat.videoMaxZoomFactor >= 1.5 {
+                    availableZooms.append(1.5)
+                }
                 if cameraTypes.contains(.builtInTelephotoCamera) { availableZooms.append(5.0) }
             }
         } else {
@@ -1448,11 +1590,7 @@ captureButton.layer.shadowOpacity = 0.4
         if availableZooms.count <= 1 {
             return
         }
-        // Assicura che currentZoomIndex sia valido
-        if currentZoomIndex >= availableZoomFactors.count {
-            currentZoomIndex = 0
-        }
-
+        
         // Aggiorna l'array delle zoom disponibili
         availableZoomFactors = availableZooms
 
@@ -1463,22 +1601,21 @@ captureButton.layer.shadowOpacity = 0.4
             currentZoomIndex = 0
         }
 
-        // --- Crea il contenitore pill ---
+        // Crea i bottoni solo per i zoom principali (escludendo 1.5x dal display principale)
+        let displayZooms = availableZooms.filter { $0 != 1.5 }
+        
+        // --- Crea il contenitore pill con spaziatura uniforme ---
         let containerPadding: CGFloat = 10
         let baseButtonSize: CGFloat = height
-        let selectedButtonSize: CGFloat = height + 8 // Bottone selezionato più grande
+        let selectedButtonSize: CGFloat = height + 8
         let spacing: CGFloat = 15
         let containerHeight = selectedButtonSize + containerPadding * 2
         
-        // Calcola larghezza considerando il bottone selezionato più grande
-        var totalWidth: CGFloat = 0
-        for (index, _) in availableZooms.enumerated() {
-            totalWidth += index == currentZoomIndex ? selectedButtonSize : baseButtonSize
-            if index < availableZooms.count - 1 {
-                totalWidth += spacing
-            }
-        }
-        let containerWidth = totalWidth + containerPadding * 2
+        // CORRETTO: Calcola larghezza totale in modo uniforme
+        let maxButtonSize = selectedButtonSize // Usa sempre la dimensione massima per il calcolo
+        let totalButtonsWidth = CGFloat(displayZooms.count) * maxButtonSize
+        let totalSpacingWidth = CGFloat(displayZooms.count - 1) * spacing
+        let containerWidth = totalButtonsWidth + totalSpacingWidth + containerPadding * 2
         
         let containerFrame = CGRect(
             x: (view.bounds.width - containerWidth) / 2,
@@ -1495,15 +1632,18 @@ captureButton.layer.shadowOpacity = 0.4
         view.addSubview(container)
         zoomContainerView = container
         
-        // Crea i bottoni per ogni zoom disponibile
+        // CORRETTO: Crea i bottoni con spaziatura uniforme
         var currentX: CGFloat = containerPadding
-        for (index, zoom) in availableZooms.enumerated() {
-            let isSelected = index == currentZoomIndex
+        for (index, zoom) in displayZooms.enumerated() {
+            let isSelected = (zoom == availableZoomFactors[currentZoomIndex]) || 
+                           (zoom == 1.0 && availableZoomFactors[currentZoomIndex] == 1.5)
             let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
+            
+            // Calcola Y per centrare il bottone nel contenitore
             let buttonY = containerPadding + (containerHeight - containerPadding * 2 - buttonSize) / 2
             
             let button = UIButton(type: .system)
-            button.frame = CGRect(x: currentX, y: buttonY, width: buttonSize, height: buttonSize)
+            button.frame = CGRect(x: currentX + (maxButtonSize - buttonSize) / 2, y: buttonY, width: buttonSize, height: buttonSize)
             
             // Stile circolare
             button.backgroundColor = isSelected ? MOYAColors.uiElements.withAlphaComponent(0.45) : MOYAColors.uiElements.withAlphaComponent(0.25)
@@ -1511,7 +1651,18 @@ captureButton.layer.shadowOpacity = 0.4
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
             button.layer.borderWidth = 1
             
-            let title = "\(zoom.clean)×"
+            // Gestione del titolo - se è 1x e abbiamo anche 1.5x, mostra il valore corrente
+            var title: String
+            if zoom == 1.0 && availableZoomFactors.contains(1.5) {
+                if availableZoomFactors[currentZoomIndex] == 1.5 {
+                    title = "35mm"
+                } else {
+                    title = "1×"
+                }
+            } else {
+                title = "\(zoom.clean)×"
+            }
+            
             button.setTitle(title, for: .normal)
             button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
             button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 16 : 15, weight: .semibold)
@@ -1523,94 +1674,130 @@ captureButton.layer.shadowOpacity = 0.4
             button.layer.shadowRadius = 4
             button.layer.shadowOpacity = 0.25
             
-            // Aggiungi l'azione per il cambio telecamera
-            button.tag = index
-            button.addTarget(self, action: #selector(zoomButtonTapped(_:)), for: .touchUpInside)
+            // NUOVO: Aggiungi due pallini al bottone 1x se supporta il toggle 35mm
+            if zoom == 1.0 && availableZoomFactors.contains(1.5) {
+                addToggleDotsToButton(button: button, buttonSize: buttonSize)
+            }
+            
+            // Salva l'indice originale nel tag per riferimento
+            button.tag = availableZoomFactors.firstIndex(of: zoom) ?? index
+            
+            // Gestione speciale per il bottone 1x - toggle tra 1x e 35mm
+            if zoom == 1.0 && availableZoomFactors.contains(1.5) {
+                button.addTarget(self, action: #selector(toggleOneXTo35mm(_:)), for: .touchUpInside)
+            } else {
+                button.addTarget(self, action: #selector(zoomButtonTapped(_:)), for: .touchUpInside)
+            }
             
             container.addSubview(button)
             zoomButtons.append(button)
             
-            currentX += buttonSize + spacing
+            // CORRETTO: Avanza di maxButtonSize + spacing per mantenere spaziatura uniforme
+            currentX += maxButtonSize + spacing
         }
         
         // Mantieni il riferimento al bottone principale per compatibilità
         if !zoomButtons.isEmpty {
-            mainZoomButton = zoomButtons[currentZoomIndex]
-        }
-        
-        print("📸 DEBUG: Creati \(zoomButtons.count) bottoni zoom per: \(availableZooms)")
-    }
-
-    // Nuovo metodo per gestire il tap sui bottoni zoom
-    @objc func zoomButtonTapped(_ sender: UIButton) {
-        let tappedIndex = sender.tag
-        let targetZoom = availableZoomFactors[tappedIndex]
-        
-        print("📸 DEBUG: Bottone tappato - indice: \(tappedIndex), zoom: \(targetZoom)x")
-        
-        // Feedback haptico per cambio zoom
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-        
-        // Cambia zoom
-        switchToZoom(at: tappedIndex)
-        
-        // Animazione di feedback visivo
-        UIView.animate(withDuration: 0.1, animations: {
-            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
-        }) { _ in
-            UIView.animate(withDuration: 0.1) {
-                sender.transform = .identity
+            mainZoomButton = zoomButtons.first { button in
+                let zoom = displayZooms[zoomButtons.firstIndex(of: button) ?? 0]
+                return zoom == availableZoomFactors[currentZoomIndex] || 
+                       (zoom == 1.0 && availableZoomFactors[currentZoomIndex] == 1.5)
             }
         }
-    }
-
-    // Metodo per cambiare zoom
-    private func switchToZoom(at index: Int) {
-        guard index < availableZoomFactors.count else {
-            print("📸 ERROR: Indice \(index) fuori range per \(availableZoomFactors.count) zoom disponibili")
-            return
-        }
-
-        // Mostra il blur immediatamente prima di qualsiasi operazione
-        showBlurOverlay(duration: 0.15)
-
-        // Ricorda l'indice di zoom selezionato prima di rifare la sessione
-        currentZoomIndex = index
-
-        let targetZoom = availableZoomFactors[index]
-        print("📸 DEBUG: Cambio a zoom \(targetZoom)x (indice \(index))")
         
-        // Applica immediatamente il nuovo zoom
-        setZoomFactor(targetZoom)
-
-        // Dissolvi il blur dopo un delay
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            self.hideBlurOverlay()
-        }
-
-        // Aggiorna il riferimento al bottone selezionato
-        if index < zoomButtons.count {
-            mainZoomButton = zoomButtons[index]
-        }
+        print("📸 DEBUG: Creati \(zoomButtons.count) bottoni zoom per: \(displayZooms)")
     }
 
-    // MARK: - Blur helpers
-    private func showBlurOverlay(duration: TimeInterval = 0.3) {
-        blurOverlayView.alpha = 1.0
-        let animator = UIViewPropertyAnimator(duration: duration, curve: .easeInOut) {
-            self.blurOverlayView.effect = UIBlurEffect(style: .systemThickMaterial)
+    // NUOVO: Metodo per aggiungere due pallini al bottone 1x
+    private func addToggleDotsToButton(button: UIButton, buttonSize: CGFloat) {
+        // CORRETTO: Rimuovi TUTTI i pallini esistenti (con qualsiasi tag >= 998)
+        button.subviews.forEach { subview in
+            if subview.tag >= 998 { // Rimuovi tutti i pallini con tag 998 e 999
+                subview.removeFromSuperview()
+            }
         }
-        animator.startAnimation()
+        
+        let dotSize: CGFloat = 3
+        let dotSpacing: CGFloat = 2
+        let totalDotsWidth = (dotSize * 2) + dotSpacing
+        let startX = (buttonSize - totalDotsWidth) / 2
+        let dotY = buttonSize - dotSize - 6 // 6pt dal bordo inferiore
+        
+        // Determina quale zoom è attualmente attivo
+        let currentZoom = availableZoomFactors[currentZoomIndex]
+        let baseColor = button.titleColor(for: .normal) ?? .white
+        
+        // Primo pallino (rappresenta 1x) - tag 999
+        let dot1 = UIView(frame: CGRect(x: startX, y: dotY, width: dotSize, height: dotSize))
+        dot1.backgroundColor = currentZoom == 1.0 ? UIColor.systemYellow : baseColor.withAlphaComponent(0.4)
+        dot1.layer.cornerRadius = dotSize / 2
+        dot1.tag = 999
+        dot1.isUserInteractionEnabled = false
+        button.addSubview(dot1)
+        
+        // Secondo pallino (rappresenta 35mm/1.5x) - tag 998
+        let dot2 = UIView(frame: CGRect(x: startX + dotSize + dotSpacing, y: dotY, width: dotSize, height: dotSize))
+        dot2.backgroundColor = currentZoom == 1.5 ? UIColor.systemYellow : baseColor.withAlphaComponent(0.4)
+        dot2.layer.cornerRadius = dotSize / 2
+        dot2.tag = 998
+        dot2.isUserInteractionEnabled = false
+        button.addSubview(dot2)
+        
+        print("📸 DEBUG: Pallini aggiornati - 1x: \(currentZoom == 1.0 ? "attivo" : "inattivo"), 35mm: \(currentZoom == 1.5 ? "attivo" : "inattivo")")
     }
 
-    private func hideBlurOverlay(duration: TimeInterval = 0.4) {
-        let animator = UIViewPropertyAnimator(duration: duration, curve: .easeOut) {
-            self.blurOverlayView.effect = nil
+    // Nuovo metodo per aggiornare l'aspetto visivo di tutti i bottoni zoom
+    private func updateAllZoomButtonsAppearance() {
+        let displayZooms = availableZoomFactors.filter { $0 != 1.5 }
+        let currentZoom = availableZoomFactors[currentZoomIndex]
+        
+        // CORRETTO: Usa le stesse dimensioni del metodo createMainZoomButton
+        let baseButtonSize: CGFloat = 50
+        let selectedButtonSize: CGFloat = 58
+        let containerPadding: CGFloat = 10
+        let maxButtonSize: CGFloat = selectedButtonSize
+        let spacing: CGFloat = 15
+        
+        for (index, button) in zoomButtons.enumerated() {
+            guard index < displayZooms.count else { continue }
+            
+            let zoom = displayZooms[index]
+            let isSelected = (zoom == currentZoom) || (zoom == 1.0 && currentZoom == 1.5)
+            let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
+            
+            // CORRETTO: Prima rimuovi TUTTI i pallini da TUTTI i bottoni
+            button.subviews.forEach { subview in
+                if subview.tag >= 998 { // Rimuovi tutti i pallini
+                    subview.removeFromSuperview()
+                }
+            }
+            
+            // CORRETTO: Calcola X mantenendo la spaziatura uniforme
+            let cellStartX = containerPadding + CGFloat(index) * (maxButtonSize + spacing)
+            let buttonX = cellStartX + (maxButtonSize - buttonSize) / 2
+            
+            // CORRETTO: Calcola Y rispetto al contenitore padre, non alla view principale
+            let containerHeight = zoomContainerView?.bounds.height ?? (selectedButtonSize + containerPadding * 2)
+            let buttonY = (containerHeight - buttonSize) / 2
+            
+            button.frame = CGRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
+            
+            // Aggiorna stile
+            button.backgroundColor = isSelected ? MOYAColors.uiElements.withAlphaComponent(0.45) : MOYAColors.uiElements.withAlphaComponent(0.25)
+            button.layer.cornerRadius = buttonSize / 2
+            button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
+            button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 16 : 15, weight: .semibold)
+            
+            // Aggiorna il titolo per il bottone 1x/35mm E aggiungi pallini solo a questo bottone
+            if zoom == 1.0 && availableZoomFactors.contains(1.5) {
+                let title = currentZoom == 1.5 ? "35mm" : "1×"
+                button.setTitle(title, for: .normal)
+                
+                // CORRETTO: Aggiungi pallini SOLO al bottone 1x
+                addToggleDotsToButton(button: button, buttonSize: buttonSize)
+            }
+            
+            print("📸 DEBUG: Aggiornato bottone \(zoom)x - selezionato: \(isSelected), frame: \(button.frame)")
         }
-        animator.addCompletion { _ in
-            self.blurOverlayView.alpha = 0.0
-        }
-        animator.startAnimation()
     }
 }
