@@ -115,6 +115,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     /// Pulsante di scatto
     var captureButton: UIButton?
 
+    // NUOVO: Proprietà per il controllo flash
+    var flashButton: UIButton?
+    var currentFlashMode: AVCaptureDevice.FlashMode = .auto
+
     // Overlay ri‑utilizzabile per il blur durante le transizioni
     private var blurOverlayView: UIVisualEffectView = {
         let blur = UIVisualEffectView(effect: nil)
@@ -460,6 +464,33 @@ captureButton.layer.shadowOpacity = 0.4
         // Porta in primo piano nel caso venga coperto da altre subview
         view.bringSubviewToFront(switchButton)
         view.bringSubviewToFront(backButton)
+        
+        // --- AGGIUNGI: Bottone flash con stile MOYA ---
+        let flashButton = UIButton(type: .system)
+        flashButton.translatesAutoresizingMaskIntoConstraints = false
+        flashButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        flashButton.layer.cornerRadius = 25
+        flashButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        flashButton.layer.borderWidth = 1
+        let flashIcon = UIImage(systemName: "bolt.fill")
+        flashButton.setImage(flashIcon, for: .normal)
+        flashButton.tintColor = .white
+        flashButton.addTarget(self, action: #selector(toggleFlashMode), for: .touchUpInside)
+        // Aggiungi ombra per migliorare la visibilità
+        flashButton.layer.shadowColor = UIColor.black.cgColor
+        flashButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        flashButton.layer.shadowRadius = 4
+        flashButton.layer.shadowOpacity = 0.25
+        view.addSubview(flashButton)
+        self.flashButton = flashButton
+
+        // Posiziona il bottone flash accanto al bottone back (a destra)
+        NSLayoutConstraint.activate([
+            flashButton.widthAnchor.constraint(equalToConstant: 50),
+            flashButton.heightAnchor.constraint(equalToConstant: 50),
+            flashButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            flashButton.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: 12)
+        ])
         
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
         let zoomButtonsHeight: CGFloat = 50
@@ -916,6 +947,14 @@ captureButton.layer.shadowOpacity = 0.4
         
         let settings = AVCapturePhotoSettings()
         
+        // NUOVO: Configura il flash secondo la modalità selezionata
+        if let device = backCamera, device.hasFlash {
+            settings.flashMode = currentFlashMode
+            print("🔦 Scatto con flash: \(flashModeDescription)")
+        } else {
+            print("⚠️ Flash non disponibile, scatto senza flash")
+        }
+        
         // NUOVO: Forza la massima risoluzione per ogni scatto
         if #available(iOS 13.0, *) {
             settings.photoQualityPrioritization = .quality
@@ -926,8 +965,6 @@ captureButton.layer.shadowOpacity = 0.4
             settings.isHighResolutionPhotoEnabled = true
             print("📸 Scatto ad alta risoluzione abilitato")
         }
-        
-        // RIMOSSO: Non impostare il formato manualmente - il sistema usa automaticamente il migliore
         
         photoOutput.capturePhoto(with: settings, delegate: self)
         print("📸 Foto scattata con impostazioni di massima qualità")
@@ -1862,5 +1899,73 @@ captureButton.layer.shadowOpacity = 0.4
         }
         
         print("📸 DEBUG: Toggle da \(currentZoom)x a \(targetZoom)x")
+    }
+    
+    private func flashModeDescription(for mode: AVCaptureDevice.FlashMode) -> String {
+        switch mode {
+        case .auto:
+            return "Auto"
+        case .on:
+            return "On"
+        case .off:
+            return "Off"
+        @unknown default:
+            return "Unknown"
+        }
+    }
+    
+    @objc func toggleFlashMode() {
+        // Feedback haptico per cambio modalità flash
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        // Cicla tra le modalità flash
+        switch currentFlashMode {
+        case .off:
+            currentFlashMode = .auto
+        case .auto:
+            currentFlashMode = .on
+        case .on:
+            currentFlashMode = .off
+        @unknown default:
+            currentFlashMode = .off
+        }
+        
+        // Aggiorna l'icona del bottone
+        updateFlashButtonAppearance()
+        
+        print("🔦 Modalità flash cambiata a: \(flashModeDescription(for: currentFlashMode))")
+    }
+    
+    private func updateFlashButtonAppearance() {
+        guard let button = flashButton else { return }
+        
+        var iconName: String
+        var tintColor: UIColor
+        var backgroundColor: UIColor
+        
+        switch currentFlashMode {
+        case .off:
+            iconName = "bolt.slash.fill"
+            tintColor = .white
+            backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        case .auto:
+            iconName = "bolt.badge.a.fill"
+            tintColor = .systemYellow
+            backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
+        case .on:
+            iconName = "bolt.fill"
+            tintColor = .systemYellow
+            backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
+        @unknown default:
+            iconName = "bolt.fill"
+            tintColor = .white
+            backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        }
+        
+        let flashIcon = UIImage(systemName: iconName)
+        button.setImage(flashIcon, for: .normal)
+        button.tintColor = tintColor
+        button.backgroundColor = backgroundColor
     }
 }

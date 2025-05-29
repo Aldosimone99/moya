@@ -751,33 +751,11 @@ class FiltersManager {
         return filter.outputImage ?? image
     }
     
-    // Applica dehaze (simulazione)
-    func applyDehaze(to image: CIImage, amount: Double) -> CIImage {
-        guard let filter = CIFilter(name: "CIColorControls") else { return image }
-        
-        filter.setValue(image, forKey: kCIInputImageKey)
-        
-        // Dehaze è una combinazione di contrasto e luminosità
-        let contrastAmount = 1.0 + (amount * 0.5)  // Aumenta il contrasto
-        filter.setValue(contrastAmount, forKey: kCIInputContrastKey)
-        
-        // Aumenta anche la saturazione leggermente per simulare l'effetto dehaze
-        let saturationAmount = 1.0 + (amount * 0.2)
-        filter.setValue(saturationAmount, forKey: kCIInputSaturationKey)
-        
-        return filter.outputImage ?? image
-    }
-    
     // Applica HSL adjustments
     func applyHSLAdjustments(to image: CIImage, hslAdjustments: HSLAdjustments) -> CIImage {
-        // Questa è una simulazione approssimativa delle regolazioni HSL
-        // Per un'implementazione completa, servirebbe un filtro personalizzato
-        
         var processedImage = image
         
-        // Applica regolazioni base di colore
         if let filter = CIFilter(name: "CIHueAdjust") {
-            // Utilizziamo una media ponderata degli aggiustamenti di tonalità
             let avgHueShift = (
                 hslAdjustments.hue.red +
                 hslAdjustments.hue.orange +
@@ -787,7 +765,7 @@ class FiltersManager {
                 hslAdjustments.hue.blue +
                 hslAdjustments.hue.purple +
                 hslAdjustments.hue.magenta
-            ) / 8.0 * 0.02 // Scala il valore per approssimare i gradi di rotazione
+            ) / 8.0 * 0.02
             
             filter.setValue(processedImage, forKey: kCIInputImageKey)
             filter.setValue(avgHueShift, forKey: kCIInputAngleKey)
@@ -797,9 +775,7 @@ class FiltersManager {
             }
         }
         
-        // Applica regolazioni di saturazione
         if let filter = CIFilter(name: "CIColorControls") {
-            // Media ponderata delle regolazioni di saturazione
             let avgSaturationShift = (
                 hslAdjustments.saturation.red +
                 hslAdjustments.saturation.orange +
@@ -809,34 +785,12 @@ class FiltersManager {
                 hslAdjustments.saturation.blue +
                 hslAdjustments.saturation.purple +
                 hslAdjustments.saturation.magenta
-            ) / 8.0 / 100.0 // Scala per ottenere un valore tra -1 e 1
+            ) / 8.0 / 100.0
             
             let saturationValue = 1.0 + avgSaturationShift
             
             filter.setValue(processedImage, forKey: kCIInputImageKey)
             filter.setValue(max(0, min(2, saturationValue)), forKey: kCIInputSaturationKey)
-            
-            if let output = filter.outputImage {
-                processedImage = output
-            }
-        }
-        
-        // Applica regolazioni di luminanza
-        if let filter = CIFilter(name: "CIColorControls") {
-            // Media ponderata delle regolazioni di luminosità
-            let avgBrightnessShift = (
-                hslAdjustments.luminance.red +
-                hslAdjustments.luminance.orange +
-                hslAdjustments.luminance.yellow +
-                hslAdjustments.luminance.green +
-                hslAdjustments.luminance.aqua +
-                hslAdjustments.luminance.blue +
-                hslAdjustments.luminance.purple +
-                hslAdjustments.luminance.magenta
-            ) / 8.0 / 100.0 // Scala per ottenere un valore tra -1 e 1
-            
-            filter.setValue(processedImage, forKey: kCIInputImageKey)
-            filter.setValue(avgBrightnessShift, forKey: kCIInputBrightnessKey)
             
             if let output = filter.outputImage {
                 processedImage = output
@@ -849,23 +803,19 @@ class FiltersManager {
     // Applica split toning
     private func applySplitToning(to image: CIImage, splitToning: SplitToning) -> CIImage {
         guard splitToning.shadowSaturation > 0 || splitToning.highlightSaturation > 0 else {
-            return image // No split toning to apply
+            return image
         }
         
         var processedImage = image
         
-        // Crea due versioni dell'immagine: una per le ombre e una per le luci
         let luminanceMask = createLuminanceMask(from: image)
         let invertedLuminanceMask = invertMask(luminanceMask)
         
-        // Bilancia tra ombre e luci (converte da -100..100 a 0..1)
         let normalizedBalance = (splitToning.balance / 100.0 + 1.0) / 2.0
         
-        // Crea maschere pesate in base al bilanciamento
         let shadowMask = applyIntensityToMask(invertedLuminanceMask, intensity: 1.0 - normalizedBalance)
         let highlightMask = applyIntensityToMask(luminanceMask, intensity: normalizedBalance)
         
-        // Converti valori da Lightroom a Core Image
         let shadowColor = hsbToRGBColor(hue: CGFloat(splitToning.shadowHue / 360.0), 
                                       saturation: CGFloat(splitToning.shadowSaturation / 100.0), 
                                       brightness: 0.5)
@@ -874,7 +824,6 @@ class FiltersManager {
                                           saturation: CGFloat(splitToning.highlightSaturation / 100.0), 
                                           brightness: 0.5)
         
-        // Applica colore alle ombre
         if splitToning.shadowSaturation > 0 {
             let shadowTintImage = createSolidColorImage(color: shadowColor, size: image.extent.size)
             processedImage = blendImages(processedImage, with: shadowTintImage, 
@@ -882,7 +831,6 @@ class FiltersManager {
                                       mask: shadowMask)
         }
         
-        // Applica colore alle luci
         if splitToning.highlightSaturation > 0 {
             let highlightTintImage = createSolidColorImage(color: highlightColor, size: image.extent.size)
             processedImage = blendImages(processedImage, with: highlightTintImage, 
@@ -895,7 +843,6 @@ class FiltersManager {
     
     // Applica color grading
     private func applyColorGrading(to image: CIImage, colorGrading: ColorGrading) -> CIImage {
-        // Skip if no color grading is needed
         if colorGrading.midtoneHue == 0 && colorGrading.midtoneSat == 0 && 
            colorGrading.shadowLum == 0 && colorGrading.midtoneLum == 0 &&
            colorGrading.highlightLum == 0 && colorGrading.globalHue == 0 && 
@@ -905,9 +852,7 @@ class FiltersManager {
         
         var processedImage = image
         
-        // Apply global adjustments first
         if colorGrading.globalHue != 0 || colorGrading.globalSat != 0 || colorGrading.globalLum != 0 {
-            // Global hue rotation
             if colorGrading.globalHue != 0 {
                 let hueFilter = CIFilter(name: "CIHueAdjust")!
                 hueFilter.setValue(processedImage, forKey: kCIInputImageKey)
@@ -917,7 +862,6 @@ class FiltersManager {
                 }
             }
             
-            // Global saturation
             if colorGrading.globalSat != 0 {
                 let satFilter = CIFilter(name: "CIColorControls")!
                 satFilter.setValue(processedImage, forKey: kCIInputImageKey)
@@ -927,7 +871,6 @@ class FiltersManager {
                 }
             }
             
-            // Global luminance
             if colorGrading.globalLum != 0 {
                 let lumFilter = CIFilter(name: "CIColorControls")!
                 lumFilter.setValue(processedImage, forKey: kCIInputImageKey)
@@ -938,99 +881,16 @@ class FiltersManager {
             }
         }
         
-        // Midtone hue and saturation
-        if colorGrading.midtoneHue != 0 || colorGrading.midtoneSat != 0 {
-            // Create a midtone mask (areas that are not shadows or highlights)
-            let midtoneMask = createMidtoneMask(from: image, blending: colorGrading.blending / 100.0)
-            
-            // Create a colored overlay with the specified hue and saturation
-            let midtoneColor = hsbToRGBColor(
-                hue: CGFloat(colorGrading.midtoneHue / 360.0),
-                saturation: CGFloat(colorGrading.midtoneSat / 100.0),
-                brightness: 0.5
-            )
-            
-            let colorOverlay = createSolidColorImage(color: midtoneColor, size: image.extent.size)
-            
-            // Blend the color overlay with the image using the midtone mask
-            processedImage = blendImages(processedImage, with: colorOverlay, using: "CIColorBlendMode", mask: midtoneMask)
-        }
-        
-        // Shadow and highlight luminance adjustments
-        if colorGrading.shadowLum != 0 || colorGrading.midtoneLum != 0 || colorGrading.highlightLum != 0 {
-            let hslFilter = CIFilter(name: "CIHighlightShadowAdjust")!
-            hslFilter.setValue(processedImage, forKey: kCIInputImageKey)
-            hslFilter.setValue(1.0 + (colorGrading.highlightLum / 200.0), forKey: "inputHighlightAmount")
-            hslFilter.setValue(1.0 + (colorGrading.shadowLum / 200.0), forKey: "inputShadowAmount")
-            if let output = hslFilter.outputImage {
-                processedImage = output
-            }
-            
-            // For midtones, we apply a separate adjustment using a midtone mask
-            if colorGrading.midtoneLum != 0 {
-                let midtoneMask = createMidtoneMask(from: image, blending: colorGrading.blending / 100.0)
-                let brightAdjust = CIFilter(name: "CIColorControls")!
-                brightAdjust.setValue(processedImage, forKey: kCIInputImageKey)
-                brightAdjust.setValue(colorGrading.midtoneLum / 100.0, forKey: kCIInputBrightnessKey)
-                
-                if let brighterImage = brightAdjust.outputImage {
-                    processedImage = blendImages(processedImage, with: brighterImage, using: "CISourceOverCompositing", mask: midtoneMask)
-                }
-            }
-        }
-        
         return processedImage
     }
     
-    // Helper method for Color Grading
-    private func createMidtoneMask(from image: CIImage, blending: CGFloat) -> CIImage {
-        // Create luminance image
-        let luminance = createLuminanceMask(from: image)
-        
-        // Create shadow mask (dark areas)
-        let shadowMask = CIFilter(name: "CIColorControls")!
-        shadowMask.setValue(luminance, forKey: kCIInputImageKey)
-        shadowMask.setValue(-0.3, forKey: kCIInputBrightnessKey)
-        shadowMask.setValue(1.5, forKey: kCIInputContrastKey)
-        let shadowMaskImage = shadowMask.outputImage?.cropped(to: image.extent) ?? luminance
-        
-        // Create highlight mask (bright areas)
-        let highlightMask = CIFilter(name: "CIColorControls")!
-        highlightMask.setValue(luminance, forKey: kCIInputImageKey)
-        highlightMask.setValue(0.3, forKey: kCIInputBrightnessKey)
-        highlightMask.setValue(1.5, forKey: kCIInputContrastKey)
-        let highlightMaskImage = highlightMask.outputImage?.cropped(to: image.extent) ?? luminance
-        
-        // Invert masks
-        let invertedShadow = invertMask(shadowMaskImage)
-        let invertedHighlight = invertMask(highlightMaskImage)
-        
-        // Combine masks to get midtones (areas that are neither shadows nor highlights)
-        let midtoneMask = CIFilter(name: "CIMultiplyCompositing")!
-        midtoneMask.setValue(invertedShadow, forKey: kCIInputImageKey)
-        midtoneMask.setValue(invertedHighlight, forKey: kCIInputBackgroundImageKey)
-        
-        // Apply softness using blending parameter
-        let softness = max(0.1, min(1.0, blending)) * 10.0
-        let blurFilter = CIFilter(name: "CIGaussianBlur")!
-        blurFilter.setValue(midtoneMask.outputImage, forKey: kCIInputImageKey)
-        blurFilter.setValue(softness, forKey: kCIInputRadiusKey)
-        
-        return blurFilter.outputImage?.cropped(to: image.extent) ?? luminance
-    }
-    
-    // Applica RGB tone curves (simulazione)
+    // Applica RGB tone curves
     func applyRGBToneCurves(to image: CIImage, redPoints: [CGPoint], greenPoints: [CGPoint], bluePoints: [CGPoint]) -> CIImage {
         var processedImage = image
         
-        // Applica le curve RGB canale per canale
         let colorSpaceFilter = CIFilter(name: "CIColorMatrix")!
         colorSpaceFilter.setValue(processedImage, forKey: kCIInputImageKey)
         
-        // Applica curve RGB (simulazione, non completamente accurata)
-        // Per una implementazione reale, potrebbe essere necessario un filtro custom
-        
-        // Questo valore è approssimativo e simulerà solo l'effetto generale
         let redVector = redPoints.isEmpty ? CIVector(x: 1, y: 0, z: 0, w: 0) : CIVector(x: 1.2, y: 0, z: 0, w: 0)
         let greenVector = greenPoints.isEmpty ? CIVector(x: 0, y: 1, z: 0, w: 0) : CIVector(x: 0, y: 1.2, z: 0, w: 0)
         let blueVector = bluePoints.isEmpty ? CIVector(x: 0, y: 0, z: 1, w: 0) : CIVector(x: 0, y: 0, z: 1.2, w: 0)
@@ -1048,87 +908,97 @@ class FiltersManager {
     
     // Applica B&W mix
     func applyBlackAndWhiteMix(to image: CIImage, bwMix: BlackAndWhiteMix) -> CIImage {
-        // Applica conversione bianco e nero con mix personalizzato
-        // Per una implementazione reale, serve un filtro custom
-        // Questa è una simulazione semplificata
-        
         let filter = CIFilter(name: "CIColorMonochrome")!
         filter.setValue(image, forKey: kCIInputImageKey)
-        
-        // Colore neutro per la monocromaticità
         filter.setValue(CIColor(red: 0.7, green: 0.7, blue: 0.7), forKey: "inputColor")
-        
-        // Intensità della monocromaticità (1.0 = completamente B&N)
         filter.setValue(1.0, forKey: "inputIntensity")
         
         return filter.outputImage ?? image
     }
     
-    // Applica grana
-    func applyGrain(to image: CIImage, amount: Double, size: Double, frequency: Double) -> CIImage {
-        // Crea rumore casuale
+    // Applica curve tonali
+    func applyToneCurve(to image: CIImage, points: [CGPoint]) -> CIImage {
+        guard points.count >= 2 else {
+            return image
+        }
+        
+        let sortedPoints = points.sorted { $0.x < $1.x }
+        let totalSamples = 256
+        var values = [CGFloat](repeating: 0, count: totalSamples)
+        
+        for i in 0..<totalSamples {
+            let x = CGFloat(i) / CGFloat(totalSamples - 1) * 255.0
+            
+            var idx = 0
+            while idx < sortedPoints.count && sortedPoints[idx].x < x {
+                idx += 1
+            }
+            
+            var y: CGFloat
+            
+            if idx == 0 {
+                y = sortedPoints[0].y
+            } else if idx >= sortedPoints.count {
+                y = sortedPoints.last!.y
+            } else {
+                let p0 = sortedPoints[idx - 1]
+                let p1 = sortedPoints[idx]
+                
+                let t = (x - p0.x) / (p1.x - p0.x)
+                y = p0.y * (1 - t) + p1.y * t
+            }
+            
+            values[i] = y / 255.0
+        }
+        
+        let data = values.flatMap { value -> [CGFloat] in
+            return [value, value, value, 1.0]
+        }
+        
+        let filter = CIFilter(name: "CIColorCube")!
+        filter.setValue(image, forKey: kCIInputImageKey)
+        filter.setValue(Data(bytes: data, count: data.count * MemoryLayout<CGFloat>.size), 
+                       forKey: "inputCubeData")
+        filter.setValue(totalSamples, forKey: "inputCubeDimension")
+        
+        return filter.outputImage ?? image
+    }
+    
+    // Applica grana migliorata
+    func applyImprovedGrain(to image: CIImage, amount: Double, size: Double, frequency: Double) -> CIImage {
         let noise = CIFilter(name: "CIRandomGenerator")!.outputImage!
         
-        // Scala la grana in base a size/frequency
-        let scale = CGFloat(1.0 + (1.0 - size) * 10.0) // più size è alto, meno scala
+        let scale = CGFloat(1.0 + (100.0 - size) / 50.0)
         let transform = CGAffineTransform(scaleX: scale, y: scale)
         let scaledNoise = noise.transformed(by: transform)
         
-        // Riduci a bianco/nero per simulare la grana
         let monochrome = CIFilter(name: "CIColorControls", parameters: [
             kCIInputImageKey: scaledNoise,
             kCIInputSaturationKey: 0.0,
             kCIInputContrastKey: 1.5
         ])!.outputImage!
         
-        // Modula l'intensità della grana
-        let grainAlpha = amount * 0.3 // riduce l'intensità per un effetto più naturale
+        let grainAlpha = CGFloat(amount / 300.0)
+        let grainImage = CIFilter(name: "CIColorMatrix", parameters: [
+            kCIInputImageKey: monochrome,
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAlpha)
+        ])!.outputImage!
         
-        // Crop alla dimensione dell'immagine originale e mescola con soft light
-        let croppedGrain = monochrome.cropped(to: image.extent)
+        let croppedGrain = grainImage.cropped(to: image.extent)
         
         let blended = CIFilter(name: "CISoftLightBlendMode", parameters: [
-            kCIInputImageKey: croppedGrain.applyingFilter("CIColorMatrix", parameters: [
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(grainAlpha))
-            ]),
+            kCIInputImageKey: croppedGrain,
             kCIInputBackgroundImageKey: image
         ])!.outputImage!
         
         return blended
     }
     
-    // Helper per creare maschere di colore
-    private func createColorMask(for targetColor: CIColor, in image: CIImage) -> CIImage {
-        // Crea un filtro che isola colori simili a targetColor
-        let colorMask = CIFilter(name: "CIColorMatrix")!
-        colorMask.setValue(image, forKey: kCIInputImageKey)
-        
-        // Calcola i vettori per enfatizzare il colore target
-        let targetRed = targetColor.red
-        let targetGreen = targetColor.green
-        let targetBlue = targetColor.blue
-        
-        // Crea vettori che enfatizzano il rosso quando il pixel è vicino al target
-        let rVector = CIVector(x: targetRed > 0.5 ? 1 : 0, y: 0, z: 0, w: 0)
-        let gVector = CIVector(x: 0, y: targetGreen > 0.5 ? 1 : 0, z: 0, w: 0)
-        let bVector = CIVector(x: 0, y: 0, z: targetBlue > 0.5 ? 1 : 0, w: 0)
-        
-        colorMask.setValue(rVector, forKey: "inputRVector")
-        colorMask.setValue(gVector, forKey: "inputGVector")
-        colorMask.setValue(bVector, forKey: "inputBVector")
-        
-        guard let maskOutput = colorMask.outputImage else {
-            return image // Fallback a nessuna maschera se fallisce
-        }
-        
-        return maskOutput
-    }
-    
-    // Helper methods for image manipulation
+    // Helper methods
     private func createLuminanceMask(from image: CIImage) -> CIImage {
         let filter = CIFilter(name: "CIColorControls")!
         filter.setValue(image, forKey: kCIInputImageKey)
-        filter.setValue(0, forKey: kCIInputSaturationKey) // Convert to grayscale
+        filter.setValue(0, forKey: kCIInputSaturationKey)
         
         return filter.outputImage ?? image
     }
@@ -1173,113 +1043,15 @@ class FiltersManager {
         return output
     }
     
-    // Helper per convertire valori HSB in CIColor RGB
     private func hsbToRGBColor(hue: CGFloat, saturation: CGFloat, brightness: CGFloat) -> CIColor {
         let color = UIColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1.0)
         return CIColor(color: color)
-    }
-    
-    // Metodo migliorato per applicare l'effetto grain/film
-    func applyImprovedGrain(to image: CIImage, amount: Double, size: Double, frequency: Double) -> CIImage {
-        // Crea rumore casuale
-        let noise = CIFilter(name: "CIRandomGenerator")!.outputImage!
-        
-        // Scala la grana in base a size/frequency
-        let scale = CGFloat(1.0 + (100.0 - size) / 50.0) // più size è alto, meno scala
-        let transform = CGAffineTransform(scaleX: scale, y: scale)
-        let scaledNoise = noise.transformed(by: transform)
-        
-        // Riduci a bianco/nero per simulare la grana
-        let monochrome = CIFilter(name: "CIColorControls", parameters: [
-            kCIInputImageKey: scaledNoise,
-            kCIInputSaturationKey: 0.0,
-            kCIInputContrastKey: 1.5
-        ])!.outputImage!
-        
-        // Modula l'intensità della grana (ridotta per effetto più naturale)
-        let grainAlpha = CGFloat(amount / 300.0) // meno opacità (max 33%)
-        let grainImage = CIFilter(name: "CIColorMatrix", parameters: [
-            kCIInputImageKey: monochrome,
-            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAlpha)
-        ])!.outputImage!
-        
-        // Crop alla dimensione dell'immagine originale
-        let croppedGrain = grainImage.cropped(to: image.extent)
-        
-        // Blend grana sopra l'immagine originale
-        let blended = CIFilter(name: "CISoftLightBlendMode", parameters: [
-            kCIInputImageKey: croppedGrain,
-            kCIInputBackgroundImageKey: image
-        ])!.outputImage!
-        
-        return blended
-    }
-    
-    // UPDATED: Miglioramento dell'applicazione della curva tonale (versione unica)
-    func applyToneCurve(to image: CIImage, points: [CGPoint]) -> CIImage {
-        // Log per debug
-        print("📈 Applicazione curva tonale con \(points.count) punti")
-        
-        // Serve almeno 2 punti per una curva valida
-        guard points.count >= 2 else {
-            return image
-        }
-        
-        // Ordina i punti per coordinata x crescente
-        let sortedPoints = points.sorted { $0.x < $1.x }
-        
-        // Costruisci una lookup table basata sui punti
-        let totalSamples = 256
-        var values = [CGFloat](repeating: 0, count: totalSamples)
-        
-        for i in 0..<totalSamples {
-            let x = CGFloat(i) / CGFloat(totalSamples - 1) * 255.0
-            
-            // Trova i due punti tra cui interpolare
-            var idx = 0
-            while idx < sortedPoints.count && sortedPoints[idx].x < x {
-                idx += 1
-            }
-            
-            var y: CGFloat
-            
-            if idx == 0 {
-                y = sortedPoints[0].y
-            } else if idx >= sortedPoints.count {
-                y = sortedPoints.last!.y
-            } else {
-                let p0 = sortedPoints[idx - 1]
-                let p1 = sortedPoints[idx]
-                
-                let t = (x - p0.x) / (p1.x - p0.x)
-                y = p0.y * (1 - t) + p1.y * t
-            }
-            
-            // Normalizza il valore tra 0 e 1
-            values[i] = y / 255.0
-        }
-        
-        // Crea una custom LUT (lookup table) con i valori calcolati
-        let data = values.flatMap { value -> [CGFloat] in
-            return [value, value, value, 1.0] // R, G, B, A
-        }
-        
-        // Applica la curva tramite ColorCube
-        let filter = CIFilter(name: "CIColorCube")!
-        filter.setValue(image, forKey: kCIInputImageKey)
-        filter.setValue(Data(bytes: data, count: data.count * MemoryLayout<CGFloat>.size), 
-                       forKey: "inputCubeData")
-        filter.setValue(totalSamples, forKey: "inputCubeDimension")
-        
-        return filter.outputImage ?? image
     }
 }
 
 // MARK: - Strutture dati
 
-// Struttura completa per filtri tipo Lightroom
 struct LightroomEdit {
-    // Basic adjustments
     var exposure: Double = 0.0
     var contrast: Double = 0.0
     var highlights: Double = 0.0
@@ -1291,57 +1063,26 @@ struct LightroomEdit {
     var dehaze: Double = 0.0
     var vibrance: Double = 0.0
     var saturation: Double = 0.0
-    
-    // White balance
     var temperature: Double = 0.0
     var tint: Double = 0.0
-    
-    // Effects
     var grainAmount: Double = 0.0
     var grainSize: Double = 25.0
     var grainFrequency: Double = 50.0
-    
-    // Vignette
     var vignetteAmount: Double = 0.0
     var vignetteFeather: Double = 50.0
-    
-    // Color adjustments
     var shadowTint: Double = 0.0
-    
-    // Color mixer RGB
-    var redHue: Double = 0.0
-    var redSaturation: Double = 0.0
-    var greenHue: Double = 0.0
-    var greenSaturation: Double = 0.0
-    var blueHue: Double = 0.0
-    var blueSaturation: Double = 0.0
-    
-    // Tone curve points
     var toneCurve: [CGPoint] = []
     var toneCurveRed: [CGPoint] = []
     var toneCurveGreen: [CGPoint] = []
     var toneCurveBlue: [CGPoint] = []
-    
-    // Black & White Mix
     var bwMix: BlackAndWhiteMix? = nil
-    
-    // HSL Adjustments
     var hslAdjustments: HSLAdjustments = HSLAdjustments()
-    
-    // Split Toning
     var splitToning: SplitToning = SplitToning()
-    
-    // Color Grading
     var colorGrading: ColorGrading = ColorGrading()
-    
-    // Flag for monochrome mode
     var isMonochrome: Bool = false
-    
-    // Filter name for special handling
     var filterName: String? = nil
 }
 
-// Struttura per B&W Mix
 struct BlackAndWhiteMix {
     var red: Double = 0.0
     var orange: Double = 0.0
@@ -1353,7 +1094,6 @@ struct BlackAndWhiteMix {
     var magenta: Double = 0.0
 }
 
-// Struttura per SplitToning
 struct SplitToning {
     var shadowHue: Double = 0.0
     var shadowSaturation: Double = 0.0
@@ -1362,7 +1102,6 @@ struct SplitToning {
     var balance: Double = 0.0
 }
 
-// Struttura per ColorGrading
 struct ColorGrading {
     var midtoneHue: Double = 0.0
     var midtoneSat: Double = 0.0
@@ -1375,7 +1114,6 @@ struct ColorGrading {
     var globalLum: Double = 0.0
 }
 
-// Struttura per HSL Adjustments
 struct HSLAdjustment {
     var red: Double = 0.0
     var orange: Double = 0.0

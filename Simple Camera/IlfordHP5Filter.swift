@@ -171,10 +171,14 @@ class IlfordHP5Filter {
         let dimensionsToTry = [16, 8] // RIDOTTO: Inizia con dimensioni ancora più piccole per evitare crash
         
         for dimension in dimensionsToTry {
-            // CORRETTO: Rimuovo autoreleasepool che causa problemi di return
-            if let result = applyIlfordWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: imageSize) {
+            // SICUREZZA: Usa autoreleasepool ma non nel return
+            let result = autoreleasepool { () -> UIImage? in
+                return applyIlfordWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: imageSize)
+            }
+            
+            if let finalResult = result {
                 print("✅ Ilford HP5 filter applied successfully with dimension \(dimension)")
-                return result
+                return finalResult
             }
         }
         
