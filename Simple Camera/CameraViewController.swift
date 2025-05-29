@@ -445,7 +445,7 @@ captureButton.layer.shadowOpacity = 0.4
         let switchButton = UIButton(type: .system)
         switchButton.translatesAutoresizingMaskIntoConstraints = false
         switchButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        switchButton.layer.cornerRadius = 25 // Aumentato da 22 a 25
+        switchButton.layer.cornerRadius = 32 // Cambiato a 32
         switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         switchButton.layer.borderWidth = 1
         let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera")
@@ -460,12 +460,12 @@ captureButton.layer.shadowOpacity = 0.4
         view.addSubview(switchButton)
         self.switchCameraButton = switchButton
 
-        // Posiziona con Auto‑Layout dentro la safe area
+        // Posiziona con Auto‑Layout in basso a destra
         NSLayoutConstraint.activate([
-            switchButton.widthAnchor.constraint(equalToConstant: 50), // Aumentato da 44 a 50
-            switchButton.heightAnchor.constraint(equalToConstant: 50), // Aumentato da 44 a 50
-            switchButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            switchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20)
+            switchButton.widthAnchor.constraint(equalToConstant: 64),
+            switchButton.heightAnchor.constraint(equalToConstant: 64),
+            switchButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -30),
+            switchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -30)
         ])
 
         // Porta in primo piano nel caso venga coperto da altre subview
@@ -491,12 +491,12 @@ captureButton.layer.shadowOpacity = 0.4
         view.addSubview(flashButton)
         self.flashButton = flashButton
 
-        // Posiziona il bottone flash accanto al bottone back (a destra)
+        // Nuove constraints per il bottone flash
         NSLayoutConstraint.activate([
             flashButton.widthAnchor.constraint(equalToConstant: 50),
             flashButton.heightAnchor.constraint(equalToConstant: 50),
             flashButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            flashButton.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: 12)
+            flashButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20)
         ])
         
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
