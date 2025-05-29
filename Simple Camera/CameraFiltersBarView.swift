@@ -8,45 +8,70 @@ struct CameraFiltersBarView: View {
     let filterThumbnailNames: [String: String]
     @Binding var selectedIndex: Int
     let onFilterSelected: (Int) -> Void
-    
+
     @State private var localSelectedIndex: Int
-    
-    init(filters: [String], abbreviations: [String: String], filterThumbnailNames: [String: String], 
+
+    init(filters: [String], abbreviations: [String: String], filterThumbnailNames: [String: String],
          selectedIndex: Binding<Int>, onFilterSelected: @escaping (Int) -> Void) {
         self.filters = filters
         self.abbreviations = abbreviations
         self.filterThumbnailNames = filterThumbnailNames
         self._selectedIndex = selectedIndex
         self.onFilterSelected = onFilterSelected
-        self._localSelectedIndex = State(initialValue: selectedIndex.wrappedValue)
+        // Se esiste "Normale" lo usiamo come valore iniziale centrato
+        let defaultIndex = filters.firstIndex(of: "Normale") ?? selectedIndex.wrappedValue
+        self._localSelectedIndex = State(initialValue: defaultIndex)
     }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 20) {
-                ForEach(0..<filters.count, id: \.self) { index in
-                    CameraFilterItemView(
-                        name: abbreviations[filters[index]] ?? filters[index],
-                        imageName: filterThumbnailNames[filters[index]] ?? "placeholder",
-                        isSelected: localSelectedIndex == index
-                    )
-                    .onTapGesture {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            localSelectedIndex = index
-                            selectedIndex = index
+        GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ZStack {
+                    // —— Horizontal picker —— //
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 20) {
+                            ForEach(0..<filters.count, id: \.self) { index in
+                                CameraFilterItemView(
+                                    name: abbreviations[filters[index]] ?? filters[index],
+                                    imageName: filterThumbnailNames[filters[index]] ?? "placeholder",
+                                    isSelected: localSelectedIndex == index
+                                )
+                                .id(index) // <‑‑ for scrollTo
+                                .onTapGesture {
+                                    withAnimation(.easeInOut(duration: 0.25)) {
+                                        localSelectedIndex = index
+                                        selectedIndex = index
+                                        proxy.scrollTo(index, anchor: .center)
+                                    }
+                                    onFilterSelected(index)
+                                    let gen = UIImpactFeedbackGenerator(style: .light)
+                                    gen.impactOccurred()
+                                }
+                            }
                         }
-                        onFilterSelected(index)
+                        .padding(.horizontal, 40) // extra padding so first/last can center
+                    }
+                    .frame(height: 100)
+                }
+                .onAppear {
+                    // Snap initial selection to center (after layout pass)
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(localSelectedIndex, anchor: .center)
+                    }
+                }
+                .onChange(of: selectedIndex) { idx in
+                    localSelectedIndex = idx
+                    DispatchQueue.main.async {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            proxy.scrollTo(idx, anchor: .center)
+                        }
                     }
                 }
             }
-            .padding(.horizontal, 20)
         }
         .frame(height: 100)
-        .background(Color(MOYAColors.texture.withAlphaComponent(0.85)))
+        .background(Color.black)   // OLED black background
         .cornerRadius(15)
-        .onChange(of: selectedIndex) { newValue in
-            localSelectedIndex = newValue
-        }
     }
 }
 
@@ -59,20 +84,21 @@ struct CameraFilterItemView: View {
     var body: some View {
         VStack(spacing: 4) {
             let image = UIImage(named: imageName) ?? UIImage(named: "placeholder") ?? UIImage()
-            
+
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-                .frame(height: 60)
+                .frame(width: 100, height: 68) // CAMBIATO: da 105x68 a 100x68
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
-                        .stroke(isSelected ? Color(MOYAColors.uiElements) : Color.clear, lineWidth: 3)
+                        .stroke(isSelected ? Color(MOYAColors.uiElements) : Color.clear, lineWidth: 2)
                 )
+                .opacity(isSelected ? 1.0 : 0.35)
 
             Text(name)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(isSelected ? Color(MOYAColors.uiElements) : Color(MOYAColors.mainText))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(isSelected ? Color(MOYAColors.uiElements) : Color.white)
                 .fixedSize(horizontal: true, vertical: false)
 
             Circle()
@@ -80,5 +106,6 @@ struct CameraFilterItemView: View {
                 .frame(width: 6, height: 6)
                 .opacity(isSelected ? 1 : 0)
         }
+        .frame(width: 95) // CAMBIATO: da 105 a 100
     }
 }

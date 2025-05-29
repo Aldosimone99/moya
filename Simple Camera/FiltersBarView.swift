@@ -18,10 +18,13 @@ struct FiltersBarView: View {
     // NUOVO: Proprietà per personalizzare i colori del testo
     let useWhiteText: Bool
     
-    // Inizializzatore aggiornato con supporto per testo bianco
+    // NUOVO: Callback per chiudere la barra
+    let onDismiss: (() -> Void)?
+    
+    // Inizializzatore aggiornato con supporto per dismiss
     init(filters: [String], abbreviations: [String: String], filterThumbnailNames: [String: String], 
          selectedIndex: Binding<Int>, onFilterSelected: @escaping (Int) -> Void, 
-         useDarkBackground: Bool = false, useWhiteText: Bool = false) {
+         useDarkBackground: Bool = false, useWhiteText: Bool = false, onDismiss: (() -> Void)? = nil) {
         self.filters = filters
         self.abbreviations = abbreviations
         self.filterThumbnailNames = filterThumbnailNames
@@ -30,34 +33,94 @@ struct FiltersBarView: View {
         self._localSelectedIndex = State(initialValue: selectedIndex.wrappedValue)
         self.useDarkBackground = useDarkBackground
         self.useWhiteText = useWhiteText
+        self.onDismiss = onDismiss
     }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 20) {
-                ForEach(0..<filters.count, id: \.self) { index in
-                    FilterItemView(
-                        name: abbreviations[filters[index]] ?? filters[index],
-                        imageName: filterThumbnailNames[filters[index]] ?? "placeholder",
-                        isSelected: localSelectedIndex == index,
-                        useWhiteText: useWhiteText
-                    )
-                    .onTapGesture {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            localSelectedIndex = index
-                            selectedIndex = index
+        if useDarkBackground {
+            // Layout che copre solo i controlli inferiori
+            VStack(spacing: 0) {
+                // Barra filtri senza sfondo aggiuntivo
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 20) {
+                        ForEach(0..<filters.count, id: \.self) { index in
+                            FilterItemView(
+                                name: abbreviations[filters[index]] ?? filters[index],
+                                imageName: filterThumbnailNames[filters[index]] ?? "placeholder",
+                                isSelected: localSelectedIndex == index,
+                                useWhiteText: useWhiteText
+                            )
+                            .onTapGesture {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    localSelectedIndex = index
+                                    selectedIndex = index
+                                }
+                                onFilterSelected(index)
+                            }
                         }
-                        onFilterSelected(index)
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .frame(height: 100)
+                .background(Color.black) // Solo la barra ha sfondo nero
+                .cornerRadius(15)
+                .padding(.top, 10) // DIMINUITO: da 60 a 10 per posizionare più in alto
+                
+                // Area che copre i controlli inferiori
+                Rectangle()
+                    .fill(Color.black)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(
+                        VStack {
+                            Spacer()
+                            
+                            // Bottone di chiusura
+                            if let dismiss = onDismiss {
+                                Button(action: dismiss) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .frame(width: 50, height: 50)
+                                        .background(
+                                            Circle()
+                                                .fill(Color(MOYAColors.uiElements))
+                                                .overlay(
+                                                    Circle()
+                                                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                                                )
+                                        )
+                                        .shadow(color: Color.black.opacity(0.3), radius: 8, x: 0, y: 4)
+                                }
+                                .padding(.bottom, 20) // AUMENTATO: da 80 a 120 per posizionare più in basso
+                            }
+                        }
+                    )
+            }
+        } else {
+            // Vista normale per altri view controller
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 20) {
+                    ForEach(0..<filters.count, id: \.self) { index in
+                        FilterItemView(
+                            name: abbreviations[filters[index]] ?? filters[index],
+                            imageName: filterThumbnailNames[filters[index]] ?? "placeholder",
+                            isSelected: localSelectedIndex == index,
+                            useWhiteText: useWhiteText
+                        )
+                        .onTapGesture {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                localSelectedIndex = index
+                                selectedIndex = index
+                            }
+                            onFilterSelected(index)
+                        }
                     }
                 }
+                .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
-        }
-        .frame(height: 100)
-        .background(useDarkBackground ? Color.black : Color(MOYAColors.texture.withAlphaComponent(0.85)))
-        .cornerRadius(15)
-        .onChange(of: selectedIndex) { newValue in
-            localSelectedIndex = newValue
+            .frame(height: 100)
+            .background(useDarkBackground ? Color.black : Color(MOYAColors.texture.withAlphaComponent(0.85)))
+            .cornerRadius(15)
         }
     }
 }
@@ -69,7 +132,7 @@ struct FilterItemView: View {
     let isSelected: Bool
     let useWhiteText: Bool
 
-    // Inizializzatore con supporto per testo bianco
+    // Inizializzatore semplificato come prima
     init(name: String, imageName: String, isSelected: Bool, useWhiteText: Bool = false) {
         self.name = name
         self.imageName = imageName
@@ -79,15 +142,16 @@ struct FilterItemView: View {
 
     var body: some View {
         VStack(spacing: 4) {
+            // RIPRISTINATO: Gestione semplice delle immagini come prima
             let image = UIImage(named: imageName) ?? UIImage(named: "placeholder") ?? UIImage()
             
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-                .frame(height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(width: 100, height: 68)
+                .clipShape(Rectangle()) // CAMBIATO: da RoundedRectangle a Rectangle per rimuovere bordi smussati
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    Rectangle() // CAMBIATO: da RoundedRectangle a Rectangle
                         .stroke(isSelected ? Color(MOYAColors.uiElements) : Color.clear, lineWidth: 3)
                 )
 

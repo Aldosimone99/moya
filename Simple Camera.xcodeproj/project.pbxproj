@@ -13,7 +13,6 @@
 		A55363D72DDC9B9F008DF3B6 /* KodakPortra400.png in Resources */ = {isa = PBXBuildFile; fileRef = A55363D52DDC9B9F008DF3B6 /* KodakPortra400.png */; };
 		A55363D82DDC9B9F008DF3B6 /* KodakPortra800.png in Resources */ = {isa = PBXBuildFile; fileRef = A55363D62DDC9B9F008DF3B6 /* KodakPortra800.png */; };
 		A55363DA2DDC9BA8008DF3B6 /* KodakEktar.png in Resources */ = {isa = PBXBuildFile; fileRef = A55363D92DDC9BA8008DF3B6 /* KodakEktar.png */; };
-		A55363DC2DDC9BAB008DF3B6 /* IlfordHP5.png in Resources */ = {isa = PBXBuildFile; fileRef = A55363DB2DDC9BAB008DF3B6 /* IlfordHP5.png */; };
 		A55363DE2DDD03EF008DF3B6 /* KodakGold200.png in Resources */ = {isa = PBXBuildFile; fileRef = A55363DD2DDD03EF008DF3B6 /* KodakGold200.png */; };
 		A55363E02DDD08BB008DF3B6 /* CineStill800T.png in Resources */ = {isa = PBXBuildFile; fileRef = A55363DF2DDD08BB008DF3B6 /* CineStill800T.png */; };
 		A55363E22DDDD919008DF3B6 /* Kodak Sunset.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55363E12DDDD919008DF3B6 /* Kodak Sunset.cube */; };
@@ -27,6 +26,7 @@
 		A5DD9AF82DE4C4B200CA47ED /* FujiVelvia100.png in Resources */ = {isa = PBXBuildFile; fileRef = A5DD9AF72DE4C4B200CA47ED /* FujiVelvia100.png */; };
 		A5DD9AFA2DE4C4B900CA47ED /* LomoChrome92.png in Resources */ = {isa = PBXBuildFile; fileRef = A5DD9AF92DE4C4B900CA47ED /* LomoChrome92.png */; };
 		A5DD9AFC2DE4C4C000CA47ED /* normal.png in Resources */ = {isa = PBXBuildFile; fileRef = A5DD9AFB2DE4C4C000CA47ED /* normal.png */; };
+		A5DD9B062DE8C00400CA47ED /* IlfordHP5.png in Resources */ = {isa = PBXBuildFile; fileRef = A5DD9B052DE8C00400CA47ED /* IlfordHP5.png */; };
 		A5FFE7432DD368AC0082AC10 /* Ilford HP5.cube in Resources */ = {isa = PBXBuildFile; fileRef = A5FFE7422DD368AC0082AC10 /* Ilford HP5.cube */; };
 /* End PBXBuildFile section */
 
@@ -54,7 +54,6 @@
 		A55363D52DDC9B9F008DF3B6 /* KodakPortra400.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KodakPortra400.png; sourceTree = "<group>"; };
 		A55363D62DDC9B9F008DF3B6 /* KodakPortra800.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KodakPortra800.png; sourceTree = "<group>"; };
 		A55363D92DDC9BA8008DF3B6 /* KodakEktar.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KodakEktar.png; sourceTree = "<group>"; };
-		A55363DB2DDC9BAB008DF3B6 /* IlfordHP5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = IlfordHP5.png; sourceTree = "<group>"; };
 		A55363DD2DDD03EF008DF3B6 /* KodakGold200.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KodakGold200.png; sourceTree = "<group>"; };
 		A55363DF2DDD08BB008DF3B6 /* CineStill800T.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = CineStill800T.png; sourceTree = "<group>"; };
 		A55363E12DDDD919008DF3B6 /* Kodak Sunset.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Kodak Sunset.cube"; sourceTree = "<group>"; };
@@ -71,6 +70,7 @@
 		A5DD9AF72DE4C4B200CA47ED /* FujiVelvia100.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = FujiVelvia100.png; sourceTree = "<group>"; };
 		A5DD9AF92DE4C4B900CA47ED /* LomoChrome92.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = LomoChrome92.png; sourceTree = "<group>"; };
 		A5DD9AFB2DE4C4C000CA47ED /* normal.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = normal.png; sourceTree = "<group>"; };
+		A5DD9B052DE8C00400CA47ED /* IlfordHP5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = IlfordHP5.png; sourceTree = "<group>"; };
 		A5FFE7422DD368AC0082AC10 /* Ilford HP5.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Ilford HP5.cube"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -144,11 +144,11 @@
 				A55363ED2DDE0AE0008DF3B6 /* LomoChrome92.cube */,
 				A55363D62DDC9B9F008DF3B6 /* KodakPortra800.png */,
 				A55363EF2DDE3115008DF3B6 /* Fuji Velvia 100.cube */,
-				A55363DB2DDC9BAB008DF3B6 /* IlfordHP5.png */,
 				A55363DF2DDD08BB008DF3B6 /* CineStill800T.png */,
 				A55363E12DDDD919008DF3B6 /* Kodak Sunset.cube */,
 				A5DD9AF72DE4C4B200CA47ED /* FujiVelvia100.png */,
 				A55363D92DDC9BA8008DF3B6 /* KodakEktar.png */,
+				A5DD9B052DE8C00400CA47ED /* IlfordHP5.png */,
 				A55351F62DD4C2E3006C5546 /* KodakPortra400.cube */,
 				A5DD9AF92DE4C4B900CA47ED /* LomoChrome92.png */,
 				A5FFE7422DD368AC0082AC10 /* Ilford HP5.cube */,
@@ -297,11 +297,11 @@
 				A55363D72DDC9B9F008DF3B6 /* KodakPortra400.png in Resources */,
 				A5DD9AFA2DE4C4B900CA47ED /* LomoChrome92.png in Resources */,
 				A55363D82DDC9B9F008DF3B6 /* KodakPortra800.png in Resources */,
-				A55363DC2DDC9BAB008DF3B6 /* IlfordHP5.png in Resources */,
 				A55351F72DD4C2E3006C5546 /* KodakPortra400.cube in Resources */,
 				A56990322DCCBB0400459837 /* PlayfairDisplay-Regular.ttf in Resources */,
 				A569902E2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf in Resources */,
 				A56990682DD23FCF00459837 /* KodakGold200.cube in Resources */,
+				A5DD9B062DE8C00400CA47ED /* IlfordHP5.png in Resources */,
 				A55363F02DDE3115008DF3B6 /* Fuji Velvia 100.cube in Resources */,
 				A55363E02DDD08BB008DF3B6 /* CineStill800T.png in Resources */,
 			);

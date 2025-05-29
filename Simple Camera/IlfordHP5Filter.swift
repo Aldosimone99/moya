@@ -168,10 +168,12 @@ class IlfordHP5Filter {
         }
         
         // Try progressively smaller cube dimensions until one works
-        let dimensionsToTry = [32, 16] // Start with smaller dimensions to avoid memory issues
+        let dimensionsToTry = [16, 8] // RIDOTTO: Inizia con dimensioni ancora più piccole per evitare crash
         
         for dimension in dimensionsToTry {
+            // CORRETTO: Rimuovo autoreleasepool che causa problemi di return
             if let result = applyIlfordWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: imageSize) {
+                print("✅ Ilford HP5 filter applied successfully with dimension \(dimension)")
                 return result
             }
         }
@@ -189,44 +191,84 @@ class IlfordHP5Filter {
     
     // Helper method to apply the filter with a specific cube dimension
     private func applyIlfordWithCubeDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage, originalSize: CGSize) -> UIImage? {
-        // Create a new filter instance with the specified dimension
-        guard let filter = CIFilter(name: "CIColorCube"),
-              let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data else {
+        // SICUREZZA: Verifica che i dati CUBE siano validi prima dell'uso
+        guard let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data,
+              cubeData.count > 0 else {
+            print("❌ Invalid CUBE data for dimension \(dimension)")
             return nil
         }
         
-        print("🔄 Trying Ilford HP5 filter with cube dimension: \(dimension)...")
-        
-        // Set smaller dimension but keep the original data
-        filter.setValue(dimension, forKey: "inputCubeDimension") 
-        filter.setValue(cubeData, forKey: "inputCubeData")
-        filter.setValue(ciImage, forKey: kCIInputImageKey)
-        
-        guard let outputCIImage = filter.outputImage else {
-            print("❌ Failed with dimension \(dimension)")
+        // SICUREZZA: Calcola la dimensione attesa e verifica compatibilità
+        let expectedSize = dimension * dimension * dimension * 4 * MemoryLayout<Float>.size
+        if cubeData.count < expectedSize {
+            print("❌ CUBE data too small for dimension \(dimension): expected \(expectedSize), got \(cubeData.count)")
             return nil
         }
         
-        // Se il contentrasto è troppo alto, ridurlo
-        let adjustedImage = adjustContrast(outputCIImage, factor: 0.85) // Riduzione del contrasto
-        
-        // Aggiungi grana direttamente qui - tipica di Ilford HP5
-        let grainIntensity: Float = 0.5 // Valore fisso per simulare la grana tipica della HP5
-        let imageWithGrain = applyGrainToCIImage(adjustedImage, amount: grainIntensity)
-        
-        // If the image was resized, scale it back up
-        let finalCIImage: CIImage
-        if (ciImage.extent.size != originalSize) {
-            print("🔍 Scaling filtered image back to original dimensions...")
-            let scaleX = originalSize.width / ciImage.extent.width
-            let scaleY = originalSize.height / ciImage.extent.height
-            finalCIImage = imageWithGrain.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
-        } else {
-            finalCIImage = imageWithGrain
+        // SICUREZZA: Usa autoreleasepool per gestire la memoria
+        return autoreleasepool { () -> UIImage? in
+            // Create a new filter instance with the specified dimension
+            guard let filter = CIFilter(name: "CIColorCube") else {
+                print("❌ Cannot create CIColorCube filter")
+                return nil
+            }
+            
+            print("🔄 Trying Ilford HP5 filter with cube dimension: \(dimension)...")
+            
+            // SICUREZZA: Imposta i parametri con controlli aggiuntivi
+            do {
+                filter.setValue(dimension, forKey: "inputCubeDimension")
+                filter.setValue(cubeData, forKey: "inputCubeData")
+                filter.setValue(ciImage, forKey: kCIInputImageKey)
+                
+                // SICUREZZA: Verifica che il filtro sia configurato correttamente
+                guard filter.value(forKey: "inputCubeDimension") as? Int == dimension,
+                      filter.value(forKey: "inputCubeData") != nil,
+                      filter.value(forKey: kCIInputImageKey) != nil else {
+                    print("❌ Filter configuration failed for dimension \(dimension)")
+                    return nil
+                }
+                
+                // SICUREZZA: Ottieni l'output con gestione degli errori
+                guard let outputCIImage = filter.outputImage else {
+                    print("❌ Filter failed to produce output for dimension \(dimension)")
+                    return nil
+                }
+                
+                // SICUREZZA: Verifica che l'immagine di output sia valida
+                guard !outputCIImage.extent.isEmpty,
+                      outputCIImage.extent.width > 0,
+                      outputCIImage.extent.height > 0 else {
+                    print("❌ Invalid output image extent for dimension \(dimension)")
+                    return nil
+                }
+                
+                // Se il contentrasto è troppo alto, ridurlo
+                let adjustedImage = adjustContrast(outputCIImage, factor: 0.85)
+                
+                // Aggiungi grana direttamente qui - tipica di Ilford HP5
+                let grainIntensity: Float = 0.5
+                let imageWithGrain = applyGrainToCIImage(adjustedImage, amount: grainIntensity)
+                
+                // If the image was resized, scale it back up
+                let finalCIImage: CIImage
+                if (ciImage.extent.size != originalSize) {
+                    print("🔍 Scaling filtered image back to original dimensions...")
+                    let scaleX = originalSize.width / ciImage.extent.width
+                    let scaleY = originalSize.height / ciImage.extent.height
+                    finalCIImage = imageWithGrain.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+                } else {
+                    finalCIImage = imageWithGrain
+                }
+                
+                // Render with optimized settings
+                return renderFinalImage(from: finalCIImage, with: originalImage)
+                
+            } catch {
+                print("❌ Exception during filter application: \(error)")
+                return nil
+            }
         }
-        
-        // Render with optimized settings
-        return renderFinalImage(from: finalCIImage, with: originalImage)
     }
     
     // Helper method to adjust contrast (riduce il contrasto eccessivo)

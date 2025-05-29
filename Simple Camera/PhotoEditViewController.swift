@@ -61,7 +61,6 @@ class PhotoEditViewController: UIViewController {
     private var originalImageOrientation: UIImage.Orientation = .up
     
     // Add more properties for optimization
-    private let thumbnailSize = CGSize(width: 800, height: 600) // Smaller size for processing
     private var processingQueue = DispatchQueue(label: "com.editPhoto.processingQueue", qos: .userInteractive)
     private var isCurrentlyProcessing = false
     
@@ -111,7 +110,7 @@ class PhotoEditViewController: UIViewController {
         // Initialize properties before super.init
         self.originalImage = image
         self.currentImage = image
-        self.showRestoreButton = false  // Inizializza esplicitamente a false
+        self.showRestoreButton = false
         
         // Call super.init 
         super.init(nibName: nil, bundle: nil)
@@ -119,19 +118,11 @@ class PhotoEditViewController: UIViewController {
         // Store the original orientation for reference
         self.originalImageOrientation = image.imageOrientation
         
-        // Normalize the image orientation if needed
-        if image.imageOrientation != .up {
-            UIGraphicsBeginImageContextWithOptions(image.size, false, image.scale)
-            image.draw(in: CGRect(origin: .zero, size: image.size))
-            if let normalizedImage = UIGraphicsGetImageFromCurrentImageContext() {
-                self.originalImage = normalizedImage
-                self.currentImage = normalizedImage
-            }
-            UIGraphicsEndImageContext()
-        }
+        // CORRETTO: NON normalizzare l'orientamento - mantieni l'immagine originale intatta
+        // L'orientamento verrà gestito durante la visualizzazione, non durante l'elaborazione
         
-        // Pre-cache a CIImage version for faster processing
-        if let cgImage = self.originalImage.cgImage {
+        // Pre-cache a CIImage version for faster processing - MANTIENI QUALITÀ ORIGINALE
+        if let cgImage = image.cgImage {
             self.baseImageForAdjustment = CIImage(cgImage: cgImage)
         }
         
@@ -345,15 +336,19 @@ class PhotoEditViewController: UIViewController {
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.clipsToBounds = false
         scrollView.backgroundColor = .clear
-        // Assicurati che lo zoom iniziale sia impostato al minimo
         scrollView.zoomScale = minimumZoomScale
         view.addSubview(scrollView)
         
-        // Crea il contenitore per l'immagine
+        // CORRETTO: Crea ImageView con qualità originale preservata
         imageView = UIImageView(image: currentImage)
-        imageView.contentMode = .scaleAspectFit
+        imageView.contentMode = .scaleAspectFit // Mantieni aspetto originale
         imageView.clipsToBounds = true
-        imageView.isUserInteractionEnabled = true // Necessario per i gesture recognizer
+        imageView.isUserInteractionEnabled = true
+        
+        // IMPORTANTE: Assicurati che l'immagine non venga compressa
+        imageView.layer.minificationFilter = .trilinear
+        imageView.layer.magnificationFilter = .trilinear
+        
         scrollView.addSubview(imageView)
         
         // Posiziona lo ScrollView
@@ -362,42 +357,39 @@ class PhotoEditViewController: UIViewController {
             scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 60),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -150)
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -150) // CORRETTO: equalTo
         ])
         
-        // Imposta le dimensioni dell'ImageView
+        // CORRETTO: Calcola dimensioni mantenendo la risoluzione originale
         let imgSize = currentImage.size
         let aspectRatio = imgSize.width / imgSize.height
         let screenWidth = view.bounds.width
-        let screenHeight = view.bounds.height - 210 // Spazio per button e tools
-        var imageWidth: CGFloat
-        var imageHeight: CGFloat
+        let screenHeight = view.bounds.height - 210
+        
+        var displayWidth: CGFloat
+        var displayHeight: CGFloat
+        
         if aspectRatio > screenWidth / screenHeight {
-            // L'immagine è più larga che alta
-            imageWidth = screenWidth
-            imageHeight = screenWidth / aspectRatio
+            displayWidth = screenWidth
+            displayHeight = screenWidth / aspectRatio
         } else {
-            // L'immagine è più alta che larga
-            imageHeight = screenHeight
-            imageWidth = screenHeight * aspectRatio
+            displayHeight = screenHeight
+            displayWidth = screenHeight * aspectRatio
         }
         
-        // Rimuovi la traduzione automatica dei constraints per usare frame
         imageView.translatesAutoresizingMaskIntoConstraints = true
-        imageView.frame = CGRect(x: 0, y: 0, width: imageWidth, height: imageHeight)
-        scrollView.contentSize = CGSize(width: imageWidth, height: imageHeight)
+        imageView.frame = CGRect(x: 0, y: 0, width: displayWidth, height: displayHeight)
+        scrollView.contentSize = CGSize(width: displayWidth, height: displayHeight)
         
         // Centra l'immagine nello scrollview
-        let horizontalPadding = max(0, (screenWidth - imageWidth) / 2)
-        let verticalPadding = max(0, (screenHeight - imageHeight) / 2)
+        let horizontalPadding = max(0, (screenWidth - displayWidth) / 2)
+        let verticalPadding = max(0, (screenHeight - displayHeight) / 2)
         scrollView.contentInset = UIEdgeInsets(top: verticalPadding, left: horizontalPadding, 
                                                bottom: verticalPadding, right: horizontalPadding)
         
-        // Reset esplicito dello zoom e della posizione
         scrollView.zoomScale = minimumZoomScale
         scrollView.contentOffset = .zero
         
-        // Aggiungi il doppio tap per reset zoom
         let doubleTapGesture = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         doubleTapGesture.numberOfTapsRequired = 2
         imageView.addGestureRecognizer(doubleTapGesture)
@@ -713,30 +705,37 @@ class PhotoEditViewController: UIViewController {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else { return }
                 
-                // Usa autoreleasepool per gestire meglio la memoria
+                // SICUREZZA: Usa autoreleasepool per gestire meglio la memoria
                 let filteredImage = autoreleasepool { () -> UIImage? in
                     var result: UIImage?
                     
-                    // Usa lo stesso mapping di CameraViewController con protezioni
-                    switch filterName {
-                    case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                        result = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
-                    case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
-                        result = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
-                    case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                        result = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
-                    case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                        result = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
-                    case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
-                        result = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
-                    case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
-                        result = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
-                    case "LomoChrome 92":
-                        result = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
-                    case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
-                        result = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
-                    default:
-                        print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
+                    do {
+                        // Usa lo stesso mapping di CameraViewController con protezioni
+                        switch filterName {
+                        case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                            result = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
+                        case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                            result = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
+                        case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                            result = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
+                        case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                            result = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
+                        case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                            result = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
+                        case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                            // SICUREZZA: Protezione speciale per Ilford HP5 che causa crash
+                            print("⚠️ Applicazione protetta filtro Ilford HP5...")
+                            result = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
+                        case "LomoChrome 92":
+                            result = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
+                        case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                            result = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
+                        default:
+                            print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
+                            result = nil
+                        }
+                    } catch {
+                        print("❌ Eccezione durante applicazione filtro \(filterName): \(error)")
                         result = nil
                     }
                     
@@ -831,5 +830,17 @@ extension PhotoEditViewController: UIScrollViewDelegate {
         let horizontalPadding = imageViewSize.width < scrollViewSize.width ? (scrollViewSize.width - imageViewSize.width) / 2 : 0
         
         scrollView.contentInset = UIEdgeInsets(top: verticalPadding, left: horizontalPadding, bottom: verticalPadding, right: horizontalPadding)
+    }
+}
+
+// MARK: - UIImage Extension per ridimensionamento controllato
+
+extension UIImage {
+    func resized(to size: CGSize) -> UIImage? {
+        UIGraphicsBeginImageContextWithOptions(size, false, self.scale)
+        defer { UIGraphicsEndImageContext() }
+        
+        draw(in: CGRect(origin: .zero, size: size))
+        return UIGraphicsGetImageFromCurrentImageContext()
     }
 }

@@ -26,7 +26,7 @@ class FiltersBarManager {
         "KodakPortra400": "KodakPortra400",
         "KodakPortra800": "KodakPortra800",
         "CineStill800T": "CineStill800T",
-        "Ilford HP5": "IlfordHP5",
+        "Ilford HP5": "IlFordHP5", // iOS sceglierà automaticamente tra 1x, 2x, 3x
         "LomoChrome 92": "LomoChrome92",
         "Fuji Velvia": "FujiVelvia100"
     ]
@@ -100,27 +100,17 @@ class FiltersBarManager {
         print("✅ Constraints applicati per \(String(describing: type(of: viewController)))")
     }
     
-    // MIGLIORATO: Metodo per debug mappings con verifica dettagliata
+    // RIPRISTINATO: Metodo debug semplice come prima
     func debugFilterMappings() {
         print("🔍 DEBUG: Mappings filtri disponibili:")
-        for (filter, asset) in filterThumbnailNames {
+        for filter in cubeFilters {
+            let asset = filterThumbnailNames[filter] ?? "placeholder"
+            let abbreviation = FiltersManager.shared.filterAbbreviations[filter] ?? filter
+            
             if let image = UIImage(named: asset) {
-                print("  ✅ '\(filter)' → '\(asset)' (dimensioni: \(image.size))")
+                print("  ✅ '\(filter)' → '\(asset)' → abbreviazione: '\(abbreviation)' (dimensioni: \(image.size))")
             } else {
-                print("  ❌ '\(filter)' → '\(asset)' (NON TROVATO)")
-                
-                // Suggerisci alternative
-                let bundle = Bundle.main
-                if let resourcePath = bundle.resourcePath {
-                    let enumerator = FileManager.default.enumerator(atPath: resourcePath)
-                    while let fileName = enumerator?.nextObject() as? String {
-                        if fileName.lowercased().contains(asset.lowercased()) && 
-                           (fileName.lowercased().hasSuffix(".png") || fileName.lowercased().hasSuffix(".jpg")) {
-                            print("    💡 Possibile alternativa: '\(fileName)'")
-                            break
-                        }
-                    }
-                }
+                print("  ❌ '\(filter)' → '\(asset)' → abbreviazione: '\(abbreviation)' (IMMAGINE NON TROVATA)")
             }
         }
     }

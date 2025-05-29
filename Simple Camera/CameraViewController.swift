@@ -210,13 +210,17 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         ])
 
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
-        let showFiltersButton = UIButton(type: .custom) // CORRETTO: usa .custom invece di .system
+        let showFiltersButton = UIButton(type: .custom)
         showFiltersButton.translatesAutoresizingMaskIntoConstraints = false
-        showFiltersButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        showFiltersButton.layer.cornerRadius = 8
-        showFiltersButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        showFiltersButton.layer.borderWidth = 1
-        
+
+        // —— Dark border / frame ——
+        showFiltersButton.backgroundColor = UIColor.black.withAlphaComponent(0.85)   // bordo scuro pieno
+        showFiltersButton.layer.cornerRadius = 14                                    // angoli arrotondati
+        showFiltersButton.layer.borderWidth = 0                                      // niente bordo sottile
+
+        // L’immagine del filtro avrà padding interno ➜ “cornice” visibile
+        showFiltersButton.imageEdgeInsets = UIEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
+
         // CORRETTO: Configurazione immagine pulita senza tinting
         if let normalPreview = UIImage(named: "normal") {
             showFiltersButton.setImage(normalPreview, for: .normal)
@@ -233,7 +237,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             showFiltersButton.tintColor = .white
             print("⚠️ Asset 'normal' non trovato, usando icona di sistema")
         }
-        
+
         showFiltersButton.addTarget(self, action: #selector(toggleCameraFilterBar), for: .touchUpInside)
         // Aggiungi ombra per migliorare la visibilità
         showFiltersButton.layer.shadowColor = UIColor.black.cgColor
@@ -297,8 +301,8 @@ captureButton.layer.shadowOpacity = 0.4
 
         // SPOSTO QUI: Posiziona il bottone filtri DOPO aver creato il bottone di scatto
         NSLayoutConstraint.activate([
-            showFiltersButton.widthAnchor.constraint(equalToConstant: 90), // RIPRISTINATO: dimensioni rettangolari come le anteprime
-            showFiltersButton.heightAnchor.constraint(equalToConstant: 60), // Altezza uguale alle anteprime
+            showFiltersButton.widthAnchor.constraint(equalToConstant: 100),
+            showFiltersButton.heightAnchor.constraint(equalToConstant: 70),
             showFiltersButton.centerYAnchor.constraint(equalTo: captureButton.centerYAnchor),
             showFiltersButton.trailingAnchor.constraint(equalTo: captureButton.leadingAnchor, constant: -30)
         ])
@@ -1288,8 +1292,12 @@ captureButton.layer.shadowOpacity = 0.4
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         
+        // CORRETTO: Mostra l'overlay a schermo intero
         cameraFiltersBarHostingController?.view.isHidden = false
-        view.bringSubviewToFront(cameraFiltersBarHostingController!.view)
+        // Porta la vista in primo piano
+        if let filterView = cameraFiltersBarHostingController?.view {
+            view.bringSubviewToFront(filterView)
+        }
         
         // Nascondi tutti i bottoni zoom quando la barra filtri è visibile
         for button in zoomButtons {
@@ -1298,6 +1306,8 @@ captureButton.layer.shadowOpacity = 0.4
         
         // Nascondi anche la pillola contenitore dei bottoni zoom
         zoomContainerView?.isHidden = true
+        
+        print("✅ Overlay filtri a schermo intero mostrato")
     }
 
     @objc func hideCameraFilterBar() {
@@ -1305,6 +1315,7 @@ captureButton.layer.shadowOpacity = 0.4
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         
+        // CORRETTO: Nascondi l'overlay a schermo intero
         cameraFiltersBarHostingController?.view.isHidden = true
         
         // Mostra di nuovo tutti i bottoni zoom quando la barra filtri è nascosta
@@ -1316,6 +1327,8 @@ captureButton.layer.shadowOpacity = 0.4
             // Mostra di nuovo la pillola contenitore dei bottoni zoom
             zoomContainerView?.isHidden = false
         }
+        
+        print("✅ Overlay filtri a schermo intero nascosto")
     }
 
     // --- CREA: Container per i bottoni di zoom con stile MOYA ---
@@ -1627,7 +1640,7 @@ captureButton.layer.shadowOpacity = 0.4
             existingController.removeFromParent()
         }
         
-        // Usa FiltersBarView unificata per creare la vista specifica per camera con sfondo nero OLED e testo bianco
+        // Usa FiltersBarView unificata per creare la vista specifica per camera con overlay parziale
         let cameraFiltersBarView = FiltersBarView(
             filters: cameraFilters,
             abbreviations: cameraFilterAbbreviations,
@@ -1641,8 +1654,11 @@ captureButton.layer.shadowOpacity = 0.4
                 print("🎯 Filtro camera selezionato all'indice: \(idx)")
                 self?.applyCameraFilter(at: idx)
             },
-            useDarkBackground: true, // Sfondo nero OLED per camera
-            useWhiteText: true       // NUOVO: Testo bianco per camera
+            useDarkBackground: true, // Abilita overlay ma solo parziale
+            useWhiteText: true,      // Testo bianco per camera
+            onDismiss: { [weak self] in // Callback per chiudere
+                self?.hideCameraFilterBar()
+            }
         )
         
         cameraFiltersBarHostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView))
@@ -1653,18 +1669,18 @@ captureButton.layer.shadowOpacity = 0.4
         if let hostingController = cameraFiltersBarHostingController {
             addChild(hostingController)
             view.addSubview(hostingController.view)
-            hostingController.view.layer.zPosition = 1000
+            hostingController.view.layer.zPosition = 1500 // Sopra i controlli
             hostingController.didMove(toParent: self)
             
-            // Constraints specifici per CameraViewController
+            // NUOVO: Constraints per posizionare la barra subito sotto la preview
             NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
-                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
-                hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -160),
-                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                hostingController.view.topAnchor.constraint(equalTo: cameraView.bottomAnchor, constant: 10), // DIMINUITO: da 60 a 10
+                hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor) // Fino al bordo inferiore
             ])
             
-            print("✅ Barra filtri camera configurata indipendentemente")
+            print("✅ Barra filtri camera posizionata subito sotto la preview")
         }
     }
 

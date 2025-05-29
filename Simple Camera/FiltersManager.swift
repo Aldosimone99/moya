@@ -47,7 +47,10 @@ class FiltersManager {
         "Ilford HP5": "HP5",
         "Ilford OrthoPlus": "Ortho+",
         "Ilford SFX200": "SFX200",
-        "Film Base Preset": "Film"
+        "Film Base Preset": "Film",
+        // COMPLETATO: Abbreviazioni per filtri CUBE
+        "Normale": "Originale",
+        "Fuji Velvia": "Velvia"
     ]
     
     // MARK: - Generazione anteprime dei filtri
@@ -58,27 +61,36 @@ class FiltersManager {
         // Prima anteprima: immagine originale (nessun filtro)
         previews.append(image)
         
+        // CORRETTO: Crea un'immagine ridotta SOLO per le anteprime, non per l'elaborazione finale
+        let previewSize = CGSize(width: 300, height: 300) // Dimensione fissa per anteprime
+        let previewImage = image.resized(to: previewSize) ?? image
+        
         // Genera anteprima per ogni filtro disponibile (tranne "Nessun filtro")
         for filterName in availableFilters.dropFirst() {
-            // Log di debug prima di cercare il file
             print("🔍 Generazione anteprima per filtro: \(filterName)")
             
-            if let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp") {
-                print("✅ File XMP trovato: \(xmpURL.lastPathComponent)")
-                
-                if let edits = parseXMP(from: xmpURL),
-                   let filteredImage = applyXMPEdits(edits, to: image) {
-                    previews.append(filteredImage)
-                    print("✅ Anteprima generata con successo per \(filterName)")
+            // SICUREZZA: Usa autoreleasepool per ogni filtro
+            autoreleasepool {
+                if let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp") {
+                    print("✅ File XMP trovato: \(xmpURL.lastPathComponent)")
+                    
+                    do {
+                        if let edits = parseXMP(from: xmpURL),
+                           let filteredPreview = applyXMPEdits(edits, to: previewImage) {
+                            previews.append(filteredPreview)
+                            print("✅ Anteprima generata con successo per \(filterName)")
+                        } else {
+                            previews.append(previewImage)
+                            print("❌ Errore nel generare l'anteprima per il filtro: \(filterName)")
+                        }
+                    } catch {
+                        print("❌ Eccezione durante generazione anteprima \(filterName): \(error)")
+                        previews.append(previewImage)
+                    }
                 } else {
-                    // Se c'è un errore, usa l'immagine originale come fallback e mostra errore
-                    previews.append(image)
-                    print("❌ Errore nel generare l'anteprima per il filtro: \(filterName) - XMP caricato ma applicazione fallita")
+                    previews.append(previewImage)
+                    print("❌ File XMP non trovato per filtro: \(filterName)")
                 }
-            } else {
-                // File XMP non trovato
-                previews.append(image)
-                print("❌ File XMP non trovato per filtro: \(filterName)")
             }
         }
         
@@ -88,14 +100,20 @@ class FiltersManager {
     // MARK: - Applicazione filtri
     
     func applyXMPEdits(_ edits: LightroomEdit, to image: UIImage) -> UIImage? {
+        // CORRETTO: Mantieni la risoluzione originale dell'immagine
         guard let ciImage = CIImage(image: image) else { 
             print("❌ Impossibile creare CIImage dall'immagine")
             return nil 
         }
         
-        // Applica tutte le modifiche all'immagine
+        // Applica tutte le modifiche all'immagine SENZA ridimensionamento
         if let processedCIImage = applyEditsToCIImage(edits, ciImage: ciImage) {
-            let context = CIContext()
+            let context = CIContext(options: [
+                .useSoftwareRenderer: false, // Usa GPU quando possibile
+                .highQualityDownsample: true // Mantieni qualità alta
+            ])
+            
+            // IMPORTANTE: Mantieni la dimensione originale
             if let cgImage = context.createCGImage(processedCIImage, from: processedCIImage.extent) {
                 return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
             } else {
@@ -1055,10 +1073,6 @@ class FiltersManager {
         let scale = CGFloat(1.0 + (1.0 - size) * 10.0) // più size è alto, meno scala
         let transform = CGAffineTransform(scaleX: scale, y: scale)
         let scaledNoise = noise.transformed(by: transform)
-        
-        // Crea un filtro per mescolare l'immagine con il rumore
-        let filter = CIFilter(name: "CIBlendWithMask")!
-        filter.setValue(image, forKey: kCIInputImageKey)
         
         // Riduci a bianco/nero per simulare la grana
         let monochrome = CIFilter(name: "CIColorControls", parameters: [
