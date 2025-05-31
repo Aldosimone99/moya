@@ -128,7 +128,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // Overlay ri‑utilizzabile per il blur durante le transizioni
     private var blurOverlayView: UIVisualEffectView = {
-        let blur = UIVisualEffectView(effect: nil)
+        // Modificato: usa un UIBlurEffect con stile .dark invece di nil
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
         blur.alpha = 0.0
         blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         return blur
@@ -1952,47 +1953,59 @@ captureButton.layer.shadowOpacity = 0.4
         let targetZoom = availableZoomFactors[index]
         currentZoomIndex = index
         
-        // Aggiorna il testo del bottone zoom
         if let zoomButton = zoomSwitchButton {
             zoomButton.setTitle("\(targetZoom.clean)x", for: .normal)
         }
-
-        // Applica lo zoom appropriato
-        applyZoomFactor(targetZoom)
         
-        // Gestione speciale per il passaggio da 1x a 35mm (1.5x) e 0.5x ultra-wide
-        switch targetZoom {
-        case 1.0, 1.5:
-            // Usa la wide camera per 1x e 1.5x
-            if let wideCamera = availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
-                print("📸 DEBUG: Passaggio a wide camera per \(targetZoom)x")
-                reconfigureSession(to: wideCamera)
-                applyZoomFactor(targetZoom)
-            } else {
-                print("⚠️ Wide camera non disponibile")
-                applyZoomFactor(targetZoom)
+        let performSwitch = {
+            switch targetZoom {
+            case 1.0, 1.5:
+                if let wideCamera = self.availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
+                    print("📸 DEBUG: Passaggio a wide camera per \(targetZoom)x")
+                    self.reconfigureSession(to: wideCamera)
+                    self.applyZoomFactor(targetZoom)
+                } else {
+                    print("⚠️ Wide camera non disponibile")
+                    self.applyZoomFactor(targetZoom)
+                }
+            case 0.5:
+                if let ultraCamera = self.availableCameras.first(where: { $0.deviceType == .builtInUltraWideCamera }) {
+                    print("📸 DEBUG: Passaggio a ultra‑wide camera fisica per 0.5×")
+                    self.reconfigureSession(to: ultraCamera)
+                    self.applyZoomFactor(1.0)
+                } else {
+                    print("⚠️ Ultra‑wide camera non disponibile, uso zoom digitale")
+                    self.applyZoomFactor(0.5)
+                }
+            default:
+                if let wideCamera = self.availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
+                    print("📸 DEBUG: Passaggio a wide camera per zoom \(targetZoom)x")
+                    self.reconfigureSession(to: wideCamera)
+                }
+                self.applyZoomFactor(targetZoom)
             }
-        case 0.5:
-            // Usa la lente ultra‑wide fisica per 0.5× e disattiva zoom digitale
-            if let ultraCamera = availableCameras.first(where: { $0.deviceType == .builtInUltraWideCamera }) {
-                print("📸 DEBUG: Passaggio a ultra‑wide camera fisica per 0.5×")
-                reconfigureSession(to: ultraCamera)
-                applyZoomFactor(1.0)          // nessun zoom digitale sull'ultra‑wide
-            } else {
-                print("⚠️ Ultra‑wide camera non disponibile, uso zoom digitale")
-                applyZoomFactor(0.5)
-            }
-        default:
-            // Per altri zoom, usa la wide camera con zoom digitale
-            if let wideCamera = availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
-                print("📸 DEBUG: Passaggio a wide camera per zoom \(targetZoom)x")
-                reconfigureSession(to: wideCamera)
-            }
-            applyZoomFactor(targetZoom)
         }
         
-        // Aggiorna l'aspetto visivo di tutti i bottoni
+        // Rimuovi il controllo (shouldAnimateBlur) e esegui sempre l'animazione blur
+        animateBlurAndSwitch(to: targetZoom, switchAction: performSwitch)
+        
         updateAllZoomButtonsAppearance()
+    }
+
+    // RINOMINATO: da animateBlurAndSwitch a animateBlurAndSwitch
+    private func animateBlurAndSwitch(to targetZoom: CGFloat, switchAction: @escaping () -> Void) {
+        // Il blurOverlayView è già aggiunto in viewDidLoad, assicuriamoci che sia visibile e dimensionato correttamente
+        blurOverlayView.frame = view.bounds
+        view.bringSubviewToFront(blurOverlayView)
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            self.blurOverlayView.alpha = 0.7
+        }) { _ in
+            switchAction()  // Esegue il cambio dispositivo
+            UIView.animate(withDuration: 0.3, animations: {
+                self.blurOverlayView.alpha = 0.0
+            })
+        }
     }
 
     // Nuovo metodo per gestire il tap sui bottoni zoom
