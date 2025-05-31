@@ -1506,7 +1506,7 @@ captureButton.layer.shadowOpacity = 0.4
             button.isHidden = true
         }
         
-        // Nascondi anche la pillola contenitore dei bottoni zoom
+        // Nasconda anche la pillola contenitore dei bottoni zoom
         zoomContainerView?.isHidden = true
         
         print("✅ Overlay filtri a schermo intero mostrato")
@@ -1520,8 +1520,8 @@ captureButton.layer.shadowOpacity = 0.4
         // CORRETTO: Nascondi l'overlay a schermo intero
         cameraFiltersBarHostingController?.view.isHidden = true
         
-        // Mostra di nuovo tutti i bottoni zoom quando la barra filtri è nascosta
-        if !isFrontCamera || availableZoomFactors.count > 1 {
+        // CORRETTO: Mostra i bottoni zoom SOLO se siamo nella camera posteriore E ci sono più zoom disponibili
+        if !isFrontCamera && availableZoomFactors.count > 1 {
             for button in zoomButtons {
                 button.isHidden = false
             }
