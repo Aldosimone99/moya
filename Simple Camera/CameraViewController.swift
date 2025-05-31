@@ -1390,6 +1390,10 @@ captureButton.layer.shadowOpacity = 0.4
         // Disabilita temporaneamente l'interazione per evitare tocchi multipli
         view.isUserInteractionEnabled = false
         
+        // CORRETTO: Assicuriamoci che il blur overlay sia configurato correttamente
+        blurOverlayView.frame = view.bounds
+        view.bringSubviewToFront(blurOverlayView)
+        
         // Animazione di blur mentre cambiamo la camera
         UIView.animate(withDuration: 0.3, animations: {
             self.blurOverlayView.alpha = 0.7
@@ -1419,9 +1423,12 @@ captureButton.layer.shadowOpacity = 0.4
             
             // Aspetta un attimo, poi ri‑mostra la preview con la nuova camera
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                self.view.bringSubviewToFront(self.cameraView)
-                self.blurOverlayView.alpha = 0.0
-                self.view.isUserInteractionEnabled = true
+                // CORRETTO: Rimuovi il blur overlay e riabilita l'interazione
+                UIView.animate(withDuration: 0.3, animations: {
+                    self.blurOverlayView.alpha = 0.0
+                }) { _ in
+                    self.view.isUserInteractionEnabled = true
+                }
             }
         }
     }
