@@ -198,7 +198,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let backButton = UIButton(type: .system)
         backButton.translatesAutoresizingMaskIntoConstraints = false
         backButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        backButton.layer.cornerRadius = 25 // Aumentato da 22 a 25
+        backButton.layer.cornerRadius = 25
         backButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         backButton.layer.borderWidth = 1
         let backIcon = UIImage(systemName: "xmark")
@@ -213,42 +213,55 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(backButton)
         self.backButton = backButton
 
-        // Posiziona con Auto‑Layout allineato al bottone switch camera
+        // --- AGGIUNGI: Bottone flash con stile MOYA ---
+        let flashButton = UIButton(type: .system)
+        flashButton.translatesAutoresizingMaskIntoConstraints = false
+        flashButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        flashButton.layer.cornerRadius = 25
+        flashButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        flashButton.layer.borderWidth = 1
+        let flashIcon = UIImage(systemName: "bolt.fill")
+        flashButton.setImage(flashIcon, for: .normal)
+        flashButton.tintColor = .white
+        flashButton.addTarget(self, action: #selector(toggleFlashMode), for: .touchUpInside)
+        // Aggiungi ombra per migliorare la visibilità
+        flashButton.layer.shadowColor = UIColor.black.cgColor
+        flashButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        flashButton.layer.shadowRadius = 4
+        flashButton.layer.shadowOpacity = 0.25
+        view.addSubview(flashButton)
+        self.flashButton = flashButton
+
+        // Constraints per allineamento perfetto dei bottoni superiori
         NSLayoutConstraint.activate([
-            backButton.widthAnchor.constraint(equalToConstant: 50), // Aumentato da 44 a 50
-            backButton.heightAnchor.constraint(equalToConstant: 50), // Aumentato da 44 a 50
+            // Bottone back - sinistra
+            backButton.widthAnchor.constraint(equalToConstant: 50),
+            backButton.heightAnchor.constraint(equalToConstant: 50),
             backButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            backButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20)
+            backButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            
+            // Bottone flash - destra, STESSO topAnchor del bottone back
+            flashButton.widthAnchor.constraint(equalToConstant: 50),
+            flashButton.heightAnchor.constraint(equalToConstant: 50),
+            flashButton.topAnchor.constraint(equalTo: backButton.topAnchor), // ALLINEATO al bottone back
+            flashButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20)
         ])
 
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
         let showFiltersButton = UIButton(type: .custom)
         showFiltersButton.translatesAutoresizingMaskIntoConstraints = false
 
-        // —— Dark border / frame ——
-        showFiltersButton.backgroundColor = UIColor.black.withAlphaComponent(0.85)   // bordo scuro pieno
-        showFiltersButton.layer.cornerRadius = 14                                    // angoli arrotondati
-        showFiltersButton.layer.borderWidth = 0                                      // niente bordo sottile
+        // NUOVO: Design circolare fisso con icona rullino
+        showFiltersButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        showFiltersButton.layer.cornerRadius = 35 // Bottone circolare di 70x70
+        showFiltersButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        showFiltersButton.layer.borderWidth = 1
 
-        // L’immagine del filtro avrà padding interno ➜ “cornice” visibile
-        showFiltersButton.imageEdgeInsets = UIEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
-
-        // CORRETTO: Configurazione immagine pulita senza tinting
-        if let normalPreview = UIImage(named: "normal") {
-            showFiltersButton.setImage(normalPreview, for: .normal)
-            showFiltersButton.imageView?.contentMode = .scaleAspectFill
-            showFiltersButton.imageView?.clipsToBounds = true
-            showFiltersButton.imageView?.layer.cornerRadius = 6
-            showFiltersButton.adjustsImageWhenHighlighted = false // IMPORTANTE: disabilita effetti automatici
-            showFiltersButton.adjustsImageWhenDisabled = false
-            print("✅ Caricata anteprima iniziale: normal")
-        } else {
-            // Fallback solo se l'asset non esiste
-            let filtersIcon = UIImage(systemName: "slider.horizontal.3")
-            showFiltersButton.setImage(filtersIcon, for: .normal)
-            showFiltersButton.tintColor = .white
-            print("⚠️ Asset 'normal' non trovato, usando icona di sistema")
-        }
+        // SOSTITUITO: Usa l'icona del rullino invece dell'anteprima del filtro
+        let filmIcon = UIImage(systemName: "film")
+        showFiltersButton.setImage(filmIcon, for: .normal)
+        showFiltersButton.tintColor = .white
+        showFiltersButton.imageView?.contentMode = .scaleAspectFit
 
         showFiltersButton.addTarget(self, action: #selector(toggleCameraFilterBar), for: .touchUpInside)
         // Aggiungi ombra per migliorare la visibilità
@@ -312,141 +325,19 @@ captureButton.layer.shadowOpacity = 0.4
         view.bringSubviewToFront(captureButton)
 
         // SPOSTO QUI: Posiziona il bottone filtri DOPO aver creato il bottone di scatto
+        // MODIFICATO: Posiziona a sinistra del bottone di scatto con Auto Layout
         NSLayoutConstraint.activate([
-            showFiltersButton.widthAnchor.constraint(equalToConstant: 100),
+            showFiltersButton.widthAnchor.constraint(equalToConstant: 70),
             showFiltersButton.heightAnchor.constraint(equalToConstant: 70),
             showFiltersButton.centerYAnchor.constraint(equalTo: captureButton.centerYAnchor),
             showFiltersButton.trailingAnchor.constraint(equalTo: captureButton.leadingAnchor, constant: -30)
         ])
 
-        // Crea il quadrato di focus (inizialmente nascosto) con stile MOYA
-        let focusSize: CGFloat = 80
-        let focusView = UIView(frame: CGRect(x: 0, y: 0, width: focusSize, height: focusSize))
-        focusView.layer.borderColor = MOYAColors.uiElements.cgColor
-        focusView.layer.borderWidth = 2
-        focusView.backgroundColor = .clear
-        focusView.isHidden = true
-        focusView.layer.cornerRadius = 8
-        self.focusView = focusView
-        cameraView.addSubview(focusView)
-        
-        // Barra esposizione verticale con stile MOYA
-        let sliderHeight: CGFloat = 120
-        let sliderWidth: CGFloat = 28
-        let sliderX = view.bounds.width - sliderWidth - 10
-        let sliderY = cameraView.frame.midY - sliderHeight/2
-        let slider = UISlider(frame: CGRect(x: sliderX, y: sliderY, width: sliderHeight, height: sliderWidth))
-        slider.minimumValue = -2.0
-        slider.maximumValue = 2.0
-        slider.value = 0.0
-        slider.isHidden = true
-        slider.tintColor = MOYAColors.uiElements
-        slider.transform = CGAffineTransform(rotationAngle: -.pi/2)
-        slider.addTarget(self, action: #selector(exposureSliderChanged(_:)), for: .valueChanged)
-        self.exposureSlider = slider
-        view.addSubview(slider)
-
-        // Piccola barra laterale con stile MOYA
-        let barWidth: CGFloat = 3
-        let barHeight: CGFloat = sliderHeight
-        let barX = sliderX - 10
-        let barY = sliderY
-        let exposureBar = UIView(frame: CGRect(x: barX, y: barY, width: barWidth, height: barHeight))
-        exposureBar.backgroundColor = MOYAColors.uiElements
-        exposureBar.layer.cornerRadius = barWidth / 2
-        exposureBar.isHidden = true
-        self.exposureBar = exposureBar
-        view.addSubview(exposureBar)
-
-        // Icona sole con colore MOYA
-        let iconSize: CGFloat = 20
-        let iconX = barX - iconSize - 4
-        let iconY = sliderY + sliderHeight/2 - iconSize/2
-        let exposureIcon = UIImageView(frame: CGRect(x: iconX, y: iconY, width: iconSize, height: iconSize))
-        let config = UIImage.SymbolConfiguration(pointSize: iconSize, weight: .regular)
-        exposureIcon.image = UIImage(systemName: "sun.max.fill", withConfiguration: config)
-        exposureIcon.tintColor = MOYAColors.uiElements
-        exposureIcon.isHidden = true
-        self.exposureIcon = exposureIcon
-        view.addSubview(exposureIcon)
-
-        // Label per il valore esposizione con stile MOYA
-        let label = UILabel(frame: CGRect(x: iconX - 38, y: iconY, width: 36, height: iconSize))
-        label.textColor = MOYAColors.uiElements
-        label.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
-        label.textAlignment = .right
-        label.isHidden = true
-        label.text = "0.0"
-        self.exposureValueLabel = label
-        view.addSubview(label)
-
-        // Pan gesture per esposizione
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
-        cameraView.addGestureRecognizer(pan)
-        self.exposurePanGesture = pan
-
-        // --- RIMUOVO IL PULSANTE CARICA FOTO ---
-        // let loadPhotoButtonDiameter: CGFloat = 60
-        // let loadPhotoButtonY = view.bounds.height - loadPhotoButtonDiameter - 40
-        // let loadPhotoButtonX: CGFloat = 20
-        // let loadPhotoButton = UIButton(type: .system)
-        // ...codice rimosso...
-
-        // Bottone per salvare la foto con stile MOYA
-        let savePhotoButton = UIButton(type: .system)
-        savePhotoButton.frame = CGRect(x: view.bounds.width - 170, y: view.bounds.height - 160, width: 150, height: 50)
-        savePhotoButton.backgroundColor = MOYAColors.uiElements
-        savePhotoButton.setTitle("Salva Foto", for: .normal)
-        savePhotoButton.setTitleColor(.white, for: .normal)
-        savePhotoButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
-        savePhotoButton.layer.cornerRadius = 15
-        savePhotoButton.isHidden = true // Initially hidden
-        // Aggiungi ombra per migliorare la visibilità
-        savePhotoButton.layer.shadowColor = UIColor.black.cgColor
-        savePhotoButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        savePhotoButton.layer.shadowRadius = 4
-        savePhotoButton.layer.shadowOpacity = 0.25
-        savePhotoButton.addTarget(self, action: #selector(savePhoto), for: .touchUpInside)
-        view.addSubview(savePhotoButton)
-        self.savePhotoButton = savePhotoButton
-
-        // Pinch to zoom sulla cameraView
-        let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
-        cameraView.isUserInteractionEnabled = true
-        cameraView.addGestureRecognizer(pinchGesture)
-
-        // --- RICOLLOCA LA PREVIEW CREATA DA setupCamera() ---
-        // Mantieni rapporto 4:3, con barre laterali (“letterbox”) se necessario
-        let previewAspect: CGFloat = 3.0 / 4.0   // width / height
-        // Imposta la larghezza al 90 % dello schermo per avere margini laterali
-        let previewWidth  = view.bounds.width * 0.9
-        let previewHeight = previewWidth / previewAspect
-        let filterBarHeight: CGFloat = 120 // spazio riservato per la barra filtri
-        let previewY = max(0, (view.bounds.height - previewHeight - filterBarHeight) / 2 + 20)
-        cameraView.frame = CGRect(x: (view.bounds.width - previewWidth) / 2,
-                                  y: previewY,
-                                  width: previewWidth,
-                                  height: previewHeight)
-        previewLayer?.frame = cameraView.bounds
-
-        // --- AGGIUNGI: Barra filtri SwiftUI subito dopo la preview ---
-        setupFiltersBarWithManager()
-
-        // Gesture swipe up per mostrare la barra filtri
-        let swipeUp = UISwipeGestureRecognizer(target: self, action: #selector(showCameraFilterBar))
-        swipeUp.direction = .up
-        cameraView.addGestureRecognizer(swipeUp)
-
-        // Gesture swipe down per nascondere la barra filtri
-        let swipeDown = UISwipeGestureRecognizer(target: self, action: #selector(hideCameraFilterBar))
-        swipeDown.direction = .down
-        cameraView.addGestureRecognizer(swipeDown)
-
         // --- AGGIUNGI: Bottone switch camera con stile MOYA ---
         let switchButton = UIButton(type: .system)
         switchButton.translatesAutoresizingMaskIntoConstraints = false
         switchButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        switchButton.layer.cornerRadius = 32 // Cambiato a 32
+        switchButton.layer.cornerRadius = 35 // AGGIORNATO: Usa stesso corner radius del bottone filtri
         switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         switchButton.layer.borderWidth = 1
         let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera")
@@ -461,51 +352,37 @@ captureButton.layer.shadowOpacity = 0.4
         view.addSubview(switchButton)
         self.switchCameraButton = switchButton
 
-        // Posiziona con Auto‑Layout in basso a destra
+        // MODIFICATO: Posiziona a destra del bottone di scatto con Auto Layout, stesso allineamento del bottone filtri
         NSLayoutConstraint.activate([
-            switchButton.widthAnchor.constraint(equalToConstant: 64),
-            switchButton.heightAnchor.constraint(equalToConstant: 64),
-            switchButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -30),
-            switchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -30)
+            switchButton.widthAnchor.constraint(equalToConstant: 70), // AGGIORNATO: Stesse dimensioni del bottone filtri
+            switchButton.heightAnchor.constraint(equalToConstant: 70), // AGGIORNATO: Stesse dimensioni del bottone filtri
+            switchButton.centerYAnchor.constraint(equalTo: captureButton.centerYAnchor), // AGGIORNATO: Allineato al bottone di scatto
+            switchButton.leadingAnchor.constraint(equalTo: captureButton.trailingAnchor, constant: 30) // AGGIORNATO: A destra del bottone di scatto
         ])
 
         // Porta in primo piano nel caso venga coperto da altre subview
         view.bringSubviewToFront(switchButton)
         view.bringSubviewToFront(backButton)
         
-        // --- AGGIUNGI: Bottone flash con stile MOYA ---
-        let flashButton = UIButton(type: .system)
-        flashButton.translatesAutoresizingMaskIntoConstraints = false
-        flashButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        flashButton.layer.cornerRadius = 25
-        flashButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        flashButton.layer.borderWidth = 1
-        let flashIcon = UIImage(systemName: "bolt.fill")
-        flashButton.setImage(flashIcon, for: .normal)
-        flashButton.tintColor = .white
-        flashButton.addTarget(self, action: #selector(toggleFlashMode), for: .touchUpInside)
-        // Aggiungi ombra per migliorare la visibilità
-        flashButton.layer.shadowColor = UIColor.black.cgColor
-        flashButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        flashButton.layer.shadowRadius = 4
-        flashButton.layer.shadowOpacity = 0.25
-        view.addSubview(flashButton)
-        self.flashButton = flashButton
+        // --- RICOLLOCA LA PREVIEW CREATA DA setupCamera() ---
+        // MODIFICATO: Mantieni rapporto 4:3, posizionato nella parte superiore dello schermo
+        let previewAspect: CGFloat = 3.0 / 4.0   // width / height
+        let previewWidth  = view.bounds.width * 0.9   // 90 % larghezza schermo
+        let previewHeight = previewWidth / previewAspect
+        // AGGIORNATO: Posiziona più in basso, ridotto il margine dal bottone flash
+        let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + 150 // Aumentato da 70 a 120 per abbassare la preview
+        let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
+                                  y: previewY,
+                                  width: previewWidth,
+                                  height: previewHeight)
+        cameraView.frame = previewFrame
+        previewLayer?.frame = cameraView.bounds
 
-        // Nuove constraints per il bottone flash
-        NSLayoutConstraint.activate([
-            flashButton.widthAnchor.constraint(equalToConstant: 50),
-            flashButton.heightAnchor.constraint(equalToConstant: 50),
-            flashButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            flashButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20)
-        ])
-        
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
         let zoomButtonsHeight: CGFloat = 50
         let zoomButtonsSpacing: CGFloat = 20
-        let captureButtonHeight: CGFloat = 100   // match new button size
-        // Alza la barra di 10 pt extra
-        let zoomButtonsY = view.bounds.height - captureButtonHeight - 45 - zoomButtonsHeight - 30
+        // AGGIORNATO: Posiziona la pillola zoom sotto la preview invece che sopra il bottone di scatto
+        let zoomButtonsY = cameraView.frame.maxY + 20 // 20pt sotto la preview
         
         // Creare il bottone di zoom singolo con stile MOYA
         createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
@@ -516,6 +393,57 @@ captureButton.layer.shadowOpacity = 0.4
                 self.showCameraFilterBar()
                 self.isApplyingLUT = true
             }
+        }
+    }
+
+    // NUOVO: Metodi per gestire la barra filtri della camera
+    @objc func showCameraFilterBar() {
+        guard let hostingController = cameraFiltersBarHostingController else { return }
+        
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            hostingController.view.isHidden = false
+        })
+        
+        // Aggiorna aspetto del bottone filtri
+        if let button = showFiltersButton {
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
+            button.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.5).cgColor
+            button.tintColor = .systemYellow
+        }
+        
+        // Nascondi la pillola zoom quando la barra filtri è visibile
+        for zoomButton in zoomButtons {
+            zoomButton.isHidden = true
+        }
+        zoomContainerView?.isHidden = true
+    }
+    
+    @objc func hideCameraFilterBar() {
+        guard let hostingController = cameraFiltersBarHostingController else { return }
+        
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            hostingController.view.isHidden = true
+        })
+        
+        // Ripristina aspetto del bottone filtri
+        if let button = showFiltersButton {
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+            button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+            button.tintColor = .white
+        }
+        
+        // Mostra la pillola zoom quando la barra filtri è nascosta
+        if !isFrontCamera && availableZoomFactors.count > 1 {
+            for zoomButton in zoomButtons {
+                zoomButton.isHidden = false
+            }
+            zoomContainerView?.isHidden = false
         }
     }
 
@@ -670,11 +598,12 @@ captureButton.layer.shadowOpacity = 0.4
                 captureSession.addOutput(photoOutput) 
             }
             
-            // Calcola frame 4:3 con “letterbox” laterale (bordi neri)
+            // Calcola frame 4:3 con "letterbox" laterale (bordi neri)
             let previewAspect: CGFloat = 3.0 / 4.0   // width / height
-            let previewWidth  = view.bounds.width * 0.9   // 90 % larghezza schermo
+            let previewWidth  = view.bounds.width * 0.9   // 90 % larghezza schermo
             let previewHeight = previewWidth / previewAspect
-            let previewY = max(0, (view.bounds.height - previewHeight) / 2 + 20)
+            // AGGIORNATO: Posiziona più in basso, ridotto il margine dal bottone flash
+            let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + 120 // Aumentato da 70 a 120 per abbassare la preview
             let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
                                       y: previewY,
                                       width: previewWidth,
@@ -1461,16 +1390,17 @@ captureButton.layer.shadowOpacity = 0.4
             hostingController.view.isHidden.toggle()
         })
         
-        // AGGIORNATO: Gestisci anche la visibilità della pillola zoom nel toggle
+        // AGGIORNATO: Gestisci solo il colore del bottone, non più l'anteprima
         let isFilterBarHidden = hostingController.view.isHidden
         
         if let button = showFiltersButton {
             if isFilterBarHidden {
                 button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
                 button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+                button.tintColor = .white
                 
                 // Mostra la pillola zoom quando la barra filtri è nascosta
-                if !isFrontCamera || availableZoomFactors.count > 1 {
+                if !isFrontCamera && availableZoomFactors.count > 1 {
                     for zoomButton in zoomButtons {
                         zoomButton.isHidden = false
                     }
@@ -1479,6 +1409,7 @@ captureButton.layer.shadowOpacity = 0.4
             } else {
                 button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
                 button.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.5).cgColor
+                button.tintColor = .systemYellow
                 
                 // Nascondi la pillola zoom quando la barra filtri è visibile
                 for zoomButton in zoomButtons {
@@ -1487,50 +1418,6 @@ captureButton.layer.shadowOpacity = 0.4
                 zoomContainerView?.isHidden = true
             }
         }
-    }
-
-    @objc func showCameraFilterBar() {
-        // Feedback haptico per mostrare barra filtri con swipe
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
-        // CORRETTO: Mostra l'overlay a schermo intero
-        cameraFiltersBarHostingController?.view.isHidden = false
-        // Porta la vista in primo piano
-        if let filterView = cameraFiltersBarHostingController?.view {
-            view.bringSubviewToFront(filterView)
-        }
-        
-        // Nascondi tutti i bottoni zoom quando la barra filtri è visibile
-        for button in zoomButtons {
-            button.isHidden = true
-        }
-        
-        // Nasconda anche la pillola contenitore dei bottoni zoom
-        zoomContainerView?.isHidden = true
-        
-        print("✅ Overlay filtri a schermo intero mostrato")
-    }
-
-    @objc func hideCameraFilterBar() {
-        // Feedback haptico per nascondere barra filtri con swipe
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
-        // CORRETTO: Nascondi l'overlay a schermo intero
-        cameraFiltersBarHostingController?.view.isHidden = true
-        
-        // CORRETTO: Mostra i bottoni zoom SOLO se siamo nella camera posteriore E ci sono più zoom disponibili
-        if !isFrontCamera && availableZoomFactors.count > 1 {
-            for button in zoomButtons {
-                button.isHidden = false
-            }
-            
-            // Mostra di nuovo la pillola contenitore dei bottoni zoom
-            zoomContainerView?.isHidden = false
-        }
-        
-        print("✅ Overlay filtri a schermo intero nascosto")
     }
 
     // --- CREA: Container per i bottoni di zoom con stile MOYA ---
@@ -1607,7 +1494,7 @@ captureButton.layer.shadowOpacity = 0.4
         
         let container = UIView(frame: containerFrame)
         container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.3)
-        container.layer.cornerRadius = containerHeight / 2
+        container.layer.cornerRadius = containerHeight /  2
         container.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         container.layer.borderWidth = 1
         view.addSubview(container)
@@ -1630,6 +1517,7 @@ captureButton.layer.shadowOpacity = 0.4
             button.backgroundColor = isSelected ? MOYAColors.uiElements.withAlphaComponent(0.45) : MOYAColors.uiElements.withAlphaComponent(0.25)
             button.layer.cornerRadius = buttonSize / 2
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+           
             button.layer.borderWidth = 1
             
             // Gestione del titolo - se è 1x e abbiamo anche 1.5x, mostra il valore corrente
@@ -1782,58 +1670,7 @@ captureButton.layer.shadowOpacity = 0.4
         }
     }
 
-    // NUOVO: Metodo per aggiornare anteprima bottone specifico per camera
-    private func updateCameraFilterButtonPreview() {
-        guard let button = showFiltersButton else {
-            print("❌ showFiltersButton è nil")
-            return
-        }
-        
-        let currentFilterName = isApplyingLUT ? currentXMP : "Normale"
-        let assetName = cameraFilterThumbnailNames[currentFilterName] ?? "normal"
-        
-        print("🔍 DEBUG: Aggiornamento anteprima bottone camera")
-        print("  - Filtro corrente: '\(currentFilterName)'")
-        print("  - Asset richiesto: '\(assetName)'")
-        
-        DispatchQueue.main.async {
-            if let filterPreview = UIImage(named: assetName) {
-                print("✅ Immagine '\(assetName)' caricata per camera")
-                
-                button.setImage(nil, for: .normal)
-                button.setImage(nil, for: .highlighted)
-                button.setImage(nil, for: .selected)
-                button.imageView?.image = nil
-                button.tintColor = nil
-                
-                button.setImage(filterPreview, for: .normal)
-                button.imageView?.contentMode = .scaleAspectFill
-                button.imageView?.clipsToBounds = true
-                button.imageView?.layer.cornerRadius = 6
-                button.imageView?.layer.masksToBounds = true
-                button.adjustsImageWhenHighlighted = false
-                button.adjustsImageWhenDisabled = false
-                
-                button.setNeedsLayout()
-                button.layoutIfNeeded()
-                
-                print("✅ Anteprima camera aggiornata con successo")
-            } else {
-                print("❌ Impossibile caricare asset camera '\(assetName)'")
-                
-                button.setImage(nil, for: .normal)
-                button.imageView?.image = nil
-                
-                let filtersIcon = UIImage(systemName: "slider.horizontal.3")
-                button.setImage(filtersIcon, for: .normal)
-                button.tintColor = .white
-                button.imageView?.contentMode = .scaleAspectFit
-                button.imageView?.clipsToBounds = false
-            }
-        }
-    }
-
-    // RINOMINATO: Metodo per configurare la barra dei filtri specifico per camera
+    // RINOMINATO: metodo per configurare la barra dei filtri specifico per camera
     private func setupFiltersBarWithManager() {
         // Rimuovi il controller esistente se presente
         if let existingController = cameraFiltersBarHostingController {
@@ -1926,7 +1763,8 @@ captureButton.layer.shadowOpacity = 0.4
         
         // Aggiorna l'anteprima del bottone filtri specifico per camera
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            self.updateCameraFilterButtonPreview()
+            // RIMOSSO: Non aggiorniamo più l'anteprima dato che ora è un'icona fissa
+            // self.updateCameraFilterButtonPreview()
         }
         
         // Feedback tattile
