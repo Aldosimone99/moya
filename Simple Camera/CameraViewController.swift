@@ -387,6 +387,8 @@ captureButton.layer.shadowOpacity = 0.4
         // Creare il bottone di zoom singolo con stile MOYA
         createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
 
+        // Configura la barra filtri per la camera
+        setupFiltersBarWithManager()
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
         if startWithFilmFilter {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
