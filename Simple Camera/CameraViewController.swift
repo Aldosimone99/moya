@@ -389,6 +389,8 @@ captureButton.layer.shadowOpacity = 0.4
 
         // Configura la barra filtri per la camera
         setupFiltersBarWithManager()
+        // Configura UI per focus quadrato e barra esposizione
+        setupFocusAndExposureUI()
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
         if startWithFilmFilter {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -613,6 +615,7 @@ captureButton.layer.shadowOpacity = 0.4
             
             cameraView = UIImageView(frame: previewFrame)
             cameraView.contentMode = .scaleAspectFill
+            cameraView.isUserInteractionEnabled = true   // necessario per ricevere tap/pan per focus & esposizione
             cameraView.transform = .identity // Nessuna rotazione
             // Aggiungi bordi smussati per un aspetto moderno
             cameraView.layer.cornerRadius = 20
@@ -621,6 +624,15 @@ captureButton.layer.shadowOpacity = 0.4
             cameraView.layer.borderWidth = 2
             cameraView.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
             view.addSubview(cameraView)
+            // (Ri)aggiungi gesture recognizer su ogni nuova cameraView creata
+            let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
+            cameraView.addGestureRecognizer(tapGesture)
+
+            let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
+            cameraView.addGestureRecognizer(panGesture)
+
+            let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+            cameraView.addGestureRecognizer(pinchGesture)
             view.sendSubviewToBack(cameraView)
 
             // Usa un AVCaptureVideoPreviewLayer per una preview fluida
@@ -1135,8 +1147,12 @@ captureButton.layer.shadowOpacity = 0.4
 
     @objc func handleTapToFocus(_ gesture: UITapGestureRecognizer) {
         guard let cameraView = gesture.view else { return }
-        let point = gesture.location(in: cameraView)
-        let focusPoint = CGPoint(x: point.x / cameraView.bounds.width, y: point.y / cameraView.bounds.height)
+        // Punto toccato nello spazio della cameraView
+        let localPoint = gesture.location(in: cameraView)
+        // Converti alle coordinate della view principale per posizionare correttamente l'indicatore
+        let convertedPoint = cameraView.convert(localPoint, to: self.view)
+        let focusPoint = CGPoint(x: localPoint.x / cameraView.bounds.width,
+                                 y: localPoint.y / cameraView.bounds.height)
         guard let device = backCamera else { return }
         do {
             try device.lockForConfiguration()
@@ -1153,18 +1169,23 @@ captureButton.layer.shadowOpacity = 0.4
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
             
-            // Mostra slider esposizione verticale, label, icona e barra
+            // Mostra slider esposizione verticale, label, barra e icona del sole
             if let slider = self.exposureSlider,
                let label = self.exposureValueLabel,
-               let icon = self.exposureIcon,
-               let bar = self.exposureBar {
+               let bar = self.exposureBar,
+               let icon = self.exposureIcon {
                 slider.value = device.exposureTargetBias
                 lastExposureTargetBias = device.exposureTargetBias
                 slider.isHidden = false
                 label.text = String(format: "%.1f", slider.value)
                 label.isHidden = false
-                icon.isHidden = false
                 bar.isHidden = false
+                icon.isHidden = false
+                // Porta gli elementi esposizione in primo piano
+                view.bringSubviewToFront(slider)
+                view.bringSubviewToFront(label)
+                view.bringSubviewToFront(bar)
+                view.bringSubviewToFront(icon)
                 // Nascondi slider e label dopo 3 secondi senza interazione
                 NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
                 self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
@@ -1178,7 +1199,7 @@ captureButton.layer.shadowOpacity = 0.4
         // Mostra il quadrato giallo dove si tocca
         if let focusView = self.focusView {
             let size = focusView.bounds.size
-            focusView.center = point
+            focusView.center = convertedPoint
             focusView.alpha = 1.0
             focusView.isHidden = false
 
@@ -1205,19 +1226,25 @@ captureButton.layer.shadowOpacity = 0.4
         switch gesture.state {
         case .began:
             exposurePanStartValue = exposureSlider?.value ?? device.exposureTargetBias
-            // Mostra slider, label, icona e barra se nascosti
+            // Mostra slider, label, barra e icona del sole se nascosti
             if let slider = self.exposureSlider,
                let label = self.exposureValueLabel,
-               let icon = self.exposureIcon,
-               let bar = self.exposureBar {
+               let bar = self.exposureBar,
+               let icon = self.exposureIcon {
                 slider.value = device.exposureTargetBias
                 lastExposureTargetBias = device.exposureTargetBias
                 slider.isHidden = false
                 label.text = String(format: "%.1f", slider.value)
                 label.isHidden = false
-                icon.isHidden = false
                 bar.isHidden = false
+                icon.isHidden = false
+                // Porta gli elementi esposizione in primo piano
+                view.bringSubviewToFront(slider)
+                view.bringSubviewToFront(label)
+                view.bringSubviewToFront(bar)
+                view.bringSubviewToFront(icon)
             }
+            updateExposureUI()
         case .changed:
             let delta = Float(-translation.y / 100)
             var newValue = exposurePanStartValue + delta
@@ -1231,6 +1258,14 @@ captureButton.layer.shadowOpacity = 0.4
                 device.unlockForConfiguration()
             } catch {
                 print("❌ Impossibile regolare esposizione: \(error)")
+            }
+            updateExposureUI()
+            // Porta gli elementi esposizione in primo piano mentre aggiorni
+            if let slider = self.exposureSlider, let label = self.exposureValueLabel, let bar = self.exposureBar, let icon = self.exposureIcon {
+                view.bringSubviewToFront(slider)
+                view.bringSubviewToFront(label)
+                view.bringSubviewToFront(bar)
+                view.bringSubviewToFront(icon)
             }
             NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
             self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
@@ -1256,6 +1291,7 @@ captureButton.layer.shadowOpacity = 0.4
             
             // Aggiorna label esposizione
             exposureValueLabel?.text = String(format: "%.1f", sender.value)
+            updateExposureUI()
             NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
             self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
         } catch {
@@ -1266,8 +1302,8 @@ captureButton.layer.shadowOpacity = 0.4
     @objc func hideExposureSlider() {
         self.exposureSlider?.isHidden = true
         self.exposureValueLabel?.isHidden = true
-        self.exposureIcon?.isHidden = true
         self.exposureBar?.isHidden = true
+        self.exposureIcon?.isHidden = true
     }
 
     @objc func loadPhoto() {
@@ -1672,6 +1708,29 @@ captureButton.layer.shadowOpacity = 0.4
         }
     }
 
+    // MARK: - Aggiorna UI esposizione
+    private func updateExposureUI() {
+        guard let slider = exposureSlider,
+              let label = exposureValueLabel,
+              let bar = exposureBar else { return }
+
+        // Calcola progresso (0‒1) del valore esposizione
+        let minVal = slider.minimumValue               // -2
+        let maxVal = slider.maximumValue               //  2
+        let progress = CGFloat((slider.value - minVal) / (maxVal - minVal))
+
+        // Assicurati che la barra abbia altezza corretta (slider ruotato → width)
+        let barWidth: CGFloat = 4  // Aggiornato per consistenza
+        let barHeight = slider.bounds.width
+        bar.frame = CGRect(x: slider.center.x - barWidth / 2,
+                           y: slider.center.y - barHeight / 2,
+                           width: barWidth,
+                           height: barHeight)
+
+        // Aggiorna testo label
+        label.text = String(format: "%.1f", slider.value)
+    }
+
     // RINOMINATO: metodo per configurare la barra dei filtri specifico per camera
     private func setupFiltersBarWithManager() {
         // Rimuovi il controller esistente se presente
@@ -2051,5 +2110,94 @@ captureButton.layer.shadowOpacity = 0.4
         button.setImage(flashIcon, for: .normal)
         button.tintColor = tintColor
         button.backgroundColor = backgroundColor
+    }
+    // MARK: - Focus & Exposure UI
+    private func setupFocusAndExposureUI() {
+        // -------- Focus square --------
+        if focusView == nil {
+            let size: CGFloat = 80
+            let fView = UIView(frame: CGRect(x: 0, y: 0, width: size, height: size))
+            fView.layer.borderColor = UIColor.systemYellow.cgColor
+            fView.layer.borderWidth = 2
+            fView.layer.cornerRadius = 6
+            fView.isHidden = true
+            fView.alpha = 0         // parte invisibile
+            view.addSubview(fView)
+            focusView = fView
+        }
+
+        // -------- Exposure slider --------
+        if exposureSlider == nil {
+            let sliderLength: CGFloat = 200
+            let sliderThickness: CGFloat = 30
+            // Crea lo slider orizzontale e poi ruotalo per ottenere orientamento verticale
+            let slider = UISlider(frame: CGRect(x: 0, y: 0,
+                                                width: sliderLength,
+                                                height: sliderThickness))
+            slider.transform = CGAffineTransform(rotationAngle: -.pi / 2)
+            // Posiziona il centro del slider a 20pt dal bordo destro, centrato verticalmente
+            slider.center = CGPoint(x: view.bounds.width - 20 - sliderThickness / 2,
+                                    y: view.bounds.height / 2)
+            slider.minimumValue = -2.0
+            slider.maximumValue = 2.0
+            slider.value = 0
+            slider.isHidden = true
+            
+            // NUOVO: Personalizza il thumb dello slider per renderlo giallo
+            slider.thumbTintColor = UIColor.systemYellow
+            slider.minimumTrackTintColor = UIColor.systemYellow.withAlphaComponent(0.3)
+            slider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.2)
+            
+            slider.addTarget(self, action: #selector(exposureSliderChanged(_:)), for: .valueChanged)
+            view.addSubview(slider)
+            exposureSlider = slider
+        }
+
+        // -------- Exposure value label --------
+        if exposureValueLabel == nil, let slider = exposureSlider {
+            let label = UILabel(frame: CGRect(x: slider.frame.midX - 25,
+                                              y: slider.frame.minY - 30,
+                                              width: 50,
+                                              height: 20))
+            label.font = UIFont.monospacedDigitSystemFont(ofSize: 14, weight: .medium)
+            label.textColor = .white
+            label.textAlignment = .center
+            label.text = String(format: "%.1f", slider.value)
+            label.isHidden = true
+            view.addSubview(label)
+            exposureValueLabel = label
+        }
+
+        // -------- Icona del sole per l'esposizione --------
+        if exposureIcon == nil, let slider = exposureSlider {
+            let iconSize: CGFloat = 24
+            let icon = UIImageView(frame: CGRect(x: slider.center.x - iconSize / 2,
+                                                 y: slider.frame.maxY + 15,
+                                                 width: iconSize,
+                                                 height: iconSize))
+            icon.image = UIImage(systemName: "sun.max.fill")
+            icon.tintColor = UIColor.systemYellow
+            icon.contentMode = .scaleAspectFit
+            icon.isHidden = true
+            view.addSubview(icon)
+            exposureIcon = icon
+        }
+
+        // -------- Exposure bar (background) --------
+        if exposureBar == nil, let slider = exposureSlider {
+            let barWidth: CGFloat = 4
+            let barHeight = slider.frame.width   // altezza reale (200 pt)
+            let bar = UIView(frame: CGRect(x: slider.center.x - barWidth / 2,
+                                           y: slider.center.y - barHeight / 2,
+                                           width: barWidth,
+                                           height: barHeight))
+            bar.backgroundColor = UIColor.systemYellow
+            bar.layer.cornerRadius = barWidth / 2
+            bar.isHidden = true
+            view.addSubview(bar)
+            exposureBar = bar
+        }
+        // Aggiorna posizione label all'avvio
+        updateExposureUI()
     }
 }
