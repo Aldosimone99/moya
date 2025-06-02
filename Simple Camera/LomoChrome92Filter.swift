@@ -3,6 +3,12 @@ import CoreImage
 import AVFoundation
 
 class LomoChrome92Filter {
+    // Aggiungi CIContext condiviso
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    
+    // Aggiungi una proprietà per memorizzare in cache i dati del file CUBE (se presente)
+    private var cachedCube: (dimension: Int, data: Data)?
+    
     // MARK: - Singleton
     static let shared = LomoChrome92Filter()
     
@@ -31,22 +37,32 @@ class LomoChrome92Filter {
         }
         
         // Se il file CUBE è disponibile, prova a usarlo
-        if isCUBEFileAvailable, let (dimension, cubeData) = parseCubeFile() {
+        if isCUBEFileAvailable, let cubeTuple = cachedCube ?? parseCubeFile() {
+            if cachedCube == nil { cachedCube = cubeTuple }
             print("🎨 Applying LomoChrome92 filter from CUBE file...")
             
-            // Prova diverse dimensioni per la stabilità
-            let dimensionsToTry = [16, 8, 32, dimension]
+            let dimensionsToTry = [16, 8, 32, cubeTuple.dimension]
             for testDimension in dimensionsToTry {
-                if let result = applyLomoWithCubeDimension(testDimension, cubeData: cubeData, to: ciImage, originalImage: image, originalSize: ciImage.extent.size) {
+                if let result = applyLomoWithCubeDimension(testDimension, cubeData: cubeTuple.data, to: ciImage, originalImage: image, originalSize: ciImage.extent.size) {
                     return result
                 }
             }
         }
         
-        // Fallback alla simulazione se la LUT non funziona
+        // Fallback alla simulazione se la LUT non funziona o non è disponibile
         print("🎨 CUBE file not available or failed, using simulation...")
         let simulatedImage = simulateLomoChrome92Accurate(image: ciImage)
         return renderFinalImage(from: simulatedImage, with: image)
+    }
+    
+    /// Versione asincrona per applicare il filtro LomoChrome92 in background
+    func applyLomoChrome92Async(to image: UIImage, completion: @escaping (UIImage?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let filtered = self.applyLomoChrome92(to: image)
+            DispatchQueue.main.async {
+                completion(filtered)
+            }
+        }
     }
     
     /// Helper method per applicare il filtro con una dimensione specifica del cube
@@ -216,89 +232,57 @@ class LomoChrome92Filter {
 
     /// Legge e parse il file .cube, estraendo dimensione e dati LUT (Float)
     private func parseCubeFile() -> (dimension: Int, data: Data)? {
-        // Trova il file .cube nel bundle
         guard let url = Bundle.main.url(forResource: "LomoChrome92", withExtension: "cube"),
               let content = try? String(contentsOf: url) else {
+            print("❌ File CUBE LomoChrome92.cube non trovato")
             return nil
         }
-        
         let lines = content.components(separatedBy: .newlines)
         var dimension: Int = 0
         var values: [Float] = []
-        
-        // Debug: Print some sample lines to verify the file format
         print("🔬 DEBUG: First 5 lines of LomoChrome92 CUBE file:")
         for i in 0..<min(5, lines.count) {
             print("   \(i): \(lines[i])")
         }
-        
         for line in lines {
             let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            
-            // Skip comments and empty lines
-            if (trimmedLine.isEmpty || trimmedLine.hasPrefix("#")) {
-                continue
-            }
-            
-            // Extract LUT size
-            if (trimmedLine.hasPrefix("LUT_3D_SIZE")) {
+            if trimmedLine.isEmpty || trimmedLine.hasPrefix("#") { continue }
+            if trimmedLine.hasPrefix("LUT_3D_SIZE") {
                 let components = trimmedLine.components(separatedBy: .whitespacesAndNewlines)
-                if (components.count >= 2 && Int(components[1]) != nil) {
-                    dimension = Int(components[1])!
+                if components.count >= 2, let size = Int(components[1]) {  // -> Sostituito: rimuovere le parentesi intorno alla condizione
+                    dimension = size
                     print("📊 Parsed LUT dimension: \(dimension)")
                 }
                 continue
             }
-            
-            // CORREZIONE: Ignora le linee DOMAIN_MIN e DOMAIN_MAX che possono causare problemi
-            if trimmedLine.hasPrefix("DOMAIN_MIN") || trimmedLine.hasPrefix("DOMAIN_MAX") {
-                continue
-            }
-            
-            // Parse RGB triplets (values between 0-1)
-            let components = trimmedLine.components(separatedBy: .whitespacesAndNewlines)
-                .filter { !$0.isEmpty }
-            
+            if trimmedLine.hasPrefix("DOMAIN_MIN") || trimmedLine.hasPrefix("DOMAIN_MAX") { continue }
+            let components = trimmedLine.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
             if components.count >= 3,
                let r = Float(components[0]),
                let g = Float(components[1]),
                let b = Float(components[2]) {
-                
-                // CORREZIONE: Assicurarsi che i valori siano nell'intervallo 0-1
                 let safeR = max(0.0, min(1.0, r))
                 let safeG = max(0.0, min(1.0, g))
                 let safeB = max(0.0, min(1.0, b))
-                
-                values.append(contentsOf: [safeR, safeG, safeB, 1.0]) // RGBA with alpha=1
+                values.append(contentsOf: [safeR, safeG, safeB, 1.0])
             }
         }
-        
-        // Check if we have the expected number of values
         let expectedCount = dimension * dimension * dimension * 4
-        if (values.count == expectedCount) {
+        if values.count == expectedCount {
             let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.size)
             print("✅ Parsed \(values.count/4) RGB triplets (expected \(expectedCount/4))")
-            // Debug: Print min/max range to check if values are reasonable
-            let minVal = values.min() ?? 0
-            let maxVal = values.max() ?? 1
+            let minVal = values.min() ?? 0, maxVal = values.max() ?? 1
             print("   ‣ Value range: \(minVal) to \(maxVal)")
             return (dimension, data)
-        } else if (!values.isEmpty) {
+        } else if !values.isEmpty {
             print("⚠️ Incorrect number of values in CUBE file: expected \(expectedCount), got \(values.count)")
-            
-            // CORREZIONE: Se abbiamo troppi valori, tronchiamo; se ne abbiamo troppo pochi, usiamo un fallback
             if values.count > expectedCount && dimension > 0 {
                 print("⚠️ Truncating excess values to fit expected dimension")
                 let truncatedValues = Array(values.prefix(expectedCount))
                 let data = Data(bytes: truncatedValues, count: truncatedValues.count * MemoryLayout<Float>.size)
                 return (dimension, data)
-            } else if dimension > 0 {
-                // CORREZIONE: Usa un filtro di fallback quando la struttura dei dati non corrisponde
-                print("⚠️ Insufficient data points, using fallback approach")
-                return nil
             }
         }
-        
         return nil
     }
     

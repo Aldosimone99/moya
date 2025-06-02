@@ -152,20 +152,8 @@ class IlfordHP5Filter {
         
         print("📸 Applying Ilford HP5 filter from CUBE file...")
         
-        // Downsize large images to avoid memory issues
-        let imageSize = ciImage.extent.size
-        let maxDimension: CGFloat = 2000 // Limit max dimension to conserve memory
-        let isLargeImage = imageSize.width > maxDimension || imageSize.height > maxDimension
-        
-        let processImage: CIImage
-        if (isLargeImage) {
-            print("⚠️ Input image is large (\(imageSize.width)x\(imageSize.height)), downsizing for processing...")
-            let scale = maxDimension / max(imageSize.width, imageSize.height)
-            processImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            print("   ‣ Processing at reduced size: \(processImage.extent.width)x\(processImage.extent.height)")
-        } else {
-            processImage = ciImage
-        }
+        // Rimuovi il downsizing: usa l'immagine originale
+        let processImage = ciImage
         
         // Try progressively smaller cube dimensions until one works
         let dimensionsToTry = [16, 8] // RIDOTTO: Inizia con dimensioni ancora più piccole per evitare crash
@@ -173,7 +161,7 @@ class IlfordHP5Filter {
         for dimension in dimensionsToTry {
             // SICUREZZA: Usa autoreleasepool ma non nel return
             let result = autoreleasepool { () -> UIImage? in
-                return applyIlfordWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: imageSize)
+                return applyIlfordWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: image.size)
             }
             
             if let finalResult = result {
@@ -254,19 +242,8 @@ class IlfordHP5Filter {
                 let grainIntensity: Float = 0.5
                 let imageWithGrain = applyGrainToCIImage(adjustedImage, amount: grainIntensity)
                 
-                // If the image was resized, scale it back up
-                let finalCIImage: CIImage
-                if (ciImage.extent.size != originalSize) {
-                    print("🔍 Scaling filtered image back to original dimensions...")
-                    let scaleX = originalSize.width / ciImage.extent.width
-                    let scaleY = originalSize.height / ciImage.extent.height
-                    finalCIImage = imageWithGrain.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
-                } else {
-                    finalCIImage = imageWithGrain
-                }
-                
                 // Render with optimized settings
-                return renderFinalImage(from: finalCIImage, with: originalImage)
+                return renderFinalImage(from: imageWithGrain, with: originalImage)
                 
             } catch {
                 print("❌ Exception during filter application: \(error)")

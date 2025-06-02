@@ -257,7 +257,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         showFiltersButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         showFiltersButton.layer.borderWidth = 1
 
-        // SOSTITUITO: Usa l'icona del rullino invece dell'anteprima del filtro
+        // CORRETTO: Usa un'icona più compatibile per i filtri fotografici
         let filmIcon = UIImage(systemName: "film")
         showFiltersButton.setImage(filmIcon, for: .normal)
         showFiltersButton.tintColor = .white
@@ -819,7 +819,7 @@ captureButton.layer.shadowOpacity = 0.4
             // Log solo occasionalmente per debug
             if !isProcessingFrame {
                 isProcessingFrame = true
-                print("🎞️ Applicando filtro alla preview: \(currentXMP)")
+                print("Applico filtro alla preview: \(currentXMP)")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
                     self.isProcessingFrame = false
                 }
@@ -918,7 +918,7 @@ captureButton.layer.shadowOpacity = 0.4
         }
         
         photoOutput.capturePhoto(with: settings, delegate: self)
-        print("📸 Foto scattata con impostazioni di massima qualità")
+        print("Foto scattata con le impostazioni corrette")
     }
     
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
@@ -1398,6 +1398,8 @@ captureButton.layer.shadowOpacity = 0.4
                 }
             }
         }
+        
+        print("Cambio camera: \(isFrontCamera ? "frontale" : "posteriore")")
     }
 
     // RINOMINATO: da setZoomFactor a applyZoomFactor
@@ -1627,7 +1629,7 @@ captureButton.layer.shadowOpacity = 0.4
         let dotSize: CGFloat = 3
         let dotSpacing: CGFloat = 2
         let totalDotsWidth = (dotSize * 2) + dotSpacing
-        let startX = (buttonSize - totalDotsWidth) / 2
+        let startX = ((buttonSize - totalDotsWidth) / 2) // Fixed missing parenthesis
         let dotY = buttonSize - dotSize - 6 // 6pt dal bordo inferiore
         
         // Determina quale zoom è attualmente attivo

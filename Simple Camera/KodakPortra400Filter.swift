@@ -75,15 +75,18 @@ class ProcessCubeData {
             print("⚠️ Dimensione cubo dichiarata: \(size), trovata: \(Int(pow(Double(rgbValues.count / 4), 1.0/3.0) + 0.5))")
         }
         
-        // Converti l'array di Float in Data
-        let data = Data(bytes: rgbValues, count: rgbValues.count * MemoryLayout<Float>.size)
-        print("✅ Dati del cubo elaborati con successo: \(data.count) byte")
+        // Converti l'array di Float in Data usando un UnsafeBufferPointer per maggiore sicurezza
+        let processedData = Data(buffer: UnsafeBufferPointer(start: rgbValues, count: rgbValues.count))
+        print("✅ Dati del cubo elaborati con successo: \(processedData.count) byte")
         
-        return data
+        return processedData
     }
 }
 
 class KodakPortra400Filter {
+    // CIContext condiviso per tutte le operazioni (evita creazioni ripetute)
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    
     // MARK: - Singleton
     static let shared = KodakPortra400Filter()
     
@@ -100,6 +103,9 @@ class KodakPortra400Filter {
         return FileManager.default.fileExists(atPath: cubeURL.path)
     }
     
+    // Aggiungi una proprietà per memorizzare in cache il color cube
+    private var cachedColorCube: AVAsset3DColorCube?
+    
     // MARK: - Filter Methods
     
     /// Applica il filtro Kodak Portra 400 all'immagine fornita
@@ -112,72 +118,60 @@ class KodakPortra400Filter {
             return nil
         }
         
-        // Crea un CIImage dall'immagine originale
         guard let ciImage = CIImage(image: image) else {
             print("❌ Impossibile creare CIImage dall'immagine originale")
             return nil
         }
         
-        // Crea il filtro ColorCube da file CUBE
+        // Se non è ancora in cache, carica ed elabora il cube, altrimenti usa quello memorizzato
+        if cachedColorCube == nil {
+            do {
+                print("📂 Lettura file CUBE da: \(cubeURL.path)")
+                let cubeData = try Data(contentsOf: cubeURL)
+                print("📦 Dimensione dati CUBE: \(cubeData.count) byte")
+                let cubeDimension: Int = 64
+                print("🧊 Inizio creazione color cube \(cubeDimension)x\(cubeDimension)x\(cubeDimension)")
+                let colorCube = try createColorCube(with: cubeData, dimension: cubeDimension, colorSpace: CGColorSpaceCreateDeviceRGB())
+                cachedColorCube = colorCube
+                print("✅ Color cube creato e memorizzato in cache")
+            } catch {
+                print("❌ Errore durante l'elaborazione del file CUBE: \(error.localizedDescription)")
+                return nil
+            }
+        }
+        guard let colorCube = cachedColorCube else {
+            return nil
+        }
+        
+        // Ottieni il Data dal color cube
+        guard let colorCubeData = colorCube.data as Data? else {
+            print("❌ Impossibile convertire i dati del ColorCube")
+            return nil
+        }
+        
+        print("🔄 Applicazione filtro con \(colorCubeData.count) byte di dati")
+        
         guard let colorCubeFilter = CIFilter(name: "CIColorCubeWithColorSpace") else {
             print("❌ Filtro CIColorCubeWithColorSpace non disponibile")
             return nil
         }
+        colorCubeFilter.setValue(ciImage, forKey: kCIInputImageKey)
+        colorCubeFilter.setValue(colorCubeData, forKey: "inputCubeData")
+        colorCubeFilter.setValue(64, forKey: "inputCubeDimension")
+        colorCubeFilter.setValue(colorCube.colorSpace, forKey: "inputColorSpace")
         
-        do {
-            // Log di debug
-            print("📂 Lettura file CUBE da: \(cubeURL.path)")
-            
-            // Carica i dati del file CUBE
-            let cubeData = try Data(contentsOf: cubeURL)
-            print("📦 Dimensione dati CUBE: \(cubeData.count) byte")
-            
-            // Processa il file CUBE con una dimensione di 64x64x64 (standard per molti file CUBE)
-            let cubeDimension: Int = 64
-            
-            // Creazione color cube con gestione degli errori migliorata
-            print("🧊 Inizio creazione color cube \(cubeDimension)x\(cubeDimension)x\(cubeDimension)")
-            let colorCube = try createColorCube(with: cubeData, dimension: cubeDimension, colorSpace: CGColorSpaceCreateDeviceRGB())
-            print("✅ Color cube creato con successo")
-            
-            // Controllo sul data del color cube
-            guard let colorCubeData = colorCube.data as Data? else {
-                print("❌ Impossibile convertire i dati del ColorCube")
-                return nil
-            }
-            
-            print("🔄 Applicazione filtro con \(colorCubeData.count) byte di dati")
-            
-            // Imposta i parametri del filtro
-            colorCubeFilter.setValue(ciImage, forKey: kCIInputImageKey)
-            colorCubeFilter.setValue(colorCubeData, forKey: "inputCubeData")
-            colorCubeFilter.setValue(cubeDimension, forKey: "inputCubeDimension")
-            colorCubeFilter.setValue(colorCube.colorSpace, forKey: "inputColorSpace")
-            
-            // Ottieni l'immagine filtrata
-            guard let outputCIImage = colorCubeFilter.outputImage else {
-                print("❌ Impossibile ottenere l'immagine filtrata")
-                return nil
-            }
-            
-            // Crea un context per il rendering
-            let context = CIContext(options: [.useSoftwareRenderer: false])
-            
-            // Crea un CGImage dall'immagine filtrata
-            guard let outputCGImage = context.createCGImage(outputCIImage, from: outputCIImage.extent) else {
-                print("❌ Impossibile creare CGImage dall'immagine filtrata")
-                return nil
-            }
-            
-            // Crea un UIImage dal CGImage
-            let filteredImage = UIImage(cgImage: outputCGImage, scale: image.scale, orientation: image.imageOrientation)
-            print("✅ Filtro KodakPortra400 applicato con successo")
-            return filteredImage
-            
-        } catch {
-            print("❌ Errore durante l'elaborazione del file CUBE: \(error.localizedDescription)")
+        guard let outputCIImage = colorCubeFilter.outputImage else {
+            print("❌ Impossibile ottenere l'immagine filtrata")
             return nil
         }
+        
+        guard let outputCGImage = ciContext.createCGImage(outputCIImage, from: outputCIImage.extent) else {
+            print("❌ Impossibile creare CGImage dall'immagine filtrata")
+            return nil
+        }
+        let filteredImage = UIImage(cgImage: outputCGImage, scale: image.scale, orientation: image.imageOrientation)
+        print("✅ Filtro KodakPortra400 applicato con successo")
+        return filteredImage
     }
     
     /// Aggiunge un effetto di grana all'immagine

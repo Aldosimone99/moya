@@ -67,29 +67,29 @@ class FiltersManager {
         
         // Genera anteprima per ogni filtro disponibile (tranne "Nessun filtro")
         for filterName in availableFilters.dropFirst() {
-            print("🔍 Generazione anteprima per filtro: \(filterName)")
+            print("Generazione anteprima per filtro: \(filterName)")
             
             // SICUREZZA: Usa autoreleasepool per ogni filtro
             autoreleasepool {
                 if let xmpURL = Bundle.main.url(forResource: filterName, withExtension: "xmp") {
-                    print("✅ File XMP trovato: \(xmpURL.lastPathComponent)")
+                    print("File XMP trovato: \(xmpURL.lastPathComponent)")
                     
                     do {
                         if let edits = parseXMP(from: xmpURL),
                            let filteredPreview = applyXMPEdits(edits, to: previewImage) {
                             previews.append(filteredPreview)
-                            print("✅ Anteprima generata con successo per \(filterName)")
+                            print("Anteprima generata con successo per \(filterName)")
                         } else {
                             previews.append(previewImage)
-                            print("❌ Errore nel generare l'anteprima per il filtro: \(filterName)")
+                            print("Errore nel generare l'anteprima per il filtro: \(filterName)")
                         }
                     } catch {
-                        print("❌ Eccezione durante generazione anteprima \(filterName): \(error)")
+                        print("Eccezione durante generazione anteprima \(filterName): \(error)")
                         previews.append(previewImage)
                     }
                 } else {
                     previews.append(previewImage)
-                    print("❌ File XMP non trovato per filtro: \(filterName)")
+                    print("File XMP non trovato per filtro: \(filterName)")
                 }
             }
         }
@@ -102,7 +102,7 @@ class FiltersManager {
     func applyXMPEdits(_ edits: LightroomEdit, to image: UIImage) -> UIImage? {
         // CORRETTO: Mantieni la risoluzione originale dell'immagine
         guard let ciImage = CIImage(image: image) else { 
-            print("❌ Impossibile creare CIImage dall'immagine")
+            print("Impossibile creare CIImage dall'immagine")
             return nil 
         }
         
@@ -117,10 +117,10 @@ class FiltersManager {
             if let cgImage = context.createCGImage(processedCIImage, from: processedCIImage.extent) {
                 return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
             } else {
-                print("❌ Impossibile creare CGImage dall'immagine processata")
+                print("Impossibile creare CGImage dall'immagine processata")
             }
         } else {
-            print("❌ applyEditsToCIImage ha restituito nil")
+            print("applyEditsToCIImage ha restituito nil")
         }
         
         return nil
@@ -132,13 +132,13 @@ class FiltersManager {
         do {
             let xmpData = try Data(contentsOf: url)
             guard let xmpString = String(data: xmpData, encoding: .utf8) else {
-                print("❌ Impossibile leggere il contenuto del file XMP come stringa")
+                print("Impossibile leggere il contenuto del file XMP come stringa")
                 return nil
             }
             
             // Estrai il nome del filtro dal percorso del file
             let filterName = url.deletingPathExtension().lastPathComponent
-            print("🔍 Analisi del filtro: \(filterName)")
+            print("Analisi del filtro: \(filterName)")
             
             // Controlla se il filtro è in bianco e nero
             let isMonochrome = ["Ilford HP5", "Ilford OrthoPlus", "Ilford SFX200"].contains(filterName)
@@ -199,7 +199,7 @@ class FiltersManager {
             // Log dei parametri principali per KodakGold200
             if filterName == "KodakGold200" {
                 print("""
-                📊 KodakGold200 - Parametri principali:
+                KodakGold200 - Parametri principali:
                 - Esposizione: \(exposure)
                 - Contrasto: \(contrast)
                 - Temperature: \(temperature)
@@ -248,7 +248,7 @@ class FiltersManager {
                 filterName: filterName
             )
         } catch {
-            print("❌ Errore nel parsing del file XMP: \(error)")
+            print("Errore nel parsing del file XMP: \(error)")
             return nil
         }
     }
@@ -336,7 +336,7 @@ class FiltersManager {
         let filterName = edits.filterName
         
         // Debug info
-        print("🖌️ Applico filtro \(filterName ?? currentXMP ?? "sconosciuto")")
+        print("Applico filtro \(filterName ?? currentXMP ?? "sconosciuto")")
         
         // OTTIMIZZAZIONE PER KODAKGOLD200
         if filterName == "KodakGold200" || currentXMP == "KodakGold200" {
@@ -345,7 +345,7 @@ class FiltersManager {
         
         // 1. Applica bilanciamento del bianco
         if !edits.isMonochrome && (edits.temperature != 0 || edits.tint != 0) {
-            print("🌡️ Applico temperatura (\(edits.temperature)) e tinta (\(edits.tint))")
+            print("Applico temperatura (\(edits.temperature)) e tinta (\(edits.tint))")
             let filter = CIFilter(name: "CITemperatureAndTint")!
             filter.setValue(processedImage, forKey: kCIInputImageKey)
             
@@ -429,7 +429,7 @@ class FiltersManager {
         
         // 8. Controlla se è un filtro in bianco e nero ed eventualmente applica la conversione
         if edits.isMonochrome {
-            print("◼️ Applicazione conversione in bianco e nero...")
+            print("Applicazione conversione in bianco e nero...")
             
             // Forza conversione a bianco e nero con saturazione zero
             let bwFilter = CIFilter(name: "CIColorControls")!
@@ -502,7 +502,7 @@ class FiltersManager {
     // MARK: - Implementazione Speciale per KodakGold200
     
     func applyKodakGold200(_ edits: LightroomEdit, to ciImage: CIImage) -> CIImage? {
-        print("🎞️ Applicando preset Kodak Gold 200 con valori XMP precisi...")
+        print("Filtro Kodak Gold 200 applicato")
         var processedImage = ciImage
         
         // 1. Highlights e Shadows (valori esatti dal file XMP)
@@ -635,7 +635,6 @@ class FiltersManager {
             frequency: 50.0 / 50.0
         )
         
-        print("✅ Kodak Gold 200 applicato con parametri XMP precisi")
         return processedImage
     }
     

@@ -186,6 +186,9 @@ class KodakPortra800Filter {
             return nil
         }
         
+        // Rimuovi il downsizing: usa l'immagine originale
+        let processImage = ciImage
+        
         // CORREZIONE: Se il file CUBE non è disponibile, usa direttamente il fallback
         if !isCUBEFileAvailable {
             print("⚠️ CUBE file not available, using fallback filter")
@@ -194,34 +197,13 @@ class KodakPortra800Filter {
         
         print("📸 Applying KodakPortra800 filter from CUBE file...")
         
-        // Added: Print dimensions of input image to verify it's reasonable
-        print("   ‣ Input image dimensions: \(ciImage.extent.width)x\(ciImage.extent.height)")
-        
-        // Downsize large images to avoid memory issues
-        let imageSize = ciImage.extent.size
-        let maxDimension: CGFloat = 2000 // Limit max dimension to conserve memory
-        let isLargeImage = imageSize.width > maxDimension || imageSize.height > maxDimension
-        
-        let processImage: CIImage
-        if (isLargeImage) {
-            print("⚠️ Input image is large (\(imageSize.width)x\(imageSize.height)), downsizing for processing...")
-            let scale = maxDimension / max(imageSize.width, imageSize.height)
-            processImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            print("   ‣ Processing at reduced size: \(processImage.extent.width)x\(processImage.extent.height)")
-        } else {
-            processImage = ciImage
+        // Modifica: invece di provare più dimensioni, usa un'unica dimensione preferita (16)
+        let preferredDimension = 16
+        if let result = applyPortraWithCubeDimension(preferredDimension, to: processImage, originalImage: image, originalSize: image.size) {
+            return result
         }
         
-        // CORREZIONE: Prima prova dimensioni più piccole che sono più stabili
-        let dimensionsToTry = [16, 8, 32] // Modificato l'ordine, inizia con dimensione 16 che è più stabile
-        
-        for dimension in dimensionsToTry {
-            if let result = applyPortraWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: imageSize) {
-                return result
-            }
-        }
-        
-        // CORREZIONE: Se tutti i tentativi falliscono, usa il filtro di fallback
+        // Se il filtro CUBE fallisce, usa il fallback
         print("⚠️ CUBE filter failed, using fallback portra simulation...")
         if let result = applyPortraFallbackFilter(to: ciImage, originalImage: image) {
             print("✅ Fallback KodakPortra800 filter applied successfully")

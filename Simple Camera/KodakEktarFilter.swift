@@ -23,6 +23,9 @@ class KodakEktarFilter {
     // Flag indicating if the CUBE file is available and loaded
     private(set) var isCUBEFileAvailable = false
     
+    // Aggiunta della proprietà per salvare la dimensione del LUT
+    private var cubeDimension: Int = 0
+    
     // MARK: - CUBE File Loading
     
     // Load and check the availability of the CUBE file
@@ -65,9 +68,11 @@ class KodakEktarFilter {
                 print("❌ CIColorCube non disponibile")
                 return
             }
+            // Imposta la dimensione e i dati del LUT
             filter.setValue(dimension, forKey: "inputCubeDimension")
             filter.setValue(cubeData, forKey: "inputCubeData")
             colorCube = filter
+            cubeDimension = dimension    // Assegna la dimensione originale
             print("✅ Kodak Ektar.cube caricato: dimensione \(dimension)")
             isCUBEFileAvailable = true
         } catch {
@@ -143,31 +148,126 @@ class KodakEktarFilter {
         
         // Downsize large images to avoid memory issues
         let imageSize = ciImage.extent.size
-        let maxDimension: CGFloat = 2000 // Limit max dimension to conserve memory
-        let isLargeImage = imageSize.width > maxDimension || imageSize.height > maxDimension
+        let maxDimension: CGFloat = 2000
+        let processImage: CIImage = {
+            let imageSize = ciImage.extent.size
+            if imageSize.width > maxDimension || imageSize.height > maxDimension {
+                print("⚠️ Input image is large (\(imageSize.width)x\(imageSize.height)), downsizing for processing...")
+                let scale = maxDimension / max(imageSize.width, imageSize.height)
+                let scaled = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                print("   ‣ Processing at reduced size: \(scaled.extent.width)x\(scaled.extent.height)")
+                return scaled
+            }
+            return ciImage
+        }()
         
-        let processImage: CIImage
-        if isLargeImage {
-            print("⚠️ Input image is large (\(imageSize.width)x\(imageSize.height)), downsizing for processing...")
-            let scale = maxDimension / max(imageSize.width, imageSize.height)
-            processImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            print("   ‣ Processing at reduced size: \(processImage.extent.width)x\(processImage.extent.height)")
-        } else {
-            processImage = ciImage
-        }
-        
-        // Try progressively smaller cube dimensions until one works
-        let dimensionsToTry = [32, 16] // Start with smaller dimensions to avoid memory issues
-        
+        // Tenta diverse dimensioni (originale e ridotta) per applicare il filtro
+        let dimensionsToTry = [cubeDimension, max(cubeDimension / 2, 8)]
         for dimension in dimensionsToTry {
-            if let result = applyEktarWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: imageSize) {
-                return result
+            if let output = applyEktarWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: ciImage.extent.size) {
+                // Controlla se l'immagine risultante non è tutta bianca o nera
+                if !isImageAllWhiteOrBlack(CIImage(image: output)!) {
+                    return output
+                }
             }
         }
         
-        print("❌ All attempts to apply Kodak Ektar filter failed")
-        return nil
+        // Se tutte le prove falliscono, usa il filtro di fallback
+        print("⚠️ Main filter failed, using fallback approach for Kodak Ektar")
+        return applyEktarFallbackFilter(to: ciImage, originalImage: image)
     }
+    
+    // Nuovo metodo fallback simile a Portra per applicare un effetto Ektar modificato per maggiore somiglianza
+    private func applyEktarFallbackFilter(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
+        print("🖌 Using adjusted fallback Ektar simulation filter (more subtle)...")
+        var processedImage = ciImage
+        
+        // Riduzione ulteriore di contrasto e saturazione
+        if let colorControls = CIFilter(name: "CIColorControls") {
+            colorControls.setValue(processedImage, forKey: kCIInputImageKey)
+            colorControls.setValue(0.90, forKey: kCIInputContrastKey) // Contrasto ulteriormente ridotto
+            colorControls.setValue(0.0, forKey: kCIInputBrightnessKey)
+            colorControls.setValue(0.90, forKey: kCIInputSaturationKey) // Saturazione ulteriormente ridotta
+            if let output = colorControls.outputImage {
+                processedImage = output
+            }
+        }
+        
+        // Incremento significativo del calore
+        if let warmFilter = CIFilter(name: "CITemperatureAndTint") {
+            warmFilter.setValue(processedImage, forKey: kCIInputImageKey)
+            warmFilter.setValue(CIVector(x: 6500, y: 0), forKey: "inputNeutral")
+            warmFilter.setValue(CIVector(x: 8000, y: 0), forKey: "inputTargetNeutral") // Calore notevolmente aumentato
+            if let output = warmFilter.outputImage {
+                processedImage = output
+            }
+        }
+        
+        // Leggera regolazione di luminosità
+        if let brightnessFilter = CIFilter(name: "CIColorControls") {
+            brightnessFilter.setValue(processedImage, forKey: kCIInputImageKey)
+            brightnessFilter.setValue(0.98, forKey: kCIInputContrastKey)
+            brightnessFilter.setValue(0.02, forKey: kCIInputBrightnessKey) // Luminosità molto lieve
+            brightnessFilter.setValue(1.0, forKey: kCIInputSaturationKey)
+            if let output = brightnessFilter.outputImage {
+                processedImage = output
+            }
+        }
+
+        return renderFinalImage(from: processedImage, with: originalImage)
+    }
+    
+    // Funzione helper per regolare i colori (ispirata a Portra)
+    private func adjustEktarColors(_ image: CIImage) -> CIImage {
+        var adjustedImage = image
+        if let contrastFilter = CIFilter(name: "CIColorControls") {
+            contrastFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
+            contrastFilter.setValue(0.97, forKey: kCIInputContrastKey)
+            contrastFilter.setValue(0.02, forKey: kCIInputBrightnessKey)
+            contrastFilter.setValue(1.02, forKey: kCIInputSaturationKey)
+            if let output = contrastFilter.outputImage {
+                adjustedImage = output
+            }
+        }
+        return adjustedImage
+    }
+    
+    // Funzione helper per verificare se l'immagine è tutta bianca o nera
+    private func isImageAllWhiteOrBlack(_ image: CIImage) -> Bool {
+        let ciContext = CIContext(options: nil)
+        let sampleSize = CGSize(width: 10, height: 10)
+        let scaleX = sampleSize.width / image.extent.width
+        let scaleY = sampleSize.height / image.extent.height
+        let scaledImage = image.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+        
+        guard let cgImage = ciContext.createCGImage(scaledImage, from: scaledImage.extent),
+              let dataProvider = cgImage.dataProvider,
+              let pixelData = dataProvider.data,
+              let data = CFDataGetBytePtr(pixelData) else {
+            return false
+        }
+        
+        let bytesPerPixel = cgImage.bitsPerPixel / 8
+        var totalWhitePixels = 0
+        var totalDarkPixels = 0
+        let pixelCount = Int(sampleSize.width * sampleSize.height)
+        
+        for y in 0..<Int(sampleSize.height) {
+            for x in 0..<Int(sampleSize.width) {
+                let pixelInfo = ((Int(sampleSize.width) * y) + x) * bytesPerPixel
+                let r = data[pixelInfo]
+                let g = data[pixelInfo + 1]
+                let b = data[pixelInfo + 2]
+                if r > 230 && g > 230 && b > 230 { totalWhitePixels += 1 }
+                if r < 25 && g < 25 && b < 25 { totalDarkPixels += 1 }
+            }
+        }
+        let whitePercentage = Double(totalWhitePixels) / Double(pixelCount)
+        let blackPercentage = Double(totalDarkPixels) / Double(pixelCount)
+        return whitePercentage > 0.85 || blackPercentage > 0.85
+    }
+    
+    // MARK: - Helper Methods
     
     // Helper method to apply the filter with a specific cube dimension
     private func applyEktarWithCubeDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage, originalSize: CGSize) -> UIImage? {
@@ -252,40 +352,34 @@ class KodakEktarFilter {
             return nil
         }
         
-        // Create a random noise generator
-        guard let noiseFilter = CIFilter(name: "CIRandomGenerator") else {
+        // Crea un generatore di rumore
+        guard let noiseFilter = CIFilter(name: "CIRandomGenerator"),
+              let noiseImage = noiseFilter.outputImage else {
             return nil
         }
         
-        guard let noiseImage = noiseFilter.outputImage else {
-            return nil
-        }
-        
-        // Scale and crop the noise to match the target image
-        // Ektar has finer grain than some other films
-        let noiseScale = 2.0 // Higher value for finer grain (was 1.8)
+        // Aumenta ulteriormente la scala del rumore per evidenziare la grana
+        let noiseScale = 5.0 // Aumentato da 4.0 a 5.0
         let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
         let croppedNoise = scaledNoise.cropped(to: ciImage.extent)
         
-        // Convert the noise to grayscale with low-contrast to minimize halo effects
+        // Converte il rumore in scala di grigi con contrasto ancora maggiore
         guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
             return nil
         }
-        
         grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey) // Desaturate completely
-        grayNoiseFilter.setValue(1.1, forKey: kCIInputContrastKey) // Decreased contrast (was 1.3)
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputBrightnessKey) // Neutral brightness
+        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
+        grayNoiseFilter.setValue(2.0, forKey: kCIInputContrastKey) // Aumentato da 1.5 a 2.0
+        grayNoiseFilter.setValue(0.0, forKey: kCIInputBrightnessKey)
         
         guard let grayNoise = grayNoiseFilter.outputImage else {
             return nil
         }
         
-        // Adjust grain opacity based on amount (0-1)
-        // Make Ektar grain even more subtle to reduce haloing
-        let grainAmount = max(0.0, min(1.0, CGFloat(amount) / 8.0)) // Much more subtle (1/8 of input value)
+        // Usa direttamente il valore di amount per il grainAmount
+        let grainAmount = max(0.0, min(1.0, CGFloat(amount)))
         
-        // Apply an alpha to the grain
+        // Applica filtro alfa
         guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
             return nil
         }
@@ -300,8 +394,8 @@ class KodakEktarFilter {
             return nil
         }
         
-        // Use overlay blend mode instead of soft light for better results
-        guard let blendFilter = CIFilter(name: "CIOverlayBlendMode") else {
+        // Usa Multiply per fondere la grana con l'immagine originale
+        guard let blendFilter = CIFilter(name: "CIMultiplyBlendMode") else {
             return nil
         }
         
@@ -312,7 +406,6 @@ class KodakEktarFilter {
             return nil
         }
         
-        // Render the final image with improved settings
         let context = CIContext(options: [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .highQualityDownsample: true
