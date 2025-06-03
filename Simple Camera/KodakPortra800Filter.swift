@@ -130,32 +130,33 @@ class KodakPortra800Filter {
     
     func applyKodakPortra800(to image: UIImage) -> UIImage? {
         return autoreleasepool { () -> UIImage? in
-            guard let ciImage = CIImage(image: image) else {
-                print("❌ Cannot apply KodakPortra800 filter, invalid input image")
+            guard let cgImage = image.cgImage else {
+                print("❌ Cannot apply KodakPortra800 filter, invalid cgImage in input image")
                 return nil
             }
-            
-            // CORREZIONE: Usa sempre l'immagine originale senza ridimensionamenti
+            // Applica orientamento corretto come Gold/Portra400
+            let ciImage = CIImage(cgImage: cgImage).oriented(forExifOrientation: Int32(image.imageOrientation.rawValue))
+
             let processImage = ciImage
-            
+
             if !isCUBEFileAvailable {
                 print("⚠️ CUBE file not available, using fallback filter")
                 return applyPortraFallbackFilter(to: processImage, originalImage: image)
             }
-            
+
             print("📸 Applying KodakPortra800 filter from CUBE file...")
-            
+
             let safeDimension = 16
             if let result = applyPortraWithCubeDimension(safeDimension, to: processImage, originalImage: image) {
                 return result
             }
-            
+
             print("⚠️ CUBE filter failed, using fallback portra simulation...")
             if let result = applyPortraFallbackFilter(to: processImage, originalImage: image) {
                 print("✅ Fallback KodakPortra800 filter applied successfully")
                 return result
             }
-            
+
             print("❌ All attempts to apply KodakPortra800 filter failed")
             return nil
         }
@@ -317,7 +318,6 @@ class KodakPortra800Filter {
     }
     
     private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
-        // SICUREZZA: Usa autoreleasepool e protezioni contro crash
         return autoreleasepool { () -> CIImage in
             // SICUREZZA: Verifica che amount sia in un range sicuro
             let safeAmount = max(0, min(amount, 50)) // Limita a 50 per sicurezza
@@ -326,11 +326,13 @@ class KodakPortra800Filter {
                 return image
             }
             
-            let noiseScale: CGFloat = 1.2
-            let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
+            // Rimuovo il ridimensionamento del noise per mantenere l'immagine originale in formato
+            // let noiseScale: CGFloat = 1.2
+            // let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
+            // Uso direttamente 'noise' al posto di 'scaledNoise'
             
             guard let grayNoiseFilter = CIFilter(name: "CIColorControls", parameters: [
-                kCIInputImageKey: scaledNoise,
+                kCIInputImageKey: noise,
                 kCIInputSaturationKey: 0,
                 kCIInputContrastKey: 1.5,
                 kCIInputBrightnessKey: 0
@@ -338,8 +340,7 @@ class KodakPortra800Filter {
                 return image
             }
             
-            // SICUREZZA: Calcola l'intensità della grana con limiti sicuri
-            let grainAmount = min(max(CGFloat(safeAmount) / 100.0, 0), 0.5) // Ridotto da 0.7 a 0.5
+            let grainAmount = min(max(CGFloat(safeAmount) / 100.0, 0), 0.5)
             
             guard let alphaGrain = CIFilter(name: "CIColorMatrix", parameters: [
                 kCIInputImageKey: grayNoiseFilter,
@@ -360,61 +361,20 @@ class KodakPortra800Filter {
     }
     
     private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
-        let renderingOptions: [CIContextOption: Any] = [
-            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            .highQualityDownsample: true,
-            .cacheIntermediates: false,
-            .allowLowPower: false
-        ]
+        let context = CIContext(options: nil)
         
-        // CORREZIONE: Usa le dimensioni originali dell'immagine invece di ciImage.extent
-        let originalSize = originalImage.size
-        let scale = originalImage.scale
-        let targetRect = CGRect(
-            x: 0, 
-            y: 0, 
-            width: originalSize.width * scale, 
-            height: originalSize.height * scale
-        )
+        // Target extent basato sull'immagine originale (pixel size)
+        let targetExtent = CGRect(origin: .zero, size: CGSize(width: originalImage.size.width * originalImage.scale,
+                                                              height: originalImage.size.height * originalImage.scale))
         
-        print("🔍 Rendering KodakPortra800 - Original size: \(originalSize), Target rect: \(targetRect)")
+        // Allinea orientamento originale
+        let finalImage = ciImage
+            .cropped(to: ciImage.extent) // sicurezza: evita eventuali artefatti fuori extent
+            .oriented(forExifOrientation: Int32(originalImage.imageOrientation.rawValue))
         
-        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
-            print("✅ KodakPortra800 filter successfully applied (hardware rendering)")
-            // CORREZIONE: Crea l'immagine finale con le dimensioni originali
-            let finalImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
-            print("✅ Final image size: \(finalImage.size)")
-            return finalImage
-        }
+        guard let cgImage = context.createCGImage(finalImage, from: finalImage.extent) else { return nil }
         
-        print("⚠️ Hardware rendering failed, trying software renderer...")
-        var softwareOptions = renderingOptions
-        softwareOptions[.useSoftwareRenderer] = true
-        
-        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
-            print("✅ KodakPortra800 filter successfully applied (software rendering)")
-            // CORREZIONE: Crea l'immagine finale con le dimensioni originali
-            let finalImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
-            print("✅ Final image size: \(finalImage.size)")
-            return finalImage
-        }
-        
-        print("❌ Both hardware and software rendering failed")
-        return nil
-    }
-    
-    // CORREZIONE: Rimuovi il metodo preserveOriginalImageProperties che causava problemi
-    // Il rendering ora mantiene già le dimensioni corrette
-
-    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
-        let context = CIContext(options: options)
-        
-        do {
-            return context.createCGImage(ciImage, from: rect)
-        } catch {
-            print("⚠️ Error creating CGImage: \(error)")
-            return nil
-        }
+        // CORREZIONE: preserva orientamento e scala come KodakGold/Portra400
+        return UIImage(cgImage: cgImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
     }
 }
