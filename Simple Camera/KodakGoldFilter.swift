@@ -105,16 +105,9 @@ class KodakGoldFilter {
             return nil
         }
         
-        let resultImage = UIImage(cgImage: resultCGImage)
+        let resultImage = UIImage(cgImage: resultCGImage, scale: image.scale, orientation: image.imageOrientation)
         print("✅ Filtro KodakGold200 applicato con successo")
-        
-        // CORREZIONE: Ruota l'immagine di 90° in senso orario per correggere la rotazione di 90° anticlockwise
-        guard let rotatedImage = resultImage.rotated(by: .pi/2) else {
-            print("❌ Rotazione dell'immagine fallita, restituisco l'immagine originale filtrata")
-            return resultImage
-        }
-        print("✅ Rotazione di 90° applicata correttamente")
-        return rotatedImage
+        return resultImage
     }
     
     // Parse the CUBE file format
