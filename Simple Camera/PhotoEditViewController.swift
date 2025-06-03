@@ -570,11 +570,19 @@ class PhotoEditViewController: UIViewController {
     private func showToast(message: String) {
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         present(alert, animated: true)
+        
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             alert.dismiss(animated: true)
         }
     }
-    
+
+    // CORREZIONE: Metodo per aggiornare la selezione filtri nel FiltersBarManager
+    private func updateFilterSelection(_ index: Int) {
+        selectedFilterIndex = index
+        // Il FiltersBarManager gestisce automaticamente l'aggiornamento UI tramite il binding
+        print("✅ Filtro selezionato aggiornato all'indice: \(index)")
+    }
+
     private func hideFiltersLoadingIndicator() {
         filtersLoadingIndicator?.removeFromSuperview()
         filtersLoadingIndicator = nil
@@ -763,11 +771,11 @@ class PhotoEditViewController: UIViewController {
                             }
                         case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
                             result = autoreleasepool { 
-                                KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage) 
+                                self.applyKodakPortra800ForPhotoEdit(to: self.originalImage)
                             }
                         case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
                             result = autoreleasepool { 
-                                CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage) 
+                                self.applyCineStill800TForPhotoEdit(to: self.originalImage)
                             }
                         case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
                             // SICUREZZA: Protezione speciale per Ilford HP5 che causa crash
@@ -781,7 +789,7 @@ class PhotoEditViewController: UIViewController {
                             }
                         case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
                             result = autoreleasepool { 
-                                FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage) 
+                                self.applyFujiVelviaForPhotoEdit(to: self.originalImage)
                             }
                         default:
                             print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
@@ -801,11 +809,10 @@ class PhotoEditViewController: UIViewController {
                     
                     autoreleasepool {
                         if let result = filteredImage {
-                            // CORREZIONE: Usa il nuovo metodo che forza le dimensioni originali
-                            let correctedImage = self.preserveOriginalImageProperties(result)
-                            self.filteredImage = correctedImage
-                            self.currentImage = correctedImage
-                            self.imageView.image = correctedImage
+                            // CORREZIONE: Non usare preserveOriginalImageProperties per i tre filtri problematici
+                            self.filteredImage = result
+                            self.currentImage = result
+                            self.imageView.image = result
                             
                             // CORREZIONE CRITICA: Ripristina esattamente il frame salvato
                             self.imageView.frame = currentFrame
@@ -813,7 +820,7 @@ class PhotoEditViewController: UIViewController {
                             
                             // DEBUG: Verifica che l'immagine sia delle dimensioni corrette
                             print("🔍 DEBUG finale:")
-                            print("   📐 Dimensioni immagine finale: \(correctedImage.size)")
+                            print("   📐 Dimensioni immagine finale: \(result.size)")
                             print("   📐 Frame ImageView finale: \(self.imageView.frame)")
                         } else {
                             // Se il filtro non è disponibile, ripristina l'originale
@@ -832,102 +839,361 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    // CORREZIONE CRITICA: Preserva orientamento senza normalizzazione che causa problemi
-    private func preserveOriginalImageProperties(_ filteredImage: UIImage) -> UIImage {
-        print("🔍 DEBUG preserveOriginalImageProperties:")
-        print("   📐 Dimensioni filtrate: \(filteredImage.size)")
-        print("   🔄 Orientamento filtrato: \(filteredImage.imageOrientation.rawValue)")
-        print("   📐 Dimensioni originali: \(originalImage.size)")
-        print("   🔄 Orientamento originale: \(originalImage.imageOrientation.rawValue)")
+    // CORREZIONE: Versioni complete per PhotoEditViewController con dimensioni originali mantenute
+    private func applyKodakPortra800ForPhotoEdit(to image: UIImage) -> UIImage? {
+        print("🎞️ Applicando KodakPortra800 versione completa...")
         
-        // CORREZIONE: Non normalizzare - forza direttamente l'orientamento e dimensioni originali
-        guard let cgImage = filteredImage.cgImage else {
-            return filteredImage
-        }
+        guard let ciImage = CIImage(image: image) else { return nil }
         
-        // PASSO 1: Forza le dimensioni originali se necessario
-        let targetSize = originalImage.size
-        let currentSize = filteredImage.size
+        var processedImage = ciImage
         
-        var finalCGImage = cgImage
-        
-        // Se le dimensioni sono diverse, ridimensiona
-        if targetSize != currentSize {
-            print("⚠️ Ridimensionamento necessario da \(currentSize) a \(targetSize)")
+        // Usa direttamente il filtro CUBE se disponibile
+        if KodakPortra800Filter.shared.isCUBEFileAvailable,
+           let cubeData = KodakPortra800Filter.shared.colorCube?.value(forKey: "inputCubeData") as? Data {
             
-            let renderer = UIGraphicsImageRenderer(size: targetSize)
-            let resizedImage = renderer.image { context in
-                // IMPORTANTE: Usa l'immagine filtrata con orientamento .up per evitare rotazioni
-                UIImage(cgImage: cgImage, scale: filteredImage.scale, orientation: .up).draw(in: CGRect(origin: .zero, size: targetSize))
+            guard let filter = CIFilter(name: "CIColorCube") else {
+                return applyPortraFallbackForPhotoEdit(to: ciImage, originalImage: image)
             }
             
-            if let newCGImage = resizedImage.cgImage {
-                finalCGImage = newCGImage
+            let dimension = 16
+            filter.setValue(dimension, forKey: "inputCubeDimension")
+            filter.setValue(cubeData, forKey: "inputCubeData")
+            filter.setValue(ciImage, forKey: kCIInputImageKey)
+            
+            guard let outputCIImage = filter.outputImage else {
+                return applyPortraFallbackForPhotoEdit(to: ciImage, originalImage: image)
             }
+            
+            processedImage = outputCIImage
+        } else {
+            print("⚠️ KodakPortra800: CUBE non disponibile, uso fallback")
+            return applyPortraFallbackForPhotoEdit(to: ciImage, originalImage: image)
         }
         
-        // PASSO 2: Crea l'immagine finale con orientamento originale
-        let finalImage = UIImage(
-            cgImage: finalCGImage,
-            scale: originalImage.scale,
-            orientation: originalImage.imageOrientation // Mantieni orientamento originale
+        // Applica regolazioni colore come nell'originale
+        let contrastFilter = CIFilter(name: "CIColorControls")!
+        contrastFilter.setValue(processedImage, forKey: kCIInputImageKey)
+        contrastFilter.setValue(0.92, forKey: kCIInputContrastKey)
+        contrastFilter.setValue(0.02, forKey: kCIInputBrightnessKey)
+        contrastFilter.setValue(1.05, forKey: kCIInputSaturationKey)
+        
+        if let output = contrastFilter.outputImage {
+            processedImage = output
+        }
+        
+        // Applica grana come nell'originale
+        processedImage = applyGrainToCIImageForPhotoEdit(processedImage, amount: 25)
+        
+        // CORREZIONE: Usa le dimensioni originali dell'immagine invece di processedImage.extent
+        let context = CIContext(options: [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true
+        ])
+        
+        // IMPORTANTE: Calcola il rect basato sulle dimensioni originali dell'immagine
+        let originalSize = image.size
+        let scale = image.scale
+        let targetRect = CGRect(
+            x: 0,
+            y: 0,
+            width: originalSize.width * scale,
+            height: originalSize.height * scale
         )
         
-        print("✅ Immagine finale - Size: \(finalImage.size), Orientamento: \(finalImage.imageOrientation.rawValue)")
-        return finalImage
+        print("🔍 Rendering KodakPortra800 - Original size: \(originalSize), Target rect: \(targetRect)")
+        
+        guard let cgImage = context.createCGImage(processedImage, from: targetRect) else { return nil }
+        
+        let result = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+        print("✅ KodakPortra800: Filtro completo applicato con successo - Final size: \(result.size)")
+        return result
     }
     
-    // AGGIUNGO: Metodo mancante updateFilterSelection
-    private func updateFilterSelection(_ index: Int) {
-        print("🔄 Aggiornamento della selezione del filtro all'indice: \(index)")
-        selectedFilterIndex = index
+    private func applyCineStill800TForPhotoEdit(to image: UIImage) -> UIImage? {
+        print("🎞️ Applicando CineStill800T versione completa...")
         
-        // Non necessiamo aggiornare manualmente la vista - FiltersBarManager gestisce automaticamente
-        // l'aggiornamento del selectedIndex binding
+        guard let ciImage = CIImage(image: image),
+              CineStill800TFilter.shared.isCUBEFileAvailable,
+              let cubeFilter = CineStill800TFilter.shared.cubeFilter else {
+            print("❌ CineStill800T: CUBE non disponibile")
+            return nil
+        }
+        
+        // Applica preprocessing come nell'originale
+        let linear = ciImage.applyingFilter("CIGammaAdjust", parameters: ["inputPower": 2.2])
+        cubeFilter.setValue(linear, forKey: kCIInputImageKey)
+        
+        guard let cubed = cubeFilter.outputImage else { return nil }
+        
+        // Applica postprocessing come nell'originale
+        let gammaEncoded = cubed.applyingFilter("CIGammaAdjust", parameters: ["inputPower": 1/2.2])
+        let faded = gammaEncoded.applyingFilter("CIColorControls", parameters: [
+            kCIInputContrastKey: 0.9,
+            kCIInputBrightnessKey: 0.01
+        ])
+        
+        // Green tint for CineStill800T
+        let greenTint = faded.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 1.00, y: 0.00, z: 0.00, w: 0),
+            "inputGVector": CIVector(x: 0.00, y: 1.05, z: 0.00, w: 0),
+            "inputBVector": CIVector(x: 0.00, y: 0.00, z: 1.00, w: 0),
+            "inputAVector": CIVector(x: 0.00, y: 0.00, z: 0.00, w: 1)
+        ])
+        
+        // Applica grana come nell'originale
+        let grainedImage = applyGrainToCIImageForPhotoEdit(greenTint, amount: 18)
+        
+        // CORREZIONE: Usa le dimensioni originali dell'immagine invece di grainedImage.extent
+        let context = CIContext(options: [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true
+        ])
+        
+        // IMPORTANTE: Calcola il rect basato sulle dimensioni originali dell'immagine
+        let originalSize = image.size
+        let scale = image.scale
+        let targetRect = CGRect(
+            x: 0,
+            y: 0,
+            width: originalSize.width * scale,
+            height: originalSize.height * scale
+        )
+        
+        print("🔍 Rendering CineStill800T - Original size: \(originalSize), Target rect: \(targetRect)")
+        
+        guard let cgImage = context.createCGImage(grainedImage, from: targetRect) else { return nil }
+        
+        let result = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+        print("✅ CineStill800T: Filtro completo applicato con successo - Final size: \(result.size)")
+        return result
     }
     
-    // AGGIUNGO: Metodo mancante showFilterApplicationIndicator
-    private func showFilterApplicationIndicator() -> UIView {
-        // Container con frame predefinito per velocità
-        let containerView = UIView(frame: self.view.bounds)
-        containerView.backgroundColor = UIColor.black.withAlphaComponent(0.6)
-        containerView.tag = 999
+    private func applyFujiVelviaForPhotoEdit(to image: UIImage) -> UIImage? {
+        print("🎞️ Applicando FujiVelvia versione completa...")
         
-        // Dimensioni fisse pre-calcolate
-        let contentWidth: CGFloat = 220
-        let contentHeight: CGFloat = 100
-        let contentX = (view.bounds.width - contentWidth) / 2
-        let contentY = (view.bounds.height - contentHeight) / 2
+        guard let ciImage = CIImage(image: image) else { return nil }
         
-        // Contenuto con frame fisso
-        let contentView = UIView(frame: CGRect(x: contentX, y: contentY, width: contentWidth, height: contentHeight))
-        contentView.backgroundColor = MOYAColors.texture
-        contentView.layer.cornerRadius = 20
+        var processedImage = ciImage
         
-        // Activity indicator con frame fisso
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        activityIndicator.color = MOYAColors.uiElements
-        activityIndicator.frame = CGRect(x: 90, y: 20, width: 40, height: 40)
-        activityIndicator.startAnimating()
+        // Usa direttamente il filtro CUBE se disponibile
+        if FujiVelviaFilter.shared.isCUBEFileAvailable,
+           let cubeData = FujiVelviaFilter.shared.colorCube?.value(forKey: "inputCubeData") as? Data {
+            
+            guard let filter = CIFilter(name: "CIColorCube") else {
+                return applyVelviaFallbackForPhotoEdit(to: ciImage, originalImage: image)
+            }
+            
+            let dimension = 16
+            filter.setValue(dimension, forKey: "inputCubeDimension")
+            filter.setValue(cubeData, forKey: "inputCubeData")
+            filter.setValue(ciImage, forKey: kCIInputImageKey)
+            
+            guard let outputCIImage = filter.outputImage else {
+                return applyVelviaFallbackForPhotoEdit(to: ciImage, originalImage: image)
+            }
+            
+            processedImage = outputCIImage
+        } else {
+            print("⚠️ FujiVelvia: CUBE non disponibile, uso fallback")
+            return applyVelviaFallbackForPhotoEdit(to: ciImage, originalImage: image)
+        }
         
-        // Label con frame fisso
-        let loadingLabel = UILabel(frame: CGRect(x: 12, y: 68, width: 196, height: 20))
-        loadingLabel.text = "Applicazione filtro..."
-        loadingLabel.textColor = MOYAColors.uiElements
-        loadingLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        loadingLabel.textAlignment = .center
+        // Applica regolazioni colore come nell'originale
+        let colorControls = CIFilter(name: "CIColorControls")!
+        colorControls.setValue(processedImage, forKey: kCIInputImageKey)
+        colorControls.setValue(1.02, forKey: kCIInputContrastKey)
+        colorControls.setValue(0.005, forKey: kCIInputBrightnessKey)
+        colorControls.setValue(1.08, forKey: kCIInputSaturationKey)
         
-        // Assemblaggio immediato
-        contentView.addSubview(activityIndicator)
-        contentView.addSubview(loadingLabel)
-        containerView.addSubview(contentView)
+        if let output = colorControls.outputImage {
+            processedImage = output
+        }
         
-        // Aggiungi IMMEDIATAMENTE alla view
-        self.view.addSubview(containerView)
+        // Applica grana come nell'originale
+        processedImage = applyGrainToCIImageForPhotoEdit(processedImage, amount: 20)
         
-        return containerView
+        // CORREZIONE: Usa le dimensioni originali dell'immagine invece di processedImage.extent
+        let context = CIContext(options: [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true
+        ])
+        
+        // IMPORTANTE: Calcola il rect basato sulle dimensioni originali dell'immagine
+        let originalSize = image.size
+        let scale = image.scale
+        let targetRect = CGRect(
+            x: 0,
+            y: 0,
+            width: originalSize.width * scale,
+            height: originalSize.height * scale
+        )
+        
+        print("🔍 Rendering FujiVelvia - Original size: \(originalSize), Target rect: \(targetRect)")
+        
+        guard let cgImage = context.createCGImage(processedImage, from: targetRect) else { return nil }
+        
+        let result = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+        print("✅ FujiVelvia: Filtro completo applicato con successo - Final size: \(result.size)")
+        return result
+    }
+    
+    // Helper methods per fallback e grana - CORREZIONE: Anche questi usano dimensioni originali
+    private func applyPortraFallbackForPhotoEdit(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
+        var processedImage = ciImage
+        
+        if let colorControls = CIFilter(name: "CIColorControls") {
+            colorControls.setValue(processedImage, forKey: kCIInputImageKey)
+            colorControls.setValue(1.1, forKey: kCIInputSaturationKey)
+            colorControls.setValue(0.92, forKey: kCIInputContrastKey)
+            colorControls.setValue(0.04, forKey: kCIInputBrightnessKey)
+            if let output = colorControls.outputImage {
+                processedImage = output
+            }
+        }
+        
+        let grainedImage = applyGrainToCIImageForPhotoEdit(processedImage, amount: 25)
+        
+        let context = CIContext(options: [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+        ])
+        
+        // IMPORTANTE: Usa dimensioni originali anche per fallback
+        let originalSize = originalImage.size
+        let scale = originalImage.scale
+        let targetRect = CGRect(
+            x: 0,
+            y: 0,
+            width: originalSize.width * scale,
+            height: originalSize.height * scale
+        )
+        
+        guard let cgImage = context.createCGImage(grainedImage, from: targetRect) else { return nil }
+        return UIImage(cgImage: cgImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+    }
+    
+    private func applyVelviaFallbackForPhotoEdit(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
+        var processedImage = ciImage
+        
+        if let colorControls = CIFilter(name: "CIColorControls") {
+            colorControls.setValue(processedImage, forKey: kCIInputImageKey)
+            colorControls.setValue(1.25, forKey: kCIInputSaturationKey)
+            colorControls.setValue(1.08, forKey: kCIInputContrastKey)
+            colorControls.setValue(0.02, forKey: kCIInputBrightnessKey)
+            if let output = colorControls.outputImage {
+                processedImage = output
+            }
+        }
+        
+        let grainedImage = applyGrainToCIImageForPhotoEdit(processedImage, amount: 20)
+        
+        let context = CIContext(options: [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+        ])
+        
+        // IMPORTANTE: Usa dimensioni originali anche per fallback
+        let originalSize = originalImage.size
+        let scale = originalImage.scale
+        let targetRect = CGRect(
+            x: 0,
+            y: 0,
+            width: originalSize.width * scale,
+            height: originalSize.height * scale
+        )
+        
+        guard let cgImage = context.createCGImage(grainedImage, from: targetRect) else { return nil }
+        return UIImage(cgImage: cgImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+    }
+    
+    private func applyGrainToCIImageForPhotoEdit(_ image: CIImage, amount: Float) -> CIImage {
+        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: image.extent) else {
+            return image
+        }
+        
+        let noiseScale: CGFloat = 1.2
+        let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
+        
+        guard let grayNoiseFilter = CIFilter(name: "CIColorControls", parameters: [
+            kCIInputImageKey: scaledNoise,
+            kCIInputSaturationKey: 0,
+            kCIInputContrastKey: 1.5,
+            kCIInputBrightnessKey: 0
+        ])?.outputImage else {
+            return image
+        }
+        
+        let grainAmount = min(max(CGFloat(amount) / 100.0, 0), 0.5)
+        
+        guard let alphaGrain = CIFilter(name: "CIColorMatrix", parameters: [
+            kCIInputImageKey: grayNoiseFilter,
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAmount)
+        ])?.outputImage else {
+            return image
+        }
+        
+        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode", parameters: [
+            kCIInputImageKey: alphaGrain,
+            kCIInputBackgroundImageKey: image
+        ])?.outputImage else {
+            return image
+        }
+        
+        return blendFilter
     }
 
+    // MARK: - UI Helper Methods
+    private func showFilterApplicationIndicator() -> UIView {
+        let loadingView = UIView(frame: view.bounds)
+        loadingView.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        loadingView.alpha = 1.0 // Assicurati che sia completamente visibile
+        
+        let containerView = UIView()
+        containerView.backgroundColor = UIColor.darkGray.withAlphaComponent(0.9)
+        containerView.layer.cornerRadius = 20
+        containerView.translatesAutoresizingMaskIntoConstraints = false
+        
+        let activityIndicator = UIActivityIndicatorView(style: .large)
+        activityIndicator.color = .white
+        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
+        activityIndicator.startAnimating()
+        
+        let label = UILabel()
+        label.text = "Applicando filtro..."
+        label.textColor = .white
+        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        
+        containerView.addSubview(activityIndicator)
+        containerView.addSubview(label)
+        loadingView.addSubview(containerView)
+        
+        // IMPORTANTE: Aggiungi sopra tutti gli altri elementi
+        view.addSubview(loadingView)
+        view.bringSubviewToFront(loadingView)
+        
+        NSLayoutConstraint.activate([
+            containerView.centerXAnchor.constraint(equalTo: loadingView.centerXAnchor),
+            containerView.centerYAnchor.constraint(equalTo: loadingView.centerYAnchor),
+            containerView.widthAnchor.constraint(equalToConstant: 200),
+            containerView.heightAnchor.constraint(equalToConstant: 100),
+            
+            activityIndicator.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
+            activityIndicator.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 20),
+            
+            label.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
+            label.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -15),
+            label.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 10),
+            label.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -10)
+        ])
+        
+        print("🔄 Loading indicator mostrato")
+        return loadingView
+    }
 }
 
 // MARK: - UIScrollViewDelegate

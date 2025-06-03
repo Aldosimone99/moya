@@ -368,14 +368,24 @@ class KodakPortra800Filter {
             .allowLowPower: false
         ]
         
-        // CORREZIONE: Usa sempre ciImage.extent come IlfordHP5Filter
-        let targetRect = ciImage.extent
+        // CORREZIONE: Usa le dimensioni originali dell'immagine invece di ciImage.extent
+        let originalSize = originalImage.size
+        let scale = originalImage.scale
+        let targetRect = CGRect(
+            x: 0, 
+            y: 0, 
+            width: originalSize.width * scale, 
+            height: originalSize.height * scale
+        )
+        
+        print("🔍 Rendering KodakPortra800 - Original size: \(originalSize), Target rect: \(targetRect)")
         
         if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
             print("✅ KodakPortra800 filter successfully applied (hardware rendering)")
-            // CORREZIONE: Applica la normalizzazione dell'orientamento
-            let tempImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: .up)
-            return preserveOriginalImageProperties(tempImage, originalImage: originalImage)
+            // CORREZIONE: Crea l'immagine finale con le dimensioni originali
+            let finalImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+            print("✅ Final image size: \(finalImage.size)")
+            return finalImage
         }
         
         print("⚠️ Hardware rendering failed, trying software renderer...")
@@ -384,50 +394,19 @@ class KodakPortra800Filter {
         
         if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
             print("✅ KodakPortra800 filter successfully applied (software rendering)")
-            // CORREZIONE: Applica la normalizzazione dell'orientamento
-            let tempImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: .up)
-            return preserveOriginalImageProperties(tempImage, originalImage: originalImage)
+            // CORREZIONE: Crea l'immagine finale con le dimensioni originali
+            let finalImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+            print("✅ Final image size: \(finalImage.size)")
+            return finalImage
         }
         
         print("❌ Both hardware and software rendering failed")
         return nil
     }
     
-    // CORREZIONE: Metodo semplificato identico a PhotoEditViewController
-    private func preserveOriginalImageProperties(_ filteredImage: UIImage, originalImage: UIImage) -> UIImage {
-        guard let cgImage = filteredImage.cgImage else {
-            return filteredImage
-        }
-        
-        // PASSO 1: Forza le dimensioni originali se necessario
-        let targetSize = originalImage.size
-        let currentSize = filteredImage.size
-        
-        var finalCGImage = cgImage
-        
-        // Se le dimensioni sono diverse, ridimensiona
-        if targetSize != currentSize {
-            let renderer = UIGraphicsImageRenderer(size: targetSize)
-            let resizedImage = renderer.image { context in
-                // IMPORTANTE: Usa l'immagine filtrata con orientamento .up per evitare rotazioni
-                UIImage(cgImage: cgImage, scale: filteredImage.scale, orientation: .up).draw(in: CGRect(origin: .zero, size: targetSize))
-            }
-            
-            if let newCGImage = resizedImage.cgImage {
-                finalCGImage = newCGImage
-            }
-        }
-        
-        // PASSO 2: Crea l'immagine finale con orientamento originale
-        let finalImage = UIImage(
-            cgImage: finalCGImage,
-            scale: originalImage.scale,
-            orientation: originalImage.imageOrientation // Mantieni orientamento originale
-        )
-        
-        return finalImage
-    }
-    
+    // CORREZIONE: Rimuovi il metodo preserveOriginalImageProperties che causava problemi
+    // Il rendering ora mantiene già le dimensioni corrette
+
     private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
         let context = CIContext(options: options)
         
