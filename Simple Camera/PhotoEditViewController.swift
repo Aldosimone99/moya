@@ -201,6 +201,17 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        
+        // NUOVO: Reset completo dello zoom quando la vista sta per scomparire
+        if scrollView != nil && scrollView.zoomScale != minimumZoomScale {
+            scrollView.setZoomScale(minimumZoomScale, animated: false)
+            scrollView.contentOffset = .zero
+            print("🔄 Zoom resetato prima di uscire dalla vista")
+        }
+    }
+    
     // MARK: - Missing Methods
     
     private func checkForSavedEdits() {
@@ -304,8 +315,8 @@ class PhotoEditViewController: UIViewController {
     // MARK: - UI Setup
     
     private func setupUI() {
-        // Configura lo sfondo
-        view.backgroundColor = MOYAColors.background
+        // CORREZIONE: Usa lo stesso sfondo nero OLED di CameraViewController
+        view.backgroundColor = UIColor.black
         
         // Configura lo ScrollView e ImageView con zoom
         setupScrollViewForZoom()
@@ -334,16 +345,19 @@ class PhotoEditViewController: UIViewController {
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.clipsToBounds = true
-        scrollView.backgroundColor = MOYAColors.background
+        // CORREZIONE: Usa lo stesso sfondo nero OLED di CameraViewController
+        scrollView.backgroundColor = UIColor.black
         scrollView.zoomScale = minimumZoomScale
         scrollView.bouncesZoom = false
         scrollView.alwaysBounceVertical = false
         scrollView.alwaysBounceHorizontal = false
+        // NUOVO: Limita il movimento per tenere l'immagine nella zona preview
+        scrollView.bounces = false
         view.addSubview(scrollView)
         
         // CORREZIONE: Crea ImageView con dimensioni fisse basate sullo scrollView
         imageView = UIImageView(image: currentImage)
-        imageView.contentMode = .scaleAspectFill
+        imageView.contentMode = .scaleAspectFit // CAMBIATO: da scaleAspectFill a scaleAspectFit per evitare overflow
         imageView.clipsToBounds = true
         imageView.isUserInteractionEnabled = true
         imageView.layer.minificationFilter = .trilinear
@@ -351,10 +365,11 @@ class PhotoEditViewController: UIViewController {
         
         scrollView.addSubview(imageView)
         
-        // ScrollView deve riempire tutto lo spazio disponibile
+        // CORREZIONE: Posiziona la preview MOLTO più in alto, quasi al limite della safe area
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 60),
+            // MODIFICATO: Preview vicinissima al limite superiore
+            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -150)
@@ -368,42 +383,47 @@ class PhotoEditViewController: UIViewController {
         imageView.addGestureRecognizer(doubleTapGesture)
     }
     
-    // NUOVO: Metodo per setup iniziale del frame che non cambia più
+    // CORREZIONE: Adatta le dimensioni per la posizione al limite superiore con bordi smussati e zoom limitato
     private func setupInitialImageFrame() {
-        // Aspetta che scrollView abbia le dimensioni corrette
-        DispatchQueue.main.async { [weak self] in
+        // Increase delay to ensure imageView has the proper image and layout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self = self, let currentImg = self.imageView.image else { return }
             
-            let scrollViewBounds = self.scrollView.bounds
-            let imgSize = currentImg.size
-            let aspectRatio = imgSize.width / imgSize.height
-            let scrollViewAspectRatio = scrollViewBounds.width / scrollViewBounds.height
+            // Calcola il rapporto d'aspetto originale
+            let imageSize = currentImg.size
+            let imageAspect = imageSize.width / imageSize.height
             
-            var newWidth: CGFloat
-            var newHeight: CGFloat
+            // Usa il 90% della larghezza dello schermo e un massimo del 60% dell'altezza
+            let maxPreviewWidth = self.view.bounds.width * 0.9
+            let maxPreviewHeight = self.view.bounds.height * 0.6
             
-            // Usa scaleAspectFill logic per riempire tutto lo spazio
-            if aspectRatio > scrollViewAspectRatio {
-                // L'immagine è più larga - adatta all'altezza
-                newHeight = scrollViewBounds.height
-                newWidth = newHeight * aspectRatio
+            var previewWidth: CGFloat
+            var previewHeight: CGFloat
+            if maxPreviewWidth / imageAspect <= maxPreviewHeight {
+                previewWidth = maxPreviewWidth
+                previewHeight = maxPreviewWidth / imageAspect
             } else {
-                // L'immagine è più alta - adatta alla larghezza
-                newWidth = scrollViewBounds.width
-                newHeight = newWidth / aspectRatio
+                previewHeight = maxPreviewHeight
+                previewWidth = maxPreviewHeight * imageAspect
             }
             
-            // Centra l'immagine nello scrollView
-            let x = (scrollViewBounds.width - newWidth) / 2
-            let y = (scrollViewBounds.height - newHeight) / 2
+            // Sposta la preview vicina al top (10pt dalla top safe area)
+            let previewY = self.view.safeAreaLayoutGuide.layoutFrame.minY + 10
+            let previewFrame = CGRect(
+                x: (self.view.bounds.width - previewWidth) / 2,
+                y: previewY,
+                width: previewWidth,
+                height: previewHeight
+            )
             
-            // IMPORTANTE: Salva queste dimensioni per uso futuro
-            self.imageView.frame = CGRect(x: x, y: y, width: newWidth, height: newHeight)
-            self.scrollView.contentSize = CGSize(width: newWidth, height: newHeight)
+            self.imageView.frame = previewFrame
+            self.scrollView.contentSize = previewFrame.size
             self.scrollView.contentInset = .zero
             self.scrollView.contentOffset = .zero
+            self.imageView.layer.cornerRadius = 16
+            self.imageView.clipsToBounds = true
             
-            print("🖼️ Frame ImageView setup iniziale: \(self.imageView.frame)")
+            print("🖼️ Nuovo frame preview: \(self.imageView.frame)")
         }
     }
     
@@ -415,24 +435,36 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func setupButtons() {
-        // Configura il pulsante Annulla
+        // Configura il pulsante Annulla con stile MOYA
         cancelButton = UIButton(type: .system)
         cancelButton.setTitle("Annulla", for: .normal)
         cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
-        cancelButton.setTitleColor(MOYAColors.uiElements, for: .normal)
-        cancelButton.backgroundColor = MOYAColors.texture
-        cancelButton.layer.cornerRadius = 10
+        cancelButton.setTitleColor(.white, for: .normal)
+        cancelButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        cancelButton.layer.cornerRadius = 22 // Metà dell'altezza per bottone completamente arrotondato
+        cancelButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        cancelButton.layer.borderWidth = 1
+        // Aggiungi ombra per migliorare la visibilità
+        cancelButton.layer.shadowColor = UIColor.black.cgColor
+        cancelButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        cancelButton.layer.shadowRadius = 4
+        cancelButton.layer.shadowOpacity = 0.25
         cancelButton.addTarget(self, action: #selector(cancelButtonTapped), for: .touchUpInside)
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancelButton)
         
-        // Configura il pulsante Applica (nascosta inizialmente)
+        // Configura il pulsante Applica con stile MOYA evidenziato
         applyButton = UIButton(type: .system)
         applyButton.setTitle("Applica", for: .normal)
         applyButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
-        applyButton.setTitleColor(.white, for: .normal)
-        applyButton.backgroundColor = MOYAColors.uiElements
-        applyButton.layer.cornerRadius = 10
+        applyButton.setTitleColor(.black, for: .normal)
+        applyButton.backgroundColor = .white
+        applyButton.layer.cornerRadius = 22 // Metà dell'altezza per bottone completamente arrotondato
+        // Aggiungi ombra per migliorare la visibilità
+        applyButton.layer.shadowColor = UIColor.black.cgColor
+        applyButton.layer.shadowOffset = CGSize(width: 0, height: 3)
+        applyButton.layer.shadowRadius = 8
+        applyButton.layer.shadowOpacity = 0.3
         applyButton.addTarget(self, action: #selector(applyButtonTapped), for: .touchUpInside)
         applyButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(applyButton)
@@ -440,19 +472,19 @@ class PhotoEditViewController: UIViewController {
         // Posiziona i pulsanti
         NSLayoutConstraint.activate([
             cancelButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            cancelButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10), // Ridotto da -20 a -10
+            cancelButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
             cancelButton.widthAnchor.constraint(equalToConstant: 120),
             cancelButton.heightAnchor.constraint(equalToConstant: 44),
             
             applyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            applyButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10), // Ridotto da -20 a -10
+            applyButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
             applyButton.widthAnchor.constraint(equalToConstant: 120),
             applyButton.heightAnchor.constraint(equalToConstant: 44)
         ])
     }
     
     private func setupEditModeButtons() {
-        // Crea i pulsanti per le due modalità (rimuovo ritaglio)
+        // Crea i pulsanti per le due modalità con stile MOYA
         let filtersButton = createEditModeButton(title: "Filtri", image: "camera.filters", mode: .filters)
         let toolsButton = createEditModeButton(title: "Strumenti", image: "slider.horizontal.3", mode: .tools)
         
@@ -467,27 +499,33 @@ class PhotoEditViewController: UIViewController {
         NSLayoutConstraint.activate([
             // Centra i pulsanti delle modalità orizzontalmente
             filtersButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
-            filtersButton.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: -70), // Spostato più a sinistra per fare spazio
-            filtersButton.widthAnchor.constraint(equalToConstant: 130), // Larghezza aumentata da 100 a 130
+            filtersButton.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: -70),
+            filtersButton.widthAnchor.constraint(equalToConstant: 130),
             filtersButton.heightAnchor.constraint(equalToConstant: 44),
             
             toolsButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
-            toolsButton.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: 70), // Spostato più a destra per fare spazio
-            toolsButton.widthAnchor.constraint(equalToConstant: 130), // Larghezza aumentata da 100 a 130
+            toolsButton.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: 70),
+            toolsButton.widthAnchor.constraint(equalToConstant: 130),
             toolsButton.heightAnchor.constraint(equalToConstant: 44)
         ])
     }
     
-    // Nuovo metodo per configurare il pulsante di ripristino
+    // Nuovo metodo per configurare il pulsante di ripristino con stile MOYA
     private func setupResetButton() {
         resetButton = UIButton(type: .system)
-        // Cambiamo l'icona per indicare che ripristina all'originale
+        // Usa icona restart più appropriata
         resetButton.setImage(UIImage(systemName: "arrow.clockwise.circle"), for: .normal)
-        resetButton.tintColor = .systemRed // Cambiato colore per indicare azione distruttiva
-        resetButton.backgroundColor = MOYAColors.texture
+        resetButton.tintColor = .white
+        resetButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         resetButton.layer.cornerRadius = 20
+        resetButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        resetButton.layer.borderWidth = 1
+        // Aggiungi ombra per migliorare la visibilità
+        resetButton.layer.shadowColor = UIColor.black.cgColor
+        resetButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        resetButton.layer.shadowRadius = 4
+        resetButton.layer.shadowOpacity = 0.25
         resetButton.translatesAutoresizingMaskIntoConstraints = false
-        // Assegniamo direttamente l'azione di ripristino originale
         resetButton.addTarget(self, action: #selector(restoreButtonTapped), for: .touchUpInside)
         view.addSubview(resetButton)
         
@@ -500,16 +538,23 @@ class PhotoEditViewController: UIViewController {
         ])
     }
     
-    // Helper per creare i pulsanti delle modalità di editing
+    // Helper per creare i pulsanti delle modalità di editing con stile MOYA
     private func createEditModeButton(title: String, image: String, mode: EditMode) -> UIButton {
         let button = UIButton(type: .system)
         button.setTitle(title, for: .normal)
         button.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        button.setTitleColor(MOYAColors.uiElements, for: .normal)
+        button.setTitleColor(.white, for: .normal)
         button.setImage(UIImage(systemName: image), for: .normal)
-        button.tintColor = MOYAColors.uiElements
-        button.backgroundColor = MOYAColors.texture
-        button.layer.cornerRadius = 10
+        button.tintColor = .white
+        button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        button.layer.cornerRadius = 22 // Metà dell'altezza per bottone completamente arrotondato
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        button.layer.borderWidth = 1
+        // Aggiungi ombra per migliorare la visibilità
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOffset = CGSize(width: 0, height: 2)
+        button.layer.shadowRadius = 4
+        button.layer.shadowOpacity = 0.25
         // Ordina icona a sinistra e testo a destra (orizzontalmente)
         button.titleEdgeInsets = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: -8)
         button.imageEdgeInsets = UIEdgeInsets(top: 0, left: -8, bottom: 0, right: 8)
@@ -523,18 +568,67 @@ class PhotoEditViewController: UIViewController {
         return button
     }
     
-    // MARK: - Actions
+    // MARK: - Actions con feedback haptico
     
     @objc private func cancelButtonTapped() {
+        // CORREZIONE: Reset dello zoom prima di chiudere per evitare bug
+        if scrollView.zoomScale != minimumZoomScale {
+            scrollView.setZoomScale(minimumZoomScale, animated: false)
+        }
+        
+        // Feedback haptico per annulla
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        // Animazione di feedback visivo
+        UIView.animate(withDuration: 0.1, animations: {
+            self.cancelButton.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+        }) { _ in
+            UIView.animate(withDuration: 0.1) {
+                self.cancelButton.transform = .identity
+            }
+        }
+        
         dismiss(animated: true)
     }
     
     @objc private func applyButtonTapped() {
+        // CORREZIONE: Reset dello zoom prima di applicare per evitare bug
+        if scrollView.zoomScale != minimumZoomScale {
+            scrollView.setZoomScale(minimumZoomScale, animated: false)
+        }
+        
+        // Feedback haptico per applica
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        
+        // Animazione di feedback visivo
+        UIView.animate(withDuration: 0.1, animations: {
+            self.applyButton.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+        }) { _ in
+            UIView.animate(withDuration: 0.1) {
+                self.applyButton.transform = .identity
+            }
+        }
+        
         onImageEdited?(currentImage)
         dismiss(animated: true)
     }
     
     @objc private func restoreButtonTapped() {
+        // Feedback haptico per ripristino
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
+        // Animazione di feedback visivo
+        UIView.animate(withDuration: 0.1, animations: {
+            self.resetButton.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+        }) { _ in
+            UIView.animate(withDuration: 0.1) {
+                self.resetButton.transform = .identity
+            }
+        }
+        
         onRestoreRequested?()
     }
     
@@ -542,8 +636,19 @@ class PhotoEditViewController: UIViewController {
         guard let mode = EditMode(rawValue: sender.tag) else { return }
         currentEditMode = mode
         updateUIForCurrentMode()
+        
+        // Feedback haptico per cambio modalità
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
+        
+        // Animazione di feedback visivo
+        UIView.animate(withDuration: 0.1, animations: {
+            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+        }) { _ in
+            UIView.animate(withDuration: 0.1) {
+                sender.transform = .identity
+            }
+        }
     }
     
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
@@ -601,16 +706,23 @@ class PhotoEditViewController: UIViewController {
         filtersBarHostingController?.view.isHidden = true
         hideFiltersLoadingIndicator()
         
-        // Update the appearance of mode buttons
+        // Update the appearance of mode buttons con stile MOYA
         for (index, button) in modeButtons.enumerated() {
             if index == currentEditMode.rawValue {
-                button.backgroundColor = MOYAColors.uiElements
+                // Bottone selezionato - stile evidenziato come CameraViewController
+                button.backgroundColor = .white
+                button.setTitleColor(.black, for: .normal)
+                button.tintColor = .black
+                button.layer.borderColor = UIColor.white.cgColor
+                // Aumenta leggermente l'ombra per il bottone selezionato
+                button.layer.shadowOpacity = 0.4
+            } else {
+                // Bottone non selezionato - stile normale
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
                 button.setTitleColor(.white, for: .normal)
                 button.tintColor = .white
-            } else {
-                button.backgroundColor = MOYAColors.texture
-                button.setTitleColor(MOYAColors.uiElements, for: .normal)
-                button.tintColor = MOYAColors.uiElements
+                button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+                button.layer.shadowOpacity = 0.25
             }
         }
         
@@ -631,7 +743,7 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    // NUOVO: Setup con FiltersBarManager - VERSIONE CORRETTA
+    // NUOVO: Setup con FiltersBarManager - VERSIONE CORRETTA con posizione più alta
     private func setupFiltersBarWithManager() {
         // Rimuovi il controller esistente se presente
         if let existingController = filtersBarHostingController {
@@ -640,9 +752,8 @@ class PhotoEditViewController: UIViewController {
             existingController.removeFromParent()
         }
         
-        // CORREZIONE: Usa esplicitamente FiltersBarManager.shared
-        filtersBarHostingController = FiltersBarManager.shared.setupFiltersBarHostingController(
-            in: self,
+        // CORREZIONE: Configura la barra filtri con sfondo OLED nero
+        let filtersBarView = FiltersBarManager.shared.createFiltersBarView(
             selectedIndex: Binding(
                 get: { self.selectedFilterIndex },
                 set: { self.selectedFilterIndex = $0 }
@@ -653,24 +764,32 @@ class PhotoEditViewController: UIViewController {
             }
         )
         
-        // CORREZIONE: Posiziona la barra dei filtri con constraints corretti per PhotoEditViewController
+        // NUOVO: Usa sfondo completamente nero OLED
+        let oledFiltersBarView = filtersBarView
+            .background(Color.black) // Sfondo nero OLED
+        
+        filtersBarHostingController = UIHostingController(rootView: AnyView(oledFiltersBarView))
+        filtersBarHostingController?.view.backgroundColor = UIColor.black // OLED puro
+        filtersBarHostingController?.view.translatesAutoresizingMaskIntoConstraints = false
+        filtersBarHostingController?.view.isHidden = true
+        
         if let hostingController = filtersBarHostingController {
-            // Rimuovi i constraints di default di FiltersBarManager
-            hostingController.view.removeFromSuperview()
+            addChild(hostingController)
             view.addSubview(hostingController.view)
+            hostingController.didMove(toParent: self)
             
-            // Applica constraints specifici per PhotoEditViewController
+            // MODIFICATO: Applica constraints con posizione più alta della barra filtri
             NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
-                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
-                hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -10),
+                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -25), // Spostato più in alto da -10 a -25
                 hostingController.view.heightAnchor.constraint(equalToConstant: 100)
             ])
             
             // Nascondi inizialmente solo se non siamo in modalità filtri
             hostingController.view.isHidden = (currentEditMode != .filters)
             
-            print("✅ Barra filtri configurata con FiltersBarManager per PhotoEditViewController")
+            print("✅ Barra filtri OLED configurata per PhotoEditViewController con posizione più alta")
         }
     }
     
@@ -687,10 +806,14 @@ class PhotoEditViewController: UIViewController {
             return
         }
         
-        isCurrentlyProcessing = true
+        // CORREZIONE: Reset zoom prima di applicare filtro per evitare problemi di dimensioni
+        if scrollView.zoomScale != minimumZoomScale {
+            scrollView.setZoomScale(minimumZoomScale, animated: false)
+            scrollView.contentOffset = .zero
+            print("🔄 Zoom resetato prima dell'applicazione filtro")
+        }
         
-        // Mostra l'indicatore IMMEDIATAMENTE come prima cosa
-        let loadingView = showFilterApplicationIndicator()
+        isCurrentlyProcessing = true
         
         selectedFilterIndex = index
         
@@ -699,7 +822,6 @@ class PhotoEditViewController: UIViewController {
         
         guard index < filters.count else {
             print("❌ Indice filtro non valido: \(index)")
-            loadingView.removeFromSuperview()
             isCurrentlyProcessing = false
             return
         }
@@ -711,38 +833,26 @@ class PhotoEditViewController: UIViewController {
         let currentFrame = imageView.frame
         print("📐 Frame salvato prima del filtro: \(currentFrame)")
         
-        // Tempo fisso per TUTTI i filtri - 2 secondi
-        let displayDuration: TimeInterval = 2.0
-        
-        // Avvia timer che nasconderà l'indicatore dopo il tempo fisso
-        let hideTimer = DispatchWorkItem { [weak self] in
-            UIView.animate(withDuration: 0.3, animations: {
-                loadingView.alpha = 0
-            }, completion: { _ in
-                loadingView.removeFromSuperview()
-                let generator = UIImpactFeedbackGenerator(style: filterName == "Normale" ? .light : .medium)
-                generator.impactOccurred()
-                self?.isCurrentlyProcessing = false
-            })
-        }
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + displayDuration, execute: hideTimer)
-        
         if filterName == "Normale" {
             print("🔄 Ripristino immagine originale senza filtri")
             
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                guard let self = self else { return }
-                self.currentImage = self.originalImage
-                self.imageView.image = self.originalImage
-                self.filteredImage = nil
-                
-                // CORREZIONE CRITICA: Ripristina esattamente il frame salvato
-                self.imageView.frame = currentFrame
-                print("✅ Frame ripristinato dopo filtro normale: \(self.imageView.frame)")
-            }
+            // MODIFICATO: Applicazione immediata senza delay
+            self.currentImage = self.originalImage
+            self.imageView.image = self.originalImage
+            self.filteredImage = nil
+            
+            // CORREZIONE CRITICA: Ripristina esattamente il frame salvato
+            self.imageView.frame = currentFrame
+            print("✅ Frame ripristinato dopo filtro normale: \(self.imageView.frame)")
+            
+            // Feedback haptico immediato
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            isCurrentlyProcessing = false
         } else {
-            // SICUREZZA: Applica il filtro in background con protezioni robuste
+            // L'applicazione del filtro viene eseguita in background.
+            // È importante che ogni filtro usi un rendering (ad es. renderFinalImage o
+            // renderOptimizedImage nel Portra400) che restituisca l'immagine con le dimensioni originali.
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else { return }
                 
@@ -763,7 +873,10 @@ class PhotoEditViewController: UIViewController {
                             }
                         case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
                             result = autoreleasepool { 
-                                KodakGoldFilter.shared.applyKodakGold(to: self.originalImage) 
+                                // CORREZIONE: Applica KodakGold preservando l'orientamento
+                                let filteredResult = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
+                                print("🔍 KodakGold200 applicato - Verifica orientamento: \(filteredResult?.imageOrientation.rawValue ?? -1)")
+                                return filteredResult
                             }
                         case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
                             result = autoreleasepool { 
@@ -809,37 +922,56 @@ class PhotoEditViewController: UIViewController {
                     
                     autoreleasepool {
                         if let result = filteredImage {
+                            // CORREZIONE: Verifica che l'orientamento sia preservato
+                            print("🔍 DEBUG orientamento prima di assegnare:")
+                            print("   📐 Orientamento immagine risultato: \(result.imageOrientation.rawValue)")
+                            print("   📐 Orientamento immagine originale: \(self.originalImage.imageOrientation.rawValue)")
+                            
                             // CORREZIONE: Non usare preserveOriginalImageProperties per i tre filtri problematici
                             self.filteredImage = result
                             self.currentImage = result
                             self.imageView.image = result
                             
-                            // CORREZIONE CRITICA: Ripristina esattamente il frame salvato
+                            // CORREZIONE CRITICA: Ripristina esattamente il frame salvato E reset zoom
                             self.imageView.frame = currentFrame
-                            print("✅ Filtro \(filterName) applicato - frame ripristinato: \(self.imageView.frame)")
+                            if self.scrollView.zoomScale != self.minimumZoomScale {
+                                self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
+                                self.scrollView.contentOffset = .zero
+                            }
+                            print("✅ Filtro \(filterName) applicato - frame ripristinato e zoom resetato: \(self.imageView.frame)")
                             
                             // DEBUG: Verifica che l'immagine sia delle dimensioni corrette
                             print("🔍 DEBUG finale:")
                             print("   📐 Dimensioni immagine finale: \(result.size)")
                             print("   📐 Frame ImageView finale: \(self.imageView.frame)")
+                            print("   📐 Orientamento finale: \(result.imageOrientation.rawValue)")
                         } else {
                             // Se il filtro non è disponibile, ripristina l'originale
                             self.currentImage = self.originalImage
                             self.imageView.image = self.originalImage
                             self.filteredImage = nil
                             
-                            // CORREZIONE CRITICA: Ripristina esattamente il frame salvato
+                            // CORREZIONE CRITICA: Ripristina esattamente il frame salvato E reset zoom
                             self.imageView.frame = currentFrame
+                            if self.scrollView.zoomScale != self.minimumZoomScale {
+                                self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
+                                self.scrollView.contentOffset = .zero
+                            }
                             self.showToast(message: "Filtro \(filterName) non disponibile")
-                            print("⚠️ Filtro fallito - frame ripristinato: \(self.imageView.frame)")
+                            print("⚠️ Filtro fallito - frame ripristinato e zoom resetato: \(self.imageView.frame)")
                         }
+                        
+                        // Feedback haptico immediato dopo applicazione filtro
+                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                        generator.impactOccurred()
+                        self.isCurrentlyProcessing = false
                     }
                 }
             }
         }
     }
     
-    // CORREZIONE: Versioni complete per PhotoEditViewController con dimensioni originali mantenute
+    // CORREZIONE: Versioni complete per PhotoEditViewController che preservano il frame esatto
     private func applyKodakPortra800ForPhotoEdit(to image: UIImage) -> UIImage? {
         print("🎞️ Applicando KodakPortra800 versione completa...")
         
@@ -884,29 +1016,24 @@ class PhotoEditViewController: UIViewController {
         // Applica grana come nell'originale
         processedImage = applyGrainToCIImageForPhotoEdit(processedImage, amount: 25)
         
-        // CORREZIONE: Usa le dimensioni originali dell'immagine invece di processedImage.extent
+        // CORREZIONE CRITICA: Usa le dimensioni ESATTE dell'immagine originale per evitare zoom
         let context = CIContext(options: [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .highQualityDownsample: true
         ])
         
-        // IMPORTANTE: Calcola il rect basato sulle dimensioni originali dell'immagine
+        // IMPORTANTE: Rendering che mantiene le dimensioni ESATTE
         let originalSize = image.size
-        let scale = image.scale
-        let targetRect = CGRect(
-            x: 0,
-            y: 0,
-            width: originalSize.width * scale,
-            height: originalSize.height * scale
-        )
+        let targetRect = CGRect(x: 0, y: 0, width: originalSize.width, height: originalSize.height)
         
         print("🔍 Rendering KodakPortra800 - Original size: \(originalSize), Target rect: \(targetRect)")
         
         guard let cgImage = context.createCGImage(processedImage, from: targetRect) else { return nil }
         
+        // CORREZIONE: Crea l'immagine con dimensioni e orientamento IDENTICI all'originale
         let result = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-        print("✅ KodakPortra800: Filtro completo applicato con successo - Final size: \(result.size)")
+        print("✅ KodakPortra800: Filtro applicato - Final size: \(result.size) vs Original: \(image.size)")
         return result
     }
     
@@ -944,29 +1071,24 @@ class PhotoEditViewController: UIViewController {
         // Applica grana come nell'originale
         let grainedImage = applyGrainToCIImageForPhotoEdit(greenTint, amount: 18)
         
-        // CORREZIONE: Usa le dimensioni originali dell'immagine invece di grainedImage.extent
+        // CORREZIONE CRITICA: Usa le dimensioni ESATTE dell'immagine originale per evitare zoom
         let context = CIContext(options: [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .highQualityDownsample: true
         ])
         
-        // IMPORTANTE: Calcola il rect basato sulle dimensioni originali dell'immagine
+        // IMPORTANTE: Rendering che mantiene le dimensioni ESATTE
         let originalSize = image.size
-        let scale = image.scale
-        let targetRect = CGRect(
-            x: 0,
-            y: 0,
-            width: originalSize.width * scale,
-            height: originalSize.height * scale
-        )
+        let targetRect = CGRect(x: 0, y: 0, width: originalSize.width, height: originalSize.height)
         
         print("🔍 Rendering CineStill800T - Original size: \(originalSize), Target rect: \(targetRect)")
         
         guard let cgImage = context.createCGImage(grainedImage, from: targetRect) else { return nil }
         
+        // CORREZIONE: Crea l'immagine con dimensioni e orientamento IDENTICI all'originale
         let result = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-        print("✅ CineStill800T: Filtro completo applicato con successo - Final size: \(result.size)")
+        print("✅ CineStill800T: Filtro applicato - Final size: \(result.size) vs Original: \(image.size)")
         return result
     }
     
@@ -1014,33 +1136,28 @@ class PhotoEditViewController: UIViewController {
         // Applica grana come nell'originale
         processedImage = applyGrainToCIImageForPhotoEdit(processedImage, amount: 20)
         
-        // CORREZIONE: Usa le dimensioni originali dell'immagine invece di processedImage.extent
+        // CORREZIONE CRITICA: Usa le dimensioni ESATTE dell'immagine originale per evitare zoom
         let context = CIContext(options: [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .highQualityDownsample: true
         ])
         
-        // IMPORTANTE: Calcola il rect basato sulle dimensioni originali dell'immagine
+        // IMPORTANTE: Rendering che mantiene le dimensioni ESATTE
         let originalSize = image.size
-        let scale = image.scale
-        let targetRect = CGRect(
-            x: 0,
-            y: 0,
-            width: originalSize.width * scale,
-            height: originalSize.height * scale
-        )
+        let targetRect = CGRect(x: 0, y: 0, width: originalSize.width, height: originalSize.height)
         
         print("🔍 Rendering FujiVelvia - Original size: \(originalSize), Target rect: \(targetRect)")
         
         guard let cgImage = context.createCGImage(processedImage, from: targetRect) else { return nil }
         
+        // CORREZIONE: Crea l'immagine con dimensioni e orientamento IDENTICI all'originale
         let result = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-        print("✅ FujiVelvia: Filtro completo applicato con successo - Final size: \(result.size)")
+        print("✅ FujiVelvia: Filtro applicato - Final size: \(result.size) vs Original: \(image.size)")
         return result
     }
     
-    // Helper methods per fallback e grana - CORREZIONE: Anche questi usano dimensioni originali
+    // Helper methods per fallback e grana - CORREZIONE: Anche questi mantengono dimensioni originali
     private func applyPortraFallbackForPhotoEdit(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
         var processedImage = ciImage
         
@@ -1061,15 +1178,9 @@ class PhotoEditViewController: UIViewController {
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
         ])
         
-        // IMPORTANTE: Usa dimensioni originali anche per fallback
+        // IMPORTANTE: Usa dimensioni ESATTE anche per fallback
         let originalSize = originalImage.size
-        let scale = originalImage.scale
-        let targetRect = CGRect(
-            x: 0,
-            y: 0,
-            width: originalSize.width * scale,
-            height: originalSize.height * scale
-        )
+        let targetRect = CGRect(x: 0, y: 0, width: originalSize.width, height: originalSize.height)
         
         guard let cgImage = context.createCGImage(grainedImage, from: targetRect) else { return nil }
         return UIImage(cgImage: cgImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
@@ -1095,15 +1206,9 @@ class PhotoEditViewController: UIViewController {
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
         ])
         
-        // IMPORTANTE: Usa dimensioni originali anche per fallback
+        // IMPORTANTE: Usa dimensioni ESATTE anche per fallback
         let originalSize = originalImage.size
-        let scale = originalImage.scale
-        let targetRect = CGRect(
-            x: 0,
-            y: 0,
-            width: originalSize.width * scale,
-            height: originalSize.height * scale
-        )
+        let targetRect = CGRect(x: 0, y: 0, width: originalSize.width, height: originalSize.height)
         
         guard let cgImage = context.createCGImage(grainedImage, from: targetRect) else { return nil }
         return UIImage(cgImage: cgImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
@@ -1145,15 +1250,23 @@ class PhotoEditViewController: UIViewController {
         return blendFilter
     }
 
-    // MARK: - UI Helper Methods
+    // MARK: - UI Helper Methods con stile MOYA e sfondo nero OLED
     private func showFilterApplicationIndicator() -> UIView {
         let loadingView = UIView(frame: view.bounds)
-        loadingView.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        loadingView.alpha = 1.0 // Assicurati che sia completamente visibile
+        // CORREZIONE: Usa sfondo nero OLED più intenso come CameraViewController
+        loadingView.backgroundColor = UIColor.black.withAlphaComponent(0.95)
+        loadingView.alpha = 1.0
         
         let containerView = UIView()
-        containerView.backgroundColor = UIColor.darkGray.withAlphaComponent(0.9)
+        containerView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
         containerView.layer.cornerRadius = 20
+        containerView.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        containerView.layer.borderWidth = 1
+        // Aggiungi ombra per migliorare la visibilità
+        containerView.layer.shadowColor = UIColor.black.cgColor
+        containerView.layer.shadowOffset = CGSize(width: 0, height: 3)
+        containerView.layer.shadowRadius = 8
+        containerView.layer.shadowOpacity = 0.4
         containerView.translatesAutoresizingMaskIntoConstraints = false
         
         let activityIndicator = UIActivityIndicatorView(style: .large)
@@ -1191,7 +1304,7 @@ class PhotoEditViewController: UIViewController {
             label.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -10)
         ])
         
-        print("🔄 Loading indicator mostrato")
+        print("🔄 Loading indicator mostrato con stile MOYA e sfondo nero OLED")
         return loadingView
     }
 }
@@ -1204,25 +1317,66 @@ extension PhotoEditViewController: UIScrollViewDelegate {
     }
     
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
-        // CORREZIONE: Migliore gestione della centratura durante lo zoom
+        // CORREZIONE: Sistema di centratura migliorato che mantiene l'immagine nella zona preview
         let imageViewSize = imageView.frame.size
         let scrollViewSize = scrollView.bounds.size
         
-        // Calcola il padding necessario per centrare l'immagine
-        let verticalPadding = max(0, (scrollViewSize.height - imageViewSize.height) / 2)
-        let horizontalPadding = max(0, (scrollViewSize.width - imageViewSize.width) / 2)
+        // SICUREZZA: Verifica che le dimensioni siano valide
+        guard imageViewSize.width > 0 && imageViewSize.height > 0 && 
+              scrollViewSize.width > 0 && scrollViewSize.height > 0 else {
+            print("⚠️ Dimensioni non valide durante lo zoom")
+            return
+        }
         
-        // CORREZIONE: Applica contentInset solo se necessario per centrare
-        if imageViewSize.width <= scrollViewSize.width && imageViewSize.height <= scrollViewSize.height {
-            scrollView.contentInset = UIEdgeInsets(
-                top: verticalPadding, 
-                left: horizontalPadding, 
-                bottom: verticalPadding, 
-                right: horizontalPadding
-            )
-        } else {
-            // Se l'immagine è più grande dello scrollView, rimuovi il padding
-            scrollView.contentInset = .zero
+        // NUOVO: Calcola il padding per centrare l'immagine SOLO quando è più piccola dello scroll view
+        let verticalPadding = imageViewSize.height < scrollViewSize.height ? 
+            (scrollViewSize.height - imageViewSize.height) / 2 : 0
+        let horizontalPadding = imageViewSize.width < scrollViewSize.width ? 
+            (scrollViewSize.width - imageViewSize.width) / 2 : 0
+        
+        // CORREZIONE: Applica contentInset solo per centrare, senza permettere scroll oltre i bordi
+        scrollView.contentInset = UIEdgeInsets(
+            top: verticalPadding, 
+            left: horizontalPadding, 
+            bottom: verticalPadding, 
+            right: horizontalPadding
+        )
+        
+        // NUOVO: Limita il contentOffset per evitare che l'immagine esca dalla zona preview
+        let maxOffsetX = max(0, imageViewSize.width - scrollViewSize.width)
+        let maxOffsetY = max(0, imageViewSize.height - scrollViewSize.height)
+        
+        let currentOffset = scrollView.contentOffset
+        let limitedOffsetX = max(0, min(currentOffset.x, maxOffsetX))
+        let limitedOffsetY = max(0, min(currentOffset.y, maxOffsetY))
+        
+        if currentOffset.x != limitedOffsetX || currentOffset.y != limitedOffsetY {
+            scrollView.contentOffset = CGPoint(x: limitedOffsetX, y: limitedOffsetY)
+        }
+        
+        print("🔍 Zoom: \(scrollView.zoomScale), ImageView size: \(imageViewSize), ScrollView size: \(scrollViewSize)")
+        print("🔍 ContentOffset limitato: \(scrollView.contentOffset), Max offset: (\(maxOffsetX), \(maxOffsetY))")
+    }
+    
+    // NUOVO: Delegate method per limitare il panning
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // CORREZIONE: Assicurati che l'immagine non esca mai dalla zona preview durante il panning
+        let imageViewSize = imageView.frame.size
+        let scrollViewSize = scrollView.bounds.size
+        
+        guard imageViewSize.width > 0 && imageViewSize.height > 0 else { return }
+        
+        // Calcola i limiti massimi di offset
+        let maxOffsetX = max(0, imageViewSize.width - scrollViewSize.width)
+        let maxOffsetY = max(0, imageViewSize.height - scrollViewSize.height)
+        
+        let currentOffset = scrollView.contentOffset
+        let limitedOffsetX = max(0, min(currentOffset.x, maxOffsetX))
+        let limitedOffsetY = max(0, min(currentOffset.y, maxOffsetY))
+        
+        // Correggi solo se necessario per evitare loop infiniti
+        if abs(currentOffset.x - limitedOffsetX) > 1 || abs(currentOffset.y - limitedOffsetY) > 1 {
+            scrollView.contentOffset = CGPoint(x: limitedOffsetX, y: limitedOffsetY)
         }
     }
 }

@@ -107,7 +107,14 @@ class KodakGoldFilter {
         
         let resultImage = UIImage(cgImage: resultCGImage)
         print("✅ Filtro KodakGold200 applicato con successo")
-        return resultImage
+        
+        // CORREZIONE: Ruota l'immagine di 90° in senso orario per correggere la rotazione di 90° anticlockwise
+        guard let rotatedImage = resultImage.rotated(by: .pi/2) else {
+            print("❌ Rotazione dell'immagine fallita, restituisco l'immagine originale filtrata")
+            return resultImage
+        }
+        print("✅ Rotazione di 90° applicata correttamente")
+        return rotatedImage
     }
     
     // Parse the CUBE file format
@@ -223,5 +230,30 @@ class KodakGoldFilter {
         blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
         
         return blendFilter.outputImage ?? image
+    }
+}
+
+// Aggiungi questa estensione per ruotare UIImage
+extension UIImage {
+    func rotated(by radians: CGFloat) -> UIImage? {
+        // Calcola le dimensioni del nuovo contesto
+        let rotatedViewBox = UIView(frame: CGRect(origin: .zero, size: self.size))
+        rotatedViewBox.transform = CGAffineTransform(rotationAngle: radians)
+        let rotatedSize = rotatedViewBox.frame.size
+        
+        UIGraphicsBeginImageContextWithOptions(rotatedSize, false, self.scale)
+        guard let context = UIGraphicsGetCurrentContext() else { return nil }
+        
+        // Sposta il contesto al centro
+        context.translateBy(x: rotatedSize.width/2, y: rotatedSize.height/2)
+        // Ruota il contesto
+        context.rotate(by: radians)
+        // Disegna l'immagine centrata
+        self.draw(in: CGRect(x: -self.size.width/2, y: -self.size.height/2,
+                             width: self.size.width, height: self.size.height))
+        
+        let rotatedImage = UIGraphicsGetImageFromCurrentImageContext()
+        UIGraphicsEndImageContext()
+        return rotatedImage
     }
 }

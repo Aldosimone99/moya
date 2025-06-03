@@ -40,7 +40,7 @@ struct FiltersBarView: View {
         if useDarkBackground {
             // Layout che copre solo i controlli inferiori
             VStack(spacing: 0) {
-                // Barra filtri senza sfondo aggiuntivo
+                // Barra filtri con sfondo OLED nero puro
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 20) {
                         ForEach(0..<filters.count, id: \.self) { index in
@@ -62,13 +62,12 @@ struct FiltersBarView: View {
                     .padding(.horizontal, 20)
                 }
                 .frame(height: 100)
-                .background(Color.black) // Solo la barra ha sfondo nero
-                .cornerRadius(15)
-                .padding(.top, 10) // DIMINUITO: da 60 a 10 per posizionare più in alto
+                .background(Color.black) // OLED nero puro
+                .padding(.top, 10)
                 
-                // Area che copre i controlli inferiori
+                // Area che copre i controlli inferiori con OLED nero
                 Rectangle()
-                    .fill(Color.black)
+                    .fill(Color.black) // OLED nero puro
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(
                         VStack {
@@ -91,13 +90,14 @@ struct FiltersBarView: View {
                                         )
                                         .shadow(color: Color.black.opacity(0.3), radius: 8, x: 0, y: 4)
                                 }
-                                .padding(.bottom, 20) // AUMENTATO: da 80 a 120 per posizionare più in basso
+                                .padding(.bottom, 20)
                             }
                         }
                     )
             }
+            .background(Color.black) // AGGIUNTO: Sfondo OLED per tutta la vista
         } else {
-            // Vista normale per altri view controller
+            // Vista normale per altri view controller con sfondo OLED
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 20) {
                     ForEach(0..<filters.count, id: \.self) { index in
@@ -119,8 +119,7 @@ struct FiltersBarView: View {
                 .padding(.horizontal, 20)
             }
             .frame(height: 100)
-            .background(useDarkBackground ? Color.black : Color(MOYAColors.texture.withAlphaComponent(0.85)))
-            .cornerRadius(15)
+            .background(Color.black) // CAMBIATO: Sfondo OLED nero invece di texture
         }
     }
 }
@@ -142,17 +141,16 @@ struct FilterItemView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            // RIPRISTINATO: Gestione semplice delle immagini come prima
+            // MODIFICATO: Rimosso bordi arrotondati dalle thumbnail
             let image = UIImage(named: imageName) ?? UIImage(named: "placeholder") ?? UIImage()
             
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
                 .frame(width: 100, height: 68)
-                .clipShape(Rectangle()) // CAMBIATO: da RoundedRectangle a Rectangle per rimuovere bordi smussati
                 .overlay(
-                    Rectangle() // CAMBIATO: da RoundedRectangle a Rectangle
-                        .stroke(isSelected ? Color(MOYAColors.uiElements) : Color.clear, lineWidth: 3)
+                    Rectangle() // CAMBIATO: Usa Rectangle invece di RoundedRectangle
+                        .stroke(isSelected ? Color.yellow : Color.clear, lineWidth: 3) // CAMBIATO: Usa giallo per selezione su sfondo OLED
                 )
 
             Text(name)
@@ -160,12 +158,12 @@ struct FilterItemView: View {
                 .foregroundColor(
                     useWhiteText ? 
                         (isSelected ? Color.yellow : Color.white) : 
-                        (isSelected ? Color(MOYAColors.uiElements) : Color(MOYAColors.mainText))
+                        (isSelected ? Color.yellow : Color.white) // CAMBIATO: Testo sempre bianco su OLED con giallo per selezione
                 )
                 .fixedSize(horizontal: true, vertical: false)
 
             Circle()
-                .fill(useWhiteText ? Color.yellow : Color(MOYAColors.uiElements))
+                .fill(Color.yellow) // CAMBIATO: Sempre giallo su sfondo OLED
                 .frame(width: 6, height: 6)
                 .opacity(isSelected ? 1 : 0)
         }
