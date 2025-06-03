@@ -5,20 +5,17 @@ import AVFoundation
 class FujiVelviaFilter {
     static let shared = FujiVelviaFilter()
     private init() {}
-
-    // ColorCube instance per il filtro Velvia
+    
     private var colorCube: CIFilter?
     private var _isCUBEFileAvailable = false
-
+    
     var isCUBEFileAvailable: Bool {
-        // Carica il CUBE file se non è già stato fatto
         if colorCube == nil {
             loadCUBEFile()
         }
         return _isCUBEFileAvailable
     }
     
-    // Carica e analizza il file CUBE come nel KodakPortra800Filter
     private func loadCUBEFile() {
         print("🔍 Cercando il file CUBE 'Fuji Velvia 100.cube'...")
         
@@ -46,7 +43,6 @@ class FujiVelviaFilter {
                 return
             }
             
-            // Usa dimensioni sicure come nel KodakPortra800Filter
             let safeDimension = min(dimension, 32)
             filter.setValue(safeDimension, forKey: "inputCubeDimension")
             filter.setValue(cubeData, forKey: "inputCubeData")
@@ -60,7 +56,6 @@ class FujiVelviaFilter {
         }
     }
     
-    // Parse del file CUBE identico al KodakPortra800Filter
     private func parseCubeFile(_ content: String) -> (Int, Data)? {
         let lines = content.components(separatedBy: .newlines)
         var dimension: Int = 0
@@ -118,44 +113,40 @@ class FujiVelviaFilter {
         
         return nil
     }
-
-    func applyFujiVelvia(to image: UIImage) -> UIImage? {
-	guard let ciImage = CIImage(image: image) else {
-		print("❌ Cannot apply Fuji Velvia filter, invalid input image")
-		return nil
-	}
-	
-	// Se il file CUBE non è disponibile, usa il filtro di fallback
-	if !isCUBEFileAvailable {
-		print("⚠️ CUBE file not available, using fallback filter")
-		return applyVelviaFallbackFilter(to: ciImage, originalImage: image)
-	}
-	
-	print("📸 Applying Fuji Velvia filter from CUBE file...")
-	
-	// CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale per le preview
-	let processImage = ciImage
-	
-	// Usa dimensioni ancora più conservative per evitare aloni
-	let dimensionsToTry = [16, 8, 32] // Come nel KodakPortra800Filter
-	for dimension in dimensionsToTry {
-		if let result = applyVelviaWithDimension(dimension, to: processImage, originalImage: image, originalSize: image.size) {
-			return result
-		}
-	}
-	
-	// Se tutti i tentativi falliscono, usa il filtro di fallback
-	print("⚠️ CUBE filter failed, using fallback velvia simulation...")
-	if let result = applyVelviaFallbackFilter(to: ciImage, originalImage: image) {
-		print("✅ Fallback Fuji Velvia filter applied successfully")
-		return result
-	}
-	
-	print("❌ All attempts to apply Fuji Velvia filter failed")
-	return nil
-}
     
-    // Helper method completamente riscritto per usare CIColorCube
+    func applyFujiVelvia(to image: UIImage) -> UIImage? {
+        guard let ciImage = CIImage(image: image) else {
+            print("❌ Cannot apply Fuji Velvia filter, invalid input image")
+            return nil
+        }
+        
+        if !isCUBEFileAvailable {
+            print("⚠️ CUBE file not available, using fallback filter")
+            return applyVelviaFallbackFilter(to: ciImage, originalImage: image)
+        }
+        
+        print("📸 Applying Fuji Velvia filter from CUBE file...")
+        
+        // CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale per le preview
+        let processImage = ciImage
+        
+        let dimensionsToTry = [16, 8, 32]
+        for dimension in dimensionsToTry {
+            if let result = applyVelviaWithDimension(dimension, to: processImage, originalImage: image, originalSize: image.size) {
+                return result
+            }
+        }
+        
+        print("⚠️ CUBE filter failed, using fallback velvia simulation...")
+        if let result = applyVelviaFallbackFilter(to: ciImage, originalImage: image) {
+            print("✅ Fallback Fuji Velvia filter applied successfully")
+            return result
+        }
+        
+        print("❌ All attempts to apply Fuji Velvia filter failed")
+        return nil
+    }
+    
     private func applyVelviaWithDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage, originalSize: CGSize) -> UIImage? {
         guard let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data else {
             print("❌ Failed to get cube data")
@@ -164,12 +155,11 @@ class FujiVelviaFilter {
         
         print("🔄 Trying Fuji Velvia filter with cube dimension: \(dimension)...")
         
-        // Usa CIColorCube invece di CIColorCubeWithColorSpace
-        guard let filter = CIFilter(name: "CIColorCube") else { 
+        guard let filter = CIFilter(name: "CIColorCube") else {
             return nil
         }
         
-        filter.setValue(dimension, forKey: "inputCubeDimension") 
+        filter.setValue(dimension, forKey: "inputCubeDimension")
         filter.setValue(cubeData, forKey: "inputCubeData")
         filter.setValue(ciImage, forKey: kCIInputImageKey)
         
@@ -178,30 +168,25 @@ class FujiVelviaFilter {
             return nil
         }
         
-        // Controllo più rigoroso per immagini invalid
         if isImageAllWhiteOrBlack(outputCIImage) {
             print("⚠️ Output appears to be all white/black with dimension \(dimension), trying next dimension...")
             return nil
         }
         
-        // Controllo aggiuntivo per aloni: verifica la deviazione standard dei colori
         if hasColorArtifacts(outputCIImage) {
             print("⚠️ Output has color artifacts/halos with dimension \(dimension), trying next dimension...")
             return nil
         }
         
-        // Regolazione colori più conservativa
         let adjustedImage = adjustVelviaColors(outputCIImage)
         
-        // Se l'immagine è stata ridimensionata, ripristina le dimensioni originali
-        // TEMPORANEAMENTE DISABILITATO per correggere riduzione della preview
+        // CORREZIONE: Non ridimensionare - usa dimensioni originali
         let finalCIImage = adjustedImage
-        // Applicazione della grana (es. 20% di intensità)
         let grainedCIImage = applyGrainToCIImage(finalCIImage, amount: 20)
+        
         return renderFinalImage(from: grainedCIImage, with: originalImage)
     }
     
-    // Nuovo controllo per rilevare aloni e artifacts
     private func hasColorArtifacts(_ image: CIImage) -> Bool {
         let ciContext = CIContext(options: nil)
         
@@ -225,7 +210,6 @@ class FujiVelviaFilter {
         var greenValues: [Double] = []
         var blueValues: [Double] = []
         
-        // Raccogli campioni di colore
         for y in 0..<Int(sampleSize.height) {
             for x in 0..<Int(sampleSize.width) {
                 let pixelInfo = ((Int(sampleSize.width) * y) + x) * bytesPerPixel
@@ -240,17 +224,14 @@ class FujiVelviaFilter {
             }
         }
         
-        // Calcola deviazione standard per ogni canale
         let redStdDev = standardDeviation(redValues)
         let greenStdDev = standardDeviation(greenValues)
         let blueStdDev = standardDeviation(blueValues)
         
-        // Se la deviazione standard è troppo alta, potrebbe indicare aloni
         let threshold = 0.4
         return redStdDev > threshold || greenStdDev > threshold || blueStdDev > threshold
     }
     
-    // Helper per calcolare deviazione standard
     private func standardDeviation(_ values: [Double]) -> Double {
         guard values.count > 1 else { return 0 }
         
@@ -258,8 +239,7 @@ class FujiVelviaFilter {
         let variance = values.map { pow($0 - mean, 2) }.reduce(0, +) / Double(values.count)
         return sqrt(variance)
     }
-
-    // Verifica se l'immagine è completamente bianca o nera
+    
     private func isImageAllWhiteOrBlack(_ image: CIImage) -> Bool {
         let ciContext = CIContext(options: nil)
         
@@ -307,7 +287,6 @@ class FujiVelviaFilter {
         return whitePercentage > 0.85 || blackPercentage > 0.85
     }
     
-    // Regolazione colori più conservativa per evitare aloni
     private func adjustVelviaColors(_ image: CIImage) -> CIImage {
         var processedImage = image
         
@@ -325,7 +304,6 @@ class FujiVelviaFilter {
         return processedImage
     }
     
-    // Filtro di fallback che simula l'effetto Velvia
     private func applyVelviaFallbackFilter(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
         print("🖌 Using fallback Velvia simulation filter...")
         var processedImage = ciImage
@@ -367,57 +345,11 @@ class FujiVelviaFilter {
         return renderFinalImage(from: processedImage, with: originalImage)
     }
     
-    // Rendering ottimizzato con fallback
-    private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
-        // Impostazioni di rendering ottimizzate
-        let renderingOptions: [CIContextOption: Any] = [
-            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            .highQualityDownsample: true,
-            .cacheIntermediates: false,
-            .allowLowPower: false
-        ]
-        
-        // Usa le dimensioni originali dell'immagine come rettangolo di rendering
-        let targetRect = CGRect(origin: .zero, size: originalImage.size)
-        
-        // Prima prova con hardware rendering
-        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
-            print("✅ Fuji Velvia filter successfully applied (hardware rendering)")
-            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
-        }
-        
-        // Se il hardware rendering fallisce, prova con software rendering
-        print("⚠️ Hardware rendering failed, trying software renderer...")
-        var softwareOptions = renderingOptions
-        softwareOptions[.useSoftwareRenderer] = true
-        
-        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
-            print("✅ Fuji Velvia filter successfully applied (software rendering)")
-            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
-        }
-        
-        print("❌ Both hardware and software rendering failed")
-        return nil
-    }
-    
-    // Aggiorna il helper per creare CGImage con rettangolo personalizzato
-    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
-        let context = CIContext(options: options)
-        
-        do {
-            return context.createCGImage(ciImage, from: rect)
-        } catch {
-            print("⚠️ Error creating CGImage: \(error)")
-            return nil
-        }
-    }
-    
-    // Inserire la nuova funzione helper per applicare la grana:
     private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
         guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: image.extent) else {
             return image
         }
+        
         let noiseScale: CGFloat = 1.2
         let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
         guard let grayNoiseFilter = CIFilter(name: "CIColorControls", parameters: [
@@ -443,5 +375,47 @@ class FujiVelviaFilter {
             return image
         }
         return blendFilter
+    }
+    
+    private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
+        let renderingOptions: [CIContextOption: Any] = [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true,
+            .cacheIntermediates: false,
+            .allowLowPower: false
+        ]
+        
+        // CORREZIONE: Rimuovi la trasformazione, usa semplicemente l'extent
+        let targetRect = ciImage.extent
+        
+        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
+            print("✅ Fuji Velvia filter successfully applied (hardware rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        
+        print("⚠️ Hardware rendering failed, trying software renderer...")
+        var softwareOptions = renderingOptions
+        softwareOptions[.useSoftwareRenderer] = true
+        
+        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
+            print("✅ Fuji Velvia filter successfully applied (software rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        
+        print("❌ Both hardware and software rendering failed")
+        return nil
+    }
+    
+    // Aggiorna il helper per creare CGImage con rettangolo personalizzato
+    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
+        let context = CIContext(options: options)
+        
+        do {
+            return context.createCGImage(ciImage, from: rect)
+        } catch {
+            print("⚠️ Error creating CGImage: \(error)")
+            return nil
+        }
     }
 }

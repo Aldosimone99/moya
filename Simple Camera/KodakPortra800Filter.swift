@@ -2,30 +2,16 @@ import UIKit
 import CoreImage
 import MetalKit
 
-// Singleton class that handles applying the Kodak Portra 800 filter using the CUBE file
 class KodakPortra800Filter {
-    
-    // Singleton instance
     static let shared = KodakPortra800Filter()
-    
-    // Private initializer for singleton pattern
     private init() {
-        // Check if CUBE file exists on initialization
         checkCUBEFileAvailability()
     }
     
-    // Metal device for processing
     private let device = MTLCreateSystemDefaultDevice()
-    
-    // ColorCube instance for the Kodak Portra 800 filter
     private var colorCube: CIFilter?
-    
-    // Flag indicating if the CUBE file is available and loaded
     private(set) var isCUBEFileAvailable = false
     
-    // MARK: - CUBE File Loading
-    
-    // Load and check the availability of the CUBE file
     private func checkCUBEFileAvailability() {
         guard let device = device else {
             print("❌ Metal device not available, cannot load CUBE file")
@@ -33,10 +19,8 @@ class KodakPortra800Filter {
             return
         }
         
-        // Aggiungiamo debug per verificare il caricamento
         print("🔍 Cercando il file CUBE 'KodakPortra800.cube'...")
         
-        // Prova diversi modi di cercare il file
         let possibleNames = ["KodakPortra800", "Kodak Portra800", "kodak_portra800"]
         var foundPath: String? = nil
         
@@ -55,10 +39,8 @@ class KodakPortra800Filter {
         }
         
         do {
-            // Load CUBE file content
             let cubeString = try String(contentsOfFile: path, encoding: .utf8)
             
-            // Parse the CUBE file and extract dimension and data
             guard let dimensionAndData = parseCubeFile(cubeString) else {
                 print("❌ Failed to parse KodakPortra800 CUBE file")
                 isCUBEFileAvailable = false
@@ -68,24 +50,16 @@ class KodakPortra800Filter {
             let dimension = dimensionAndData.0
             let cubeData = dimensionAndData.1
             
-            // Create the color cube filter
             guard let filter = CIFilter(name: "CIColorCube") else {
                 print("❌ KodakPortra800: CIColorCube filter not available")
                 isCUBEFileAvailable = false
                 return
             }
             
-            // CORREZIONE: Usa dimensioni minori per evitare problemi di memoria
-            let safeDimension = min(dimension, 32) // Limita a dimensioni massime sicure
+            let safeDimension = min(dimension, 32)
             filter.setValue(safeDimension, forKey: "inputCubeDimension")
             filter.setValue(cubeData, forKey: "inputCubeData")
             colorCube = filter
-            
-            if let filter = colorCube {
-                print("📦 colorCube filter name: \(filter.name ?? "nil")")
-                print("   ‣ inputCubeDimension: \(filter.value(forKey: "inputCubeDimension") ?? "nil")")
-                print("   ‣ inputCubeData length: \((filter.value(forKey: "inputCubeData") as? Data)?.count ?? 0)")
-            }
             
             print("✅ KodakPortra800.cube file loaded successfully with dimension \(safeDimension)")
             isCUBEFileAvailable = true
@@ -95,27 +69,18 @@ class KodakPortra800Filter {
         }
     }
     
-    // Parse the CUBE file content to get dimension and data
     private func parseCubeFile(_ content: String) -> (Int, Data)? {
         let lines = content.components(separatedBy: .newlines)
         var dimension: Int = 0
         var values: [Float] = []
         
-        // Debug: Print some sample lines to verify the file format
-        print("🔬 DEBUG: First 5 lines of CUBE file:")
-        for i in 0..<min(5, lines.count) {
-            print("   \(i): \(lines[i])")
-        }
-        
         for line in lines {
             let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
             
-            // Skip comments and empty lines
             if (trimmedLine.isEmpty || trimmedLine.hasPrefix("#")) {
                 continue
             }
             
-            // Extract LUT size
             if (trimmedLine.hasPrefix("LUT_3D_SIZE")) {
                 let components = trimmedLine.components(separatedBy: .whitespacesAndNewlines)
                 if (components.count >= 2 && Int(components[1]) != nil) {
@@ -125,12 +90,10 @@ class KodakPortra800Filter {
                 continue
             }
             
-            // CORREZIONE: Ignora le linee DOMAIN_MIN e DOMAIN_MAX che possono causare problemi
             if trimmedLine.hasPrefix("DOMAIN_MIN") || trimmedLine.hasPrefix("DOMAIN_MAX") {
                 continue
             }
             
-            // Parse RGB triplets (values between 0-1)
             let components = trimmedLine.components(separatedBy: .whitespacesAndNewlines)
                 .filter { !$0.isEmpty }
             
@@ -139,49 +102,32 @@ class KodakPortra800Filter {
                let g = Float(components[1]),
                let b = Float(components[2]) {
                 
-                // CORREZIONE: Assicurarsi che i valori siano nell'intervallo 0-1
                 let safeR = max(0.0, min(1.0, r))
                 let safeG = max(0.0, min(1.0, g))
                 let safeB = max(0.0, min(1.0, b))
                 
-                values.append(contentsOf: [safeR, safeG, safeB, 1.0]) // RGBA with alpha=1
+                values.append(contentsOf: [safeR, safeG, safeB, 1.0])
             }
         }
         
-        // Check if we have the expected number of values
         let expectedCount = dimension * dimension * dimension * 4
         if (values.count == expectedCount) {
             let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.size)
             print("✅ Parsed \(values.count/4) RGB triplets (expected \(expectedCount/4))")
-            // Debug: Print min/max range to check if values are reasonable
-            let minVal = values.min() ?? 0
-            let maxVal = values.max() ?? 1
-            print("   ‣ Value range: \(minVal) to \(maxVal)")
             return (dimension, data)
-        } else if (!values.isEmpty) {
-            print("⚠️ Incorrect number of values in CUBE file: expected \(expectedCount), got \(values.count)")
-            
-            // CORREZIONE: Se abbiamo troppi valori, tronchiamo; se ne abbiamo troppo pochi, usiamo un fallback
-            if values.count > expectedCount && dimension > 0 {
+        } else if (!values.isEmpty && dimension > 0) {
+            if values.count > expectedCount {
                 print("⚠️ Truncating excess values to fit expected dimension")
                 let truncatedValues = Array(values.prefix(expectedCount))
                 let data = Data(bytes: truncatedValues, count: truncatedValues.count * MemoryLayout<Float>.size)
                 return (dimension, data)
-            } else if dimension > 0 {
-                // CORREZIONE: Usa un filtro di fallback quando la struttura dei dati non corrisponde
-                print("⚠️ Insufficient data points, using fallback approach")
-                return nil
             }
         }
         
         return nil
     }
     
-    // MARK: - Image Processing
-    
-    // Apply the Kodak Portra 800 filter to an image
     func applyKodakPortra800(to image: UIImage) -> UIImage? {
-        // SICUREZZA: Usa autoreleasepool per gestire meglio la memoria
         return autoreleasepool { () -> UIImage? in
             guard let ciImage = CIImage(image: image) else {
                 print("❌ Cannot apply KodakPortra800 filter, invalid input image")
@@ -191,7 +137,6 @@ class KodakPortra800Filter {
             // CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale per le preview
             let processImage = ciImage
             
-            // CORREZIONE: Se il file CUBE non è disponibile, usa direttamente il fallback
             if !isCUBEFileAvailable {
                 print("⚠️ CUBE file not available, using fallback filter")
                 return applyPortraFallbackFilter(to: ciImage, originalImage: image)
@@ -199,13 +144,11 @@ class KodakPortra800Filter {
             
             print("📸 Applying KodakPortra800 filter from CUBE file...")
             
-            // SICUREZZA: Usa solo dimensioni sicure per evitare crash
             let safeDimension = 16
             if let result = applyPortraWithCubeDimension(safeDimension, to: processImage, originalImage: image, originalSize: image.size) {
                 return result
             }
             
-            // Se il filtro CUBE fallisce, usa il fallback
             print("⚠️ CUBE filter failed, using fallback portra simulation...")
             if let result = applyPortraFallbackFilter(to: ciImage, originalImage: image) {
                 print("✅ Fallback KodakPortra800 filter applied successfully")
@@ -217,9 +160,7 @@ class KodakPortra800Filter {
         }
     }
     
-    // Helper method to apply the filter with a specific cube dimension
     private func applyPortraWithCubeDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage, originalSize: CGSize) -> UIImage? {
-        // CORREZIONE: Non usare il colorCube preesistente ma creare uno nuovo ogni volta
         guard let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data else {
             print("❌ Failed to get cube data")
             return nil
@@ -227,7 +168,6 @@ class KodakPortra800Filter {
         
         print("🔄 Trying KodakPortra800 filter with cube dimension: \(dimension)...")
         
-        // CORREZIONE: Usa un CIFilter nuovo per evitare contaminazioni
         guard let filter = CIFilter(name: "CIColorCube") else { 
             return nil
         }
@@ -241,34 +181,20 @@ class KodakPortra800Filter {
             return nil
         }
         
-        // CORREZIONE: Verifica se l'immagine è valida (non bianca/nera)
         if isImageAllWhiteOrBlack(outputCIImage) {
             print("⚠️ Output appears to be all white/black with dimension \(dimension), trying next dimension...")
             return nil
         }
         
-        // Se il contrasto è troppo alto, ridurlo
         let adjustedImage = adjustPortraColors(outputCIImage)
         
-        // If the image was resized, scale it back up
-        let finalCIImage: CIImage
-        if (ciImage.extent.size != originalSize) {
-            print("🔍 Scaling filtered image back to original dimensions...")
-            let scaleX = originalSize.width / ciImage.extent.width
-            let scaleY = originalSize.height / ciImage.extent.height
-            finalCIImage = adjustedImage.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
-        } else {
-            finalCIImage = adjustedImage
-        }
+        // CORREZIONE: Non ridimensionare - mantieni dimensioni originali
+        let finalCIImage = adjustedImage
+        let grainedCIImage = applyGrainToCIImage(finalCIImage, amount: 25)
         
-        // Applica la grana prima del rendering finale
-        let grainedCIImage = applyGrainToCIImage(finalCIImage, amount: 25) // Grana media per Portra 800
-        
-        // Render with optimized settings
         return renderFinalImage(from: grainedCIImage, with: originalImage)
     }
     
-    // CORREZIONE: Nuova funzione per verificare immagini completamente bianche o nere
     private func isImageAllWhiteOrBlack(_ image: CIImage) -> Bool {
         let ciContext = CIContext(options: nil)
         
@@ -323,7 +249,6 @@ class KodakPortra800Filter {
         return whitePercentage > 0.85 || blackPercentage > 0.85
     }
     
-    // CORREZIONE: Funzione regolazione colori ottimizzata per Portra 800
     private func adjustPortraColors(_ image: CIImage) -> CIImage {
         var processedImage = image
         
@@ -341,7 +266,6 @@ class KodakPortra800Filter {
         return processedImage
     }
     
-    // Fallback filter that simulates Kodak Portra 800 look using standard CIFilters
     private func applyPortraFallbackFilter(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
         print("🖌 Using fallback Portra 800 simulation filter...")
         var processedImage = ciImage
@@ -392,7 +316,6 @@ class KodakPortra800Filter {
         return renderFinalImage(from: processedImage, with: originalImage)
     }
     
-    // Nuova funzione per applicare la grana (copiata da FujiVelviaFilter e KodakEktarFilter)
     private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
         // SICUREZZA: Usa autoreleasepool e protezioni contro crash
         return autoreleasepool { () -> CIImage in
@@ -436,9 +359,7 @@ class KodakPortra800Filter {
         }
     }
     
-    // Helper method to render the final image with proper color management
     private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
-        // CORREZIONE: Imposta opzioni di rendering migliorate
         let renderingOptions: [CIContextOption: Any] = [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -447,16 +368,14 @@ class KodakPortra800Filter {
             .allowLowPower: false
         ]
         
-        // Usa le dimensioni originali dell'immagine come rettangolo di rendering
-        let targetRect = CGRect(origin: .zero, size: originalImage.size)
+        // CORREZIONE: Rimuovi la trasformazione, usa semplicemente l'extent
+        let targetRect = ciImage.extent
         
-        // First try with hardware rendering (default)
         if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
             print("✅ KodakPortra800 filter successfully applied (hardware rendering)")
             return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
         }
         
-        // If hardware rendering fails, try software rendering
         print("⚠️ Hardware rendering failed, trying software renderer...")
         var softwareOptions = renderingOptions
         softwareOptions[.useSoftwareRenderer] = true
@@ -470,7 +389,6 @@ class KodakPortra800Filter {
         return nil
     }
     
-    // Helper to safely create CGImage with proper error handling
     private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
         let context = CIContext(options: options)
         

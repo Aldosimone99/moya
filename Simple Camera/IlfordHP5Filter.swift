@@ -138,39 +138,29 @@ class IlfordHP5Filter {
     
     // Apply the Ilford HP5 filter to an image
     func applyIlfordHP5(to image: UIImage) -> UIImage? {
-        guard isCUBEFileAvailable,
-              let ciImage = CIImage(image: image) else {
-            print("❌ Cannot apply Ilford HP5 filter, CUBE file not available or invalid input")
-            if (!isCUBEFileAvailable) {
-                print("   - CUBE file not available")
-            }
-            if (CIImage(image: image) == nil) {
-                print("   - Cannot create CIImage from input")
-            }
+        guard let ciImage = CIImage(image: image) else {
+            print("❌ Cannot apply Ilford HP5 filter, invalid input image")
             return nil
+        }
+        
+        if !isCUBEFileAvailable {
+            print("⚠️ CUBE file not available, using fallback B&W filter")
+            return applyBWFallbackFilter(to: ciImage, originalImage: image)
         }
         
         print("📸 Applying Ilford HP5 filter from CUBE file...")
         
-        // Rimuovi il downsizing: usa l'immagine originale
+        // CORREZIONE: Non ridimensionare - usa l'immagine originale
         let processImage = ciImage
         
-        // Try progressively smaller cube dimensions until one works
-        let dimensionsToTry = [16, 8] // RIDOTTO: Inizia con dimensioni ancora più piccole per evitare crash
+        let dimensionsToTry = [16, 8]
         
         for dimension in dimensionsToTry {
-            // SICUREZZA: Usa autoreleasepool ma non nel return
-            let result = autoreleasepool { () -> UIImage? in
-                return applyIlfordWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: image.size)
-            }
-            
-            if let finalResult = result {
-                print("✅ Ilford HP5 filter applied successfully with dimension \(dimension)")
-                return finalResult
+            if let result = applyIlfordWithCubeDimension(dimension, to: processImage, originalImage: image, originalSize: image.size) {
+                return result
             }
         }
         
-        // Se il filtro CUBE fallisce, prova un fallback di simulazione B&W
         print("⚠️ CUBE filter failed, using fallback B&W simulation...")
         if let result = applyBWFallbackFilter(to: ciImage, originalImage: image) {
             print("✅ Fallback Ilford HP5 filter applied successfully")
@@ -373,25 +363,27 @@ class IlfordHP5Filter {
     
     // Helper method to render the final image with proper color management
     private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
-        // Try software renderer if hardware renderer fails
         let renderingOptions: [CIContextOption: Any] = [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            .highQualityDownsample: true
+            .highQualityDownsample: true,
+            .cacheIntermediates: false,
+            .allowLowPower: false
         ]
         
-        // First try with hardware rendering (default)
-        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions) {
+        // CORREZIONE: Usa l'extent dell'immagine processata invece delle dimensioni originali
+        let targetRect = ciImage.extent
+        
+        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
             print("✅ Ilford HP5 filter successfully applied (hardware rendering)")
             return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
         }
         
-        // If hardware rendering fails, try software rendering
         print("⚠️ Hardware rendering failed, trying software renderer...")
         var softwareOptions = renderingOptions
         softwareOptions[.useSoftwareRenderer] = true
         
-        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions) {
+        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
             print("✅ Ilford HP5 filter successfully applied (software rendering)")
             return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
         }
@@ -400,12 +392,11 @@ class IlfordHP5Filter {
         return nil
     }
     
-    // Helper to safely create CGImage with proper error handling
-    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any]) -> CGImage? {
+    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
         let context = CIContext(options: options)
         
         do {
-            return context.createCGImage(ciImage, from: ciImage.extent)
+            return context.createCGImage(ciImage, from: rect)
         } catch {
             print("⚠️ Error creating CGImage: \(error)")
             return nil

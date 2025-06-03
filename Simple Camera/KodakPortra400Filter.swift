@@ -112,71 +112,105 @@ class KodakPortra400Filter {
     /// - Parameter image: L'immagine originale
     /// - Returns: L'immagine con il filtro applicato, o nil in caso di errore
     func applyKodakPortra400(to image: UIImage) -> UIImage? {
-        // Verifica la disponibilità del file CUBE
-        guard let cubeURL = Bundle.main.url(forResource: "KodakPortra400", withExtension: "cube") else {
-            print("❌ File CUBE KodakPortra400.cube non trovato nel bundle")
-            return nil
-        }
-        
+        // CORREZIONE: Usa lo stesso pattern ottimizzato degli altri filtri
         guard let ciImage = CIImage(image: image) else {
-            print("❌ Impossibile creare CIImage dall'immagine originale")
+            print("❌ Cannot apply KodakPortra400 filter, invalid input image")
             return nil
         }
         
         // Se non è ancora in cache, carica ed elabora il cube, altrimenti usa quello memorizzato
         if cachedColorCube == nil {
+            guard let cubeURL = Bundle.main.url(forResource: "KodakPortra400", withExtension: "cube") else {
+                print("❌ File CUBE KodakPortra400.cube non trovato nel bundle")
+                return applyPortra400FallbackFilter(to: ciImage, originalImage: image)
+            }
+            
             do {
-                print("📂 Lettura file CUBE da: \(cubeURL.path)")
                 let cubeData = try Data(contentsOf: cubeURL)
-                print("📦 Dimensione dati CUBE: \(cubeData.count) byte")
-                let cubeDimension: Int = 64
-                print("🧊 Inizio creazione color cube \(cubeDimension)x\(cubeDimension)x\(cubeDimension)")
+                let cubeDimension: Int = 32 // Ridotto da 64 a 32 per prestazioni migliori
                 let colorCube = try createColorCube(with: cubeData, dimension: cubeDimension, colorSpace: CGColorSpaceCreateDeviceRGB())
                 cachedColorCube = colorCube
-                print("✅ Color cube creato e memorizzato in cache")
             } catch {
                 print("❌ Errore durante l'elaborazione del file CUBE: \(error.localizedDescription)")
-                return nil
+                return applyPortra400FallbackFilter(to: ciImage, originalImage: image)
             }
         }
-        guard let colorCube = cachedColorCube else {
-            return nil
+        
+        guard let colorCube = cachedColorCube,
+              let colorCubeData = colorCube.data as Data? else {
+            return applyPortra400FallbackFilter(to: ciImage, originalImage: image)
         }
         
-        // Ottieni il Data dal color cube
-        guard let colorCubeData = colorCube.data as Data? else {
-            print("❌ Impossibile convertire i dati del ColorCube")
-            return nil
+        // CORREZIONE: Usa CIColorCube invece di CIColorCubeWithColorSpace per stabilità
+        guard let colorCubeFilter = CIFilter(name: "CIColorCube") else {
+            print("❌ Filtro CIColorCube non disponibile")
+            return applyPortra400FallbackFilter(to: ciImage, originalImage: image)
         }
         
-        print("🔄 Applicazione filtro con \(colorCubeData.count) byte di dati")
-        
-        guard let colorCubeFilter = CIFilter(name: "CIColorCubeWithColorSpace") else {
-            print("❌ Filtro CIColorCubeWithColorSpace non disponibile")
-            return nil
-        }
         colorCubeFilter.setValue(ciImage, forKey: kCIInputImageKey)
         colorCubeFilter.setValue(colorCubeData, forKey: "inputCubeData")
-        colorCubeFilter.setValue(64, forKey: "inputCubeDimension")
-        colorCubeFilter.setValue(colorCube.colorSpace, forKey: "inputColorSpace")
+        colorCubeFilter.setValue(32, forKey: "inputCubeDimension") // Usa dimensione sicura
         
         guard let outputCIImage = colorCubeFilter.outputImage else {
             print("❌ Impossibile ottenere l'immagine filtrata")
-            return nil
+            return applyPortra400FallbackFilter(to: ciImage, originalImage: image)
         }
         
-        // AGGIUNGI GRANA: Applica la grana caratteristica del Portra 400 prima del rendering finale
-        let grainedCIImage = applyGrainToCIImage(outputCIImage, amount: 12) // Ridotto da 22 a 12 per Portra 400
+        // Applica grana ridotta per Portra 400
+        let grainedCIImage = applyGrainToCIImage(outputCIImage, amount: 12)
         
-        // Render con le dimensioni originali per evitare riduzione della preview
-        let targetRect = CGRect(origin: .zero, size: image.size)
-        guard let outputCGImage = ciContext.createCGImage(grainedCIImage, from: targetRect) else {
-            print("❌ Impossibile creare CGImage dall'immagine filtrata")
-            return nil
+        // CORREZIONE: Usa le dimensioni originali per il rendering
+        return renderOptimizedImage(from: grainedCIImage, with: image)
+    }
+    
+    // NUOVO: Filtro di fallback per Portra 400
+    private func applyPortra400FallbackFilter(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
+        print("🖌 Using fallback Portra 400 simulation filter...")
+        var processedImage = ciImage
+        
+        if let colorControls = CIFilter(name: "CIColorControls") {
+            colorControls.setValue(processedImage, forKey: kCIInputImageKey)
+            colorControls.setValue(1.08, forKey: kCIInputSaturationKey)
+            colorControls.setValue(0.95, forKey: kCIInputContrastKey)
+            colorControls.setValue(0.02, forKey: kCIInputBrightnessKey)
+            if let output = colorControls.outputImage {
+                processedImage = output
+            }
         }
-        let filteredImage = UIImage(cgImage: outputCGImage, scale: image.scale, orientation: image.imageOrientation)
-        print("✅ Filtro KodakPortra400 applicato con successo con grana")
-        return filteredImage
+        
+        if let temperatureFilter = CIFilter(name: "CITemperatureAndTint") {
+            temperatureFilter.setValue(processedImage, forKey: kCIInputImageKey)
+            temperatureFilter.setValue(CIVector(x: 6500, y: 0), forKey: "inputNeutral")
+            temperatureFilter.setValue(CIVector(x: 6200, y: 0), forKey: "inputTargetNeutral")
+            if let output = temperatureFilter.outputImage {
+                processedImage = output
+            }
+        }
+        
+        processedImage = applyGrainToCIImage(processedImage, amount: 12)
+        return renderOptimizedImage(from: processedImage, with: originalImage)
+    }
+    
+    // NUOVO: Rendering ottimizzato
+    private func renderOptimizedImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
+        let renderingOptions: [CIContextOption: Any] = [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true,
+            .cacheIntermediates: false,
+            .allowLowPower: false
+        ]
+        
+        let context = CIContext(options: renderingOptions)
+        // CORREZIONE: Torna ad usare l'extent dell'immagine processata (funzionava già)
+        let targetRect = ciImage.extent
+        
+        if let outputCGImage = context.createCGImage(ciImage, from: targetRect) {
+            print("✅ Filtro KodakPortra400 applicato con successo")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        
+        return nil
     }
     
     /// Aggiunge un effetto di grana all'immagine
