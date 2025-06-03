@@ -333,28 +333,25 @@ class PhotoEditViewController: UIViewController {
         scrollView.showsVerticalScrollIndicator = false
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
-        scrollView.clipsToBounds = false
-        scrollView.backgroundColor = .clear
+        scrollView.clipsToBounds = true
+        scrollView.backgroundColor = MOYAColors.background
         scrollView.zoomScale = minimumZoomScale
-        // NUOVO: Configurazioni aggiuntive per stabilità
         scrollView.bouncesZoom = false
         scrollView.alwaysBounceVertical = false
         scrollView.alwaysBounceHorizontal = false
         view.addSubview(scrollView)
         
-        // CORRETTO: Crea ImageView con qualità originale preservata
+        // CORREZIONE: Crea ImageView con dimensioni fisse basate sullo scrollView
         imageView = UIImageView(image: currentImage)
-        imageView.contentMode = .scaleAspectFit // Mantieni aspetto originale
+        imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
         imageView.isUserInteractionEnabled = true
-        
-        // IMPORTANTE: Assicurati che l'immagine non venga compressa
         imageView.layer.minificationFilter = .trilinear
         imageView.layer.magnificationFilter = .trilinear
         
         scrollView.addSubview(imageView)
         
-        // Posiziona lo ScrollView
+        // ScrollView deve riempire tutto lo spazio disponibile
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 60),
@@ -363,12 +360,58 @@ class PhotoEditViewController: UIViewController {
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -150)
         ])
         
-        // NUOVO: Usa il metodo updateImageViewFrame per il setup iniziale
-        updateImageViewFrame()
+        // CORREZIONE: Setup frame fisso una sola volta
+        setupInitialImageFrame()
         
         let doubleTapGesture = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         doubleTapGesture.numberOfTapsRequired = 2
         imageView.addGestureRecognizer(doubleTapGesture)
+    }
+    
+    // NUOVO: Metodo per setup iniziale del frame che non cambia più
+    private func setupInitialImageFrame() {
+        // Aspetta che scrollView abbia le dimensioni corrette
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let currentImg = self.imageView.image else { return }
+            
+            let scrollViewBounds = self.scrollView.bounds
+            let imgSize = currentImg.size
+            let aspectRatio = imgSize.width / imgSize.height
+            let scrollViewAspectRatio = scrollViewBounds.width / scrollViewBounds.height
+            
+            var newWidth: CGFloat
+            var newHeight: CGFloat
+            
+            // Usa scaleAspectFill logic per riempire tutto lo spazio
+            if aspectRatio > scrollViewAspectRatio {
+                // L'immagine è più larga - adatta all'altezza
+                newHeight = scrollViewBounds.height
+                newWidth = newHeight * aspectRatio
+            } else {
+                // L'immagine è più alta - adatta alla larghezza
+                newWidth = scrollViewBounds.width
+                newHeight = newWidth / aspectRatio
+            }
+            
+            // Centra l'immagine nello scrollView
+            let x = (scrollViewBounds.width - newWidth) / 2
+            let y = (scrollViewBounds.height - newHeight) / 2
+            
+            // IMPORTANTE: Salva queste dimensioni per uso futuro
+            self.imageView.frame = CGRect(x: x, y: y, width: newWidth, height: newHeight)
+            self.scrollView.contentSize = CGSize(width: newWidth, height: newHeight)
+            self.scrollView.contentInset = .zero
+            self.scrollView.contentOffset = .zero
+            
+            print("🖼️ Frame ImageView setup iniziale: \(self.imageView.frame)")
+        }
+    }
+    
+    // CORREZIONE: Metodo semplificato che mantiene sempre le stesse dimensioni
+    private func updateImageViewFrame() {
+        // IMPORTANTE: Non modificare più le dimensioni - mantieni quelle esistenti
+        // Questo metodo ora serve solo per aggiornare l'immagine senza cambiare il layout
+        print("ℹ️ updateImageViewFrame chiamato - mantengo dimensioni esistenti")
     }
     
     private func setupButtons() {
@@ -656,6 +699,10 @@ class PhotoEditViewController: UIViewController {
         let filterName = filters[index]
         print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
         
+        // IMPORTANTE: Salva il frame corrente dell'ImageView PRIMA di applicare il filtro
+        let currentFrame = imageView.frame
+        print("📐 Frame salvato prima del filtro: \(currentFrame)")
+        
         // Tempo fisso per TUTTI i filtri - 2 secondi
         let displayDuration: TimeInterval = 2.0
         
@@ -681,8 +728,10 @@ class PhotoEditViewController: UIViewController {
                 self.currentImage = self.originalImage
                 self.imageView.image = self.originalImage
                 self.filteredImage = nil
-                // RIMOSSO: Non chiamare updateImageViewFrame() per evitare spostamenti
-                print("✅ Immagine originale ripristinata senza modificare posizione")
+                
+                // CORREZIONE CRITICA: Ripristina esattamente il frame salvato
+                self.imageView.frame = currentFrame
+                print("✅ Frame ripristinato dopo filtro normale: \(self.imageView.frame)")
             }
         } else {
             // SICUREZZA: Applica il filtro in background con protezioni robuste
@@ -752,20 +801,30 @@ class PhotoEditViewController: UIViewController {
                     
                     autoreleasepool {
                         if let result = filteredImage {
-                            // NUOVO: Preserva le proprietà originali dell'immagine
+                            // CORREZIONE: Usa il nuovo metodo che forza le dimensioni originali
                             let correctedImage = self.preserveOriginalImageProperties(result)
                             self.filteredImage = correctedImage
                             self.currentImage = correctedImage
                             self.imageView.image = correctedImage
-                            // RIMOSSO: Non chiamare updateImageViewFrame() per evitare spostamenti
-                            print("✅ Filtro \(filterName) applicato con successo - posizione mantenuta")
+                            
+                            // CORREZIONE CRITICA: Ripristina esattamente il frame salvato
+                            self.imageView.frame = currentFrame
+                            print("✅ Filtro \(filterName) applicato - frame ripristinato: \(self.imageView.frame)")
+                            
+                            // DEBUG: Verifica che l'immagine sia delle dimensioni corrette
+                            print("🔍 DEBUG finale:")
+                            print("   📐 Dimensioni immagine finale: \(correctedImage.size)")
+                            print("   📐 Frame ImageView finale: \(self.imageView.frame)")
                         } else {
                             // Se il filtro non è disponibile, ripristina l'originale
                             self.currentImage = self.originalImage
                             self.imageView.image = self.originalImage
                             self.filteredImage = nil
-                            // RIMOSSO: Non chiamare updateImageViewFrame() per evitare spostamenti
+                            
+                            // CORREZIONE CRITICA: Ripristina esattamente il frame salvato
+                            self.imageView.frame = currentFrame
                             self.showToast(message: "Filtro \(filterName) non disponibile")
+                            print("⚠️ Filtro fallito - frame ripristinato: \(self.imageView.frame)")
                         }
                     }
                 }
@@ -773,82 +832,49 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    // NUOVO: Metodo per preservare le proprietà originali dell'immagine
+    // CORREZIONE CRITICA: Preserva orientamento senza normalizzazione che causa problemi
     private func preserveOriginalImageProperties(_ filteredImage: UIImage) -> UIImage {
-        // Assicurati che l'immagine filtrata mantenga scale e orientamento originali
+        print("🔍 DEBUG preserveOriginalImageProperties:")
+        print("   📐 Dimensioni filtrate: \(filteredImage.size)")
+        print("   🔄 Orientamento filtrato: \(filteredImage.imageOrientation.rawValue)")
+        print("   📐 Dimensioni originali: \(originalImage.size)")
+        print("   🔄 Orientamento originale: \(originalImage.imageOrientation.rawValue)")
+        
+        // CORREZIONE: Non normalizzare - forza direttamente l'orientamento e dimensioni originali
         guard let cgImage = filteredImage.cgImage else {
             return filteredImage
         }
         
-        // Crea una nuova UIImage con le stesse proprietà dell'originale
-        let correctedImage = UIImage(
-            cgImage: cgImage,
+        // PASSO 1: Forza le dimensioni originali se necessario
+        let targetSize = originalImage.size
+        let currentSize = filteredImage.size
+        
+        var finalCGImage = cgImage
+        
+        // Se le dimensioni sono diverse, ridimensiona
+        if targetSize != currentSize {
+            print("⚠️ Ridimensionamento necessario da \(currentSize) a \(targetSize)")
+            
+            let renderer = UIGraphicsImageRenderer(size: targetSize)
+            let resizedImage = renderer.image { context in
+                // IMPORTANTE: Usa l'immagine filtrata con orientamento .up per evitare rotazioni
+                UIImage(cgImage: cgImage, scale: filteredImage.scale, orientation: .up).draw(in: CGRect(origin: .zero, size: targetSize))
+            }
+            
+            if let newCGImage = resizedImage.cgImage {
+                finalCGImage = newCGImage
+            }
+        }
+        
+        // PASSO 2: Crea l'immagine finale con orientamento originale
+        let finalImage = UIImage(
+            cgImage: finalCGImage,
             scale: originalImage.scale,
-            orientation: originalImage.imageOrientation
+            orientation: originalImage.imageOrientation // Mantieni orientamento originale
         )
         
-        print("🔧 Proprietà immagine corrette - Scale: \(correctedImage.scale), Orientamento: \(correctedImage.imageOrientation.rawValue)")
-        return correctedImage
-    }
-
-    // CORREZIONE: Metodo aggiornato che mantiene la centratura esistente
-    private func updateImageViewFrame() {
-        guard let currentImg = imageView.image else { return }
-        
-        // IMPORTANTE: Non modificare la posizione se l'immagine è già centrata correttamente
-        let scrollViewBounds = scrollView.bounds
-        let currentFrame = imageView.frame
-        
-        // Verifica se l'immagine è già posizionata e dimensionata correttamente
-        let imgSize = currentImg.size
-        let aspectRatio = imgSize.width / imgSize.height
-        
-        var expectedWidth: CGFloat
-        var expectedHeight: CGFloat
-        
-        // Calcola le dimensioni attese
-        if aspectRatio > scrollViewBounds.width / scrollViewBounds.height {
-            expectedWidth = scrollViewBounds.width
-            expectedHeight = scrollViewBounds.width / aspectRatio
-        } else {
-            expectedHeight = scrollViewBounds.height
-            expectedWidth = scrollViewBounds.height * aspectRatio
-        }
-        
-        // NUOVO: Solo aggiorna se le dimensioni sono significativamente diverse
-        let widthDiff = abs(currentFrame.width - expectedWidth)
-        let heightDiff = abs(currentFrame.height - expectedHeight)
-        
-        if widthDiff > 1.0 || heightDiff > 1.0 {
-            print("🔧 Aggiornamento necessario del frame ImageView")
-            
-            // IMPORTANTE: Resetta lo zoom prima di aggiornare il frame
-            scrollView.zoomScale = minimumZoomScale
-            
-            // Posiziona l'imageView a (0,0) e usa contentInset per centrare
-            imageView.frame = CGRect(x: 0, y: 0, width: expectedWidth, height: expectedHeight)
-            
-            // ContentSize uguale alle dimensioni dell'immagine
-            scrollView.contentSize = CGSize(width: expectedWidth, height: expectedHeight)
-            
-            // Usa contentInset per centrare perfettamente l'immagine
-            let horizontalPadding = max(0, (scrollViewBounds.width - expectedWidth) / 2)
-            let verticalPadding = max(0, (scrollViewBounds.height - expectedHeight) / 2)
-            
-            scrollView.contentInset = UIEdgeInsets(
-                top: verticalPadding, 
-                left: horizontalPadding, 
-                bottom: verticalPadding, 
-                right: horizontalPadding
-            )
-            
-            // Resetta contentOffset per mostrare il centro dell'immagine
-            scrollView.contentOffset = .zero
-            
-            print("🖼️ Frame ImageView aggiornato: \(imageView.frame)")
-        } else {
-            print("ℹ️ Frame ImageView già corretto - nessun aggiornamento necessario")
-        }
+        print("✅ Immagine finale - Size: \(finalImage.size), Orientamento: \(finalImage.imageOrientation.rawValue)")
+        return finalImage
     }
     
     // AGGIUNGO: Metodo mancante updateFilterSelection

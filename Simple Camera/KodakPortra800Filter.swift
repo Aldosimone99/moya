@@ -9,7 +9,8 @@ class KodakPortra800Filter {
     }
     
     private let device = MTLCreateSystemDefaultDevice()
-    private var colorCube: CIFilter?
+    // CORREZIONE: Rendi accessibile colorCube per preview diretta
+    internal var colorCube: CIFilter?
     private(set) var isCUBEFileAvailable = false
     
     private func checkCUBEFileAvailability() {
@@ -134,23 +135,23 @@ class KodakPortra800Filter {
                 return nil
             }
             
-            // CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale per le preview
+            // CORREZIONE: Usa sempre l'immagine originale senza ridimensionamenti
             let processImage = ciImage
             
             if !isCUBEFileAvailable {
                 print("⚠️ CUBE file not available, using fallback filter")
-                return applyPortraFallbackFilter(to: ciImage, originalImage: image)
+                return applyPortraFallbackFilter(to: processImage, originalImage: image)
             }
             
             print("📸 Applying KodakPortra800 filter from CUBE file...")
             
             let safeDimension = 16
-            if let result = applyPortraWithCubeDimension(safeDimension, to: processImage, originalImage: image, originalSize: image.size) {
+            if let result = applyPortraWithCubeDimension(safeDimension, to: processImage, originalImage: image) {
                 return result
             }
             
             print("⚠️ CUBE filter failed, using fallback portra simulation...")
-            if let result = applyPortraFallbackFilter(to: ciImage, originalImage: image) {
+            if let result = applyPortraFallbackFilter(to: processImage, originalImage: image) {
                 print("✅ Fallback KodakPortra800 filter applied successfully")
                 return result
             }
@@ -160,7 +161,7 @@ class KodakPortra800Filter {
         }
     }
     
-    private func applyPortraWithCubeDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage, originalSize: CGSize) -> UIImage? {
+    private func applyPortraWithCubeDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
         guard let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data else {
             print("❌ Failed to get cube data")
             return nil
@@ -188,9 +189,8 @@ class KodakPortra800Filter {
         
         let adjustedImage = adjustPortraColors(outputCIImage)
         
-        // CORREZIONE: Non ridimensionare - mantieni dimensioni originali
-        let finalCIImage = adjustedImage
-        let grainedCIImage = applyGrainToCIImage(finalCIImage, amount: 25)
+        // CORREZIONE: Applica la grana direttamente senza ridimensionamenti
+        let grainedCIImage = applyGrainToCIImage(adjustedImage, amount: 25)
         
         return renderFinalImage(from: grainedCIImage, with: originalImage)
     }
@@ -368,12 +368,14 @@ class KodakPortra800Filter {
             .allowLowPower: false
         ]
         
-        // CORREZIONE: Rimuovi la trasformazione, usa semplicemente l'extent
+        // CORREZIONE: Usa sempre ciImage.extent come IlfordHP5Filter
         let targetRect = ciImage.extent
         
         if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
             print("✅ KodakPortra800 filter successfully applied (hardware rendering)")
-            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+            // CORREZIONE: Applica la normalizzazione dell'orientamento
+            let tempImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: .up)
+            return preserveOriginalImageProperties(tempImage, originalImage: originalImage)
         }
         
         print("⚠️ Hardware rendering failed, trying software renderer...")
@@ -382,11 +384,48 @@ class KodakPortra800Filter {
         
         if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
             print("✅ KodakPortra800 filter successfully applied (software rendering)")
-            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+            // CORREZIONE: Applica la normalizzazione dell'orientamento
+            let tempImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: .up)
+            return preserveOriginalImageProperties(tempImage, originalImage: originalImage)
         }
         
         print("❌ Both hardware and software rendering failed")
         return nil
+    }
+    
+    // CORREZIONE: Metodo semplificato identico a PhotoEditViewController
+    private func preserveOriginalImageProperties(_ filteredImage: UIImage, originalImage: UIImage) -> UIImage {
+        guard let cgImage = filteredImage.cgImage else {
+            return filteredImage
+        }
+        
+        // PASSO 1: Forza le dimensioni originali se necessario
+        let targetSize = originalImage.size
+        let currentSize = filteredImage.size
+        
+        var finalCGImage = cgImage
+        
+        // Se le dimensioni sono diverse, ridimensiona
+        if targetSize != currentSize {
+            let renderer = UIGraphicsImageRenderer(size: targetSize)
+            let resizedImage = renderer.image { context in
+                // IMPORTANTE: Usa l'immagine filtrata con orientamento .up per evitare rotazioni
+                UIImage(cgImage: cgImage, scale: filteredImage.scale, orientation: .up).draw(in: CGRect(origin: .zero, size: targetSize))
+            }
+            
+            if let newCGImage = resizedImage.cgImage {
+                finalCGImage = newCGImage
+            }
+        }
+        
+        // PASSO 2: Crea l'immagine finale con orientamento originale
+        let finalImage = UIImage(
+            cgImage: finalCGImage,
+            scale: originalImage.scale,
+            orientation: originalImage.imageOrientation // Mantieni orientamento originale
+        )
+        
+        return finalImage
     }
     
     private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
@@ -397,97 +436,6 @@ class KodakPortra800Filter {
         } catch {
             print("⚠️ Error creating CGImage: \(error)")
             return nil
-        }
-    }
-    
-    // Helper to safely create CGImage with proper error handling
-    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any]) -> CGImage? {
-        let context = CIContext(options: options)
-        
-        do {
-            return context.createCGImage(ciImage, from: ciImage.extent)
-        } catch {
-            print("⚠️ Error creating CGImage: \(error)")
-            return nil
-        }
-    }
-
-    // Add grain to the image to enhance film-like appearance
-    func enhanceWithGrain(image: UIImage, amount: Float) -> UIImage? {
-        // SICUREZZA: Protezione contro valori estremi e crash di memoria
-        guard amount > 0, amount <= 100 else {
-            return image
-        }
-        
-        // SICUREZZA: Usa autoreleasepool per gestire meglio la memoria
-        return autoreleasepool { () -> UIImage? in
-            // SICUREZZA: Limita dimensioni per evitare crash di memoria
-            let maxDimension: CGFloat = 1500.0 // Ridotto ulteriormente
-            let processedImage: UIImage
-            
-            if max(image.size.width, image.size.height) > maxDimension {
-                let scale = maxDimension / max(image.size.width, image.size.height)
-                let newSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                
-                // SICUREZZA: Usa renderer invece di GraphicsContext per evitare crash
-                let renderer = UIGraphicsImageRenderer(size: newSize)
-                processedImage = renderer.image { _ in
-                    image.draw(in: CGRect(origin: .zero, size: newSize))
-                }
-            } else {
-                processedImage = image
-            }
-            
-            // SICUREZZA: Verifica che l'immagine sia valida
-            guard let ciImage = CIImage(image: processedImage) else {
-                return processedImage
-            }
-            
-            // SICUREZZA: Verifica disponibilità dei filtri
-            guard let noiseFilter = CIFilter(name: "CIRandomGenerator"),
-                  let noise = noiseFilter.outputImage else {
-                return processedImage
-            }
-            
-            // SICUREZZA: Applica grain con parametri ridotti per evitare crash
-            let grainAlpha = CGFloat(min(amount, 30.0) / 300.0) // Ridotto drasticamente
-            
-            guard let grainFilter = CIFilter(name: "CIColorControls") else {
-                return processedImage
-            }
-            
-            let croppedNoise = noise.cropped(to: ciImage.extent)
-            grainFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-            grainFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-            grainFilter.setValue(1.5, forKey: kCIInputContrastKey) // Ridotto per sicurezza
-            
-            guard let contrastedNoise = grainFilter.outputImage else {
-                return processedImage
-            }
-            
-            // SICUREZZA: Usa blend mode più sicuro
-            guard let blendFilter = CIFilter(name: "CIMultiplyBlendMode") else {
-                return processedImage
-            }
-            
-            blendFilter.setValue(contrastedNoise, forKey: kCIInputImageKey)
-            blendFilter.setValue(ciImage, forKey: kCIInputBackgroundImageKey)
-            
-            guard let blendOutput = blendFilter.outputImage else {
-                return processedImage
-            }
-            
-            // SICUREZZA: Rendering con protezioni anti-crash
-            let context = CIContext(options: [
-                .useSoftwareRenderer: true, // Forza software per stabilità
-                .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
-            ])
-            
-            guard let cgImage = context.createCGImage(blendOutput, from: blendOutput.extent) else {
-                return processedImage
-            }
-            
-            return UIImage(cgImage: cgImage, scale: processedImage.scale, orientation: processedImage.imageOrientation)
         }
     }
 }

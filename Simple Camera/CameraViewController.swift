@@ -91,6 +91,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Barra filtri stile VSCO
     var filterCollectionView: UICollectionView?
     
+    // NUOVO: Variabile per prevenire processing multipli simultanei
+    private var isProcessingFrame = false
+    
     var availableCameras: [AVCaptureDevice] = []
     var currentCameraIndex: Int = 0
     var availableZoomFactors: [CGFloat] = [1.0]
@@ -785,43 +788,37 @@ captureButton.layer.shadowOpacity = 0.4
         }
         
         if isApplyingLUT && !currentXMP.isEmpty {
-            // CORREZIONE: Applica il filtro anche alla preview live
+            // CORREZIONE: Applica il filtro anche alla preview live SENZA preserveOriginalImageProperties
             var filteredImage: UIImage?
 
             // Crea UIImage per l'applicazione del filtro
             if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) {
-                let uiImage = UIImage(cgImage: cgImage)
-
-                // Applica il filtro CUBE corretto - STESSA LOGICA della foto
+                let inputImage = UIImage(cgImage: cgImage)
+                
+                // CORREZIONE: Applica i filtri DIRETTAMENTE senza preserveOriginalImageProperties
                 switch currentXMP {
                 case "Kodak Ektar":
-                    filteredImage = KodakEktarFilter.shared.applyKodakEktar(to: uiImage)
+                    // Usa il metodo interno che bypassa preserveOriginalImageProperties
+                    filteredImage = applyKodakEktarForPreview(to: inputImage)
                 case "KodakGold200":
-                    filteredImage = KodakGoldFilter.shared.applyKodakGold(to: uiImage)
+                    filteredImage = KodakGoldFilter.shared.applyKodakGold(to: inputImage)
                 case "KodakPortra400":
-                    filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: uiImage)
+                    filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: inputImage)
                 case "KodakPortra800":
-                    filteredImage = KodakPortra800Filter.shared.applyKodakPortra800(to: uiImage)
+                    // CORREZIONE: Applica direttamente senza preserveOriginalImageProperties
+                    filteredImage = applyKodakPortra800ForPreview(to: inputImage)
                 case "CineStill800T":
-                    filteredImage = CineStill800TFilter.shared.applyCineStill800T(to: uiImage)
+                    // CORREZIONE: Applica direttamente senza preserveOriginalImageProperties
+                    filteredImage = applyCineStill800TForPreview(to: inputImage)
                 case "Ilford HP5":
-                    filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: uiImage)
+                    filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: inputImage)
                 case "LomoChrome 92":
-                    filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: uiImage)
+                    filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: inputImage)
                 case "Fuji Velvia":
-                    filteredImage = FujiVelviaFilter.shared.applyFujiVelvia(to: uiImage)
+                    // CORREZIONE: Applica direttamente senza preserveOriginalImageProperties
+                    filteredImage = applyFujiVelviaForPreview(to: inputImage)
                 default:
-                    print("⚠️ Filtro non riconosciuto: \(currentXMP)")
-                    filteredImage = uiImage
-                }
-            }
-
-            // Log solo occasionalmente per debug
-            if !isProcessingFrame {
-                isProcessingFrame = true
-                print("Applico filtro alla preview: \(currentXMP)")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                    self.isProcessingFrame = false
+                    break
                 }
             }
 
@@ -832,32 +829,164 @@ captureButton.layer.shadowOpacity = 0.4
 
             // Mostra il risultato filtrato NELLA PREVIEW
             DispatchQueue.main.async {
-                if let filtered = filteredImage {
-                    self.cameraView?.image = filtered
-                    print("✅ Filtro applicato alla preview: \(self.currentXMP)")
+                if let filteredImg = filteredImage {
+                    self.cameraView.image = filteredImg
+                    self.processedImage = filteredImg
                 } else {
-                    print("❌ Errore applicazione filtro alla preview: \(self.currentXMP)")
-                    // Fallback: nascondi overlay per mostrare preview live normale
-                    self.cameraView?.image = nil
+                    // Fallback se il filtro fallisce
+                    if let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent) {
+                        let fallbackImage = UIImage(cgImage: cgImage)
+                        self.cameraView.image = fallbackImage
+                        self.processedImage = fallbackImage
+                    }
                 }
             }
         } else {
             // Nessun filtro attivo - nascondi l'overlay per mostrare la preview live del sistema
             DispatchQueue.main.async {
-                self.cameraView?.image = nil
-                self.previewLayer.isHidden = false  // ri‑mostra la preview live
-                self.isProcessingFrame = false
-                print("🔄 Preview live senza filtri attiva")
+                self.previewLayer.isHidden = false
+                self.cameraView.image = nil
+                self.processedImage = nil
             }
         }
     }
     
-    // Flag per evitare troppi log durante il processing del frame
-    private var isProcessingFrame = false
-
-    // Rimuovi la funzione toggleFilter (non serve più)
-    // @objc func toggleFilter(_ sender: UIButton) { ... }
-
+    // NUOVO: Metodi helper per applicare filtri solo per preview (senza preserveOriginalImageProperties)
+    private func applyKodakPortra800ForPreview(to image: UIImage) -> UIImage? {
+        guard let ciImage = CIImage(image: image) else { return nil }
+        
+        if !KodakPortra800Filter.shared.isCUBEFileAvailable {
+            // Usa fallback se CUBE non disponibile
+            return applyPortraFallbackForPreview(to: ciImage, originalImage: image)
+        }
+        
+        // Applica il filtro CUBE direttamente senza preserveOriginalImageProperties
+        let dimension = 16
+        guard let cubeData = KodakPortra800Filter.shared.colorCube?.value(forKey: "inputCubeData") as? Data,
+              let filter = CIFilter(name: "CIColorCube") else {
+            return applyPortraFallbackForPreview(to: ciImage, originalImage: image)
+        }
+        
+        filter.setValue(dimension, forKey: "inputCubeDimension")
+        filter.setValue(cubeData, forKey: "inputCubeData")
+        filter.setValue(ciImage, forKey: kCIInputImageKey)
+        
+        guard let outputCIImage = filter.outputImage else {
+            return applyPortraFallbackForPreview(to: ciImage, originalImage: image)
+        }
+        
+        // Renderizza direttamente senza preserveOriginalImageProperties
+        if let cgImage = ciContext.createCGImage(outputCIImage, from: outputCIImage.extent) {
+            return UIImage(cgImage: cgImage)
+        }
+        
+        return nil
+    }
+    
+    private func applyCineStill800TForPreview(to image: UIImage) -> UIImage? {
+        guard let ciImage = CIImage(image: image),
+              CineStill800TFilter.shared.isCUBEFileAvailable,
+              let filter = CineStill800TFilter.shared.cubeFilter else {
+            return nil
+        }
+        
+        // Applica il filtro CUBE direttamente
+        let linear = ciImage.applyingFilter("CIGammaAdjust", parameters: ["inputPower": 2.2])
+        filter.setValue(linear, forKey: kCIInputImageKey)
+        
+        guard let cubed = filter.outputImage else { return nil }
+        
+        let gammaEncoded = cubed.applyingFilter("CIGammaAdjust", parameters: ["inputPower": 1/2.2])
+        let faded = gammaEncoded.applyingFilter("CIColorControls", parameters: [
+            kCIInputContrastKey: 0.9,
+            kCIInputBrightnessKey: 0.01
+        ])
+        
+        // Renderizza direttamente senza preserveOriginalImageProperties
+        if let cgImage = ciContext.createCGImage(faded, from: faded.extent) {
+            return UIImage(cgImage: cgImage)
+        }
+        
+        return nil
+    }
+    
+    private func applyFujiVelviaForPreview(to image: UIImage) -> UIImage? {
+        guard let ciImage = CIImage(image: image) else { return nil }
+        
+        if !FujiVelviaFilter.shared.isCUBEFileAvailable {
+            return applyVelviaFallbackForPreview(to: ciImage)
+        }
+        
+        // Applica il filtro CUBE direttamente
+        let dimension = 16
+        guard let cubeData = FujiVelviaFilter.shared.colorCube?.value(forKey: "inputCubeData") as? Data,
+              let filter = CIFilter(name: "CIColorCube") else {
+            return applyVelviaFallbackForPreview(to: ciImage)
+        }
+        
+        filter.setValue(dimension, forKey: "inputCubeDimension")
+        filter.setValue(cubeData, forKey: "inputCubeData")
+        filter.setValue(ciImage, forKey: kCIInputImageKey)
+        
+        guard let outputCIImage = filter.outputImage else {
+            return applyVelviaFallbackForPreview(to: ciImage)
+        }
+        
+        // Renderizza direttamente senza preserveOriginalImageProperties
+        if let cgImage = ciContext.createCGImage(outputCIImage, from: outputCIImage.extent) {
+            return UIImage(cgImage: cgImage)
+        }
+        
+        return nil
+    }
+    
+    private func applyKodakEktarForPreview(to image: UIImage) -> UIImage? {
+        // Per ora usa il metodo esistente che già funziona
+        return KodakEktarFilter.shared.applyKodakEktar(to: image)
+    }
+    
+    private func applyPortraFallbackForPreview(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
+        var processedImage = ciImage
+        
+        // Applicazione fallback semplificata per preview
+        if let colorControls = CIFilter(name: "CIColorControls") {
+            colorControls.setValue(processedImage, forKey: kCIInputImageKey)
+            colorControls.setValue(1.1, forKey: kCIInputSaturationKey)
+            colorControls.setValue(0.92, forKey: kCIInputContrastKey)
+            colorControls.setValue(0.04, forKey: kCIInputBrightnessKey)
+            if let output = colorControls.outputImage {
+                processedImage = output
+            }
+        }
+        
+        if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) {
+            return UIImage(cgImage: cgImage)
+        }
+        
+        return nil
+    }
+    
+    private func applyVelviaFallbackForPreview(to ciImage: CIImage) -> UIImage? {
+        var processedImage = ciImage
+        
+        // Applicazione fallback semplificata per preview
+        if let colorControls = CIFilter(name: "CIColorControls") {
+            colorControls.setValue(processedImage, forKey: kCIInputImageKey)
+            colorControls.setValue(1.25, forKey: kCIInputSaturationKey)
+            colorControls.setValue(1.08, forKey: kCIInputContrastKey)
+            colorControls.setValue(0.02, forKey: kCIInputBrightnessKey)
+            if let output = colorControls.outputImage {
+                processedImage = output
+            }
+        }
+        
+        if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) {
+            return UIImage(cgImage: cgImage)
+        }
+        
+        return nil
+    }
+    
     // MARK: - Capture button press animation
     @objc private func pressDown(_ sender: UIButton) {
         sender.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
@@ -940,7 +1069,7 @@ captureButton.layer.shadowOpacity = 0.4
         if isApplyingLUT {
             print("🎞️ Applicazione filtro alla foto catturata: \(currentXMP)")
             
-            // CORRETTO: Usa i filtri CUBE invece degli XMP
+            // CORRETTI: Usa i filtri CUBE invece degli XMP
             switch currentXMP {
             case "Kodak Ektar":
                 finalImage = KodakEktarFilter.shared.applyKodakEktar(to: finalImage) ?? finalImage

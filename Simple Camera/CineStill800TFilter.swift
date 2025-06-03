@@ -4,7 +4,8 @@ import CoreImage
 class CineStill800TFilter {
     static let shared = CineStill800TFilter()
 
-    private let cubeFilter: CIFilter?
+    // CORREZIONE: Rendi accessibile cubeFilter per preview diretta
+    internal let cubeFilter: CIFilter?
     let isCUBEFileAvailable: Bool
     private let colorSpace = CGColorSpace(name: CGColorSpace.linearSRGB)!
 
@@ -65,7 +66,7 @@ class CineStill800TFilter {
 
         print("📸 Applying CineStill800T filter from CUBE file...")
 
-        // CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale
+        // CORREZIONE: Usa sempre l'immagine originale senza ridimensionamenti
         let ciIn = inputCI
 
         // Linearize
@@ -97,13 +98,13 @@ class CineStill800TFilter {
         // CORREZIONE: Applica sempre la grana con intensità media per CineStill800T
         let finalCI = applyGrainToCIImage(greenTint, amount: 18)
 
-        // CORREZIONE: Usa rendering ottimizzato con dimensioni originali
+        // CORREZIONE: Usa rendering ottimizzato mantenendo dimensioni originali
         return renderOptimizedImage(from: finalCI, with: image)
     }
     
-    // NUOVO: Rendering ottimizzato per CineStill800T
+    // CORRETTO: Rendering ottimizzato che copia il pattern di IlfordHP5Filter
     private func renderOptimizedImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
-        let baseOptions: [CIContextOption: Any] = [
+        let renderingOptions: [CIContextOption: Any] = [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .highQualityDownsample: true,
@@ -111,25 +112,70 @@ class CineStill800TFilter {
             .allowLowPower: false
         ]
         
-        // CORREZIONE: Rimuovi la trasformazione, usa semplicemente l'extent
+        // CORREZIONE: Usa sempre ciImage.extent come IlfordHP5Filter
         let targetRect = ciImage.extent
         
-        if let cgImage = CIContext(options: baseOptions).createCGImage(ciImage, from: targetRect) {
+        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
             print("✅ CineStill800T filter successfully applied (hardware rendering)")
-            return UIImage(cgImage: cgImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+            // CORREZIONE: Applica la normalizzazione dell'orientamento
+            let tempImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: .up)
+            return preserveOriginalImageProperties(tempImage, originalImage: originalImage)
         }
 
-        // Fallback to software renderer if needed
-        var swOpts = baseOptions
-        swOpts[.useSoftwareRenderer] = true
+        print("⚠️ Hardware rendering failed, trying software renderer...")
+        var softwareOptions = renderingOptions
+        softwareOptions[.useSoftwareRenderer] = true
         
-        if let cgImage = CIContext(options: swOpts).createCGImage(ciImage, from: targetRect) {
+        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
             print("✅ CineStill800T filter successfully applied (software rendering)")
-            return UIImage(cgImage: cgImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+            // CORREZIONE: Applica la normalizzazione dell'orientamento
+            let tempImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: .up)
+            return preserveOriginalImageProperties(tempImage, originalImage: originalImage)
         }
 
         print("❌ CineStill800T rendering failed with both hardware and software")
         return nil
+    }
+    
+    // CORREZIONE: Metodo semplificato identico a PhotoEditViewController
+    private func preserveOriginalImageProperties(_ filteredImage: UIImage, originalImage: UIImage) -> UIImage {
+        guard let cgImage = filteredImage.cgImage else {
+            return filteredImage
+        }
+        
+        let targetSize = originalImage.size
+        let currentSize = filteredImage.size
+        
+        var finalCGImage = cgImage
+        
+        if targetSize != currentSize {
+            let renderer = UIGraphicsImageRenderer(size: targetSize)
+            let resizedImage = renderer.image { context in
+                UIImage(cgImage: cgImage, scale: filteredImage.scale, orientation: .up).draw(in: CGRect(origin: .zero, size: targetSize))
+            }
+            
+            if let newCGImage = resizedImage.cgImage {
+                finalCGImage = newCGImage
+            }
+        }
+        
+        return UIImage(
+            cgImage: finalCGImage,
+            scale: originalImage.scale,
+            orientation: originalImage.imageOrientation
+        )
+    }
+    
+    // NUOVO: Aggiungo il metodo createCGImage mancante, copiato da IlfordHP5Filter
+    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
+        let context = CIContext(options: options)
+        
+        do {
+            return context.createCGImage(ciImage, from: rect)
+        } catch {
+            print("⚠️ Error creating CGImage: \(error)")
+            return nil
+        }
     }
 
     // Nuova funzione per applicare la grana (copiata dagli altri filtri)

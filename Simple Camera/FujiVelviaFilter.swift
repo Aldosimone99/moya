@@ -6,7 +6,8 @@ class FujiVelviaFilter {
     static let shared = FujiVelviaFilter()
     private init() {}
     
-    private var colorCube: CIFilter?
+    // CORREZIONE: Rendi accessibile colorCube per preview diretta
+    internal var colorCube: CIFilter?
     private var _isCUBEFileAvailable = false
     
     var isCUBEFileAvailable: Bool {
@@ -127,12 +128,12 @@ class FujiVelviaFilter {
         
         print("📸 Applying Fuji Velvia filter from CUBE file...")
         
-        // CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale per le preview
+        // CORREZIONE: Usa sempre l'immagine originale senza ridimensionamenti
         let processImage = ciImage
         
         let dimensionsToTry = [16, 8, 32]
         for dimension in dimensionsToTry {
-            if let result = applyVelviaWithDimension(dimension, to: processImage, originalImage: image, originalSize: image.size) {
+            if let result = applyVelviaWithDimension(dimension, to: processImage, originalImage: image) {
                 return result
             }
         }
@@ -147,7 +148,7 @@ class FujiVelviaFilter {
         return nil
     }
     
-    private func applyVelviaWithDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage, originalSize: CGSize) -> UIImage? {
+    private func applyVelviaWithDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
         guard let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data else {
             print("❌ Failed to get cube data")
             return nil
@@ -180,9 +181,8 @@ class FujiVelviaFilter {
         
         let adjustedImage = adjustVelviaColors(outputCIImage)
         
-        // CORREZIONE: Non ridimensionare - usa dimensioni originali
-        let finalCIImage = adjustedImage
-        let grainedCIImage = applyGrainToCIImage(finalCIImage, amount: 20)
+        // CORREZIONE: Applica la grana direttamente senza ridimensionamenti
+        let grainedCIImage = applyGrainToCIImage(adjustedImage, amount: 20)
         
         return renderFinalImage(from: grainedCIImage, with: originalImage)
     }
@@ -386,12 +386,14 @@ class FujiVelviaFilter {
             .allowLowPower: false
         ]
         
-        // CORREZIONE: Rimuovi la trasformazione, usa semplicemente l'extent
+        // CORREZIONE: Usa sempre ciImage.extent come IlfordHP5Filter
         let targetRect = ciImage.extent
         
         if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
             print("✅ Fuji Velvia filter successfully applied (hardware rendering)")
-            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+            // CORREZIONE: Applica la normalizzazione dell'orientamento
+            let tempImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: .up)
+            return preserveOriginalImageProperties(tempImage, originalImage: originalImage)
         }
         
         print("⚠️ Hardware rendering failed, trying software renderer...")
@@ -400,14 +402,47 @@ class FujiVelviaFilter {
         
         if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
             print("✅ Fuji Velvia filter successfully applied (software rendering)")
-            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+            // CORREZIONE: Applica la normalizzazione dell'orientamento
+            let tempImage = UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: .up)
+            return preserveOriginalImageProperties(tempImage, originalImage: originalImage)
         }
         
         print("❌ Both hardware and software rendering failed")
         return nil
     }
     
-    // Aggiorna il helper per creare CGImage con rettangolo personalizzato
+    // CORREZIONE: Metodo semplificato identico a PhotoEditViewController
+    private func preserveOriginalImageProperties(_ filteredImage: UIImage, originalImage: UIImage) -> UIImage {
+        guard let cgImage = filteredImage.cgImage else {
+            return filteredImage
+        }
+        
+        // Forza le dimensioni originali se necessario
+        let targetSize = originalImage.size
+        let currentSize = filteredImage.size
+        
+        var finalCGImage = cgImage
+        
+        if targetSize != currentSize {
+            let renderer = UIGraphicsImageRenderer(size: targetSize)
+            let resizedImage = renderer.image { context in
+                UIImage(cgImage: cgImage, scale: filteredImage.scale, orientation: .up).draw(in: CGRect(origin: .zero, size: targetSize))
+            }
+            
+            if let newCGImage = resizedImage.cgImage {
+                finalCGImage = newCGImage
+            }
+        }
+        
+        // Applica orientamento originale
+        return UIImage(
+            cgImage: finalCGImage,
+            scale: originalImage.scale,
+            orientation: originalImage.imageOrientation
+        )
+    }
+    
+    // CORREZIONE: Il metodo createCGImage deve essere identico a IlfordHP5Filter
     private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
         let context = CIContext(options: options)
         
