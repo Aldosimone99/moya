@@ -15,7 +15,8 @@ class FiltersBarManager {
         "CineStill800T",
         "Ilford HP5",
         "LomoChrome 92",
-        "Fuji Velvia"
+        "Fuji Velvia",
+        "MonoChrome"
     ]
     
     // Mappa filtro → nome immagine in Assets.xcassets
@@ -28,7 +29,8 @@ class FiltersBarManager {
         "CineStill800T": "CineStill800T",
         "Ilford HP5": "IlFordHP5", // iOS sceglierà automaticamente tra 1x, 2x, 3x
         "LomoChrome 92": "LomoChrome92",
-        "Fuji Velvia": "FujiVelvia100"
+        "Fuji Velvia": "FujiVelvia100",
+        "MonoChrome": "MonoChrome"
     ]
     
     private init() {}
@@ -113,5 +115,53 @@ class FiltersBarManager {
                 print("  ❌ '\(filter)' → '\(asset)' → abbreviazione: '\(abbreviation)' (IMMAGINE NON TROVATA)")
             }
         }
+    }
+    
+    // MARK: - Metodi per applicazione filtri
+    
+    /// Applica un filtro CUBE basato sull'indice selezionato
+    /// - Parameters:
+    ///   - index: Indice del filtro nella lista cubeFilters
+    ///   - image: Immagine da processare
+    /// - Returns: Immagine filtrata o immagine originale se il filtro non è disponibile
+    func applyCubeFilter(at index: Int, to image: UIImage) -> UIImage {
+        guard index >= 0 && index < cubeFilters.count else {
+            print("❌ Indice filtro non valido: \(index)")
+            return image
+        }
+        
+        let filterName = cubeFilters[index]
+        print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
+        
+        // Se è "Normale", restituisci l'immagine originale
+        if filterName == "Normale" {
+            print("✅ Applicato filtro Normale (nessuna modifica)")
+            return image
+        }
+        
+        // Verifica disponibilità del filtro
+        guard MonoChromeFilter.isCubeFilterAvailable(filterName: filterName) else {
+            print("❌ Filtro \(filterName) non disponibile")
+            return image
+        }
+        
+        // Applica il filtro
+        if let filteredImage = MonoChromeFilter.applyCubeFilter(filterName: filterName, to: image) {
+            print("✅ Filtro \(filterName) applicato con successo")
+            return filteredImage
+        } else {
+            print("❌ Errore nell'applicazione del filtro \(filterName)")
+            return image
+        }
+    }
+    
+    /// Ottiene il nome del filtro dall'indice
+    /// - Parameter index: Indice del filtro
+    /// - Returns: Nome del filtro o "Sconosciuto" se l'indice non è valido
+    func getFilterName(at index: Int) -> String {
+        guard index >= 0 && index < cubeFilters.count else {
+            return "Sconosciuto"
+        }
+        return cubeFilters[index]
     }
 }

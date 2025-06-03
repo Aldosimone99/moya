@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A53B69FB2DEE38500065E3D9 /* MonoChrome.cube in Resources */ = {isa = PBXBuildFile; fileRef = A53B69FA2DEE38500065E3D9 /* MonoChrome.cube */; };
 		A55351F72DD4C2E3006C5546 /* KodakPortra400.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55351F62DD4C2E3006C5546 /* KodakPortra400.cube */; };
 		A55352432DD7796B006C5546 /* Kodak Ektar.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55352422DD7796B006C5546 /* Kodak Ektar.cube */; };
 		A55363CE2DD911F9008DF3B6 /* CineStill800T.cube in Resources */ = {isa = PBXBuildFile; fileRef = A55363CD2DD911F9008DF3B6 /* CineStill800T.cube */; };
@@ -48,6 +49,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A53B69FA2DEE38500065E3D9 /* MonoChrome.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = MonoChrome.cube; sourceTree = "<group>"; };
 		A55351F62DD4C2E3006C5546 /* KodakPortra400.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = KodakPortra400.cube; sourceTree = "<group>"; };
 		A55352422DD7796B006C5546 /* Kodak Ektar.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Kodak Ektar.cube"; sourceTree = "<group>"; };
 		A55363CD2DD911F9008DF3B6 /* CineStill800T.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = CineStill800T.cube; sourceTree = "<group>"; };
@@ -144,6 +146,7 @@
 				A55363ED2DDE0AE0008DF3B6 /* LomoChrome92.cube */,
 				A55363D62DDC9B9F008DF3B6 /* KodakPortra800.png */,
 				A55363EF2DDE3115008DF3B6 /* Fuji Velvia 100.cube */,
+				A53B69FA2DEE38500065E3D9 /* MonoChrome.cube */,
 				A55363DF2DDD08BB008DF3B6 /* CineStill800T.png */,
 				A55363E12DDDD919008DF3B6 /* Kodak Sunset.cube */,
 				A5DD9AF72DE4C4B200CA47ED /* FujiVelvia100.png */,
@@ -304,6 +307,7 @@
 				A5DD9B062DE8C00400CA47ED /* IlfordHP5.png in Resources */,
 				A55363F02DDE3115008DF3B6 /* Fuji Velvia 100.cube in Resources */,
 				A55363E02DDD08BB008DF3B6 /* CineStill800T.png in Resources */,
+				A53B69FB2DEE38500065E3D9 /* MonoChrome.cube in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

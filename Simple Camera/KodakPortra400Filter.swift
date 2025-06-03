@@ -165,12 +165,17 @@ class KodakPortra400Filter {
             return nil
         }
         
-        guard let outputCGImage = ciContext.createCGImage(outputCIImage, from: outputCIImage.extent) else {
+        // AGGIUNGI GRANA: Applica la grana caratteristica del Portra 400 prima del rendering finale
+        let grainedCIImage = applyGrainToCIImage(outputCIImage, amount: 12) // Ridotto da 22 a 12 per Portra 400
+        
+        // Render con le dimensioni originali per evitare riduzione della preview
+        let targetRect = CGRect(origin: .zero, size: image.size)
+        guard let outputCGImage = ciContext.createCGImage(grainedCIImage, from: targetRect) else {
             print("❌ Impossibile creare CGImage dall'immagine filtrata")
             return nil
         }
         let filteredImage = UIImage(cgImage: outputCGImage, scale: image.scale, orientation: image.imageOrientation)
-        print("✅ Filtro KodakPortra400 applicato con successo")
+        print("✅ Filtro KodakPortra400 applicato con successo con grana")
         return filteredImage
     }
     
@@ -299,7 +304,7 @@ class KodakPortra400Filter {
         }
         
         // Grana naturale tipica del Kodak Portra 400
-        let noiseScale = 1.4 // Valore specifico per Portra 400 (grana più fine del Portra 800)
+        let noiseScale = 1.6 // Aumentato da 1.4 per grana più fine
         let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
         let croppedNoise = scaledNoise.cropped(to: image.extent)
         
@@ -310,16 +315,15 @@ class KodakPortra400Filter {
         
         grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
         grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-        grayNoiseFilter.setValue(2.4, forKey: kCIInputContrastKey) // Valore specifico per Portra 400
-        grayNoiseFilter.setValue(-0.04, forKey: kCIInputBrightnessKey) // Leggermente più chiaro del Portra 800
+        grayNoiseFilter.setValue(1.8, forKey: kCIInputContrastKey) // Ridotto da 2.4 per grana più sottile
+        grayNoiseFilter.setValue(-0.02, forKey: kCIInputBrightnessKey) // Leggermente più scuro
         
         guard let grayNoise = grayNoiseFilter.outputImage else {
             return image
         }
         
-        // Riduzione dell'intensità della grana per un effetto più naturale
-        // Portra 400 ha una grana leggermente più ridotta rispetto al Portra 800
-        let grainAmount = max(0.0, min(0.65, CGFloat(amount) / 3.0))
+        // Riduzione drastica dell'intensità della grana per Portra 400
+        let grainAmount = max(0.0, min(0.25, CGFloat(amount) / 100.0)) // Ridotto drasticamente
         
         guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
             return image
@@ -335,8 +339,8 @@ class KodakPortra400Filter {
             return image
         }
         
-        // Usa Overlay per una grana tipica di Portra 400
-        guard let blendFilter = CIFilter(name: "CIOverlayBlendMode") else {
+        // Usa SoftLight invece di Overlay per una grana più naturale
+        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
             return image
         }
         

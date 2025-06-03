@@ -60,16 +60,8 @@ class CineStill800TFilter {
               let inputCI = CIImage(image: image)
         else { return nil }
 
-        // Downsize large images to avoid memory/halo issues
-        let maxDim: CGFloat = 2000
-        let ciIn: CIImage = {
-            let w = inputCI.extent.width, h = inputCI.extent.height
-            if w > maxDim || h > maxDim {
-                let scale = maxDim / max(w, h)
-                return inputCI.transformed(by: .init(scaleX: scale, y: scale))
-            }
-            return inputCI
-        }()
+        // CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale
+        let ciIn = inputCI
 
         // Linearize
         let linear = ciIn.applyingFilter("CIGammaAdjust", parameters: ["inputPower": 2.2])
@@ -93,59 +85,72 @@ class CineStill800TFilter {
             "inputAVector": CIVector(x: 0.00, y: 0.00, z: 0.00, w: 1)
         ])
 
-        // Optionally add film grain
-        let finalCI = grainAmount > 0
-            ? (addGrain(to: greenTint, amount: grainAmount) ?? greenTint)
-            : greenTint
+        // CORREZIONE: Applica sempre la grana con intensità media per CineStill800T
+        let finalCI = applyGrainToCIImage(greenTint, amount: 18) // Grana media per CineStill800T
 
         // Render with sRGB management and high-quality downsample
         let baseOptions: [CIContextOption: Any] = [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            .highQualityDownsample: true
+            .highQualityDownsample: true,
+            .cacheIntermediates: false,
+            .allowLowPower: false
         ]
+        
+        // Usa le dimensioni originali dell'immagine come rettangolo di rendering
+        let targetRect = CGRect(origin: .zero, size: image.size)
+        
         var cgImage = CIContext(options: baseOptions)
-            .createCGImage(finalCI, from: finalCI.extent)
+            .createCGImage(finalCI, from: targetRect)
 
         // Fallback to software renderer if needed
         if cgImage == nil {
             var swOpts = baseOptions
             swOpts[.useSoftwareRenderer] = true
             cgImage = CIContext(options: swOpts)
-                .createCGImage(finalCI, from: finalCI.extent)
+                .createCGImage(finalCI, from: targetRect)
         }
 
         guard let cg = cgImage else { return nil }
         return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
     }
 
-    // Grain overlay adapted from KodakEktarFilter
-    private func addGrain(to ciImage: CIImage, amount: Float) -> CIImage? {
-        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage else { return nil }
-        let scaledNoise = noise
-            .transformed(by: .init(scaleX: 2.0, y: 2.0))
-            .cropped(to: ciImage.extent)
-
-        guard let grayNoise = CIFilter(name: "CIColorControls", parameters: [
+    // Nuova funzione per applicare la grana (copiata dagli altri filtri)
+    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
+        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: image.extent) else {
+            return image
+        }
+        
+        let noiseScale: CGFloat = 1.2
+        let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
+        
+        guard let grayNoiseFilter = CIFilter(name: "CIColorControls", parameters: [
             kCIInputImageKey: scaledNoise,
-            kCIInputSaturationKey: 0.0,
-            kCIInputContrastKey: 1.1,
-            kCIInputBrightnessKey: 0.0
-        ])?.outputImage else { return nil }
-
-        let alpha = CGFloat(max(0, min(1, amount / 8.0)))
-        guard let alphaNoise = CIFilter(name: "CIColorMatrix", parameters: [
-            kCIInputImageKey: grayNoise,
-            "inputRVector": CIVector(x:1, y:0, z:0, w:0),
-            "inputGVector": CIVector(x:0, y:1, z:0, w:0),
-            "inputBVector": CIVector(x:0, y:0, z:1, w:0),
-            "inputAVector": CIVector(x:0, y:0, z:0, w:alpha)
-        ])?.outputImage else { return nil }
-
-        return CIFilter(name: "CIOverlayBlendMode", parameters: [
-            kCIInputImageKey: alphaNoise,
-            kCIInputBackgroundImageKey: ciImage
-        ])?.outputImage
+            kCIInputSaturationKey: 0,
+            kCIInputContrastKey: 1.5,
+            kCIInputBrightnessKey: 0
+        ])?.outputImage else {
+            return image
+        }
+        
+        // Calcola l'intensità della grana (percentuale, ad esempio amount=18 corrisponde a 0.18)
+        let grainAmount = min(max(CGFloat(amount) / 100.0, 0), 0.7)
+        
+        guard let alphaGrain = CIFilter(name: "CIColorMatrix", parameters: [
+            kCIInputImageKey: grayNoiseFilter,
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAmount)
+        ])?.outputImage else {
+            return image
+        }
+        
+        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode", parameters: [
+            kCIInputImageKey: alphaGrain,
+            kCIInputBackgroundImageKey: image
+        ])?.outputImage else {
+            return image
+        }
+        
+        return blendFilter
     }
 
     // puoi personalizzare o richiamare il tuo enhanceWithGrain esistente

@@ -133,7 +133,7 @@ class FujiVelviaFilter {
 	
 	print("📸 Applying Fuji Velvia filter from CUBE file...")
 	
-	// Usa direttamente l'immagine originale senza creare un nuovo CIImage (per mantenere la risoluzione)
+	// CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale per le preview
 	let processImage = ciImage
 	
 	// Usa dimensioni ancora più conservative per evitare aloni

@@ -50,7 +50,8 @@ class FiltersManager {
         "Film Base Preset": "Film",
         // COMPLETATO: Abbreviazioni per filtri CUBE
         "Normale": "Originale",
-        "Fuji Velvia": "Velvia"
+        "Fuji Velvia": "Velvia",
+        "MonoChrome": "Mono"
     ]
     
     // MARK: - Generazione anteprime dei filtri

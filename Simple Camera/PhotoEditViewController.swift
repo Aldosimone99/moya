@@ -648,9 +648,15 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func applyFilter(at index: Int) {
-        // Protezione contro accessi concorrenti
+        // SICUREZZA: Protezione robusta contro accessi concorrenti e crash
         guard !isCurrentlyProcessing else {
             print("⚠️ Filter application already in progress, skipping")
+            return
+        }
+        
+        // SICUREZZA: Verifica che l'immagine sia valida prima di procedere
+        guard let _ = originalImage.cgImage else {
+            print("❌ Immagine originale non valida, impossibile applicare filtro")
             return
         }
         
@@ -701,35 +707,55 @@ class PhotoEditViewController: UIViewController {
                 self.filteredImage = nil
             }
         } else {
-            // Applica il filtro in background con protezioni
+            // SICUREZZA: Applica il filtro in background con protezioni robuste
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else { return }
                 
-                // SICUREZZA: Usa autoreleasepool per gestire meglio la memoria
+                // SICUREZZA: Usa autoreleasepool multipli per gestire meglio la memoria
                 let filteredImage = autoreleasepool { () -> UIImage? in
                     var result: UIImage?
                     
                     do {
-                        // Usa lo stesso mapping di CameraViewController con protezioni
+                        // SICUREZZA: Wrappa ogni filtro in un autoreleasepool separato
                         switch filterName {
+                        case "MonoChrome" where MonoChromeFilter.shared.isCUBEFileAvailable:
+                            result = autoreleasepool { 
+                                MonoChromeFilter.shared.applyMonoChrome(to: self.originalImage) 
+                            }
                         case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                            result = KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
+                            result = autoreleasepool { 
+                                KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage) 
+                            }
                         case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
-                            result = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
+                            result = autoreleasepool { 
+                                KodakGoldFilter.shared.applyKodakGold(to: self.originalImage) 
+                            }
                         case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                            result = KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
+                            result = autoreleasepool { 
+                                KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage) 
+                            }
                         case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                            result = KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
+                            result = autoreleasepool { 
+                                KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage) 
+                            }
                         case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
-                            result = CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
+                            result = autoreleasepool { 
+                                CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage) 
+                            }
                         case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
                             // SICUREZZA: Protezione speciale per Ilford HP5 che causa crash
                             print("⚠️ Applicazione protetta filtro Ilford HP5...")
-                            result = IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
+                            result = autoreleasepool { 
+                                IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage) 
+                            }
                         case "LomoChrome 92":
-                            result = LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
+                            result = autoreleasepool { 
+                                LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage) 
+                            }
                         case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
-                            result = FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
+                            result = autoreleasepool { 
+                                FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage) 
+                            }
                         default:
                             print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
                             result = nil
@@ -742,21 +768,23 @@ class PhotoEditViewController: UIViewController {
                     return result
                 }
                 
-                // Aggiorna l'UI quando il filtro è pronto
+                // SICUREZZA: Aggiorna l'UI in modo sicuro
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self else { return }
                     
-                    if let result = filteredImage {
-                        self.filteredImage = result
-                        self.currentImage = result
-                        self.imageView.image = result
-                        print("✅ Filtro \(filterName) applicato con successo")
-                    } else {
-                        // Se il filtro non è disponibile, ripristina l'originale
-                        self.currentImage = self.originalImage
-                        self.imageView.image = self.originalImage
-                        self.filteredImage = nil
-                        self.showToast(message: "Filtro \(filterName) non disponibile")
+                    autoreleasepool {
+                        if let result = filteredImage {
+                            self.filteredImage = result
+                            self.currentImage = result
+                            self.imageView.image = result
+                            print("✅ Filtro \(filterName) applicato con successo")
+                        } else {
+                            // Se il filtro non è disponibile, ripristina l'originale
+                            self.currentImage = self.originalImage
+                            self.imageView.image = self.originalImage
+                            self.filteredImage = nil
+                            self.showToast(message: "Filtro \(filterName) non disponibile")
+                        }
                     }
                 }
             }
