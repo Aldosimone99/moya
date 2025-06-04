@@ -3,6 +3,30 @@ import AVFoundation
 import CoreImage
 import SwiftUI
 
+
+// MARK: - PortraitNavController
+/// Navigation controller che propaga l’orientamento “portrait‑only” del suo topViewController (CameraViewController).
+/// Usalo così quando presenti la camera:
+/// ```
+/// let cameraVC = CameraViewController()
+/// let nav = PortraitNavController(rootViewController: cameraVC)
+/// nav.modalPresentationStyle = .fullScreen
+/// present(nav, animated: true)
+/// ```
+class PortraitNavController: UINavigationController {
+    override var shouldAutorotate: Bool {
+        return false
+    }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        return .portrait
+    }
+
+    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
+        return .portrait
+    }
+}
+
 // Nuovo protocollo per comunicare le foto scattate alla HomeViewController
 protocol CameraViewControllerDelegate: AnyObject {
     func didCaptureImage(_ image: UIImage)
@@ -39,6 +63,14 @@ extension UIImage {
 }
 
 class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    // MARK: - Orientation Lock
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        return .portrait
+    }
+    
+    override var shouldAutorotate: Bool {
+        return false
+    }
     
     // Aggiungi il delegato
     weak var delegate: CameraViewControllerDelegate?
@@ -189,6 +221,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Begin listening for device orientation changes so we can rotate only the buttons
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(deviceOrientationDidChange),
+                                               name: UIDevice.orientationDidChangeNotification,
+                                               object: nil)
+        // Align buttons with the current orientation right away
+        deviceOrientationDidChange()
         
         // Cambiamo lo sfondo per un colore più scuro
         view.backgroundColor = UIColor.black
@@ -401,6 +441,21 @@ captureButton.layer.shadowOpacity = 0.4
                 self.isApplyingLUT = true
             }
         }
+    }
+
+    // Forza il device in portrait quando la camera appare
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        UIDevice.current.setValue(UIInterfaceOrientation.portrait.rawValue, forKey: "orientation")
+        UIViewController.attemptRotationToDeviceOrientation()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        NotificationCenter.default.removeObserver(self,
+                                                  name: UIDevice.orientationDidChangeNotification,
+                                                  object: nil)
+        UIDevice.current.endGeneratingDeviceOrientationNotifications()
     }
 
     // NUOVO: Metodi per gestire la barra filtri della camera
@@ -2330,5 +2385,32 @@ captureButton.layer.shadowOpacity = 0.4
         }
         // Aggiorna posizione label all'avvio
         updateExposureUI()
+    }
+    // MARK: - Device Orientation Handling
+    @objc private func deviceOrientationDidChange() {
+        let orientation = UIDevice.current.orientation
+        var angle: CGFloat = 0
+        
+        switch orientation {
+        case .portrait:            angle = 0
+        case .portraitUpsideDown:  angle = .pi
+        case .landscapeLeft:       angle = .pi / 2
+        case .landscapeRight:      angle = -.pi / 2
+        default:                   return   // Ignore face‑up/face‑down/unknown
+        }
+        
+        var buttonsToRotate: [UIButton] = []
+        if let b  = backButton         { buttonsToRotate.append(b) }
+        if let f  = flashButton        { buttonsToRotate.append(f) }
+        if let c  = captureButton      { buttonsToRotate.append(c) }
+        if let s  = showFiltersButton  { buttonsToRotate.append(s) }
+        if let sc = switchCameraButton { buttonsToRotate.append(sc) }
+        buttonsToRotate.append(contentsOf: zoomButtons)
+        
+        UIView.animate(withDuration: 0.25) {
+            for btn in buttonsToRotate {
+                btn.transform = CGAffineTransform(rotationAngle: angle)
+            }
+        }
     }
 }

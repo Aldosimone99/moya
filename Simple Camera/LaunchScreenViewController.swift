@@ -39,6 +39,14 @@ class LaunchScreenViewController: UIViewController {
     // Flag statica per tenere traccia se lo splash è già stato mostrato
     static var hasTransitionedToHome = false
     
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        return .portrait
+    }
+
+    override var shouldAutorotate: Bool {
+        return false
+    }
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         // Imposta solo il background senza altri elementi UI

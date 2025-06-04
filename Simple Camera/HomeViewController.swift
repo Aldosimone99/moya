@@ -256,6 +256,14 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private var filtersPreloadingQueue = DispatchQueue(label: "com.simplecamera.filtersPreloading", qos: .utility)
     private var filtersPreloaded = false
     
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        return .portrait
+    }
+
+    override var shouldAutorotate: Bool {
+        return false
+    }
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         loadSavedImages()
