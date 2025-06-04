@@ -112,7 +112,7 @@ class PhotoEditViewController: UIViewController {
         self.currentImage = image
         self.showRestoreButton = false
         
-        // Call super.init 
+        // Call super.init
         super.init(nibName: nil, bundle: nil)
         
         // Store the original orientation for reference
@@ -185,6 +185,8 @@ class PhotoEditViewController: UIViewController {
         if let scrollView = scrollView {
             scrollViewDidZoom(scrollView)
         }
+        // 🔄 Aggiorna la barra filtri se l'orientamento è cambiato
+        // setupFiltersBarWithManager()
     }
     
     override func viewDidAppear(_ animated: Bool) {
@@ -383,20 +385,20 @@ class PhotoEditViewController: UIViewController {
         imageView.addGestureRecognizer(doubleTapGesture)
     }
     
-    // CORREZIONE: Adatta le dimensioni per la posizione al limite superiore con bordi smussati e zoom limitato
+    // CORREZIONE: Adatta le dimensioni per la posizione al limite superiore con zoom limitato (senza bordi smussati)
     private func setupInitialImageFrame() {
         // Increase delay to ensure imageView has the proper image and layout
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self = self, let currentImg = self.imageView.image else { return }
-            
+
             // Calcola il rapporto d'aspetto originale
             let imageSize = currentImg.size
             let imageAspect = imageSize.width / imageSize.height
-            
-            // Usa il 90% della larghezza dello schermo e un massimo del 60% dell'altezza
-            let maxPreviewWidth = self.view.bounds.width * 0.9
-            let maxPreviewHeight = self.view.bounds.height * 0.6
-            
+
+            // Usa il 98% della larghezza dello schermo e un massimo dell'85% dell'altezza
+            let maxPreviewWidth = self.view.bounds.width * 0.98
+            let maxPreviewHeight = self.view.bounds.height * 0.85
+
             var previewWidth: CGFloat
             var previewHeight: CGFloat
             if maxPreviewWidth / imageAspect <= maxPreviewHeight {
@@ -406,23 +408,26 @@ class PhotoEditViewController: UIViewController {
                 previewHeight = maxPreviewHeight
                 previewWidth = maxPreviewHeight * imageAspect
             }
-            
-            // Sposta la preview vicina al top (10pt dalla top safe area)
-            let previewY = self.view.safeAreaLayoutGuide.layoutFrame.minY + 10
+
+            // Portrait: centro tra scritta e barra (come ora)
+            let topGuide = self.view.safeAreaInsets.top + 0
+            let bottomGuide = self.view.bounds.height - 150
+            let availableHeight = bottomGuide - topGuide
+            let verticalOffset: CGFloat = -80
+            let previewY = topGuide + (availableHeight - previewHeight) / 2 + verticalOffset
+
             let previewFrame = CGRect(
                 x: (self.view.bounds.width - previewWidth) / 2,
                 y: previewY,
                 width: previewWidth,
                 height: previewHeight
             )
-            
+
             self.imageView.frame = previewFrame
             self.scrollView.contentSize = previewFrame.size
             self.scrollView.contentInset = .zero
             self.scrollView.contentOffset = .zero
-            self.imageView.layer.cornerRadius = 16
-            self.imageView.clipsToBounds = true
-            
+
             print("🖼️ Nuovo frame preview: \(self.imageView.frame)")
         }
     }
@@ -758,9 +763,9 @@ class PhotoEditViewController: UIViewController {
                 get: { self.selectedFilterIndex },
                 set: { self.selectedFilterIndex = $0 }
             ),
-            onFilterSelected: { [weak self] idx in 
+            onFilterSelected: { [weak self] idx in
                 print("🎯 Filtro selezionato all'indice: \(idx)")
-                self?.applyFilter(at: idx) 
+                self?.applyFilter(at: idx)
             }
         )
         
@@ -777,20 +782,27 @@ class PhotoEditViewController: UIViewController {
             addChild(hostingController)
             view.addSubview(hostingController.view)
             hostingController.didMove(toParent: self)
-            
-            // MODIFICATO: Applica constraints con posizione più alta della barra filtri
+
             NSLayoutConstraint.activate([
                 hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -25), // Spostato più in alto da -10 a -25
+                hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -25),
                 hostingController.view.heightAnchor.constraint(equalToConstant: 100)
             ])
-            
+
             // Nascondi inizialmente solo se non siamo in modalità filtri
             hostingController.view.isHidden = (currentEditMode != .filters)
-            
+
             print("✅ Barra filtri OLED configurata per PhotoEditViewController con posizione più alta")
         }
+    }
+
+    // Blocca la rotazione: solo portrait
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        return .portrait
+    }
+    override var shouldAutorotate: Bool {
+        return false
     }
     
     private func applyFilter(at index: Int) {
@@ -864,44 +876,44 @@ class PhotoEditViewController: UIViewController {
                         // SICUREZZA: Wrappa ogni filtro in un autoreleasepool separato
                         switch filterName {
                         case "MonoChrome" where MonoChromeFilter.shared.isCUBEFileAvailable:
-                            result = autoreleasepool { 
-                                MonoChromeFilter.shared.applyMonoChrome(to: self.originalImage) 
+                            result = autoreleasepool {
+                                MonoChromeFilter.shared.applyMonoChrome(to: self.originalImage)
                             }
                         case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                            result = autoreleasepool { 
-                                KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage) 
+                            result = autoreleasepool {
+                                KodakEktarFilter.shared.applyKodakEktar(to: self.originalImage)
                             }
                         case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
-                            result = autoreleasepool { 
+                            result = autoreleasepool {
                                 // CORREZIONE: Applica KodakGold preservando l'orientamento
                                 let filteredResult = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
                                 print("🔍 KodakGold200 applicato - Verifica orientamento: \(filteredResult?.imageOrientation.rawValue ?? -1)")
                                 return filteredResult
                             }
                         case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                            result = autoreleasepool { 
-                                KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage) 
+                            result = autoreleasepool {
+                                KodakPortra400Filter.shared.applyKodakPortra400(to: self.originalImage)
                             }
                         case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                            result = autoreleasepool { 
+                            result = autoreleasepool {
                                 KodakPortra800Filter.shared.applyKodakPortra800(to: self.originalImage)
                             }
                         case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
-                            result = autoreleasepool { 
+                            result = autoreleasepool {
                                 CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
                             }
                         case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
                             // SICUREZZA: Protezione speciale per Ilford HP5 che causa crash
                             print("⚠️ Applicazione protetta filtro Ilford HP5...")
-                            result = autoreleasepool { 
-                                IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage) 
+                            result = autoreleasepool {
+                                IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
                             }
                         case "LomoChrome 92":
-                            result = autoreleasepool { 
-                                LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage) 
+                            result = autoreleasepool {
+                                LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
                             }
                         case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
-                            result = autoreleasepool { 
+                            result = autoreleasepool {
                                 FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
                             }
                         default:
@@ -1045,23 +1057,23 @@ extension PhotoEditViewController: UIScrollViewDelegate {
         let scrollViewSize = scrollView.bounds.size
         
         // SICUREZZA: Verifica che le dimensioni siano valide
-        guard imageViewSize.width > 0 && imageViewSize.height > 0 && 
+        guard imageViewSize.width > 0 && imageViewSize.height > 0 &&
               scrollViewSize.width > 0 && scrollViewSize.height > 0 else {
             print("⚠️ Dimensioni non valide durante lo zoom")
             return
         }
         
         // NUOVO: Calcola il padding per centrare l'immagine SOLO quando è più piccola dello scroll view
-        let verticalPadding = imageViewSize.height < scrollViewSize.height ? 
+        let verticalPadding = imageViewSize.height < scrollViewSize.height ?
             (scrollViewSize.height - imageViewSize.height) / 2 : 0
-        let horizontalPadding = imageViewSize.width < scrollViewSize.width ? 
+        let horizontalPadding = imageViewSize.width < scrollViewSize.width ?
             (scrollViewSize.width - imageViewSize.width) / 2 : 0
         
         // CORREZIONE: Applica contentInset solo per centrare, senza permettere scroll oltre i bordi
         scrollView.contentInset = UIEdgeInsets(
-            top: verticalPadding, 
-            left: horizontalPadding, 
-            bottom: verticalPadding, 
+            top: verticalPadding,
+            left: horizontalPadding,
+            bottom: verticalPadding,
             right: horizontalPadding
         )
         
