@@ -125,6 +125,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // NUOVO: Variabile per prevenire processing multipli simultanei
     private var isProcessingFrame = false
+    private var isLandscapeDevice = false
     
     var availableCameras: [AVCaptureDevice] = []
     var currentCameraIndex: Int = 0
@@ -1118,6 +1119,7 @@ captureButton.layer.shadowOpacity = 0.4
         }
         
         var finalImage = uiImage
+        
 
         // RIMOSSO: Non applicare crop della preview - lascia che la fotocamera gestisca naturalmente
 
@@ -1147,9 +1149,14 @@ captureButton.layer.shadowOpacity = 0.4
             }
         }
 
-        // Salva la foto processata per l'anteprima
         guard let cg = finalImage.cgImage else { return }
-        capturedPhotoImage = UIImage(cgImage: cg, scale: 1.0, orientation: .right)
+
+// Se il device era in landscape, usa .up per avere la foto “orizzontale”;
+// altrimenti resta .right (portrait).
+        let oriented = UIImage(cgImage: cg,
+                   scale: 1.0,
+                   orientation: isLandscapeDevice ? .up : .right)
+        capturedPhotoImage = oriented
 
         // NUOVO: Mostra l'overlay di anteprima invece di salvare automaticamente
         DispatchQueue.main.async {
@@ -2397,6 +2404,14 @@ captureButton.layer.shadowOpacity = 0.4
         case .landscapeLeft:       angle = .pi / 2
         case .landscapeRight:      angle = -.pi / 2
         default:                   return   // Ignore face‑up/face‑down/unknown
+        }
+
+        // Aggiorna flag landscape
+        switch orientation {
+        case .landscapeLeft, .landscapeRight:
+        isLandscapeDevice = true
+        default:
+        isLandscapeDevice = false
         }
         
         var buttonsToRotate: [UIButton] = []
