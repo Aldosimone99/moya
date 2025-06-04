@@ -126,6 +126,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // NUOVO: Variabile per prevenire processing multipli simultanei
     private var isProcessingFrame = false
     private var isLandscapeDevice = false
+
+    private let previewMaxZoom: CGFloat = 3.0
     
     var availableCameras: [AVCaptureDevice] = []
     var currentCameraIndex: Int = 0
@@ -1164,141 +1166,140 @@ captureButton.layer.shadowOpacity = 0.4
         }
     }
 
-    // NUOVO: Metodo per mostrare l'overlay di anteprima della foto
-    private func showPhotoPreviewOverlay() {
-        guard let capturedImage = capturedPhotoImage else { return }
-        
-        // Crea l'overlay di sfondo
-        let overlay = UIView(frame: view.bounds)
-        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.95)
-        overlay.alpha = 0
-        view.addSubview(overlay)
-        photoPreviewOverlay = overlay
-        
-        // Calcola le dimensioni per l'anteprima mantenendo il rapporto d'aspetto
-        let maxWidth = view.bounds.width * 0.9
-        let maxHeight = view.bounds.height * 0.6
-        let imageAspect = capturedImage.size.width / capturedImage.size.height
-        
-        var previewWidth: CGFloat
-        var previewHeight: CGFloat
-        
-        if imageAspect > maxWidth / maxHeight {
-            // L'immagine è più larga - limita la larghezza
-            previewWidth = maxWidth
-            previewHeight = previewWidth / imageAspect
-        } else {
-            // L'immagine è più alta - limita l'altezza
-            previewHeight = maxHeight
-            previewWidth = previewHeight * imageAspect
-        }
-        
-        // Crea l'ImageView per l'anteprima
-        let imageView = UIImageView(frame: CGRect(
-            x: (view.bounds.width - previewWidth) / 2,
-            y: (view.bounds.height - previewHeight) / 2 - 60,
-            width: previewWidth,
-            height: previewHeight
-        ))
-        imageView.image = capturedImage
-        imageView.contentMode = .scaleAspectFit
-        imageView.layer.cornerRadius = 20
-        imageView.clipsToBounds = true
-        imageView.layer.borderWidth = 2
-        imageView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
-        imageView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        overlay.addSubview(imageView)
-        photoPreviewImageView = imageView
-        
-        // NUOVO: Bottoni circolari con icone
-        let buttonSize: CGFloat = 80 // Aumentato da 70 a 80
-        let buttonsY = view.bounds.height - 150
-        let spacing = view.bounds.width * 0.25 // Ridotto da 0.4 a 0.25 per avvicinarli
-        
-        // Bottone Scarta (cerchio bianco con X)
-        let discardButton = UIButton(type: .system)
-        discardButton.frame = CGRect(
-            x: (view.bounds.width / 2) - spacing - (buttonSize / 2),
-            y: buttonsY,
-            width: buttonSize,
-            height: buttonSize
-        )
-        discardButton.backgroundColor = UIColor.white
-        discardButton.layer.cornerRadius = buttonSize / 2
-        discardButton.layer.shadowColor = UIColor.black.cgColor
-        discardButton.layer.shadowOffset = CGSize(width: 0, height: 3)
-        discardButton.layer.shadowRadius = 8
-        discardButton.layer.shadowOpacity = 0.3
-        
-        let xIcon = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)) // Ridotto da 28 a 22
-        discardButton.setImage(xIcon, for: .normal)
-        discardButton.tintColor = .black
-        discardButton.addTarget(self, action: #selector(discardPhotoFromPreview), for: .touchUpInside)
-        discardButton.transform = CGAffineTransform(translationX: 0, y: 100)
-        overlay.addSubview(discardButton)
-        self.discardPhotoButton = discardButton
-        
-        // Bottone Salva (cerchio bianco con checkmark)
-        let saveButton = UIButton(type: .system)
-        saveButton.frame = CGRect(
-            x: (view.bounds.width / 2) + spacing - (buttonSize / 2),
-            y: buttonsY,
-            width: buttonSize,
-            height: buttonSize
-        )
-        saveButton.backgroundColor = UIColor.white
-        saveButton.layer.cornerRadius = buttonSize / 2
-        saveButton.layer.shadowColor = UIColor.black.cgColor
-        saveButton.layer.shadowOffset = CGSize(width: 0, height: 3)
-        saveButton.layer.shadowRadius = 8
-        saveButton.layer.shadowOpacity = 0.3
-        
-        let checkIcon = UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)) // Ridotto da 28 a 22
-        saveButton.setImage(checkIcon, for: .normal)
-        saveButton.tintColor = .black
-        saveButton.addTarget(self, action: #selector(savePhotoFromPreview), for: .touchUpInside)
-        saveButton.transform = CGAffineTransform(translationX: 0, y: 100)
-        overlay.addSubview(saveButton)
-        savePhotoActionButton = saveButton
+// 2️⃣: Sostituisci *tutta* la tua showPhotoPreviewOverlay() con questa
+private func showPhotoPreviewOverlay() {
+    guard let capturedImage = capturedPhotoImage else { return }
 
-        // Animazione di entrata
-        UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut], animations: {
-            overlay.alpha = 1
-            imageView.transform = .identity
-            saveButton.transform = .identity
-            discardButton.transform = .identity
-        })
-        
-        // Nascondi tutti i controlli della camera
-        hideAllCameraControls(animated: true)
-    }
-    
-    // NUOVO: Nascondi l'overlay di anteprima
-    private func hidePhotoPreviewOverlay() {
-        guard let overlay = photoPreviewOverlay,
-              let imageView = photoPreviewImageView,
-              let saveButton = savePhotoActionButton,
-              let discardButton = discardPhotoButton else { return }
-        
-        // Animazione di uscita
-        UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseIn], animations: {
-            overlay.alpha = 0
-            imageView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-            saveButton.transform = CGAffineTransform(translationX: 0, y: 100)
-            discardButton.transform = CGAffineTransform(translationX: 0, y: 100)
-        }) { _ in
-            // Rimuovi l'overlay
-            overlay.removeFromSuperview()
-            self.photoPreviewOverlay = nil
-            self.photoPreviewImageView = nil
-            self.savePhotoActionButton = nil
-            self.discardPhotoButton = nil
-            self.capturedPhotoImage = nil
-            
-            // Mostra di nuovo i controlli della camera
-            self.showAllCameraControls(animated: true)
+    // Overlay sfondo
+    let overlay = UIView(frame: view.bounds)
+    overlay.backgroundColor = UIColor.black.withAlphaComponent(0.95)
+    overlay.alpha = 0
+    view.addSubview(overlay)
+    photoPreviewOverlay = overlay
+
+    // Limiti fissi (la VC resta in portrait)
+    let maxWidth  = view.bounds.width  * 0.9
+    let maxHeight = view.bounds.height * 0.6
+    let aspectImg = capturedImage.size.width / capturedImage.size.height
+
+    let targetSize: (w: CGFloat, h: CGFloat) = {
+        if aspectImg > maxWidth / maxHeight {          // troppo larga
+            let w = maxWidth
+            return (w, w / aspectImg)
+        } else {                                      // troppo alta
+            let h = maxHeight
+            return (h * aspectImg, h)
         }
+    }()
+
+    // ImageView anteprima
+    let imageView = UIImageView(frame: CGRect(
+        x: (view.bounds.width  - targetSize.w) / 2,
+        y: (view.bounds.height - targetSize.h) / 2 - 60,
+        width:  targetSize.w,
+        height: targetSize.h
+    ))
+    imageView.image = capturedImage
+    imageView.contentMode = .scaleAspectFit
+    imageView.layer.cornerRadius = 20
+    imageView.clipsToBounds = true
+    imageView.layer.borderWidth = 2
+    imageView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
+    imageView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+
+    // ➡️ Pinch-to-zoom
+    let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePreviewPinch(_:)))
+    imageView.isUserInteractionEnabled = true
+    imageView.addGestureRecognizer(pinch)
+
+    overlay.addSubview(imageView)
+    photoPreviewImageView = imageView
+
+    // --- Bottoni circolari ---
+    let buttonSize: CGFloat = 80
+    let buttonsY = view.bounds.height - 150
+    let spacing  = view.bounds.width * 0.25
+
+    // Scarta
+    let discardButton = UIButton(type: .system)
+    discardButton.frame = CGRect(
+        x: (view.bounds.width / 2) - spacing - (buttonSize / 2),
+        y: buttonsY,
+        width: buttonSize,
+        height: buttonSize
+    )
+    configureCircularButton(discardButton,
+                            iconName: "xmark",
+                            selector: #selector(discardPhotoFromPreview))
+    discardButton.transform = CGAffineTransform(translationX: 0, y: 100)
+    overlay.addSubview(discardButton)
+    self.discardPhotoButton = discardButton
+
+    // Salva
+    let saveButton = UIButton(type: .system)
+    saveButton.frame = CGRect(
+        x: (view.bounds.width / 2) + spacing - (buttonSize / 2),
+        y: buttonsY,
+        width: buttonSize,
+        height: buttonSize
+    )
+    configureCircularButton(saveButton,
+                            iconName: "checkmark",
+                            selector: #selector(savePhotoFromPreview))
+    saveButton.transform = CGAffineTransform(translationX: 0, y: 100)
+    overlay.addSubview(saveButton)
+    self.savePhotoActionButton = saveButton
+
+    // Animazione di entrata
+    UIView.animate(withDuration: 0.3,
+                   delay: 0,
+                   options: [.curveEaseOut],
+                   animations: {
+        overlay.alpha = 1
+        imageView.transform = .identity
+        saveButton.transform = .identity
+        discardButton.transform = .identity
+    }) { _ in
+        // allinea preview & bottoni all’orientamento attuale
+        self.deviceOrientationDidChange()
     }
+
+    // Nascondi altri controlli
+    hideAllCameraControls(animated: true)
+}
+
+// 3️⃣: Helper per configurare i bottoni
+private func configureCircularButton(_ button: UIButton,
+                                     iconName: String,
+                                     selector: Selector) {
+    button.backgroundColor = .white
+    button.layer.cornerRadius = button.bounds.width / 2
+    button.layer.shadowColor   = UIColor.black.cgColor
+    button.layer.shadowOffset  = CGSize(width: 0, height: 3)
+    button.layer.shadowRadius  = 8
+    button.layer.shadowOpacity = 0.3
+
+    let icon = UIImage(systemName: iconName,
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 22,
+            weight: .semibold))
+    button.setImage(icon, for: .normal)
+    button.tintColor = .black
+    button.addTarget(self, action: selector, for: .touchUpInside)
+}
+
+// 4️⃣: Handler pinch-to-zoom (in fondo al file, prima del `}` finale)
+@objc private func handlePreviewPinch(_ gesture: UIPinchGestureRecognizer) {
+    guard let target = gesture.view else { return }
+
+    if gesture.state == .began || gesture.state == .changed {
+        let current = target.layer.value(forKeyPath: "transform.scale.x") as? CGFloat ?? 1
+        var newScale = current * gesture.scale
+        newScale = min(max(newScale, 1.0), previewMaxZoom)
+        let ratio = newScale / current
+        target.transform = target.transform.scaledBy(x: ratio, y: ratio)
+        gesture.scale = 1
+    }
+}
 
     // NUOVO: Metodo per croppare la foto in modo che corrisponda alla preview
     private func cropPhotoToMatchPreview(_ image: UIImage) -> UIImage {
@@ -2414,18 +2415,41 @@ captureButton.layer.shadowOpacity = 0.4
         isLandscapeDevice = false
         }
         
-        var buttonsToRotate: [UIButton] = []
-        if let b  = backButton         { buttonsToRotate.append(b) }
-        if let f  = flashButton        { buttonsToRotate.append(f) }
-        if let c  = captureButton      { buttonsToRotate.append(c) }
-        if let s  = showFiltersButton  { buttonsToRotate.append(s) }
-        if let sc = switchCameraButton { buttonsToRotate.append(sc) }
-        buttonsToRotate.append(contentsOf: zoomButtons)
-        
-        UIView.animate(withDuration: 0.25) {
-            for btn in buttonsToRotate {
-                btn.transform = CGAffineTransform(rotationAngle: angle)
-            }
+// Lista di tutti i controlli da ruotare
+var viewsToRotate: [UIView] = []
+// Bottoni della camera
+if let b  = backButton         { viewsToRotate.append(b) }
+if let f  = flashButton        { viewsToRotate.append(f) }
+if let c  = captureButton      { viewsToRotate.append(c) }
+if let s  = showFiltersButton  { viewsToRotate.append(s) }
+if let sc = switchCameraButton { viewsToRotate.append(sc) }
+viewsToRotate.append(contentsOf: zoomButtons)
+// Bottoni overlay salvataggio/scarto + anteprima foto
+if let save = savePhotoActionButton { viewsToRotate.append(save) }
+if let discard = discardPhotoButton { viewsToRotate.append(discard) }
+if let preview = photoPreviewImageView { viewsToRotate.append(preview) }
+
+UIView.animate(withDuration: 0.25) {
+    for v in viewsToRotate {
+        v.transform = CGAffineTransform(rotationAngle: angle)
+    }
+}
+    }
+    
+    private func hidePhotoPreviewOverlay() {
+        guard let overlay = photoPreviewOverlay else { return }
+
+        UIView.animate(withDuration: 0.3, animations: {
+            overlay.alpha = 0
+        }) { _ in
+            overlay.removeFromSuperview()
+            self.photoPreviewOverlay = nil
+            self.photoPreviewImageView = nil
+            self.savePhotoActionButton = nil
+            self.discardPhotoButton = nil
+
+            // Show all camera controls again
+            self.showAllCameraControls(animated: true)
         }
     }
 }
