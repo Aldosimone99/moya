@@ -1156,8 +1156,8 @@ captureButton.layer.shadowOpacity = 0.4
 // Se il device era in landscape, usa .up per avere la foto “orizzontale”;
 // altrimenti resta .right (portrait).
         let oriented = UIImage(cgImage: cg,
-                   scale: 1.0,
-                   orientation: isLandscapeDevice ? .up : .right)
+                       scale: 1.0,
+                       orientation: finalImage.imageOrientation) // Mantieni l'orientamento originale
         capturedPhotoImage = oriented
 
         // NUOVO: Mostra l'overlay di anteprima invece di salvare automaticamente
@@ -1205,11 +1205,11 @@ private func showPhotoPreviewOverlay() {
     imageView.clipsToBounds = true
     imageView.layer.borderWidth = 2
     imageView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
-    imageView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+    imageView.transform = .identity // Disabilita la rotazione
+    imageView.isUserInteractionEnabled = true
 
     // ➡️ Pinch-to-zoom
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePreviewPinch(_:)))
-    imageView.isUserInteractionEnabled = true
     imageView.addGestureRecognizer(pinch)
 
     overlay.addSubview(imageView)
@@ -2410,30 +2410,28 @@ private func configureCircularButton(_ button: UIButton,
         // Aggiorna flag landscape
         switch orientation {
         case .landscapeLeft, .landscapeRight:
-        isLandscapeDevice = true
+            isLandscapeDevice = true
         default:
-        isLandscapeDevice = false
+            isLandscapeDevice = false
         }
         
-// Lista di tutti i controlli da ruotare
-var viewsToRotate: [UIView] = []
-// Bottoni della camera
-if let b  = backButton         { viewsToRotate.append(b) }
-if let f  = flashButton        { viewsToRotate.append(f) }
-if let c  = captureButton      { viewsToRotate.append(c) }
-if let s  = showFiltersButton  { viewsToRotate.append(s) }
-if let sc = switchCameraButton { viewsToRotate.append(sc) }
-viewsToRotate.append(contentsOf: zoomButtons)
-// Bottoni overlay salvataggio/scarto + anteprima foto
-if let save = savePhotoActionButton { viewsToRotate.append(save) }
-if let discard = discardPhotoButton { viewsToRotate.append(discard) }
-if let preview = photoPreviewImageView { viewsToRotate.append(preview) }
+        // Lista di tutti i controlli da ruotare
+        var viewsToRotate: [UIView] = []
+        if let b  = backButton         { viewsToRotate.append(b) }
+        if let f  = flashButton        { viewsToRotate.append(f) }
+        if let c  = captureButton      { viewsToRotate.append(c) }
+        if let s  = showFiltersButton  { viewsToRotate.append(s) }
+        if let sc = switchCameraButton { viewsToRotate.append(sc) }
+        viewsToRotate.append(contentsOf: zoomButtons)
+        if let save = savePhotoActionButton { viewsToRotate.append(save) }
+        if let discard = discardPhotoButton { viewsToRotate.append(discard) }
+        // RIMOSSO: photoPreviewImageView per evitare la rotazione dell'immagine
 
-UIView.animate(withDuration: 0.25) {
-    for v in viewsToRotate {
-        v.transform = CGAffineTransform(rotationAngle: angle)
-    }
-}
+        UIView.animate(withDuration: 0.25) {
+            for v in viewsToRotate {
+                v.transform = CGAffineTransform(rotationAngle: angle)
+            }
+        }
     }
     
     private func hidePhotoPreviewOverlay() {
