@@ -421,19 +421,17 @@ captureButton.layer.shadowOpacity = 0.4
         // Creare il bottone di zoom singolo con stile MOYA
         createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
 
-        // Configura la barra filtri per la camera
-        // --- AGGIORNATO: usa il dizionario locale cameraFilterThumbnailNames ---
-        let cameraFiltersBarView = FiltersBarView(
-            filters: cameraFilters,
-            filterThumbnailNames: cameraFilters.map { cameraFilterThumbnailNames[$0] ?? "placeholder" },
-            selectedIndex: Binding(
-                get: { self.cameraSelectedFilterIndex },
-                set: { self.cameraSelectedFilterIndex = $0 }
-            ),
-            onFilterSelected: { [weak self] idx in self?.handleCameraFilterSelected(idx) }
-        )
-        // Hosting controller per la barra filtri SwiftUI
-        let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView))
+let cameraFiltersPagingBarView = FiltersPagingBarView(
+    filters: cameraFilters,
+    filterThumbnailNames: cameraFilters.map { cameraFilterThumbnailNames[$0] ?? "placeholder" },
+    selectedIndex: Binding(
+        get: { self.cameraSelectedFilterIndex },
+        set: { self.cameraSelectedFilterIndex = $0 }
+    ),
+    onFilterSelected: { [weak self] idx in self?.handleCameraFilterSelected(idx) }
+)
+
+let hostingController = UIHostingController(rootView: AnyView(cameraFiltersPagingBarView))
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         hostingController.view.isHidden = true
         view.addSubview(hostingController.view)
@@ -484,6 +482,14 @@ func handleCameraFilterSelected(_ index: Int) {
         UIView.animate(withDuration: 0.3, animations: {
             hostingController.view.isHidden = false
         })
+
+        // Dopo che la barra è visibile, forza snap al filtro selezionato
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            if let collectionView = hostingController.view.subviews.first(where: { $0 is UICollectionView }) as? UICollectionView {
+                let indexPath = IndexPath(item: self.cameraSelectedFilterIndex, section: 0)
+                collectionView.scrollToItem(at: indexPath, at: .centeredHorizontally, animated: true)
+            }
+        }
         
         // Aggiorna aspetto del bottone filtri
         if let button = showFiltersButton {
