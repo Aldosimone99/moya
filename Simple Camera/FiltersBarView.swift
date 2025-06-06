@@ -15,17 +15,17 @@ struct FiltersBarView: View {
             let screenCenter = geo.size.width / 2
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 16) {
+                    HStack(spacing: 8) {
                         ForEach(filters.indices, id: \.self) { index in
                             GeometryReader { itemGeo in
                                 let itemCenter = itemGeo.frame(in: .global).midX
                                 let distance = abs(itemCenter - screenCenter)
                                 let maxDistance: CGFloat = 150
-                                let scale = max(0.9, 1.1 - (distance / maxDistance) * 0.2)
+                                let scale = max(0.8, 1.3 - (distance / maxDistance) * 0.5)
                                 let glowOpacity = max(0.0, 0.5 - (distance / maxDistance) * 0.5)
 
                                 Button(action: {
-                                    withAnimation(.easeInOut) {
+                                    withAnimation(.spring(response: 0.4, dampingFraction: 0.75, blendDuration: 0.5)) {
                                         selectedIndex = index
                                         onFilterSelected?(index)
                                         proxy.scrollTo(index, anchor: .center)
@@ -34,12 +34,12 @@ struct FiltersBarView: View {
                                         generator.impactOccurred()
                                     }
                                 }) {
-                                    VStack {
+                                    VStack(spacing: 4) {
                                         Image(filterThumbnailNames[index])
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
-                                            .frame(height: 70) // Altezza 70 come nella reference
-                                            .padding(.horizontal, 8) // Spaziatura tra le icone
+                                            .frame(height: 110) // Più grande
+                                            .padding(.horizontal, 4) // Ridotta la spaziatura laterale
                                             .shadow(color: Color.yellow.opacity(glowOpacity), radius: selectedIndex == index ? 10 : 0)
                                     }
                                     .scaleEffect(scale)
@@ -63,7 +63,7 @@ struct FiltersBarView: View {
                                 var newIndex = selectedIndex + estimatedIndexChange
                                 newIndex = min(max(newIndex, 0), filters.count - 1)
                                 
-                                withAnimation(.easeOut) {
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.75, blendDuration: 0.5)) {
                                     selectedIndex = newIndex
                                     onFilterSelected?(newIndex)
                                     proxy.scrollTo(newIndex, anchor: .center)

@@ -748,8 +748,42 @@ class PhotoEditViewController: UIViewController {
     
     // NUOVO: Setup barra filtri con thumbnail centralizzate come CameraViewController
     private func setupFiltersBarWithManager() {
-        // Già allineato con CameraViewController: nessuna modifica necessaria.
-        // La barra filtri è già configurata correttamente.
+        let filterThumbnailNames = filters.map { $0.replacingOccurrences(of: " ", with: "").lowercased() }
+
+        let filtersBar = createFiltersBarView(
+            filters: filters,
+            filterThumbnailNames: filterThumbnailNames,
+            selectedIndex: Binding(
+                get: { self.selectedFilterIndex },
+                set: { [weak self] newIndex in
+                    guard let self = self else { return }
+                    self.selectedFilterIndex = newIndex
+                    self.applyFilter(at: newIndex)
+                }
+            ),
+            onFilterSelected: { [weak self] index in
+                guard let self = self else { return }
+                self.selectedFilterIndex = index
+                self.applyFilter(at: index)
+            }
+        )
+
+        let hostingController = UIHostingController(rootView: AnyView(filtersBar))
+        self.filtersBarHostingController = hostingController
+
+        // Aggiungi alla view
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+
+        // Posiziona la barra in basso sopra ai pulsanti
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -60),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 120)
+        ])
     }
 
     // Blocca la rotazione: solo portrait

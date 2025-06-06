@@ -17,7 +17,13 @@ class KodakGoldFilter {
         return _isCUBEFileAvailable ?? false
     }
     
-    private func loadCUBEFilter() -> CIFilter? {
+    // NUOVO: Metodo pubblico per accedere al filtro CIFilter direttamente
+    func loadCUBEFilter() -> CIFilter? {
+        return loadCUBEFilterPrivate()
+    }
+    
+    // RINOMINATO: Metodo privato originale
+    private func loadCUBEFilterPrivate() -> CIFilter? {
         if let cached = cubeFilter {
             return cached
         }
@@ -51,7 +57,6 @@ class KodakGoldFilter {
         return loadCUBEFromURL(cubeURL)
     }
     
-    // Nuovo metodo helper per caricare il filtro da URL
     private func loadCUBEFromURL(_ cubeURL: URL) -> CIFilter? {
         do {
             let cubeData = try Data(contentsOf: cubeURL)
@@ -86,12 +91,21 @@ class KodakGoldFilter {
             return nil
         }
         
-        guard let cgImage = image.cgImage else {
-            print("❌ Impossibile ottenere cgImage dall'UIImage")
+        // CORRETTO: Gestisci sia UIImage normali che quelle create da CIImage
+        let ciImage: CIImage
+        if let existingCIImage = image.ciImage {
+            // L'immagine ha già un CIImage (tipico per immagini elaborate)
+            ciImage = existingCIImage
+            print("✅ Usando CIImage esistente dall'UIImage")
+        } else if let cgImage = image.cgImage {
+            // L'immagine ha un CGImage (tipico per immagini da file o fotocamera)
+            ciImage = CIImage(cgImage: cgImage)
+            print("✅ Creato CIImage da CGImage")
+        } else {
+            print("❌ UIImage non ha né cgImage né ciImage disponibili")
             return nil
         }
         
-        let ciImage = CIImage(cgImage: cgImage)
         filter.setValue(ciImage, forKey: kCIInputImageKey)
         
         guard let outputImage = filter.outputImage else {
