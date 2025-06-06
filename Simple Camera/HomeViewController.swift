@@ -173,7 +173,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Add missing properties for filters
     private var selectedFilterIndex = 0
-    private let filtersManager = FiltersManager.shared
     private let cubeFilters = [
         "Nessun filtro",
         "KodakGold200",
@@ -186,17 +185,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         "CineStill800T"
     ]
     
-    private let filterThumbnailNames: [String: String] = [
-        "Nessun filtro": "NoFilter",
-        "KodakGold200": "KodakGold200",
-        "KodakPortra400": "KodakPortra400",
-        "KodakPortra800": "KodakPortra800",
-        "KodakEktar": "KodakEktar",
-        "Ilford HP5": "IlfordHP5",
-        "LomoChrome 92": "LomoChrome92",
-        "Fuji Velvia": "FujiVelvia100",
-        "CineStill800T": "CineStill800T"
-    ]
     
     // Modificato per supportare la persistenza
     private struct ImageItem: Codable {
@@ -700,41 +688,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
     }
     
-    // Nuovo metodo per configurare la barra dei filtri SwiftUI (se necessario nella home)
-    private func setupFiltersBarSwiftUI() {
-        // Usa i nomi delle immagini da Assets.xcassets invece delle preview live
-        let filtersBarView = FiltersBarView(
-            filters: cubeFilters,
-            abbreviations: filtersManager.filterAbbreviations,
-            filterThumbnailNames: filterThumbnailNames, // Passa i nomi delle immagini
-            selectedIndex: Binding(
-                get: { self.selectedFilterIndex },
-                set: { self.selectedFilterIndex = $0 }
-            ),
-            onFilterSelected: { [weak self] idx in self?.applyFilter(at: idx) }
-        )
-        
-        // Creazione dell'hosting controller per integrare SwiftUI
-        let hostingController = UIHostingController(rootView: filtersBarView)
-        
-        // Rendi trasparente lo sfondo del UIHostingController
-        hostingController.view.backgroundColor = UIColor.clear
-        hostingController.view.isOpaque = false
-        
-        // Aggiungi l'hosting controller come child view controller
-        addChild(hostingController)
-        view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
-        
-        // Configurazione del layout
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 80) // Altezza fissa per la barra dei filtri
-        ])
-    }
     
     // Add missing applyFilter method
     private func applyFilter(at index: Int) {

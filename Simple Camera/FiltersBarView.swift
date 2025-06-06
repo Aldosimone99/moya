@@ -1,174 +1,86 @@
 import SwiftUI
 import UIKit
 
-// MARK: - FiltersBarView Unificata
 struct FiltersBarView: View {
     let filters: [String]
-    let abbreviations: [String: String]
-    let filterThumbnailNames: [String: String]
+    let filterThumbnailNames: [String]
     @Binding var selectedIndex: Int
-    let onFilterSelected: (Int) -> Void
+    var onFilterSelected: ((Int) -> Void)?
     
-    // Stato interno per forzare aggiornamenti UI
-    @State private var localSelectedIndex: Int
-    
-    // NUOVO: Proprietà per determinare il tipo di view controller
-    let useDarkBackground: Bool
-    
-    // NUOVO: Proprietà per personalizzare i colori del testo
-    let useWhiteText: Bool
-    
-    // NUOVO: Callback per chiudere la barra
-    let onDismiss: (() -> Void)?
-    
-    // Inizializzatore aggiornato con supporto per dismiss
-    init(filters: [String], abbreviations: [String: String], filterThumbnailNames: [String: String], 
-         selectedIndex: Binding<Int>, onFilterSelected: @escaping (Int) -> Void, 
-         useDarkBackground: Bool = false, useWhiteText: Bool = false, onDismiss: (() -> Void)? = nil) {
-        self.filters = filters
-        self.abbreviations = abbreviations
-        self.filterThumbnailNames = filterThumbnailNames
-        self._selectedIndex = selectedIndex
-        self.onFilterSelected = onFilterSelected
-        self._localSelectedIndex = State(initialValue: selectedIndex.wrappedValue)
-        self.useDarkBackground = useDarkBackground
-        self.useWhiteText = useWhiteText
-        self.onDismiss = onDismiss
-    }
+    @State private var dragOffset: CGFloat = 0.0
+    @State private var isDragging: Bool = false
 
     var body: some View {
-        if useDarkBackground {
-            // Layout che copre solo i controlli inferiori
-            VStack(spacing: 0) {
-                // Barra filtri con sfondo OLED nero puro
+        GeometryReader { geo in
+            let screenCenter = geo.size.width / 2
+            ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 20) {
-                        ForEach(0..<filters.count, id: \.self) { index in
-                            FilterItemView(
-                                name: abbreviations[filters[index]] ?? filters[index],
-                                imageName: filterThumbnailNames[filters[index]] ?? "placeholder",
-                                isSelected: localSelectedIndex == index,
-                                useWhiteText: useWhiteText
-                            )
-                            .onTapGesture {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    localSelectedIndex = index
-                                    selectedIndex = index
+                    HStack(spacing: 16) {
+                        ForEach(filters.indices, id: \.self) { index in
+                            GeometryReader { itemGeo in
+                                let itemCenter = itemGeo.frame(in: .global).midX
+                                let distance = abs(itemCenter - screenCenter)
+                                let maxDistance: CGFloat = 150
+                                let scale = max(0.9, 1.1 - (distance / maxDistance) * 0.2)
+                                let glowOpacity = max(0.0, 0.5 - (distance / maxDistance) * 0.5)
+
+                                Button(action: {
+                                    withAnimation(.easeInOut) {
+                                        selectedIndex = index
+                                        onFilterSelected?(index)
+                                        proxy.scrollTo(index, anchor: .center)
+                                        // Haptic feedback
+                                        let generator = UIImpactFeedbackGenerator(style: .light)
+                                        generator.impactOccurred()
+                                    }
+                                }) {
+                                    VStack {
+                                        Image(filterThumbnailNames[index])
+                                            .resizable()
+                                            .aspectRatio(contentMode: .fit)
+                                            .frame(height: 70) // Altezza 70 come nella reference
+                                            .padding(.horizontal, 8) // Spaziatura tra le icone
+                                            .shadow(color: Color.yellow.opacity(glowOpacity), radius: selectedIndex == index ? 10 : 0)
+                                    }
+                                    .scaleEffect(scale)
+                                    .id(index)
                                 }
-                                onFilterSelected(index)
+                                .buttonStyle(PlainButtonStyle())
                             }
+                            .frame(width: 80, height: 100)
                         }
                     }
-                    .padding(.horizontal, 20)
-                }
-                .frame(height: 100)
-                .background(Color.black) // OLED nero puro
-                .padding(.top, 10)
-                
-                // Area che copre i controlli inferiori con OLED nero
-                Rectangle()
-                    .fill(Color.black) // OLED nero puro
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay(
-                        VStack {
-                            Spacer()
-                            
-                            // Bottone di chiusura
-                            if let dismiss = onDismiss {
-                                Button(action: dismiss) {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .foregroundColor(.white)
-                                        .frame(width: 50, height: 50)
-                                        .background(
-                                            Circle()
-                                                .fill(Color(MOYAColors.uiElements))
-                                                .overlay(
-                                                    Circle()
-                                                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                                )
-                                        )
-                                        .shadow(color: Color.black.opacity(0.3), radius: 8, x: 0, y: 4)
-                                }
-                                .padding(.bottom, 20)
+                    .padding(.horizontal)
+                    .simultaneousGesture(
+                        DragGesture()
+                            .onChanged { value in
+                                dragOffset = value.translation.width
+                                isDragging = true
                             }
-                        }
+                            .onEnded { value in
+                                isDragging = false
+                                let estimatedIndexChange = Int(-value.predictedEndTranslation.width / 70)
+                                var newIndex = selectedIndex + estimatedIndexChange
+                                newIndex = min(max(newIndex, 0), filters.count - 1)
+                                
+                                withAnimation(.easeOut) {
+                                    selectedIndex = newIndex
+                                    onFilterSelected?(newIndex)
+                                    proxy.scrollTo(newIndex, anchor: .center)
+                                    // Haptic feedback
+                                    let generator = UIImpactFeedbackGenerator(style: .light)
+                                    generator.impactOccurred()
+                                }
+                            }
                     )
-            }
-            .background(Color.black) // AGGIUNTO: Sfondo OLED per tutta la vista
-        } else {
-            // Vista normale per altri view controller con sfondo OLED
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 20) {
-                    ForEach(0..<filters.count, id: \.self) { index in
-                        FilterItemView(
-                            name: abbreviations[filters[index]] ?? filters[index],
-                            imageName: filterThumbnailNames[filters[index]] ?? "placeholder",
-                            isSelected: localSelectedIndex == index,
-                            useWhiteText: useWhiteText
-                        )
-                        .onTapGesture {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                localSelectedIndex = index
-                                selectedIndex = index
-                            }
-                            onFilterSelected(index)
-                        }
+                }
+                .onAppear {
+                    // Centrare il filtro selezionato iniziale
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        proxy.scrollTo(selectedIndex, anchor: .center)
                     }
                 }
-                .padding(.horizontal, 20)
             }
-            .frame(height: 100)
-            .background(Color.black) // CAMBIATO: Sfondo OLED nero invece di texture
         }
     }
 }
-
-// MARK: - FilterItemView Unificata  
-struct FilterItemView: View {
-    let name: String
-    let imageName: String
-    let isSelected: Bool
-    let useWhiteText: Bool
-
-    // Inizializzatore semplificato come prima
-    init(name: String, imageName: String, isSelected: Bool, useWhiteText: Bool = false) {
-        self.name = name
-        self.imageName = imageName
-        self.isSelected = isSelected
-        self.useWhiteText = useWhiteText
-    }
-
-    var body: some View {
-        VStack(spacing: 4) {
-            // MODIFICATO: Rimosso bordi arrotondati dalle thumbnail
-            let image = UIImage(named: imageName) ?? UIImage(named: "placeholder") ?? UIImage()
-            
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 100, height: 68)
-                .overlay(
-                    Rectangle() // CAMBIATO: Usa Rectangle invece di RoundedRectangle
-                        .stroke(isSelected ? Color.yellow : Color.clear, lineWidth: 3) // CAMBIATO: Usa giallo per selezione su sfondo OLED
-                )
-
-            Text(name)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(
-                    useWhiteText ? 
-                        (isSelected ? Color.yellow : Color.white) : 
-                        (isSelected ? Color.yellow : Color.white) // CAMBIATO: Testo sempre bianco su OLED con giallo per selezione
-                )
-                .fixedSize(horizontal: true, vertical: false)
-
-            Circle()
-                .fill(Color.yellow) // CAMBIATO: Sempre giallo su sfondo OLED
-                .frame(width: 6, height: 6)
-                .opacity(isSelected ? 1 : 0)
-        }
-    }
-}
-
-// MARK: - FiltersBarManager per centralizzare la logica
-// NOTA: Questa classe è già presente nel file, non ridichiarare

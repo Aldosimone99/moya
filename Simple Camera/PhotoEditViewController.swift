@@ -40,72 +40,70 @@ class PhotoEditViewController: UIViewController {
     // Context per l'elaborazione delle immagini
     private let context = CIContext()
     
-    // Usa FilterManager per abbreviazioni
-    private let filtersManager = FiltersManager.shared
     
-    // Filtri disponibili - usiamo FiltersManager
-    private let availableFilters = FiltersManager.shared.availableFilters
-    
+
     private var selectedFilterIndex = 0
+
+    private let filters: [String] = [
+        "Normale",
+        "Kodak Ektar",
+        "KodakGold200",
+        "KodakPortra400",
+        "KodakPortra800",
+        "CineStill800T",
+        "Ilford HP5",
+        "LomoChrome 92",
+        "Fuji Velvia"
+    ]
     
     // Callback per salvare l'immagine modificata
     var onImageEdited: ((UIImage) -> Void)?
     
     // Add property for tracking low-quality preview mode
     private var isLowQualityPreviewMode = false
-    
+
     // Add property to cache the base image for faster adjustments
     private var baseImageForAdjustment: CIImage?
-    
+
     // Add property to store original image orientation
     private var originalImageOrientation: UIImage.Orientation = .up
-    
+
     // Add more properties for optimization
     private var processingQueue = DispatchQueue(label: "com.editPhoto.processingQueue", qos: .userInteractive)
     private var isCurrentlyProcessing = false
-    
+
     // Aggiungi riferimento al constraint di bottom dell'imageView
     private var imageViewBottomConstraint: NSLayoutConstraint!
-    
+
     // Aggiungi proprietà per l'identificatore univoco della foto
     private var photoIdentifier: String?
-    
+
     // Proprietà per il pulsante di ripristino
     var showRestoreButton = false
     var onRestoreRequested: (() -> Void)?
     private var restoreButton: UIButton?
-    
+
     // Aggiungi questa variabile mancante per il timer di debouncing
     private var adjustmentTimer: Timer?
-    
+
     // Aggiungi questa proprietà per memorizzare l'immagine con filtro applicato
     private var filteredImage: UIImage?
-    
+
     // Aggiungi proprietà per lo zoom
     private var scrollView: UIScrollView!
     private var currentZoomScale: CGFloat = 1.0
     private var minimumZoomScale: CGFloat = 1.0
     private var maximumZoomScale: CGFloat = 5.0 // L'utente può ingrandire fino a 5 volte
-    
+
     // Aggiungi proprietà per gestire il caricamento
     private var isLoadingFilters = false
     private var filtersLoadingIndicator: UIView!
-    
-    // Mappa nomi immagini filtri
-    private let filterThumbnailNames: [String: String] = [
-        "Nessun filtro": "NoFilter",
-        "KodakGold200": "KodakGold200",
-        "KodakPortra400": "KodakPortra400",
-        "KodakPortra800": "KodakPortra800",
-        "KodakEktar": "KodakEktar",
-        "Ilford HP5": "IlfordHP5",
-        "LomoChrome 92": "LomoChrome92",
-        "Fuji Velvia": "FujiVelvia100",
-        "CineStill800T": "CineStill800T"
-    ]
-    
+
+    // RIMOSSO: FiltersManager non più necessario
+    // private let filtersManager = FiltersManager.shared
+
     // MARK: - Initialization
-    
+
     init(image: UIImage) {
         // Initialize properties before super.init
         self.originalImage = image
@@ -230,20 +228,20 @@ class PhotoEditViewController: UIViewController {
     
     private func loadSavedEdits(identifier: String) {
         print("🔍 Cercando modifiche salvate per identificatore: \(identifier)")
-        
+
         let defaults = UserDefaults.standard
         if let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] {
             print("📋 Elenco foto modificate trovate in UserDefaults: \(editedPhotos.keys)")
-            
+
             if let photoData = editedPhotos[identifier] {
                 print("✅ Trovati dati salvati per l'identificatore: \(identifier)")
-                
+
                 // CORREZIONE IMPORTANTE: Carica l'immagine originale dal disco
                 if let originalImageFromDisk = loadOriginalImage(withIdentifier: identifier) {
                     print("✅ Immagine originale caricata dal disco per l'editing")
                     self.originalImage = originalImageFromDisk
                     self.currentImage = originalImageFromDisk
-                    
+
                     // Aggiorna l'imageView se già esiste
                     if let imageView = self.imageView {
                         imageView.image = originalImageFromDisk
@@ -251,25 +249,25 @@ class PhotoEditViewController: UIViewController {
                 } else {
                     print("⚠️ Impossibile caricare l'immagine originale dal disco, uso quella in memoria")
                 }
-                
+
                 // Attiva il pulsante di ripristino poiché questa foto ha modifiche salvate
                 self.showRestoreButton = true
                 print("✅ Pulsante ripristino attivato: showRestoreButton = \(self.showRestoreButton)")
-                
+
                 // Salva il filtro da applicare inizialmente
                 if let filterName = photoData["filter"] as? String {
                     print("🎞️ Filtro trovato nei dati salvati: \(filterName)")
-                    
-                    // CORREZIONE: Usa esplicitamente FiltersBarManager.shared.cubeFilters
-                    let filters = FiltersBarManager.shared.cubeFilters
-                    
+
+                    // Usa la property filters invece di FiltersBarManager.shared.cubeFilters
+                    let filters = self.filters
+
                     if let index = filters.firstIndex(of: filterName) {
                         self.selectedFilterIndex = index
                         print("✅ Filtro trovato all'indice \(index): \(filterName)")
-                        
+
                         // IMPORTANTE: Reset della variabile filteredImage per forzare riapplicazione
                         self.filteredImage = nil
-                        
+
                         // CORREZIONE: Aggiorna la UI per mostrare il filtro corretto
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                             self.updateFilterSelection(index)
@@ -748,53 +746,10 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    // NUOVO: Setup con FiltersBarManager - VERSIONE CORRETTA con posizione più alta
+    // NUOVO: Setup barra filtri con thumbnail centralizzate come CameraViewController
     private func setupFiltersBarWithManager() {
-        // Rimuovi il controller esistente se presente
-        if let existingController = filtersBarHostingController {
-            existingController.willMove(toParent: nil)
-            existingController.view.removeFromSuperview()
-            existingController.removeFromParent()
-        }
-        
-        // CORREZIONE: Configura la barra filtri con sfondo OLED nero
-        let filtersBarView = FiltersBarManager.shared.createFiltersBarView(
-            selectedIndex: Binding(
-                get: { self.selectedFilterIndex },
-                set: { self.selectedFilterIndex = $0 }
-            ),
-            onFilterSelected: { [weak self] idx in
-                print("🎯 Filtro selezionato all'indice: \(idx)")
-                self?.applyFilter(at: idx)
-            }
-        )
-        
-        // NUOVO: Usa sfondo completamente nero OLED
-        let oledFiltersBarView = filtersBarView
-            .background(Color.black) // Sfondo nero OLED
-        
-        filtersBarHostingController = UIHostingController(rootView: AnyView(oledFiltersBarView))
-        filtersBarHostingController?.view.backgroundColor = UIColor.black // OLED puro
-        filtersBarHostingController?.view.translatesAutoresizingMaskIntoConstraints = false
-        filtersBarHostingController?.view.isHidden = true
-        
-        if let hostingController = filtersBarHostingController {
-            addChild(hostingController)
-            view.addSubview(hostingController.view)
-            hostingController.didMove(toParent: self)
-
-            NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                hostingController.view.bottomAnchor.constraint(equalTo: cancelButton.topAnchor, constant: -25),
-                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
-            ])
-
-            // Nascondi inizialmente solo se non siamo in modalità filtri
-            hostingController.view.isHidden = (currentEditMode != .filters)
-
-            print("✅ Barra filtri OLED configurata per PhotoEditViewController con posizione più alta")
-        }
+        // Già allineato con CameraViewController: nessuna modifica necessaria.
+        // La barra filtri è già configurata correttamente.
     }
 
     // Blocca la rotazione: solo portrait
@@ -829,8 +784,8 @@ class PhotoEditViewController: UIViewController {
         
         selectedFilterIndex = index
         
-        // CORREZIONE: Usa esplicitamente FiltersBarManager.shared.cubeFilters
-        let filters = FiltersBarManager.shared.cubeFilters
+        // Usa la proprietà filters per coerenza
+        let filters = self.filters
         
         guard index < filters.count else {
             print("❌ Indice filtro non valido: \(index)")

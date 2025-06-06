@@ -87,7 +87,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     var isApplyingLUT = false  // 🔥 Stato: filtro attivo o no?
     
-    var currentXMP: String = "KodakPortra800" // Default XMP filter name
 
     var backCamera: AVCaptureDevice? // Salva riferimento per focus/exposure
 
@@ -186,7 +185,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // NUOVO: Filtri specifici per camera (clonati ma indipendenti)
     private let cameraFilters = [
         "Normale",
-        "Kodak Ektar", 
+        "Kodak Ektar",
         "KodakGold200",
         "KodakPortra400",
         "KodakPortra800",
@@ -195,32 +194,21 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         "LomoChrome 92",
         "Fuji Velvia"
     ]
-    
-    // NUOVO: Abbreviazioni specifiche per camera
-    private let cameraFilterAbbreviations: [String: String] = [
-        "Normale": "Normale",
-        "Kodak Ektar": "Ektar",
-        "KodakGold200": "Gold 200",
-        "KodakPortra400": "Portra 400",
-        "KodakPortra800": "Portra 800",
-        "CineStill800T": "CineStill",
-        "Ilford HP5": "HP5",
-        "LomoChrome 92": "Lomo 92",
-        "Fuji Velvia": "Velvia"
-    ]
-    
-    // NUOVO: Thumbnails specifici per camera
+
+    // Dizionario locale per i nomi dei PNG dei filtri
     private let cameraFilterThumbnailNames: [String: String] = [
-        "Normale": "normal",
-        "Kodak Ektar": "KodakEktar",
-        "KodakGold200": "KodakGold200",
-        "KodakPortra400": "KodakPortra400", 
-        "KodakPortra800": "KodakPortra800",
-        "CineStill800T": "CineStill800T",
-        "Ilford HP5": "IlfordHP5",
-        "LomoChrome 92": "LomoChrome92",
-        "Fuji Velvia": "FujiVelvia100"
+        "Normale": "placeholder",
+        "Kodak Ektar": "kodakektar",
+        "KodakGold200": "kodakgold200",
+        "KodakPortra400": "kodakportra400",
+        "KodakPortra800": "kodakportra800",
+        "CineStill800T": "cinestill800t",
+        "Ilford HP5": "ilfordhp5",
+        "LomoChrome 92": "lomochrome92",
+        "Fuji Velvia": "fujivelvia"
     ]
+    
+    
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -434,7 +422,28 @@ captureButton.layer.shadowOpacity = 0.4
         createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
 
         // Configura la barra filtri per la camera
-        setupFiltersBarWithManager()
+        // --- AGGIORNATO: usa il dizionario locale cameraFilterThumbnailNames ---
+        let cameraFiltersBarView = FiltersBarView(
+            filters: cameraFilters,
+            filterThumbnailNames: cameraFilters.map { cameraFilterThumbnailNames[$0] ?? "placeholder" },
+            selectedIndex: Binding(
+                get: { self.cameraSelectedFilterIndex },
+                set: { self.cameraSelectedFilterIndex = $0 }
+            ),
+            onFilterSelected: { [weak self] idx in self?.handleCameraFilterSelected(idx) }
+        )
+        // Hosting controller per la barra filtri SwiftUI
+        let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView))
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true
+        view.addSubview(hostingController.view)
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -160),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 110)
+        ])
+        self.cameraFiltersBarHostingController = hostingController
         // Configura UI per focus quadrato e barra esposizione
         setupFocusAndExposureUI()
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
@@ -445,6 +454,11 @@ captureButton.layer.shadowOpacity = 0.4
             }
         }
     }
+
+    func handleCameraFilterSelected(_ index: Int) {
+    print("Filtro camera selezionato: \(cameraFilters[index])")
+    cameraSelectedFilterIndex = index
+}
 
     // Forza il device in portrait quando la camera appare
     override func viewWillAppear(_ animated: Bool) {
@@ -659,8 +673,8 @@ captureButton.layer.shadowOpacity = 0.4
                 print("✅ Cattura ad alta risoluzione abilitata")
             }
             
-            if captureSession.canAddOutput(photoOutput) { 
-                captureSession.addOutput(photoOutput) 
+            if captureSession.canAddOutput(photoOutput) {
+                captureSession.addOutput(photoOutput)
             }
             
             // Calcola frame 4:3 con "letterbox" laterale (bordi neri)
@@ -810,28 +824,7 @@ captureButton.layer.shadowOpacity = 0.4
     // Sostituisci con riferimento al nuovo bottone toggle (se serve in futuro)
     var showFiltersButton: UIButton?
 
-    // Cambia filtro XMP ciclicamente (ora non serve più, ma lasciamo per fallback)
-    @objc func changeXMPFilter() {
-        let availableXMPs = ["KodakPortra800", "Kodak Ektar", "KodakGold200", "Ilford HP5", "Ilford OrthoPlus", "IlfordSFX200", "Film Base Preset", "CineStill400D", "CineStill800T", "CineStill800T2"]
-        if let currentIndex = availableXMPs.firstIndex(of: currentXMP) {
-            let nextIndex = (currentIndex + 1) % availableXMPs.count
-            currentXMP = availableXMPs[nextIndex]
-        } else {
-            currentXMP = availableXMPs.first ?? "KodakPortra800"
-        }
-        print("🔄 Filtro XMP selezionato: \(currentXMP)")
-    }
 
-    // Applica il filtro XMP al caricamento della foto
-    func applyXMPFilter(to image: UIImage) -> UIImage? {
-        // CORREZIONE: Usa esplicitamente FiltersManager.shared
-        guard let xmpURL = Bundle.main.url(forResource: currentXMP, withExtension: "xmp"),
-              let edits = FiltersManager.shared.parseXMP(from: xmpURL) else {
-            print("⚠️ File XMP non trovato o non valido.")
-            return nil
-        }
-        return FiltersManager.shared.applyXMPEdits(edits, to: image)
-    }
 
     // MARK: - Delegate frame live
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -845,7 +838,7 @@ captureButton.layer.shadowOpacity = 0.4
             processedImage = processedImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1))
         }
         
-        if isApplyingLUT && !currentXMP.isEmpty {
+        if isApplyingLUT {
             // CORREZIONE: Applica il filtro anche alla preview live SENZA preserveOriginalImageProperties
             var filteredImage: UIImage?
 
@@ -854,26 +847,22 @@ captureButton.layer.shadowOpacity = 0.4
                 let inputImage = UIImage(cgImage: cgImage)
                 
                 // CORREZIONE: Applica i filtri DIRETTAMENTE senza preserveOriginalImageProperties
-                switch currentXMP {
-                case "Kodak Ektar":
-                    // Usa il metodo interno che bypassa preserveOriginalImageProperties
+                switch selectedFilterIndex {
+                case 0: // Kodak Ektar
                     filteredImage = applyKodakEktarForPreview(to: inputImage)
-                case "KodakGold200":
+                case 1: // KodakGold200
                     filteredImage = KodakGoldFilter.shared.applyKodakGold(to: inputImage)
-                case "KodakPortra400":
+                case 2: // KodakPortra400
                     filteredImage = KodakPortra400Filter.shared.applyKodakPortra400(to: inputImage)
-                case "KodakPortra800":
-                    // CORREZIONE: Applica direttamente senza preserveOriginalImageProperties
+                case 3: // KodakPortra800
                     filteredImage = applyKodakPortra800ForPreview(to: inputImage)
-                case "CineStill800T":
-                    // CORREZIONE: Applica direttamente senza preserveOriginalImageProperties
+                case 4: // CineStill800T
                     filteredImage = applyCineStill800TForPreview(to: inputImage)
-                case "Ilford HP5":
+                case 5: // Ilford HP5
                     filteredImage = IlfordHP5Filter.shared.applyIlfordHP5(to: inputImage)
-                case "LomoChrome 92":
+                case 6: // LomoChrome 92
                     filteredImage = LomoChrome92Filter.shared.applyLomoChrome92(to: inputImage)
-                case "Fuji Velvia":
-                    // CORREZIONE: Applica direttamente senza preserveOriginalImageProperties
+                case 7: // Fuji Velvia
                     filteredImage = applyFujiVelviaForPreview(to: inputImage)
                 default:
                     break
@@ -1126,28 +1115,26 @@ captureButton.layer.shadowOpacity = 0.4
         // RIMOSSO: Non applicare crop della preview - lascia che la fotocamera gestisca naturalmente
 
         if isApplyingLUT {
-            print("🎞️ Applicazione filtro alla foto catturata: \(currentXMP)")
-            
-            // CORRETTI: Usa i filtri CUBE invece degli XMP
-            switch currentXMP {
-            case "Kodak Ektar":
+            print("🎞️ Applicazione filtro alla foto catturata: \(cameraFilters[cameraSelectedFilterIndex])")
+            switch cameraSelectedFilterIndex {
+            case 0: // Kodak Ektar
                 finalImage = KodakEktarFilter.shared.applyKodakEktar(to: finalImage) ?? finalImage
-            case "KodakGold200":
+            case 1: // KodakGold200
                 finalImage = KodakGoldFilter.shared.applyKodakGold(to: finalImage) ?? finalImage
-            case "KodakPortra400":
+            case 2: // KodakPortra400
                 finalImage = KodakPortra400Filter.shared.applyKodakPortra400(to: finalImage) ?? finalImage
-            case "KodakPortra800":
+            case 3: // KodakPortra800
                 finalImage = KodakPortra800Filter.shared.applyKodakPortra800(to: finalImage) ?? finalImage
-            case "CineStill800T":
+            case 4: // CineStill800T
                 finalImage = CineStill800TFilter.shared.applyCineStill800T(to: finalImage) ?? finalImage
-            case "Ilford HP5":
+            case 5: // Ilford HP5
                 finalImage = IlfordHP5Filter.shared.applyIlfordHP5(to: finalImage) ?? finalImage
-            case "LomoChrome 92":
+            case 6: // LomoChrome 92
                 finalImage = LomoChrome92Filter.shared.applyLomoChrome92(to: finalImage) ?? finalImage
-            case "Fuji Velvia":
+            case 7: // Fuji Velvia
                 finalImage = FujiVelviaFilter.shared.applyFujiVelvia(to: finalImage) ?? finalImage
             default:
-                print("⚠️ Filtro non riconosciuto o non disponibile: \(currentXMP)")
+                print("⚠️ Filtro non riconosciuto o non disponibile")
             }
         }
 
@@ -1735,7 +1722,7 @@ private func configureCircularButton(_ button: UIButton,
         // CORRETTO: Crea i bottoni con spaziatura uniforme
         var currentX: CGFloat = containerPadding
         for (index, zoom) in displayZooms.enumerated() {
-            let isSelected = (zoom == availableZoomFactors[currentZoomIndex]) || 
+            let isSelected = (zoom == availableZoomFactors[currentZoomIndex]) ||
                            (zoom == 1.0 && availableZoomFactors[currentZoomIndex] == 1.5)
             let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
             
@@ -1801,7 +1788,7 @@ private func configureCircularButton(_ button: UIButton,
         if !zoomButtons.isEmpty {
             mainZoomButton = zoomButtons.first { button in
                 let zoom = displayZooms[zoomButtons.firstIndex(of: button) ?? 0]
-                return zoom == availableZoomFactors[currentZoomIndex] || 
+                return zoom == availableZoomFactors[currentZoomIndex] ||
                        (zoom == 1.0 && availableZoomFactors[currentZoomIndex] == 1.5)
             }
         }
@@ -1925,117 +1912,40 @@ private func configureCircularButton(_ button: UIButton,
         label.text = String(format: "%.1f", slider.value)
     }
 
-    // RINOMINATO: metodo per configurare la barra dei filtri specifico per camera
-    private func setupFiltersBarWithManager() {
-        // Rimuovi il controller esistente se presente
-        if let existingController = cameraFiltersBarHostingController {
-            existingController.willMove(toParent: nil)
-            existingController.view.removeFromSuperview()
-            existingController.removeFromParent()
-        }
-        
-        // Usa FiltersBarView unificata per creare la vista specifica per camera con overlay parziale
-        let cameraFiltersBarView = FiltersBarView(
-            filters: cameraFilters,
-            abbreviations: cameraFilterAbbreviations,
-            filterThumbnailNames: cameraFilterThumbnailNames,
-            selectedIndex: Binding(
-                get: { self.cameraSelectedFilterIndex },
-                set: { self.cameraSelectedFilterIndex = $0 }
-           
-            ),
-            onFilterSelected: { [weak self] idx in
-                print("🎯 Filtro camera selezionato all'indice: \(idx)")
-                self?.applyCameraFilter(at: idx)
-            },
-            useDarkBackground: true, // Abilita overlay ma solo parziale
-            useWhiteText: true,      // Testo bianco per camera
-            onDismiss: { [weak self] in // Callback per chiudere
-                self?.hideCameraFilterBar()
-            }
-        )
-        
-        cameraFiltersBarHostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView))
-        cameraFiltersBarHostingController?.view.backgroundColor = UIColor.clear
-        cameraFiltersBarHostingController?.view.translatesAutoresizingMaskIntoConstraints = false
-        cameraFiltersBarHostingController?.view.isHidden = true
-        
-        if let hostingController = cameraFiltersBarHostingController {
-            addChild(hostingController)
-            view.addSubview(hostingController.view)
-            hostingController.view.layer.zPosition = 1500 // Sopra i controlli
-            hostingController.didMove(toParent: self)
-            
-            // NUOVO: Constraints per posizionare la barra subito sotto la preview
-            NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                hostingController.view.topAnchor.constraint(equalTo: cameraView.bottomAnchor, constant: 10), // DIMINUITO: da 60 a 10
-                hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor) // Fino al bordo inferiore
-            ])
-            
-            print("✅ Barra filtri camera posizionata subito sotto la preview")
-        }
-    }
 
     // SOSTITUITO: Metodo per applicare filtri alla camera
     private func applyCameraFilter(at index: Int) {
-        cameraSelectedFilterIndex = index
-        
-        guard index < cameraFilters.count else {
-            print("❌ Indice filtro camera non valido: \(index)")
-            return
+    cameraSelectedFilterIndex = index
+    guard index < cameraFilters.count else {
+        print("❌ Indice filtro camera non valido: \(index)")
+        return
+    }
+    let filterName = cameraFilters[index]
+    print("🔍 Applicazione filtro camera: '\(filterName)' (indice \(index))")
+    if filterName == "Normale" {
+        print("🔄 Disattivazione filtro camera")
+        isApplyingLUT = false
+        isProcessingFrame = false
+        self.previewLayer.isHidden = false
+        DispatchQueue.main.async {
+            self.cameraView?.image = nil
+            print("✅ Filtro rimosso dalla preview camera")
         }
-        
-        let filterName = cameraFilters[index]
-        print("🔍 Applicazione filtro camera: '\(filterName)' (indice \(index))")
-        
-        if filterName == "Normale" {
-            print("🔄 Disattivazione filtro camera")
-            isApplyingLUT = false
-            currentXMP = ""
-            isProcessingFrame = false
-            self.previewLayer.isHidden = false
-            
-            DispatchQueue.main.async {
-                self.cameraView?.image = nil
-                print("✅ Filtro rimosso dalla preview camera")
-            }
-        } else {
-            print("🔄 Attivazione filtro camera: '\(filterName)'")
-            self.previewLayer.isHidden = true
-            isApplyingLUT = true
-            currentXMP = filterName
-            isProcessingFrame = false
-            
-            DispatchQueue.main.async {
-                print("🎯 Forzando applicazione immediata filtro camera: \(filterName)")
-            }
-            
-            let filterExists = isCameraFilterAvailable(filterName: filterName)
-            print("🔍 Filtro camera '\(filterName)' disponibile: \(filterExists)")
-        }
-        
-        // Aggiorna l'anteprima del bottone filtri specifico per camera
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            // RIMOSSO: Non aggiorniamo più l'anteprima dato che ora è un'icona fissa
-            // self.updateCameraFilterButtonPreview()
-        }
-        
-        // Feedback tattile
-        if filterName == "Normale" {
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
-        } else {
-            let generator = UIImpactFeedbackGenerator(style: .medium)
-            generator.impactOccurred()
+    } else {
+        print("🔄 Attivazione filtro camera: '\(filterName)'")
+        self.previewLayer.isHidden = true
+        isApplyingLUT = true
+        isProcessingFrame = false
+        DispatchQueue.main.async {
+            print("🎯 Forzando applicazione immediata filtro camera: \(filterName)")
         }
     }
+}
 
     // NUOVO: Helper per verificare disponibilità filtri camera
     private func isCameraFilterAvailable(filterName: String) -> Bool {
         switch filterName {
-        case "Kodak Ektar", "KodakGold200", "KodakPortra400", "KodakPortra800", 
+        case "Kodak Ektar", "KodakGold200", "KodakPortra400", "KodakPortra800",
              "CineStill800T", "Ilford HP5", "LomoChrome 92", "Fuji Velvia":
             return true
         default:
