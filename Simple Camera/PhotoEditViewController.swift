@@ -102,6 +102,9 @@ class PhotoEditViewController: UIViewController {
     // RIMOSSO: FiltersManager non più necessario
     // private let filtersManager = FiltersManager.shared
 
+    // Aggiungi proprietà per l'intensità del filtro
+    private var filterIntensity: CGFloat = 1.0
+
     // MARK: - Initialization
 
     init(image: UIImage) {
@@ -761,10 +764,28 @@ class PhotoEditViewController: UIViewController {
                     self.applyFilter(at: newIndex)
                 }
             ),
+            filterIntensity: Binding(
+                get: { self.filterIntensity },
+                set: { [weak self] newIntensity in
+                    guard let self = self else { return }
+                    self.filterIntensity = newIntensity
+                    self.applyFilterWithIntensity()
+                }
+            ),
             onFilterSelected: { [weak self] index in
                 guard let self = self else { return }
                 self.selectedFilterIndex = index
                 self.applyFilter(at: index)
+            },
+            onIntensityChanged: { [weak self] intensity in
+                guard let self = self else { return }
+                self.filterIntensity = intensity
+                self.applyFilterWithIntensity()
+            },
+            onCloseFilters: { [weak self] in
+                // NUOVO: Nascondi la barra filtri quando si preme X
+                self?.filtersBarHostingController?.view.isHidden = true
+                print("✅ Barra filtri nascosta tramite pulsante X")
             }
         )
 
@@ -781,19 +802,54 @@ class PhotoEditViewController: UIViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -60),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 120)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 200) // RIDOTTO: da 250 a 200 per il nuovo design
         ])
     }
 
-    // Blocca la rotazione: solo portrait
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        return .portrait
+    // NUOVO: Metodo per applicare il filtro con intensità (versione aggiornata)
+    private func applyFilterWithIntensity() {
+        adjustmentTimer?.invalidate()
+        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+
+            if let baseFiltered = self.filteredImage, self.selectedFilterIndex > 0 {
+                let blended = self.blendImages(original: self.originalImage, filtered: baseFiltered, intensity: self.filterIntensity)
+                self.currentImage = blended ?? self.originalImage
+                self.imageView.image = self.currentImage
+
+                // Animation and haptic feedback after applying filter
+                self.imageView.alpha = 0.7
+                self.imageView.transform = CGAffineTransform(scaleX: 0.98, y: 0.98)
+                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.8, options: [.curveEaseOut], animations: {
+                    self.imageView.alpha = 1.0
+                    self.imageView.transform = .identity
+                }, completion: nil)
+
+                let generator = UIImpactFeedbackGenerator(style: .light)
+                generator.impactOccurred()
+
+                print("🎚️ [SLIDER] Blend aggiornata con intensità: \(self.filterIntensity)")
+            } else {
+                self.currentImage = self.originalImage
+                self.imageView.image = self.originalImage
+
+                // Animation and haptic feedback for normal (no filter)
+                self.imageView.alpha = 0.7
+                self.imageView.transform = CGAffineTransform(scaleX: 0.98, y: 0.98)
+                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.8, options: [.curveEaseOut], animations: {
+                    self.imageView.alpha = 1.0
+                    self.imageView.transform = .identity
+                }, completion: nil)
+
+                let generator = UIImpactFeedbackGenerator(style: .light)
+                generator.impactOccurred()
+
+                print("🎚️ [SLIDER] Normale - immagine originale mostrata")
+            }
+        }
     }
-    override var shouldAutorotate: Bool {
-        return false
-    }
-    
+
     private func applyFilter(at index: Int) {
         // SICUREZZA: Protezione robusta contro accessi concorrenti e crash
         guard !isCurrentlyProcessing else {
@@ -828,7 +884,7 @@ class PhotoEditViewController: UIViewController {
         }
         
         let filterName = filters[index]
-        print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index))")
+        print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index)) con intensità: \(filterIntensity)")
         
         // IMPORTANTE: Salva il frame corrente dell'ImageView PRIMA di applicare il filtro
         let currentFrame = imageView.frame
@@ -852,8 +908,6 @@ class PhotoEditViewController: UIViewController {
             isCurrentlyProcessing = false
         } else {
             // L'applicazione del filtro viene eseguita in background.
-            // È importante che ogni filtro usi un rendering (ad es. renderFinalImage o
-            // renderOptimizedImage nel Portra400) che restituisca l'immagine con le dimensioni originali.
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else { return }
                 
@@ -874,7 +928,6 @@ class PhotoEditViewController: UIViewController {
                             }
                         case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
                             result = autoreleasepool {
-                                // CORREZIONE: Applica KodakGold preservando l'orientamento
                                 let filteredResult = KodakGoldFilter.shared.applyKodakGold(to: self.originalImage)
                                 print("🔍 KodakGold200 applicato - Verifica orientamento: \(filteredResult?.imageOrientation.rawValue ?? -1)")
                                 return filteredResult
@@ -892,7 +945,6 @@ class PhotoEditViewController: UIViewController {
                                 CineStill800TFilter.shared.applyCineStill800T(to: self.originalImage)
                             }
                         case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
-                            // SICUREZZA: Protezione speciale per Ilford HP5 che causa crash
                             print("⚠️ Applicazione protetta filtro Ilford HP5...")
                             result = autoreleasepool {
                                 IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
@@ -917,18 +969,21 @@ class PhotoEditViewController: UIViewController {
                     return result
                 }
                 
+                // NUOVO: Applica l'intensità del filtro se disponibile
+                let finalImage: UIImage?
+                if let filteredImage = filteredImage, self.filterIntensity < 1.0 {
+                    finalImage = self.blendImages(original: self.originalImage, filtered: filteredImage, intensity: self.filterIntensity)
+                    print("🎚️ Intensità filtro applicata: \(self.filterIntensity)")
+                } else {
+                    finalImage = filteredImage
+                }
+                
                 // SICUREZZA: Aggiorna l'UI in modo sicuro
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self else { return }
                     
                     autoreleasepool {
-                        if let result = filteredImage {
-                            // CORREZIONE: Verifica che l'orientamento sia preservato
-                            print("🔍 DEBUG orientamento prima di assegnare:")
-                            print("   📐 Orientamento immagine risultato: \(result.imageOrientation.rawValue)")
-                            print("   📐 Orientamento immagine originale: \(self.originalImage.imageOrientation.rawValue)")
-                            
-                            // CORREZIONE: Non usare preserveOriginalImageProperties per i tre filtri problematici
+                        if let result = finalImage {
                             self.filteredImage = result
                             self.currentImage = result
                             self.imageView.image = result
@@ -939,13 +994,7 @@ class PhotoEditViewController: UIViewController {
                                 self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
                                 self.scrollView.contentOffset = .zero
                             }
-                            print("✅ Filtro \(filterName) applicato - frame ripristinato e zoom resetato: \(self.imageView.frame)")
-                            
-                            // DEBUG: Verifica che l'immagine sia delle dimensioni corrette
-                            print("🔍 DEBUG finale:")
-                            print("   📐 Dimensioni immagine finale: \(result.size)")
-                            print("   📐 Frame ImageView finale: \(self.imageView.frame)")
-                            print("   📐 Orientamento finale: \(result.imageOrientation.rawValue)")
+                            print("✅ Filtro \(filterName) applicato con intensità \(self.filterIntensity) - frame ripristinato: \(self.imageView.frame)")
                         } else {
                             // Se il filtro non è disponibile, ripristina l'originale
                             self.currentImage = self.originalImage
@@ -971,65 +1020,35 @@ class PhotoEditViewController: UIViewController {
             }
         }
     }
-    
-    
 
-    // MARK: - UI Helper Methods con stile MOYA e sfondo nero OLED
-    private func showFilterApplicationIndicator() -> UIView {
-        let loadingView = UIView(frame: view.bounds)
-        // CORREZIONE: Usa sfondo nero OLED più intenso come CameraViewController
-        loadingView.backgroundColor = UIColor.black.withAlphaComponent(0.95)
-        loadingView.alpha = 1.0
+    // NUOVO: Metodo per mescolare immagine originale e filtrata basato sull'intensità
+    private func blendImages(original: UIImage, filtered: UIImage, intensity: CGFloat) -> UIImage? {
+        guard let originalCIImage = CIImage(image: original),
+              let filteredCIImage = CIImage(image: filtered) else {
+            return filtered
+        }
         
-        let containerView = UIView()
-        containerView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
-        containerView.layer.cornerRadius = 20
-        containerView.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        containerView.layer.borderWidth = 1
-        // Aggiungi ombra per migliorare la visibilità
-        containerView.layer.shadowColor = UIColor.black.cgColor
-        containerView.layer.shadowOffset = CGSize(width: 0, height: 3)
-        containerView.layer.shadowRadius = 8
-        containerView.layer.shadowOpacity = 0.4
-        containerView.translatesAutoresizingMaskIntoConstraints = false
+        // Usa CIBlendWithMask per mescolare le immagini
+        let blendFilter = CIFilter(name: "CIBlendWithAlphaMask")
+        blendFilter?.setValue(filteredCIImage, forKey: kCIInputImageKey)
+        blendFilter?.setValue(originalCIImage, forKey: kCIInputBackgroundImageKey)
         
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        activityIndicator.color = .white
-        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
-        activityIndicator.startAnimating()
+        // Crea una maschera uniforme per l'intensità
+        let colorFilter = CIFilter(name: "CIConstantColorGenerator")
+        colorFilter?.setValue(CIColor(red: intensity, green: intensity, blue: intensity, alpha: 1.0), forKey: kCIInputColorKey)
         
-        let label = UILabel()
-        label.text = "Applicando filtro..."
-        label.textColor = .white
-        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        label.textAlignment = .center
-        label.translatesAutoresizingMaskIntoConstraints = false
+        guard let maskImage = colorFilter?.outputImage else { return filtered }
         
-        containerView.addSubview(activityIndicator)
-        containerView.addSubview(label)
-        loadingView.addSubview(containerView)
+        blendFilter?.setValue(maskImage, forKey: kCIInputMaskImageKey)
         
-        // IMPORTANTE: Aggiungi sopra tutti gli altri elementi
-        view.addSubview(loadingView)
-        view.bringSubviewToFront(loadingView)
+        guard let outputImage = blendFilter?.outputImage else { return filtered }
         
-        NSLayoutConstraint.activate([
-            containerView.centerXAnchor.constraint(equalTo: loadingView.centerXAnchor),
-            containerView.centerYAnchor.constraint(equalTo: loadingView.centerYAnchor),
-            containerView.widthAnchor.constraint(equalToConstant: 200),
-            containerView.heightAnchor.constraint(equalToConstant: 100),
-            
-            activityIndicator.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
-            activityIndicator.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 20),
-            
-            label.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
-            label.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -15),
-            label.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 10),
-            label.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -10)
-        ])
+        let context = CIContext()
+        guard let cgImage = context.createCGImage(outputImage, from: originalCIImage.extent) else {
+            return filtered
+        }
         
-        print("🔄 Loading indicator mostrato con stile MOYA e sfondo nero OLED")
-        return loadingView
+        return UIImage(cgImage: cgImage, scale: original.scale, orientation: original.imageOrientation)
     }
 }
 

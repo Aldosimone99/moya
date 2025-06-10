@@ -158,6 +158,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // NUOVO: Overlay per mostrare la foto scattata
     var photoPreviewOverlay: UIView?
+    var isShowingPhotoPreviewOverlay: Bool = false
     var photoPreviewImageView: UIImageView?
     var savePhotoActionButton: UIButton?
     var discardPhotoButton: UIButton?
@@ -181,6 +182,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // SOSTITUITO: FiltersBar specifico per CameraViewController
     private var cameraFiltersBarHostingController: UIHostingController<AnyView>?
     private var cameraSelectedFilterIndex = 0
+    private var cameraFilterIntensity: CGFloat = 1.0
     
     // NUOVO: Filtri specifici per camera (clonati ma indipendenti)
     private let cameraFilters = [
@@ -421,25 +423,77 @@ captureButton.layer.shadowOpacity = 0.4
         // Creare il bottone di zoom singolo con stile MOYA
         createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
 
-let cameraFiltersPagingBarView = FiltersPagingBarView(
+let cameraFiltersBarView = FiltersBarView(
     filters: cameraFilters,
     filterThumbnailNames: cameraFilters.map { cameraFilterThumbnailNames[$0] ?? "placeholder" },
     selectedIndex: Binding(
-        get: { self.cameraSelectedFilterIndex },
-        set: { self.cameraSelectedFilterIndex = $0 }
+        get: { [weak self] in
+            guard let self = self else { return 0 }
+            return min(max(self.cameraSelectedFilterIndex, 0), self.cameraFilters.count - 1)
+        },
+        set: { [weak self] newIndex in
+            guard let self = self else { return }
+            let safeIndex = min(max(newIndex, 0), self.cameraFilters.count - 1)
+            DispatchQueue.main.async {
+                self.cameraSelectedFilterIndex = safeIndex
+            }
+        }
     ),
-    onFilterSelected: { [weak self] idx in self?.handleCameraFilterSelected(idx) }
+    filterIntensity: Binding(
+        get: { [weak self] in
+            guard let self = self else { return 1.0 }
+            return self.cameraFilterIntensity
+        },
+        set: { [weak self] newIntensity in
+            guard let self = self else { return }
+            let safeIntensity = max(0.0, min(newIntensity, 1.0))
+            DispatchQueue.main.async {
+                self.cameraFilterIntensity = safeIntensity
+            }
+        }
+    ),
+    onFilterSelected: { [weak self] idx in
+        guard let self = self else { return }
+        let safeIndex = min(max(idx, 0), self.cameraFilters.count - 1)
+        DispatchQueue.main.async {
+            self.handleCameraFilterSelected(safeIndex)
+            self.updateCameraControlsVisibility(hide: true)
+        }
+    },
+    onIntensityChanged: { [weak self] newIntensity in
+        guard let self = self else { return }
+        let safeIntensity = max(0.0, min(newIntensity, 1.0))
+        DispatchQueue.main.async {
+            self.cameraFilterIntensity = safeIntensity
+            let filterName = self.cameraFilters[safe: self.cameraSelectedFilterIndex] ?? "Normale"
+            self.isApplyingLUT = (filterName != "Normale")
+        }
+    },
+    onCloseSlider: { [weak self] in
+        guard let self = self else { return }
+        DispatchQueue.main.async {
+            self.hideCameraFilterBar()
+            self.updateCameraControlsVisibility(hide: false)
+        }
+    },
+    onCloseFilters: { [weak self] in
+        guard let self = self else { return }
+        DispatchQueue.main.async {
+            self.hideCameraFilterBar()
+        }
+    }
 )
 
-let hostingController = UIHostingController(rootView: AnyView(cameraFiltersPagingBarView))
+let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView))
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         hostingController.view.isHidden = true
         view.addSubview(hostingController.view)
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -160),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 110)
+            // sposta la barra 20pt sopra il bordo inferiore
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 200) // RIDOTTO: da 250 a 200 per il nuovo design con pallini
         ])
         self.cameraFiltersBarHostingController = hostingController
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
@@ -452,9 +506,28 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersPagin
     }
 
 func handleCameraFilterSelected(_ index: Int) {
-    print("Filtro camera selezionato: \(cameraFilters[index])")
+    // CORRETTO: Protezione contro indici non validi con safe access
+    guard index >= 0 && index < cameraFilters.count,
+          let filterName = cameraFilters[safe: index] else {
+        print("❌ Indice filtro non valido: \(index)")
+        return
+    }
+    
+    print("Filtro camera selezionato: \(filterName)")
     cameraSelectedFilterIndex = index
-    isApplyingLUT = (cameraFilters[index] != "Normale")
+    isApplyingLUT = (filterName != "Normale")
+}
+
+// Helper to show/hide camera controls when filter slider is open/closed
+private func updateCameraControlsVisibility(hide: Bool) {
+    // CORRETTO: Verifica che gli elementi esistano prima di accedervi
+    DispatchQueue.main.async { [weak self] in
+        guard let self = self else { return }
+        self.captureButton?.isHidden = hide
+        self.switchCameraButton?.isHidden = hide
+        self.zoomContainerView?.isHidden = hide
+        self.showFiltersButton?.isHidden = hide
+    }
 }
 
     // Forza il device in portrait quando la camera appare
@@ -482,6 +555,7 @@ func handleCameraFilterSelected(_ index: Int) {
         UIView.animate(withDuration: 0.3, animations: {
             hostingController.view.isHidden = false
         })
+        updateCameraControlsVisibility(hide: true)
 
         // Dopo che la barra è visibile, forza snap al filtro selezionato
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -514,6 +588,7 @@ func handleCameraFilterSelected(_ index: Int) {
         UIView.animate(withDuration: 0.3, animations: {
             hostingController.view.isHidden = true
         })
+        updateCameraControlsVisibility(hide: false)
         
         // Ripristina aspetto del bottone filtri
         if let button = showFiltersButton {
@@ -849,109 +924,178 @@ func handleCameraFilterSelected(_ index: Int) {
 
     // MARK: - Delegate frame live
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
-        
-        var processedImage: CIImage = ciImage
+        // CORRETTO: Protezione memoria aggiuntiva
+        autoreleasepool {
+            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+            let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+            
+            var processedImage: CIImage = ciImage
 
-        DispatchQueue.main.async {
-            self.previewLayer.isHidden = self.isApplyingLUT
-            if !self.isApplyingLUT {
-                self.cameraView.image = nil
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.previewLayer.isHidden = self.isApplyingLUT
+                if !self.isApplyingLUT {
+                    self.cameraView.image = nil
+                }
             }
-        }
-        
-        if isFrontCamera {
-            processedImage = processedImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1))
-        }
-        
-        if isApplyingLUT {
-            let filterName = cameraFilters[cameraSelectedFilterIndex]
-            processedImage = applyFilter(named: filterName, to: processedImage)
-        }
-        
-        DispatchQueue.main.async {
-            if let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent) {
-                self.cameraView.image = UIImage(cgImage: cgImage)
+            
+            if isFrontCamera {
+                processedImage = processedImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1))
+            }
+            
+            if isApplyingLUT {
+                // CORRETTO: Safe access per evitare crash
+                guard let filterName = cameraFilters[safe: cameraSelectedFilterIndex] else {
+                    print("❌ Indice filtro non valido: \(cameraSelectedFilterIndex)")
+                    return
+                }
+                processedImage = applyFilter(named: filterName, to: processedImage)
+            }
+            
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                autoreleasepool {
+                    if let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent) {
+                        self.cameraView.image = UIImage(cgImage: cgImage)
+                    }
+                }
             }
         }
     }
 
     private func applyFilter(named filterName: String, to ciImage: CIImage) -> CIImage {
-        // CORRETTO: Converte CIImage a UIImage con maggiore robustezza
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else {
-            print("❌ Impossibile creare CGImage da CIImage per filtro \(filterName)")
-            return ciImage
-        }
-        
-        let tempUIImage = UIImage(cgImage: cgImage)
-        print("🔍 DEBUG: Creata UIImage temporanea per filtro \(filterName) - dimensioni: \(tempUIImage.size)")
-        
-        let filteredUIImage: UIImage?
-        switch filterName {
-        case "Kodak Ektar":
-            filteredUIImage = KodakEktarFilter.shared.applyKodakEktar(to: tempUIImage)
-        case "KodakGold200":
-            filteredUIImage = KodakGoldFilter.shared.applyKodakGold(to: tempUIImage)
-        case "KodakPortra400":
-            filteredUIImage = KodakPortra400Filter.shared.applyKodakPortra400(to: tempUIImage)
-        case "KodakPortra800":
-            filteredUIImage = KodakPortra800Filter.shared.applyKodakPortra800(to: tempUIImage)
-        case "CineStill800T":
-            // CORRETTO: Verifica disponibilità filtro prima di applicarlo
-            if CineStill800TFilter.shared.isCUBEFileAvailable {
-                filteredUIImage = CineStill800TFilter.shared.applyCineStill800T(to: tempUIImage)
-            } else {
-                print("⚠️ Filtro CineStill800T non disponibile")
+        return autoreleasepool { () -> CIImage in
+            // CORRETTO: Converte CIImage a UIImage con maggiore robustezza
+            let context = CIContext()
+            guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else {
+                print("❌ Impossibile creare CGImage da CIImage per filtro \(filterName)")
+                return ciImage
+            }
+            
+            let tempUIImage = UIImage(cgImage: cgImage)
+            print("🔍 DEBUG: Creata UIImage temporanea per filtro \(filterName) - dimensioni: \(tempUIImage.size)")
+
+            // Inizializza sempre la variabile
+            var filteredUIImage: UIImage? = nil
+
+            switch filterName {
+            case "Kodak Ektar":
+                if KodakEktarFilter.shared.isCUBEFileAvailable {
+                    filteredUIImage = autoreleasepool {
+                        return KodakEktarFilter.shared.applyKodakEktar(to: tempUIImage)
+                    }
+                } else {
+                    print("⚠️ Filtro Kodak Ektar non disponibile")
+                    filteredUIImage = nil
+                }
+            case "KodakGold200":
+                if KodakGoldFilter.shared.isCUBEFileAvailable {
+                    filteredUIImage = autoreleasepool {
+                        return KodakGoldFilter.shared.applyKodakGold(to: tempUIImage)
+                    }
+                } else {
+                    print("⚠️ Filtro KodakGold200 non disponibile")
+                    filteredUIImage = nil
+                }
+            case "KodakPortra400":
+                if KodakPortra400Filter.shared.isCUBEFileAvailable {
+                    filteredUIImage = autoreleasepool {
+                        return KodakPortra400Filter.shared.applyKodakPortra400(to: tempUIImage)
+                    }
+                } else {
+                    print("⚠️ Filtro KodakPortra400 non disponibile")
+                    filteredUIImage = nil
+                }
+            case "KodakPortra800":
+                if KodakPortra800Filter.shared.isCUBEFileAvailable {
+                    filteredUIImage = autoreleasepool {
+                        return KodakPortra800Filter.shared.applyKodakPortra800(to: tempUIImage)
+                    }
+                } else {
+                    print("⚠️ Filtro KodakPortra800 non disponibile")
+                    filteredUIImage = nil
+                }
+            case "CineStill800T":
+                if CineStill800TFilter.shared.isCUBEFileAvailable {
+                    filteredUIImage = autoreleasepool {
+                        return CineStill800TFilter.shared.applyCineStill800T(to: tempUIImage)
+                    }
+                } else {
+                    print("⚠️ Filtro CineStill800T non disponibile")
+                    filteredUIImage = nil
+                }
+            case "Ilford HP5":
+                if IlfordHP5Filter.shared.isCUBEFileAvailable {
+                    filteredUIImage = autoreleasepool {
+                        return IlfordHP5Filter.shared.applyIlfordHP5(to: tempUIImage)
+                    }
+                } else {
+                    print("⚠️ Filtro Ilford HP5 non disponibile")
+                    filteredUIImage = nil
+                }
+            case "LomoChrome 92":
+                if LomoChrome92Filter.shared.isCUBEFileAvailable {
+                    filteredUIImage = autoreleasepool {
+                        return LomoChrome92Filter.shared.applyLomoChrome92(to: tempUIImage)
+                    }
+                } else {
+                    print("⚠️ Filtro LomoChrome 92 non disponibile")
+                    filteredUIImage = nil
+                }
+            case "Fuji Velvia":
+                if FujiVelviaFilter.shared.isCUBEFileAvailable {
+                    filteredUIImage = autoreleasepool {
+                        return FujiVelviaFilter.shared.applyFujiVelvia(to: tempUIImage)
+                    }
+                } else {
+                    print("⚠️ Filtro Fuji Velvia non disponibile")
+                    filteredUIImage = nil
+                }
+            default:
                 filteredUIImage = nil
             }
-        case "Ilford HP5":
-            // CORRETTO: Verifica disponibilità filtro prima di applicarlo
-            if IlfordHP5Filter.shared.isCUBEFileAvailable {
-                filteredUIImage = IlfordHP5Filter.shared.applyIlfordHP5(to: tempUIImage)
-            } else {
-                print("⚠️ Filtro Ilford HP5 non disponibile")
-                filteredUIImage = nil
+            
+            // CORRETTO: Gestione migliorata del risultato filtrato con safe access
+            guard let filtered = filteredUIImage else {
+                print("⚠️ Filtro \(filterName) non ha prodotto risultato valido, usando immagine originale")
+                return ciImage
             }
-        case "LomoChrome 92":
-            // CORRETTO: Verifica disponibilità filtro prima di applicarlo
-            if LomoChrome92Filter.shared.isCUBEFileAvailable {
-                filteredUIImage = LomoChrome92Filter.shared.applyLomoChrome92(to: tempUIImage)
-            } else {
-                print("⚠️ Filtro LomoChrome 92 non disponibile")
-                filteredUIImage = nil
-            }
-        case "Fuji Velvia":
-            // CORRETTO: Verifica disponibilità filtro prima di applicarlo
-            if FujiVelviaFilter.shared.isCUBEFileAvailable {
-                filteredUIImage = FujiVelviaFilter.shared.applyFujiVelvia(to: tempUIImage)
-            } else {
-                print("⚠️ Filtro Fuji Velvia non disponibile")
-                filteredUIImage = nil
-            }
-        default:
-            filteredUIImage = nil
-        }
-        
-        // CORRETTO: Gestione migliorata del risultato filtrato
-        if let filtered = filteredUIImage {
+            
             print("✅ Filtro \(filterName) applicato con successo")
             
             // CORRETTO: Prova prima ciImage, poi cgImage come fallback
             if let resultCIImage = filtered.ciImage {
-                return resultCIImage
+                // Blend manuale: output = original * (1 - intensity) + filtered * intensity
+                return createBlendedImage(original: ciImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
             } else if let resultCGImage = filtered.cgImage {
-                return CIImage(cgImage: resultCGImage)
+                let resultCIImage = CIImage(cgImage: resultCGImage)
+                return createBlendedImage(original: ciImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
             } else {
                 print("⚠️ Filtro \(filterName) ha prodotto UIImage senza ciImage né cgImage")
                 return ciImage
             }
-        } else {
-            print("⚠️ Filtro \(filterName) non ha prodotto risultato valido, usando immagine originale")
-            return ciImage
         }
     }
+
+// NUOVO: Metodo helper per creare blend sicuro
+private func createBlendedImage(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
+    return autoreleasepool { () -> CIImage? in
+        guard let blendFilter = CIFilter(name: "CIBlendWithAlphaMask") else {
+            print("⚠️ Impossibile creare filtro blend")
+            return nil
+        }
+        
+        blendFilter.setValue(filtered, forKey: kCIInputImageKey)
+        blendFilter.setValue(original, forKey: kCIInputBackgroundImageKey)
+        
+        // Crea maschera per intensità
+        let maskImage = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: intensity))
+            .cropped(to: original.extent)
+        blendFilter.setValue(maskImage, forKey: kCIInputMaskImageKey)
+        
+        return blendFilter.outputImage
+    }
+}
 
     // MARK: - Capture photo
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
@@ -1102,7 +1246,12 @@ func handleCameraFilterSelected(_ index: Int) {
     }
 
     // Nascondi altri controlli
-    hideAllCameraControls(animated: true)
+    self.captureButton?.isHidden = true
+    self.switchCameraButton?.isHidden = true
+    self.backButton?.isHidden = true
+    self.flashButton?.isHidden = true
+    self.zoomContainerView?.isHidden = true
+    self.showFiltersButton?.isHidden = true
 }
 
 // 3️⃣: Helper per configurare i bottoni
@@ -1458,6 +1607,11 @@ private func configureCircularButton(_ button: UIButton,
         UIView.animate(withDuration: 0.3, animations: {
             hostingController.view.isHidden.toggle()
         })
+        if hostingController.view.isHidden {
+            updateCameraControlsVisibility(hide: false)
+        } else {
+            updateCameraControlsVisibility(hide: true)
+        }
         
         // AGGIORNATO: Gestisci solo il colore del bottone, non più l'anteprima
         let isFilterBarHidden = hostingController.view.isHidden
@@ -1480,7 +1634,7 @@ private func configureCircularButton(_ button: UIButton,
                 button.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.5).cgColor
                 button.tintColor = .systemYellow
                 
-                // Nascondi la pillola zoom quando la barra filtri è visibile
+                // Nasconda la pillola zoom quando la barra filtri è visibile
                 for zoomButton in zoomButtons {
                     zoomButton.isHidden = true
                 }
@@ -1557,13 +1711,14 @@ private func configureCircularButton(_ button: UIButton,
         let containerFrame = CGRect(
             x: (view.bounds.width - containerWidth) / 2,
             y: y - containerPadding,
-            width: containerWidth,
+                       width: containerWidth,
             height: containerHeight
         )
         
         let container = UIView(frame: containerFrame)
         container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.3)
-        container.layer.cornerRadius = containerHeight /  2
+        container.layer.cornerRadius = containerHeight / 2
+       
         container.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         container.layer.borderWidth = 1
         view.addSubview(container)
@@ -1655,7 +1810,7 @@ private func configureCircularButton(_ button: UIButton,
         let dotSize: CGFloat = 3
         let dotSpacing: CGFloat = 2
         let totalDotsWidth = (dotSize * 2) + dotSpacing
-        let startX = ((buttonSize - totalDotsWidth) / 2) // Fixed missing parenthesis
+        let startX = (buttonSize - totalDotsWidth) / 2
         let dotY = buttonSize - dotSize - 6 // 6pt dal bordo inferiore
         
         // Determina quale zoom è attualmente attivo
@@ -1870,25 +2025,30 @@ private func configureCircularButton(_ button: UIButton,
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
 
-        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-        print("✅ Foto salvata con successo!")
+        // CORRETTO: Salva prima nell'app invece che direttamente nella galleria
+        delegate?.didCaptureImage(image)
+        print("✅ Foto salvata nell'app con successo!")
 
-        discardPhotoFromPreview()
-    }
-
-    private func hideAllCameraControls(animated: Bool) {
-        let viewsToHide: [UIView?] = [
-            backButton, flashButton, captureButton, showFiltersButton, switchCameraButton
-        ] + zoomButtons
-
-        let alpha: CGFloat = 0
-        let duration: TimeInterval = animated ? 0.3 : 0.0
-
-        UIView.animate(withDuration: duration) {
-            for view in viewsToHide {
-                view?.alpha = alpha
+        // CORRETTO: Nascondi l'overlay e ripristina completamente la camera
+        UIView.animate(withDuration: 0.3, animations: {
+            self.photoPreviewOverlay?.alpha = 0
+        }, completion: { _ in
+            // Rimuovi l'overlay
+            self.photoPreviewOverlay?.removeFromSuperview()
+            self.photoPreviewOverlay = nil
+            self.photoPreviewImageView = nil
+            self.savePhotoActionButton = nil
+            self.discardPhotoButton = nil
+            self.capturedPhotoImage = nil
+            
+            // IMPORTANTE: Ripristina tutti i controlli della camera e torna alla home
+            self.showAllCameraControls(animated: false)
+            
+            // NUOVO: Torna automaticamente alla home dopo aver salvato la foto
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.dismissCamera()
             }
-        }
+        })
     }
 
     private func showAllCameraControls(animated: Bool) {
@@ -1902,6 +2062,17 @@ private func configureCircularButton(_ button: UIButton,
         UIView.animate(withDuration: duration) {
             for view in viewsToShow {
                 view?.alpha = alpha
+                view?.isHidden = false
+            }
+            
+            // CORRETTO: Ripristina anche la visibilità della pillola zoom se necessaria
+            if !self.isFrontCamera && self.availableZoomFactors.count > 1 {
+                // Mostra la pillola zoom solo se la barra filtri è nascosta
+                let isFilterBarVisible = !(self.cameraFiltersBarHostingController?.view.isHidden ?? true)
+                if !isFilterBarVisible {
+                    self.zoomContainerView?.isHidden = false
+                    self.zoomContainerView?.alpha = 1
+                }
             }
         }
     }
