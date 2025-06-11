@@ -125,16 +125,39 @@ struct FiltersBarView: View {
                         .scaledToFit()
                         // INGRANDITO da 100->120
                         .frame(width: 120, height: 120)
-                        .scaleEffect(1.0)
+                        .scaleEffect(index == selectedIndex ? 1.1 : 1.0)
+                        .animation(.easeOut(duration: 0.2), value: selectedIndex)
                         .opacity(opacity)
-                        .id("\(index)-\(thumbnailName)")
                         .allowsHitTesting(false)
                     
-                    Circle()
-                        // mostra solo al centro
-                        .fill(distance < 20 ? Color.white : Color.clear)
-                        .frame(width: 6, height: 6)
-                        .padding(.bottom, 4)
+                    let abbreviation: String = {
+                        let low = filters[index].lowercased().replacingOccurrences(of: " ", with: "")
+                        switch true {
+                        case low.contains("gold") && low.contains("200"):
+                            return "G200"
+                        case low.contains("ektar"):
+                            return "E100"
+                        case low.contains("portra") && low.contains("400"):
+                            return "P400"
+                        case low.contains("portra") && low.contains("800"):
+                            return "P800"
+                        case low.contains("cine") && low.contains("800t"):
+                            return "C800"
+                        case low.contains("ilford") && low.contains("hp5"):
+                            return "HP5"
+                        case low.contains("chrome") && low.contains("92"):
+                            return "LC92"
+                        case low.contains("fujivelvia"):
+                            return "V100"
+                        default:
+                            return filters[index].prefix(4).uppercased()
+                        }
+                    }()
+                    Text(abbreviation)
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.8))
+                        .frame(maxWidth: .infinity)
+                        .multilineTextAlignment(.center)
                 }
             }
         }
@@ -149,6 +172,10 @@ struct FiltersBarView: View {
             print("⚠️ handleFilterTap: Indice non valido \(index)")
             return 
         }
+        
+        // FEEDBACK TATTILE DELICATO
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
 
         let now = Date()
         if let last = lastTapDate, now.timeIntervalSince(last) < 0.4 {
@@ -206,7 +233,7 @@ struct FiltersBarView: View {
                     }
                     // ALLARGATO l’area laterale: da 50->60
                     .padding(.leading, screenCenter - 60)
-                    .padding(.trailing, screenCenter + 60)
+                    .padding(.trailing, screenCenter - 60)
                     .mask(
                         LinearGradient(
                             gradient: Gradient(stops: [
