@@ -52,7 +52,6 @@ class PhotoEditViewController: UIViewController {
         "KodakPortra800",
         "CineStill800T",
         "Ilford HP5",
-        "LomoChrome 92",
         "Fuji Velvia"
     ]
     
@@ -164,16 +163,8 @@ class PhotoEditViewController: UIViewController {
             loadSavedEdits(identifier: identifier)
         }
         setupUI()
-        
-        // Setup della barra filtri utilizzando FiltersBarManager DOPO setupUI
-        setupFiltersBarWithManager()
-        
-        // IMPORTANTE: Mostra la barra filtri di default se siamo in modalità filtri
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            if self.currentEditMode == .filters {
-                self.filtersBarHostingController?.view.isHidden = false
-            }
-        }
+        // RIMOSSO: setupFiltersBarWithManager()
+        // RIMOSSO: DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { ... }
     }
     
     override func viewDidLayoutSubviews() {
@@ -329,12 +320,7 @@ class PhotoEditViewController: UIViewController {
         
         // Configura i pulsanti delle modalità di editing
         setupEditModeButtons()
-        
-        // Aggiungi il bottone per ripristinare l'immagine originale
-        setupResetButton()
-        
-        // Mostra l'UI appropriata per la modalità corrente
-        updateUIForCurrentMode()
+        // RIMOSSO: updateUIForCurrentMode() - non chiamare più questo metodo all'avvio
     }
     
     private func setupScrollViewForZoom() {
@@ -441,13 +427,12 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func setupButtons() {
-        // Configura il pulsante Annulla con stile MOYA
+        // MODIFICATO: Pulsante indietro con cerchio ancora più grande
         cancelButton = UIButton(type: .system)
-        cancelButton.setTitle("Annulla", for: .normal)
-        cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
-        cancelButton.setTitleColor(.white, for: .normal)
+        cancelButton.setImage(UIImage(systemName: "chevron.left")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        cancelButton.tintColor = .white
         cancelButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        cancelButton.layer.cornerRadius = 22 // Metà dell'altezza per bottone completamente arrotondato
+        cancelButton.layer.cornerRadius = 26 // INGRANDITO: da 22 a 26
         cancelButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         cancelButton.layer.borderWidth = 1
         // Aggiungi ombra per migliorare la visibilità
@@ -459,38 +444,38 @@ class PhotoEditViewController: UIViewController {
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancelButton)
         
-        // Configura il pulsante Applica con stile MOYA evidenziato
+        // MODIFICATO: Pulsante applica con cerchio ancora più grande
         applyButton = UIButton(type: .system)
-        applyButton.setTitle("Applica", for: .normal)
-        applyButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
-        applyButton.setTitleColor(.black, for: .normal)
-        applyButton.backgroundColor = .white
-        applyButton.layer.cornerRadius = 22 // Metà dell'altezza per bottone completamente arrotondato
+        applyButton.setImage(UIImage(systemName: "square.and.arrow.up")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        applyButton.tintColor = .white
+        applyButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        applyButton.layer.cornerRadius = 26 // INGRANDITO: da 22 a 26
+        applyButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        applyButton.layer.borderWidth = 1
         // Aggiungi ombra per migliorare la visibilità
         applyButton.layer.shadowColor = UIColor.black.cgColor
-        applyButton.layer.shadowOffset = CGSize(width: 0, height: 3)
-        applyButton.layer.shadowRadius = 8
-        applyButton.layer.shadowOpacity = 0.3
+        applyButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        applyButton.layer.shadowRadius = 4
+        applyButton.layer.shadowOpacity = 0.25
         applyButton.addTarget(self, action: #selector(applyButtonTapped), for: .touchUpInside)
         applyButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(applyButton)
         
-        // Posiziona i pulsanti
+        // MODIFICATO: Posizionamento più in alto riducendo il constant
         NSLayoutConstraint.activate([
             cancelButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            cancelButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            cancelButton.widthAnchor.constraint(equalToConstant: 120),
-            cancelButton.heightAnchor.constraint(equalToConstant: 44),
+            cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6), // RIDOTTO: da 12 a 6
+            cancelButton.widthAnchor.constraint(equalToConstant: 52),
+            cancelButton.heightAnchor.constraint(equalToConstant: 52),
             
             applyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            applyButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            applyButton.widthAnchor.constraint(equalToConstant: 120),
-            applyButton.heightAnchor.constraint(equalToConstant: 44)
+            applyButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6), // RIDOTTO: da 12 a 6
+            applyButton.widthAnchor.constraint(equalToConstant: 52),
+            applyButton.heightAnchor.constraint(equalToConstant: 52)
         ])
     }
     
     private func setupEditModeButtons() {
-        // Crea i pulsanti per le due modalità con stile MOYA
         let filtersButton = createEditModeButton(title: "Filtri", image: "camera.filters", mode: .filters)
         let toolsButton = createEditModeButton(title: "Strumenti", image: "slider.horizontal.3", mode: .tools)
         
@@ -501,16 +486,15 @@ class PhotoEditViewController: UIViewController {
         view.addSubview(filtersButton)
         view.addSubview(toolsButton)
         
-        // Posiziona i pulsanti orizzontalmente
+        // MODIFICATO: Posizionamento ancora più in basso
         NSLayoutConstraint.activate([
-            // Centra i pulsanti delle modalità orizzontalmente
-            filtersButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
-            filtersButton.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: -70),
+            filtersButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            filtersButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20), // MODIFICATO: da -40 a -60
             filtersButton.widthAnchor.constraint(equalToConstant: 130),
             filtersButton.heightAnchor.constraint(equalToConstant: 44),
             
-            toolsButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
-            toolsButton.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: 70),
+            toolsButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            toolsButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20), // MODIFICATO: da -40 a -60
             toolsButton.widthAnchor.constraint(equalToConstant: 130),
             toolsButton.heightAnchor.constraint(equalToConstant: 44)
         ])
@@ -605,8 +589,8 @@ class PhotoEditViewController: UIViewController {
         }
         
         // Feedback haptico per applica
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
         
         // Animazione di feedback visivo
         UIView.animate(withDuration: 0.1, animations: {
@@ -617,9 +601,112 @@ class PhotoEditViewController: UIViewController {
             }
         }
         
-        onImageEdited?(currentImage)
-        dismiss(animated: true)
+        // NUOVO: Mostra il menu di condivisione
+        showShareMenu()
     }
+    
+    // NUOVO: Metodo per mostrare il menu di condivisione con stile MOYA
+    private func showShareMenu() {
+        let alertController = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        
+        // Configura lo stile del menu per apparire come i componenti MOYA
+        alertController.view.tintColor = .white
+        
+        // Azione: Salva nell'app
+        let saveInAppAction = UIAlertAction(title: "Salva nell'app", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            self.saveInApp()
+        }
+        saveInAppAction.setValue(UIImage(systemName: "folder.badge.plus"), forKey: "image")
+        
+        // Azione: Salva nella galleria
+        let saveToGalleryAction = UIAlertAction(title: "Salva nella galleria", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            self.saveToGallery()
+    }
+    saveToGalleryAction.setValue(UIImage(systemName: "photo.badge.plus"), forKey: "image")
+    
+    // Azione: Condividi
+    let shareAction = UIAlertAction(title: "Condividi", style: .default) { [weak self] _ in
+        guard let self = self else { return }
+        self.shareImage()
+    }
+    shareAction.setValue(UIImage(systemName: "square.and.arrow.up"), forKey: "image")
+    
+    // Azione: Annulla
+    let cancelAction = UIAlertAction(title: "Annulla", style: .cancel)
+    
+    alertController.addAction(saveInAppAction)
+    alertController.addAction(saveToGalleryAction)
+    alertController.addAction(shareAction)
+    alertController.addAction(cancelAction)
+    
+    // Configura per iPad
+    if let popover = alertController.popoverPresentationController {
+        popover.sourceView = applyButton
+        popover.sourceRect = applyButton.bounds
+        popover.permittedArrowDirections = [.up, .down]
+    }
+    
+    present(alertController, animated: true)
+}
+
+// NUOVO: Salva nell'app
+private func saveInApp() {
+    let generator = UINotificationFeedbackGenerator()
+    generator.notificationOccurred(.success)
+    
+    // Callback per salvare nell'app
+    onImageEdited?(currentImage)
+    
+    // Mostra un toast di conferma
+    showToast(message: "Immagine salvata nell'app")
+    
+    // Chiudi dopo un breve delay
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+        self.dismiss(animated: true)
+    }
+}
+
+// NUOVO: Salva nella galleria
+private func saveToGallery() {
+    UIImageWriteToSavedPhotosAlbum(currentImage, self, #selector(imageSavedToGallery(_:didFinishSavingWithError:contextInfo:)), nil)
+}
+
+@objc private func imageSavedToGallery(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
+    let generator = UINotificationFeedbackGenerator()
+    
+    if let error = error {
+        generator.notificationOccurred(.error)
+        showToast(message: "Errore nel salvare l'immagine: \(error.localizedDescription)")
+    } else {
+        generator.notificationOccurred(.success)
+        showToast(message: "Immagine salvata nella galleria")
+    }
+}
+
+// NUOVO: Condividi immagine
+private func shareImage() {
+    let activityViewController = UIActivityViewController(activityItems: [currentImage], applicationActivities: nil)
+    
+    // Configura per iPad
+    if let popover = activityViewController.popoverPresentationController {
+        popover.sourceView = applyButton
+        popover.sourceRect = applyButton.bounds
+        popover.permittedArrowDirections = [.up, .down]
+    }
+    
+    // Callback per quando la condivisione è completata
+    activityViewController.completionWithItemsHandler = { [weak self] activityType, completed, items, error in
+        if completed {
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(.success)
+            self?.showToast(message: "Immagine condivisa")
+        }
+    }
+    
+    present(activityViewController, animated: true)
+}
     
     @objc private func restoreButtonTapped() {
         // Feedback haptico per ripristino
@@ -641,6 +728,13 @@ class PhotoEditViewController: UIViewController {
     @objc private func editModeButtonTapped(_ sender: UIButton) {
         guard let mode = EditMode(rawValue: sender.tag) else { return }
         currentEditMode = mode
+        
+        // NUOVO: Solo quando l'utente preme "Filtri", crea e mostra la barra
+        if mode == .filters && filtersBarHostingController == nil {
+            setupFiltersBarWithManager()
+            filtersBarHostingController?.view.isHidden = false
+        }
+        
         updateUIForCurrentMode()
         
         // Feedback haptico per cambio modalità
@@ -735,15 +829,12 @@ class PhotoEditViewController: UIViewController {
         // Mostra i controlli appropriati per la modalità corrente
         switch currentEditMode {
         case .filters:
-            // CORREZIONE: Assicurati che la barra filtri sia configurata e visibile
-            if filtersBarHostingController == nil {
-                setupFiltersBarWithManager()
+            // MODIFICATO: Solo se la barra è già stata creata, la rende visibile
+            if let filtersBar = filtersBarHostingController {
+                filtersBar.view.isHidden = false
             }
-            // Mostra la barra filtri gestita da FiltersBarManager
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                self.filtersBarHostingController?.view.isHidden = false
-                print("✅ Barra filtri mostrata per modalità filtri")
-            }
+            // NON creare più automaticamente la barra se non esiste
+            print("✅ Modalità filtri attiva - barra visibile solo se già esistente")
         case .tools:
             break
         }
@@ -752,8 +843,8 @@ class PhotoEditViewController: UIViewController {
     // NUOVO: Setup barra filtri con thumbnail centralizzate come CameraViewController
     private func setupFiltersBarWithManager() {
         let filterThumbnailNames = filters.map { $0.replacingOccurrences(of: " ", with: "").lowercased() }
-
-        let filtersBar = createFiltersBarView(
+        
+        let filtersBar = PhotoEditFiltersBarView(
             filters: filters,
             filterThumbnailNames: filterThumbnailNames,
             selectedIndex: Binding(
@@ -781,29 +872,23 @@ class PhotoEditViewController: UIViewController {
                 guard let self = self else { return }
                 self.filterIntensity = intensity
                 self.applyFilterWithIntensity()
-            },
-            onCloseFilters: { [weak self] in
-                // NUOVO: Nascondi la barra filtri quando si preme X
-                self?.filtersBarHostingController?.view.isHidden = true
-                print("✅ Barra filtri nascosta tramite pulsante X")
             }
         )
-
+        
         let hostingController = UIHostingController(rootView: AnyView(filtersBar))
         self.filtersBarHostingController = hostingController
-
-        // Aggiungi alla view
+        
         addChild(hostingController)
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
-
-        // Posiziona la barra in basso sopra ai pulsanti
+        
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        // MODIFICATO: Posiziona la barra sopra i bottoni modalità con spazio maggiore
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 200) // RIDOTTO: da 250 a 200 per il nuovo design
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120), // MODIFICATO: da -100 a -120
+            hostingController.view.heightAnchor.constraint(equalToConstant: 100)
         ])
     }
 
@@ -948,10 +1033,6 @@ class PhotoEditViewController: UIViewController {
                             print("⚠️ Applicazione protetta filtro Ilford HP5...")
                             result = autoreleasepool {
                                 IlfordHP5Filter.shared.applyIlfordHP5(to: self.originalImage)
-                            }
-                        case "LomoChrome 92":
-                            result = autoreleasepool {
-                                LomoChrome92Filter.shared.applyLomoChrome92(to: self.originalImage)
                             }
                         case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
                             result = autoreleasepool {

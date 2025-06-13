@@ -391,40 +391,37 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
     }
     
-    // Mostra l'anteprima ingrandita con metadati
+    // Mostra l'anteprima ingrandita
     private func showLargePreview(for image: UIImage, at indexPath: IndexPath) {
         // Crea lo sfondo semi-trasparente
         let background = UIView(frame: view.bounds)
         background.backgroundColor = UIColor.black.withAlphaComponent(0.7)
         view.addSubview(background)
         
-        // Aggiungiamo un tap gesture per chiudere l'anteprima quando l'utente tocca
+        // Aggiungi un tap gesture per chiudere l'anteprima
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissPreview))
         background.addGestureRecognizer(tapGesture)
         
-        // Crea una vista immagine ingrandita
+        // Crea la vista immagine ingrandita
         let imageView = UIImageView(image: image)
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
         imageView.layer.cornerRadius = 12
-        imageView.isUserInteractionEnabled = false // L'immagine non deve ricevere tocchi
+        imageView.isUserInteractionEnabled = false
         
         // Calcola le dimensioni ottimali mantenendo l'aspect ratio
         let screenWidth = view.bounds.width * 0.85
-        let screenHeight = view.bounds.height * 0.75 // Riduciamo leggermente per fare spazio ai metadati
+        let screenHeight = view.bounds.height * 0.75
         let imageRatio = image.size.width / image.size.height
         let screenRatio = screenWidth / screenHeight
         
         var imageSize: CGSize
         if imageRatio > screenRatio {
-            // Immagine più larga dello schermo
             imageSize = CGSize(width: screenWidth, height: screenWidth / imageRatio)
         } else {
-            // Immagine più alta dello schermo
             imageSize = CGSize(width: screenHeight * imageRatio, height: screenHeight)
         }
         
-        // Posiziona al centro dello schermo ma leggermente più in alto per i metadati
         imageView.frame = CGRect(
             x: (view.bounds.width - imageSize.width) / 2,
             y: (view.bounds.height - imageSize.height) / 3,
@@ -432,33 +429,29 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             height: imageSize.height
         )
         
-        // Aggiungi un'animazione di scala
+        // Aggiungi l'animazione di scala
         imageView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
-        
-        // Aggiungi alla view
         background.addSubview(imageView)
         
-        // Crea la vista per i metadati
-        let metadataView = createMetadataView(for: indexPath.item)
-        metadataView.alpha = 0
-        background.addSubview(metadataView)
+        // Rimosso: creazione e visualizzazione dei metadati sopra l'immagine
+        // let metadataView = createMetadataView(for: indexPath.item)
+        // metadataView.alpha = 0
+        // background.addSubview(metadataView)
+        // metadataView.frame = CGRect(
+        //     x: (view.bounds.width - screenWidth) / 2,
+        //     y: imageView.frame.maxY + 20,
+        //     width: screenWidth,
+        //     height: 150
+        // )
         
-        // Posiziona la vista metadati sotto l'immagine
-        metadataView.frame = CGRect(
-            x: (view.bounds.width - screenWidth) / 2,
-            y: imageView.frame.maxY + 20,
-            width: screenWidth,
-            height: 150 // Altezza fissa per i metadati
-        )
-        
-        // Salva riferimenti per successivo aggiornamento/rimozione
+        // Salva i riferimenti per l'aggiornamento/rimozione
         previewImageView = imageView
         previewBackground = background
         
-        // Anima l'ingrandimento
         UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut], animations: {
             imageView.transform = .identity
-            metadataView.alpha = 1
+            // Rimosso: animazione metadati
+            // metadataView.alpha = 1
         })
     }
     

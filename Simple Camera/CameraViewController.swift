@@ -530,6 +530,32 @@ private func updateCameraControlsVisibility(hide: Bool) {
     }
 }
 
+// MARK: - Glass Effect helper (iOS 26+)
+@available(iOS 26.0, *)
+private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
+                              material: UIBlurEffect.Style = .systemThinMaterial) {
+    // remove previous effect view if any
+    view.subviews
+        .filter { $0 is UIVisualEffectView && $0.tag == 9999 }
+        .forEach { $0.removeFromSuperview() }
+
+    let blur = UIVisualEffectView(effect: UIBlurEffect(style: material))
+    blur.tag = 9999
+    blur.clipsToBounds = true
+    blur.layer.cornerRadius = radius
+    blur.isUserInteractionEnabled = false
+    blur.translatesAutoresizingMaskIntoConstraints = false
+
+    view.insertSubview(blur, at: 0)
+
+    NSLayoutConstraint.activate([
+        blur.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+        blur.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        blur.topAnchor.constraint(equalTo: view.topAnchor),
+        blur.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+    ])
+}
+
     // Forza il device in portrait quando la camera appare
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -543,6 +569,23 @@ private func updateCameraControlsVisibility(hide: Bool) {
                                                   name: UIDevice.orientationDidChangeNotification,
                                                   object: nil)
         UIDevice.current.endGeneratingDeviceOrientationNotifications()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+
+        // Apply the new glass effect on iOS 26+
+        if #available(iOS 26.0, *) {
+            if let cb = captureButton {
+                applyGlassEffect(to: cb, radius: cb.bounds.height / 2)
+            }
+            if let sb = switchCameraButton {
+                applyGlassEffect(to: sb, radius: sb.bounds.height / 2)
+            }
+            if let zc = zoomContainerView {
+                applyGlassEffect(to: zc, radius: zc.bounds.height / 2)
+            }
+        }
     }
 
     // NUOVO: Metodi per gestire la barra filtri della camera

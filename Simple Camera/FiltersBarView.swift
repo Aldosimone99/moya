@@ -18,14 +18,41 @@ struct FiltersBarView: View {
     @State private var lastTapDate: Date? = nil
 
     var body: some View {
-        VStack(spacing: 0) { // RIDOTTO: da 10 a 0 per eliminare spazio tra filtri e X
-            if showSlider {
-                buildSliderView()
-            } else {
-                VStack(spacing: 0) { // RIDOTTO: da 2 a 0 per eliminare spazio
-                    buildFiltersScrollView() // RIPRISTINATO: filtri prima della X
-                    buildCloseButton() // RIPRISTINATO: X dopo i filtri
+        VStack(spacing: 0) {
+            HStack {
+                // Styled MOYA close button, con area di click aumentata
+                Button(action: {
+                    print("🔍 DEBUG: MOYA-styled close button premuto - chiamando onCloseFilters")
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        DispatchQueue.main.async {
+                            onCloseFilters?()
+                        }
+                    }
+                }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(Color(MOYAColors.uiElements))
+                        .padding(10)
+                        .background(
+                            Circle().fill(Color(MOYAColors.buttons))
+                        )
+                        .overlay(
+                            Circle().stroke(Color(MOYAColors.uiElements), lineWidth: 1)
+                        )
+                        .shadow(color: Color(MOYAColors.uiElements).opacity(0.4), radius: 4, x: 0, y: 2)
                 }
+                .contentShape(Rectangle()) // Aumenta l'area di click
+                .padding(.leading, 12)
+                .padding(.top, 70)
+                Spacer()
+            }
+            
+            // Filtro scroll view
+            buildFiltersScrollView()
+            
+            // Mostra la barra slider solo se il filtro è stato cliccato
+            if showSlider {
+                buildIntensitySlider()
             }
         }
         .onDisappear {
@@ -35,63 +62,34 @@ struct FiltersBarView: View {
         }
     }
     
-    // NUOVO: Spezza la vista slider in un metodo separato
-    private func buildSliderView() -> some View {
-        VStack(spacing: 12) {
-            Spacer().frame(height: 20)
-
-            VStack(spacing: 8) {
-                // CORRETTO: Protezione contro indici non validi
-                Text(selectedIndex < filters.count ? filters[selectedIndex] : "Filtro")
-                    .foregroundColor(.white)
-                    .font(.footnote)
-                    .transition(.opacity)
-
-                HStack {
-                    Image(systemName: "circle.lefthalf.fill")
-                        .foregroundColor(.white.opacity(0.7))
-                    Slider(value: $filterIntensity, in: 0...1, step: 0.01) { editing in
-                        // NUOVO: Callback sicuro per evitare retain cycles
-                        if !editing {
-                            DispatchQueue.main.async {
-                                onIntensityChanged?(filterIntensity)
-                            }
-                        }
-                    }
-                    Image(systemName: "circle.fill")
-                        .foregroundColor(.white.opacity(0.7))
-                }
-                .padding(.horizontal)
-                .transition(.opacity)
-            }
-            .padding(.top, 8)
-
-            Spacer()
-
-            Button(action: {
-                print("🔍 DEBUG: Pulsante X slider premuto - chiamando onCloseSlider")
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    showSlider = false
-                    // CORRETTO: Chiamata sicura per evitare crashes
+    // Rimuovo buildSliderView perché ora lo slider viene mostrato sotto i filtri
+    
+    private func buildIntensitySlider() -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "circle.lefthalf.fill")
+                .foregroundColor(Color(MOYAColors.uiElements).opacity(0.8))
+            Slider(value: $filterIntensity, in: 0...1, step: 0.01) { editing in
+                if !editing {
                     DispatchQueue.main.async {
-                        onCloseSlider?()
+                        onIntensityChanged?(filterIntensity)
                     }
                 }
-            }) {
-                Image(systemName: "xmark.circle.fill")
-                    .resizable()
-                    .frame(width: 48, height: 48)
-                    .foregroundColor(.white.opacity(0.9))
             }
-            .frame(width: 80, height: 80)
-            .contentShape(Rectangle())
-            .buttonStyle(PlainButtonStyle())
-            .padding(.top, 10)
-            .padding(.bottom, 12)
+            .tint(Color(MOYAColors.uiElements))
+            .frame(height: 22)
+            .accentColor(Color(MOYAColors.uiElements))
+            Image(systemName: "circle.fill")
+                .foregroundColor(Color(MOYAColors.uiElements).opacity(0.8))
         }
-        .padding(.top, 20)
-        .padding(.bottom, 12)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.black)
+                .shadow(color: Color(MOYAColors.uiElements).opacity(0.2), radius: 3, x: 0, y: 2)
+        )
+        .padding(.horizontal, 8)
+        .padding(.top, -100) // applicato padding top -100
+        .transition(.opacity)
     }
     
     // NUOVO: Spezza ogni item del filtro in un metodo separato - CORRETTO: Sicurezza memoria
@@ -123,34 +121,44 @@ struct FiltersBarView: View {
                         .renderingMode(.original)
                         .resizable()
                         .scaledToFit()
-                        // INGRANDITO da 100->120
                         .frame(width: 120, height: 120)
                         .scaleEffect(index == selectedIndex ? 1.1 : 1.0)
                         .animation(.easeOut(duration: 0.2), value: selectedIndex)
                         .opacity(opacity)
-                        .allowsHitTesting(false)
                     
                     let abbreviation: String = {
-                        let low = filters[index].lowercased().replacingOccurrences(of: " ", with: "")
-                        switch true {
-                        case low.contains("gold") && low.contains("200"):
-                            return "G200"
-                        case low.contains("ektar"):
-                            return "E100"
-                        case low.contains("portra") && low.contains("400"):
-                            return "P400"
-                        case low.contains("portra") && low.contains("800"):
-                            return "P800"
-                        case low.contains("cine") && low.contains("800t"):
-                            return "C800"
-                        case low.contains("ilford") && low.contains("hp5"):
-                            return "HP5"
-                        case low.contains("chrome") && low.contains("92"):
-                            return "LC92"
-                        case low.contains("fujivelvia"):
-                            return "V100"
-                        default:
-                            return filters[index].prefix(4).uppercased()
+                        let key = filters[index].replacingOccurrences(of: " ", with: "").lowercased()
+
+                        // Mappa esplicita → abbreviazioni corte e sicure
+                        let map: [String: String] = [
+                            "analoggold200": "G200",
+                            "kodakgold200": "G200",
+                            "kodakektar": "EKT",
+                            "analogektar100": "EKT",
+                            "kodakportra400": "P400",
+                            "analogportra400": "P400",
+                            "kodakportra800": "P800",
+                            "analogportra800": "P800",
+                            "cine800t": "C800",
+                            "cine800": "C800",
+                            "monohp5": "HP5",
+                            "ilfordhp5": "HP5",
+                            "chrome92": "LC92",
+                            "lomochrome92": "LC92",
+                            "fujivelvia100": "V100",
+                            "velvia100": "V100"
+                        ]
+
+                        if let abbr = map[key] {
+                            return abbr
+                        } else {
+                            // fallback: prime 3 lettere + eventuali cifre finali
+                            let letters = filters[index]
+                                .components(separatedBy: CharacterSet.decimalDigits).joined()
+                                .prefix(3).uppercased()
+                            let numbers = filters[index]
+                                .components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
+                            return letters + numbers
                         }
                     }()
                     Text(abbreviation)
@@ -160,52 +168,45 @@ struct FiltersBarView: View {
                         .multilineTextAlignment(.center)
                 }
             }
+            .buttonStyle(PlainButtonStyle())
         }
-        // INGRANDITO da (100,110) a (120,140)
         .frame(width: 120, height: 140)
     }
     
     // NUOVO: Spezza la gestione del tap in un metodo separato - CORRETTO: Sicurezza memoria
     private func handleFilterTap(index: Int, scrollAction: @escaping (Int) -> Void) {
-        // SICUREZZA: Verifica validità indice
+        print("DEBUG: Tapped filter index \(index)")
         guard index >= 0 && index < filters.count else { 
-            print("⚠️ handleFilterTap: Indice non valido \(index)")
+            print("DEBUG: Indice filtro non valido: \(index)")
             return 
         }
         
-        // FEEDBACK TATTILE DELICATO
         let impactFeedback = UIImpactFeedbackGenerator(style: .light)
         impactFeedback.impactOccurred()
-
-        let now = Date()
-        if let last = lastTapDate, now.timeIntervalSince(last) < 0.4 {
-            // Double tap: show slider
-            if index != 0 {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    showSlider.toggle()
-                }
-            }
-        } else {
-            withAnimation(.easeOut(duration: 0.25)) {
-                selectedIndex = index
-                filterIntensity = 1.0
-                
-                // SICUREZZA: Callback sicuri con verifica di esistenza
-                if let callback = onFilterSelected {
-                    DispatchQueue.main.async {
-                        callback(index)
-                    }
-                }
-                
-                // SICUREZZA: ScrollAction sicuro
+        
+        withAnimation(.easeOut(duration: 0.25)) {
+            selectedIndex = index
+            filterIntensity = 1.0
+            print("DEBUG: Aggiornato selectedIndex a \(selectedIndex)")
+            
+            if let callback = onFilterSelected {
                 DispatchQueue.main.async {
-                    scrollAction(index)
+                    print("DEBUG: Invoco onFilterSelected con indice \(index)")
+                    callback(index)
                 }
-                
-                showSlider = false
+            } else {
+                print("DEBUG: onFilterSelected è nil")
             }
+            
+            DispatchQueue.main.async {
+                print("DEBUG: Invoco scrollAction per indice \(index)")
+                scrollAction(index)
+            }
+            
+            // Imposta lo slider visibile dopo il click sul filtro
+            showSlider = true
         }
-        lastTapDate = now
+        lastTapDate = Date()
     }
 
     // NUOVO: Spezza la vista scroll dei filtri in un metodo separato - CORRETTO: Ridotto spazio necessario
@@ -216,10 +217,8 @@ struct FiltersBarView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 2) {
                         ForEach(Array(filters.indices), id: \.self) { index in
-                            // CORRETTO: Protezione aggiuntiva contro indici non validi
                             if index >= 0 && index < filters.count {
                                 buildFilterItem(index: index, screenCenter: screenCenter) { targetIndex in
-                                    // CORRETTO: Protezione contro scroll a indici non validi
                                     guard targetIndex >= 0 && targetIndex < filters.count else { 
                                         print("⚠️ ScrollAction: Indice non valido \(targetIndex)")
                                         return 
@@ -231,7 +230,6 @@ struct FiltersBarView: View {
                             }
                         }
                     }
-                    // ALLARGATO l’area laterale: da 50->60
                     .padding(.leading, screenCenter - 60)
                     .padding(.trailing, screenCenter - 60)
                     .mask(
@@ -250,32 +248,8 @@ struct FiltersBarView: View {
                 .coordinateSpace(name: "scroll")
             }
         }
-        // AUMENTATA altezza da 170 -> 240
-        .padding(.top, 70)
+        .padding(.top, -10) // aggiornato: padding top ridotto per spostare i filtri un po' più in alto
         .padding(.bottom, 50)
-        .frame(height: 240)
-    }
-    
-    // NUOVO: Spezza il bottone di chiusura in un metodo separato - CORRETTO: Adattato alla nuova altezza
-    private func buildCloseButton() -> some View {
-        Button(action: {
-            print("🔍 DEBUG: Pulsante X premuto - chiamando onCloseFilters")
-            withAnimation(.easeInOut(duration: 0.3)) {
-                // CORRETTO: Chiamata sicura per evitare crashes
-                DispatchQueue.main.async {
-                    onCloseFilters?()
-                }
-            }
-        }) {
-            Image(systemName: "xmark.circle.fill")
-                .resizable()
-                .frame(width: 48, height: 48)
-                .foregroundColor(.white.opacity(0.9))
-        }
-        .frame(width: 60, height: 60)
-        .contentShape(Rectangle())
-        .buttonStyle(PlainButtonStyle())
-        .padding(.top, 0)     // MANTENUTO: 0 per seguire i filtri
-        .padding(.bottom, 8) // RIDOTTO: da 15 a 8 per adattarsi al nuovo layout
+        .frame(height: 220) // aggiornato: ridotta l'altezza per spostare la barra slider più in alto
     }
 }
