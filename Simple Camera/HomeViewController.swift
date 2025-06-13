@@ -204,8 +204,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             let fileURL = documentsDirectory.appendingPathComponent(fileName)
             self.imagePath = fileName
             
-            // Salva l'immagine sul disco
-            if let data = image.jpegData(compressionQuality: 0.8) {
+            // Salva l'immagine sul disco con qualità molto alta
+            if let data = image.jpegData(compressionQuality: 0.95) { // Aumentato da 0.8 a 0.95
                 try? data.write(to: fileURL)
             }
         }
@@ -665,8 +665,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             }
             
-            // Converti l'immagine in dati JPEG
-            guard let data = image.jpegData(compressionQuality: 0.8) else {
+            // Converti l'immagine in dati JPEG con qualità molto alta
+            guard let data = image.jpegData(compressionQuality: 0.95) else { // Aumentato da 0.8 a 0.95
                 print("❌ Errore: Impossibile convertire l'immagine in dati JPEG")
                 return false
             }
@@ -1294,10 +1294,13 @@ class ImageCell: UICollectionViewCell {
         layer.shadowOpacity = 0.2
         layer.masksToBounds = false
         
-        // Configura l'imageView
+        // Configura l'imageView con impostazioni per alta qualità
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
+        imageView.layer.minificationFilter = .trilinear // Migliora la qualità quando rimpicciolita
+        imageView.layer.magnificationFilter = .trilinear // Migliora la qualità quando ingrandita
         imageView.translatesAutoresizingMaskIntoConstraints = false
+        
         contentView.addSubview(imageView)
         
         // Crea il bordo di selezione - Migliorato per maggiore visibilità
