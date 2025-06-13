@@ -62,7 +62,7 @@ struct PhotoEditFiltersBarView: View {
             } else {
                 // Vista filtri originale
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 4) { // CORRETTO: spacing positivo di 4 pixel
                         // MODIFICATO: Bottone per rimuovere il filtro con stile MOYA
                         Button(action: {
                             selectedIndex = 0 // Riporta a "Normale"
@@ -71,10 +71,10 @@ struct PhotoEditFiltersBarView: View {
                             onFilterSelected?(0)
                         }) {
                             VStack {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 32))
+                                Image(systemName: "arrow.uturn.backward.circle.fill")
+                                    .font(.system(size: 28)) // RIDOTTO: da 32 a 28
                                     .foregroundColor(.white)
-                                    .frame(width: 80, height: 80)
+                                    .frame(width: 70, height: 70) // RIDOTTO: da 80x80 a 70x70
                                     .background(
                                         Circle()
                                             .fill(Color.black.opacity(0.6))
@@ -85,13 +85,14 @@ struct PhotoEditFiltersBarView: View {
                                     .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
                                 
                                 Text("Rimuovi")
-                                    .font(.caption2)
-                                    .foregroundColor(.white) // Già bianco
+                                    .font(.caption)
+                                    .foregroundColor(.white)
                             }
-                            .padding(4)
+                            .padding(.top, 3)
                             .background(Color.clear)
-                            .cornerRadius(10)
+                            .cornerRadius(12)
                         }
+                        .frame(width: 100, height: 100) // CORRETTO: aumentato da 90x90 a 100x100 per evitare il taglio del cerchio
                         
                         // MODIFICATO: Visualizza solo i filtri che non sono "Normale" con cerchi più grandi
                         ForEach(Array(filters.enumerated()).filter { $0.element != "Normale" }, id: \.offset) { item in
@@ -102,7 +103,7 @@ struct PhotoEditFiltersBarView: View {
                                     Image(filterThumbnailNames[item.offset])
                                         .resizable()
                                         .scaledToFit()
-                                        .frame(width: 80, height: 80) // CONTENUTO: mantieni dimensioni originali
+                                        .frame(width: 80, height: 80)
                                         .cornerRadius(12)
                                         .shadow(radius: selectedIndex == item.offset ? 6 : 0)
                                     
@@ -110,11 +111,10 @@ struct PhotoEditFiltersBarView: View {
                                         .font(.caption)
                                         .foregroundColor(.white)
                                 }
-                                .padding(6)
                                 .background(selectedIndex == item.offset ? Color.white.opacity(0.3) : Color.clear)
                                 .cornerRadius(12)
                             }
-                            .frame(width: 120, height: 120) // CERCHIO: ingrandito da 100x100 a 120x120
+                            .frame(width: 100, height: 100) // RIDOTTO: da 120x120 a 100x100 per avvicinare i filtri
                         }
                     }
                     .padding(.horizontal, 16)

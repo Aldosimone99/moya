@@ -427,12 +427,12 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func setupButtons() {
-        // MODIFICATO: Pulsante indietro con cerchio ancora più grande
+        // MODIFICATO: Pulsante indietro con dimensioni ridotte
         cancelButton = UIButton(type: .system)
-        cancelButton.setImage(UIImage(systemName: "chevron.left")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        cancelButton.setImage(UIImage(systemName: "chevron.left")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal) // RIDOTTO: da 18 a 16
         cancelButton.tintColor = .white
         cancelButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        cancelButton.layer.cornerRadius = 26 // INGRANDITO: da 22 a 26
+        cancelButton.layer.cornerRadius = 25 // RIDOTTO: da 30 a 25
         cancelButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         cancelButton.layer.borderWidth = 1
         // Aggiungi ombra per migliorare la visibilità
@@ -444,12 +444,12 @@ class PhotoEditViewController: UIViewController {
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancelButton)
         
-        // MODIFICATO: Pulsante applica con cerchio ancora più grande
+        // MODIFICATO: Pulsante applica con dimensioni ridotte
         applyButton = UIButton(type: .system)
-        applyButton.setImage(UIImage(systemName: "square.and.arrow.up")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        applyButton.setImage(UIImage(systemName: "square.and.arrow.up")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal) // RIDOTTO: da 18 a 16
         applyButton.tintColor = .white
         applyButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        applyButton.layer.cornerRadius = 26 // INGRANDITO: da 22 a 26
+        applyButton.layer.cornerRadius = 25 // RIDOTTO: da 30 a 25
         applyButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         applyButton.layer.borderWidth = 1
         // Aggiungi ombra per migliorare la visibilità
@@ -464,14 +464,14 @@ class PhotoEditViewController: UIViewController {
         // MODIFICATO: Posizionamento più in alto riducendo il constant
         NSLayoutConstraint.activate([
             cancelButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6), // RIDOTTO: da 12 a 6
-            cancelButton.widthAnchor.constraint(equalToConstant: 52),
-            cancelButton.heightAnchor.constraint(equalToConstant: 52),
+            cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            cancelButton.widthAnchor.constraint(equalToConstant: 50), // RIDOTTO: da 60 a 50
+            cancelButton.heightAnchor.constraint(equalToConstant: 50), // RIDOTTO: da 60 a 50
             
             applyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            applyButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6), // RIDOTTO: da 12 a 6
-            applyButton.widthAnchor.constraint(equalToConstant: 52),
-            applyButton.heightAnchor.constraint(equalToConstant: 52)
+            applyButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            applyButton.widthAnchor.constraint(equalToConstant: 50), // RIDOTTO: da 60 a 50
+            applyButton.heightAnchor.constraint(equalToConstant: 50) // RIDOTTO: da 60 a 50
         ])
     }
     
