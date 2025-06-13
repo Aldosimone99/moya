@@ -119,7 +119,7 @@ struct PhotoEditFiltersBarView: View {
                     }
                     .padding(.horizontal, 16)
                 }
-                .frame(height: 160) // ALTEZZA BARRA: aumentata da 140 a 160 per adattarsi ai cerchi più grandi
+                .frame(height: 100) // ALTEZZA BARRA: ridotta da 120 a 100 per una barra ancora più compatta
                 .transition(.opacity)
             }
         }

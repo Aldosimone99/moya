@@ -887,8 +887,8 @@ private func shareImage() {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120), // MODIFICATO: da -100 a -120
-            hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 60) // RIDOTTO: da 80 a 60 pixel
         ])
     }
 
