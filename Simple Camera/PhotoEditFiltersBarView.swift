@@ -10,6 +10,8 @@ struct PhotoEditFiltersBarView: View {
     
     @State private var showSlider: Bool = false
     @State private var lastTappedIndex: Int? = nil
+    @State private var localIntensity: CGFloat = 1.0 // NUOVO: valore locale per lo slider
+    @State private var intensityTimer: Timer? // NUOVO: timer per debouncing
     
     var body: some View {
         VStack(spacing: 0) {
@@ -22,16 +24,20 @@ struct PhotoEditFiltersBarView: View {
                         .foregroundColor(.white)
                         .padding(.top, 20)
                     
-                    // Slider per regolare l'intensità
+                    // CORRETTO: Slider per regolare l'intensità con debouncing migliorato
                     HStack {
                         Image(systemName: "circle.lefthalf.fill")
                             .foregroundColor(.white)
-                        Slider(value: $filterIntensity, in: 0...1, step: 0.01, onEditingChanged: { editing in
-                            if !editing {
-                                onIntensityChanged?(filterIntensity)
-                            }
-                        })
+                        Slider(value: $localIntensity, in: 0...1, step: 0.01)
                         .accentColor(.white)
+                        .onChange(of: localIntensity) { newValue in
+                            // NUOVO: Debouncing con timer per aggiornamenti fluidi ma controllati
+                            intensityTimer?.invalidate()
+                            intensityTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
+                                filterIntensity = newValue
+                                onIntensityChanged?(newValue)
+                            }
+                        }
                         Image(systemName: "circle.fill")
                             .foregroundColor(.white)
                     }
@@ -41,10 +47,11 @@ struct PhotoEditFiltersBarView: View {
                     .cornerRadius(12)
                     .padding(.horizontal, 16)
                     
-                    // Bottone per tornare ai filtri
+                    // CORRETTO: Bottone per tornare ai filtri
                     Button(action: {
                         withAnimation(.easeInOut(duration: 0.3)) {
                             showSlider = false
+                            lastTappedIndex = nil
                         }
                     }) {
                         Text("Torna ai filtri")
@@ -59,6 +66,14 @@ struct PhotoEditFiltersBarView: View {
                 }
                 .frame(height: 140)
                 .transition(.opacity)
+                .onAppear {
+                    // NUOVO: Sincronizza il valore locale con quello globale
+                    localIntensity = filterIntensity
+                }
+                .onDisappear {
+                    // NUOVO: Pulisci il timer quando la vista scompare
+                    intensityTimer?.invalidate()
+                }
             } else {
                 // Vista filtri originale
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -99,22 +114,24 @@ struct PhotoEditFiltersBarView: View {
                             Button(action: {
                                 handleFilterTap(index: item.offset)
                             }) {
-                                VStack {
+                                VStack(spacing: 4) { // MODIFICATO: Aggiunto spacing tra immagine e puntino
                                     Image(filterThumbnailNames[item.offset])
                                         .resizable()
                                         .scaledToFit()
-                                        .frame(width: 80, height: 80)
-                                        .cornerRadius(12)
-                                        .shadow(radius: selectedIndex == item.offset ? 6 : 0)
-                                    
-                                    Text(abbreviation(for: item.element))
-                                        .font(.caption)
-                                        .foregroundColor(.white)
+                                        .frame(width: 95, height: 75) // MODIFICATO: Ingrandite leggermente le dimensioni
+                                        .cornerRadius(8) // Angoli smussati
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8) // Bordino nero
+                                                .stroke(Color.black, lineWidth: 1)
+                                        )
+                                    if selectedIndex == item.offset {
+                                        Circle() // Puntino giallo sotto l'icona del filtro
+                                            .fill(Color.yellow)
+                                            .frame(width: 10, height: 10)
+                                    }
                                 }
-                                .background(selectedIndex == item.offset ? Color.white.opacity(0.3) : Color.clear)
-                                .cornerRadius(12)
                             }
-                            .frame(width: 100, height: 100) // RIDOTTO: da 120x120 a 100x100 per avvicinare i filtri
+                            .frame(width: 105, height: 95) // MODIFICATO: Ingrandite leggermente le dimensioni del contenitore
                         }
                     }
                     .padding(.horizontal, 16)
@@ -124,6 +141,10 @@ struct PhotoEditFiltersBarView: View {
             }
         }
         .background(Color.black)
+        .onChange(of: filterIntensity) { newValue in
+            // NUOVO: Aggiorna il valore locale quando cambia dall'esterno
+            localIntensity = newValue
+        }
     }
     
     // NUOVO: Gestisce la logica del tap singolo/doppio
@@ -131,7 +152,8 @@ struct PhotoEditFiltersBarView: View {
         if selectedIndex == index && lastTappedIndex == index {
             // Secondo tap sullo stesso filtro già selezionato - mostra slider
             withAnimation(.easeInOut(duration: 0.3)) {
-                showSlider.toggle()
+                showSlider = true
+                localIntensity = filterIntensity // NUOVO: Sincronizza prima di mostrare
             }
         } else {
             // Primo tap o tap su filtro diverso - applica filtro

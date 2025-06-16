@@ -1,17 +1,17 @@
 {
   "images" : [
     {
-      "filename" : "6043F054-9A39-4035-A87C-4BE3722931DF 2.png",
+      "filename" : "mono.png",
       "idiom" : "universal",
       "scale" : "1x"
     },
     {
-      "filename" : "6043F054-9A39-4035-A87C-4BE3722931DF 1.png",
+      "filename" : "mono 1.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
-      "filename" : "6043F054-9A39-4035-A87C-4BE3722931DF.png",
+      "filename" : "mono 2.png",
       "idiom" : "universal",
       "scale" : "3x"
     }

@@ -1,17 +1,17 @@
 {
   "images" : [
     {
-      "filename" : "EF29D48B-CB29-496A-A1E1-B6210C088253.png",
+      "filename" : "Gold.png",
       "idiom" : "universal",
       "scale" : "1x"
     },
     {
-      "filename" : "EF29D48B-CB29-496A-A1E1-B6210C088253 1.png",
+      "filename" : "Gold 1.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
-      "filename" : "EF29D48B-CB29-496A-A1E1-B6210C088253 2.png",
+      "filename" : "Gold 2.png",
       "idiom" : "universal",
       "scale" : "3x"
     }
