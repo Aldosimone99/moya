@@ -899,39 +899,32 @@ private func shareImage() {
             guard let self = self else { return }
 
             if let baseFiltered = self.filteredImage, self.selectedFilterIndex > 0 {
+                // CORRETTO: Applica l'intensità del filtro utilizzando il metodo blendImages
                 let blended = self.blendImages(original: self.originalImage, filtered: baseFiltered, intensity: self.filterIntensity)
-                self.currentImage = blended ?? self.originalImage
-                self.imageView.image = self.currentImage
-
-                // Animation and haptic feedback after applying filter
-                self.imageView.alpha = 0.7
-                self.imageView.transform = CGAffineTransform(scaleX: 0.98, y: 0.98)
-                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.8, options: [.curveEaseOut], animations: {
-                    self.imageView.alpha = 1.0
-                    self.imageView.transform = .identity
-                }, completion: nil)
-
-                let generator = UIImpactFeedbackGenerator(style: .light)
-                generator.impactOccurred()
-
-                print("🎚️ [SLIDER] Blend aggiornata con intensità: \(self.filterIntensity)")
+                if let blendedImage = blended {
+                    self.currentImage = blendedImage
+                    self.imageView.image = blendedImage
+                    print("🎚️ [SLIDER] Blend aggiornata con intensità: \(self.filterIntensity)")
+                } else {
+                    print("❌ [SLIDER] Errore durante il blending delle immagini")
+                }
             } else {
+                // Ripristina immagine originale se nessun filtro è selezionato
                 self.currentImage = self.originalImage
                 self.imageView.image = self.originalImage
-
-                // Animation and haptic feedback for normal (no filter)
-                self.imageView.alpha = 0.7
-                self.imageView.transform = CGAffineTransform(scaleX: 0.98, y: 0.98)
-                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.8, options: [.curveEaseOut], animations: {
-                    self.imageView.alpha = 1.0
-                    self.imageView.transform = .identity
-                }, completion: nil)
-
-                let generator = UIImpactFeedbackGenerator(style: .light)
-                generator.impactOccurred()
-
                 print("🎚️ [SLIDER] Normale - immagine originale mostrata")
             }
+
+            // Animazione e feedback haptico
+            self.imageView.alpha = 0.7
+            self.imageView.transform = CGAffineTransform(scaleX: 0.98, y: 0.98)
+            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.8, options: [.curveEaseOut], animations: {
+                self.imageView.alpha = 1.0
+                self.imageView.transform = .identity
+            }, completion: nil)
+
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
         }
     }
 
@@ -1106,29 +1099,38 @@ private func shareImage() {
     private func blendImages(original: UIImage, filtered: UIImage, intensity: CGFloat) -> UIImage? {
         guard let originalCIImage = CIImage(image: original),
               let filteredCIImage = CIImage(image: filtered) else {
+            print("❌ [BLEND] Immagini non valide per il blending")
             return filtered
         }
-        
-        // Usa CIBlendWithMask per mescolare le immagini
-        let blendFilter = CIFilter(name: "CIBlendWithAlphaMask")
-        blendFilter?.setValue(filteredCIImage, forKey: kCIInputImageKey)
-        blendFilter?.setValue(originalCIImage, forKey: kCIInputBackgroundImageKey)
-        
-        // Crea una maschera uniforme per l'intensità
-        let colorFilter = CIFilter(name: "CIConstantColorGenerator")
-        colorFilter?.setValue(CIColor(red: intensity, green: intensity, blue: intensity, alpha: 1.0), forKey: kCIInputColorKey)
-        
-        guard let maskImage = colorFilter?.outputImage else { return filtered }
-        
-        blendFilter?.setValue(maskImage, forKey: kCIInputMaskImageKey)
-        
-        guard let outputImage = blendFilter?.outputImage else { return filtered }
-        
+
+        // Usa il filtro CIAffineClamp per evitare bordi trasparenti
+        let clampedOriginal = originalCIImage.clampedToExtent()
+        let clampedFiltered = filteredCIImage.clampedToExtent()
+
+        // Usa il filtro CISourceOverCompositing per mescolare le immagini
+        let blendFilter = CIFilter(name: "CISourceOverCompositing")
+        blendFilter?.setValue(clampedFiltered, forKey: kCIInputImageKey)
+        blendFilter?.setValue(clampedOriginal, forKey: kCIInputBackgroundImageKey)
+
+        // Applica l'intensità come maschera
+        let maskFilter = CIFilter(name: "CIBlendWithAlphaMask")
+        let alphaMask = CIImage(color: CIColor(red: intensity, green: intensity, blue: intensity, alpha: intensity))
+            .cropped(to: originalCIImage.extent)
+        maskFilter?.setValue(blendFilter?.outputImage, forKey: kCIInputImageKey)
+        maskFilter?.setValue(clampedOriginal, forKey: kCIInputBackgroundImageKey)
+        maskFilter?.setValue(alphaMask, forKey: kCIInputMaskImageKey)
+
+        guard let outputImage = maskFilter?.outputImage else {
+            print("❌ [BLEND] Errore durante il blending delle immagini")
+            return filtered
+        }
+
         let context = CIContext()
         guard let cgImage = context.createCGImage(outputImage, from: originalCIImage.extent) else {
+            print("❌ [BLEND] Errore durante la creazione dell'immagine finale")
             return filtered
         }
-        
+
         return UIImage(cgImage: cgImage, scale: original.scale, orientation: original.imageOrientation)
     }
 }

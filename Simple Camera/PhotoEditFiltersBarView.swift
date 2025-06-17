@@ -31,11 +31,13 @@ struct PhotoEditFiltersBarView: View {
                         Slider(value: $localIntensity, in: 0...1, step: 0.01)
                         .accentColor(.white)
                         .onChange(of: localIntensity) { newValue in
-                            // NUOVO: Debouncing con timer per aggiornamenti fluidi ma controllati
-                            intensityTimer?.invalidate()
-                            intensityTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
-                                filterIntensity = newValue
-                                onIntensityChanged?(newValue)
+                            let roundedValue = round(newValue * 100) / 100 // Arrotonda il valore a due decimali
+                            filterIntensity = roundedValue
+                            if let onIntensityChanged = onIntensityChanged {
+                                onIntensityChanged(roundedValue) // Notifica il cambiamento
+                                print("🎚️ [SLIDER] Intensità aggiornata e propagata: \(roundedValue)") // DEBUG: Log per verifica
+                            } else {
+                                print("⚠️ [SLIDER] onIntensityChanged non è definito!") // DEBUG: Log per errore
                             }
                         }
                         Image(systemName: "circle.fill")
@@ -67,8 +69,9 @@ struct PhotoEditFiltersBarView: View {
                 .frame(height: 140)
                 .transition(.opacity)
                 .onAppear {
-                    // NUOVO: Sincronizza il valore locale con quello globale
+                    // Sincronizza il valore locale con quello globale all'apertura dello slider
                     localIntensity = filterIntensity
+                    print("🎚️ [SLIDER] Intensità iniziale sincronizzata: \(filterIntensity)") // DEBUG: Log per verifica
                 }
                 .onDisappear {
                     // NUOVO: Pulisci il timer quando la vista scompare
