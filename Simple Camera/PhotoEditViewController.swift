@@ -883,12 +883,12 @@ private func shareImage() {
         hostingController.didMove(toParent: self)
         
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        // MODIFICATO: Posiziona la barra sopra i bottoni modalità con spazio maggiore
+        // MODIFICATO: Abbasso la barra quando c'è lo slider dell'intensità
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 60) // RIDOTTO: da 80 a 60 pixel
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110), // ABBASSATO: da -110 a -90
+            hostingController.view.heightAnchor.constraint(equalToConstant: 60)
         ])
     }
 

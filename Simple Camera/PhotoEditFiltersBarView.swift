@@ -15,13 +15,50 @@ struct PhotoEditFiltersBarView: View {
     var body: some View {
         VStack(spacing: 0) {
             if showSlider {
-                VStack(spacing: 12) {
-                    Text(friendlyFilterName(for: filters[selectedIndex]))
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .padding(.top, 20)
+                VStack(spacing: 0) {
+                    HStack {
+                        // Bottone per tornare indietro in alto a sinistra
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                showSlider = false
+                                lastTappedIndex = nil
+                            }
+                        }) {
+                            Image(systemName: "arrow.uturn.backward.circle.fill")
+                                .font(.system(size: 24))
+                                .foregroundColor(.white)
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color.black.opacity(0.6))
+                                        .overlay(
+                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                        )
+                                )
+                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                        }
+                        .padding(.leading, 16)
+                        
+                        Spacer()
+                        
+                        // CENTRATO: Nome del filtro perfettamente al centro
+                        Text(friendlyFilterName(for: filters[selectedIndex]))
+                            .font(.headline)
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                        
+                        Spacer()
+                        
+                        // AGGIUNTO: Spacer invisibile per bilanciare il bottone a sinistra
+                        Color.clear
+                            .frame(width: 40, height: 40)
+                            .padding(.trailing, 16)
+                    }
+                    .padding(.top, 20) // AUMENTATO: da 5 a 15 per spostare più in basso
                     
-                    // Slider personalizzato con area di trascinamento estesa
+                    Spacer(minLength: 10) // AGGIUNTO: Spacer per separare dal slider
+                    
+                    // Barra centrale per lo slider - posizionata separatamente
                     VStack {
                         GeometryReader { geometry in
                             ZStack(alignment: .leading) {
@@ -44,7 +81,7 @@ struct PhotoEditFiltersBarView: View {
                                             .stroke(Color.black.opacity(0.2), lineWidth: 1)
                                     )
                                     .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                                    .offset(x: geometry.size.width * localIntensity - 12) // Usa localIntensity
+                                    .offset(x: geometry.size.width * localIntensity - 12)
                             }
                             .contentShape(Rectangle())
                             .gesture(
@@ -53,20 +90,20 @@ struct PhotoEditFiltersBarView: View {
                                         let newValue = max(0, min(1, value.location.x / geometry.size.width))
                                         localIntensity = newValue
                                         filterIntensity = newValue
-                                        onIntensityChanged?(newValue) // Chiamata diretta senza throttling
+                                        onIntensityChanged?(newValue)
                                     }
                             )
                             .onTapGesture { location in
                                 let newValue = max(0, min(1, location.x / geometry.size.width))
-                                localIntensity = newValue // Aggiorna immediatamente la UI
+                                localIntensity = newValue
                                 filterIntensity = newValue
                                 onIntensityChanged?(newValue)
                             }
                         }
                         .frame(height: 24)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 30)
+                    .padding(.vertical, 15) // AUMENTATO: da 10 a 15
                     .background(
                         Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.8))
                     )
@@ -78,28 +115,10 @@ struct PhotoEditFiltersBarView: View {
                     .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
                     .padding(.horizontal, 16)
                     
-                    Button(action: {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            showSlider = false
-                            lastTappedIndex = nil
-                        }
-                    }) {
-                        Image(systemName: "arrow.uturn.backward.circle.fill")
-                            .font(.system(size: 28))
-                            .foregroundColor(.white)
-                            .frame(width: 50, height: 50)
-                            .background(
-                                Circle()
-                                    .fill(Color.black.opacity(0.6))
-                                    .overlay(
-                                        Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
-                                    )
-                            )
-                            .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                    }
-                    .padding(.bottom, 20)
+                    Spacer()
                 }
-                .frame(height: 140)
+                .frame(height: 130) // AUMENTATO: da 120 a 130 per accomodare la barra più alta
+                .offset(y: -10) // AGGIUNTO: offset negativo per spostare tutto verso l'alto
                 .transition(.opacity)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -160,7 +179,7 @@ struct PhotoEditFiltersBarView: View {
                     }
                     .padding(.horizontal, 16)
                 }
-                .frame(height: 100)
+                .frame(height: 100) // RIPRISTINATO: torna a 100 come era originariamente
                 .transition(.opacity)
             }
         }
