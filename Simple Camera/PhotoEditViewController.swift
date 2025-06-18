@@ -892,14 +892,18 @@ private func shareImage() {
         ])
     }
 
-    // NUOVO: Metodo per applicare il filtro con intensità (versione aggiornata)
+    // RIMUOVO: Proprietà per l'ottimizzazione memoria che causano compressione
+    // private var previewSizeImage: UIImage?
+    // private var previewSizeFilteredImage: UIImage?
+    
+    // NUOVO: Metodo per applicare il filtro con intensità (versione originale)
     private func applyFilterWithIntensity() {
         adjustmentTimer?.invalidate()
         adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
             guard let self = self else { return }
 
             if let baseFiltered = self.filteredImage, self.selectedFilterIndex > 0 {
-                // CORRETTO: Applica l'intensità del filtro utilizzando il metodo blendImages
+                // Applica l'intensità del filtro utilizzando il metodo blendImages
                 let blended = self.blendImages(original: self.originalImage, filtered: baseFiltered, intensity: self.filterIntensity)
                 if let blendedImage = blended {
                     self.currentImage = blendedImage
@@ -914,17 +918,6 @@ private func shareImage() {
                 self.imageView.image = self.originalImage
                 print("🎚️ [SLIDER] Normale - immagine originale mostrata")
             }
-
-            // Animazione e feedback haptico
-            self.imageView.alpha = 0.7
-            self.imageView.transform = CGAffineTransform(scaleX: 0.98, y: 0.98)
-            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.8, options: [.curveEaseOut], animations: {
-                self.imageView.alpha = 1.0
-                self.imageView.transform = .identity
-            }, completion: nil)
-
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
         }
     }
 
