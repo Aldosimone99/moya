@@ -112,6 +112,10 @@ class KodakEktarFilter {
     
     // Apply the Kodak Ektar filter to an image
     func applyKodakEktar(to image: UIImage) -> UIImage? {
+        print("🎞️ DEBUG: Inizio applicazione filtro Kodak Ektar")
+        print("🔍 DEBUG: Dimensioni immagine input: \(image.size)")
+        print("🔍 DEBUG: CUBE file disponibile: \(isCUBEFileAvailable)")
+        
         guard let ciImage = CIImage(image: image) else {
             print("❌ Cannot apply Kodak Ektar filter, invalid input image")
             return nil
@@ -126,10 +130,12 @@ class KodakEktarFilter {
         
         // CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale
         let processImage = ciImage
-        let dimensionsToTry = [16, 8, 32]
+        let dimensionsToTry = [64, 32, 16, 8] // CORRETTO: Prova prima la dimensione corretta
         
         for dimension in dimensionsToTry {
+            print("🔄 Tentativo con dimensione CUBE: \(dimension)")
             if let result = applyEktarWithDimension(dimension, to: processImage, originalImage: image, originalSize: image.size) {
+                print("✅ Successo con dimensione \(dimension)")
                 return result
             }
         }
@@ -152,8 +158,10 @@ class KodakEktarFilter {
         }
         
         print("🔄 Trying Kodak Ektar filter with cube dimension: \(dimension)...")
+        print("🔍 DEBUG: Cube data size: \(cubeData.count) bytes")
         
         guard let filter = CIFilter(name: "CIColorCube") else { 
+            print("❌ Impossibile creare filtro CIColorCube")
             return nil
         }
         
@@ -166,18 +174,24 @@ class KodakEktarFilter {
             return nil
         }
         
+        print("✅ Filtro CIColorCube ha prodotto output con dimensione \(dimension)")
+        
         if isImageAllWhiteOrBlack(outputCIImage) {
             print("⚠️ Output appears to be all white/black with dimension \(dimension), trying next dimension...")
             return nil
         }
         
         let adjustedImage = adjustEktarColors(outputCIImage)
+        print("✅ Colori Ektar regolati")
         
         // CORREZIONE: Non ridimensionare - usa le dimensioni originali
         let finalCIImage = adjustedImage
         let grainedCIImage = applyGrainToCIImage(finalCIImage, amount: 15)
+        print("✅ Grana applicata")
         
-        return renderFinalImage(from: grainedCIImage, with: originalImage)
+        let result = renderFinalImage(from: grainedCIImage, with: originalImage)
+        print("✅ Immagine finale renderizzata: \(result != nil ? "successo" : "fallita")")
+        return result
     }
     
     // Funzione helper per regolare i colori (ispirata a Portra)

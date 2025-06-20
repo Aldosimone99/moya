@@ -184,16 +184,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     private var cameraSelectedFilterIndex = 0
     private var cameraFilterIntensity: CGFloat = 1.0
     
-    // NUOVO: Filtri specifici per camera (clonati ma indipendenti)
+    // NUOVO: Filtri specifici per camera (senza "Normale" e "LomoChrome 92")
     private let cameraFilters = [
-        "Normale",
         "Kodak Ektar",
-        "KodakGold200",
+        "KodakGold200", 
         "KodakPortra400",
         "KodakPortra800",
         "CineStill800T",
         "Ilford HP5",
-        "LomoChrome 92",
         "Fuji Velvia"
     ]
 
@@ -206,7 +204,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         "KodakPortra800": "kodakportra800",
         "CineStill800T": "cinestill800t",
         "Ilford HP5": "ilfordhp5",
-        "LomoChrome 92": "lomochrome92",
         "Fuji Velvia": "fujivelvia"
     ]
     
@@ -214,6 +211,18 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // --- AGGIUNGI: focusView per indicatore di focus ---
+        let focusSize: CGFloat = 70
+        let focus = UIView(frame: CGRect(x: 0, y: 0, width: focusSize, height: focusSize))
+        focus.layer.borderColor = UIColor.systemYellow.cgColor
+        focus.layer.borderWidth = 2
+        focus.layer.cornerRadius = 8
+        focus.backgroundColor = .clear
+        focus.alpha = 0
+        focus.isHidden = true
+        self.focusView = focus
+        view.addSubview(focus)
+
         // Begin listening for device orientation changes so we can rotate only the buttons
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         NotificationCenter.default.addObserver(self,
@@ -429,14 +438,13 @@ let cameraFiltersBarView = FiltersBarView(
     selectedIndex: Binding(
         get: { [weak self] in
             guard let self = self else { return 0 }
-            return min(max(self.cameraSelectedFilterIndex, 0), self.cameraFilters.count - 1)
+            print("🔍 DEBUG Binding GET: selectedIndex = \(self.cameraSelectedFilterIndex)")
+            return self.cameraSelectedFilterIndex
         },
         set: { [weak self] newIndex in
             guard let self = self else { return }
-            let safeIndex = min(max(newIndex, 0), self.cameraFilters.count - 1)
-            DispatchQueue.main.async {
-                self.cameraSelectedFilterIndex = safeIndex
-            }
+            print("🔍 DEBUG Binding SET: selectedIndex = \(newIndex)")
+            self.cameraSelectedFilterIndex = newIndex
         }
     ),
     filterIntensity: Binding(
@@ -447,27 +455,21 @@ let cameraFiltersBarView = FiltersBarView(
         set: { [weak self] newIntensity in
             guard let self = self else { return }
             let safeIntensity = max(0.0, min(newIntensity, 1.0))
-            DispatchQueue.main.async {
-                self.cameraFilterIntensity = safeIntensity
-            }
+            print("🔍 DEBUG: filterIntensity cambiato a: \(safeIntensity)")
+            self.cameraFilterIntensity = safeIntensity
         }
     ),
     onFilterSelected: { [weak self] idx in
         guard let self = self else { return }
-        let safeIndex = min(max(idx, 0), self.cameraFilters.count - 1)
-        DispatchQueue.main.async {
-            self.handleCameraFilterSelected(safeIndex)
-            self.updateCameraControlsVisibility(hide: true)
-        }
+        print("🔍 DEBUG: onFilterSelected chiamato con indice: \(idx)")
+        self.handleCameraFilterSelected(idx)
     },
     onIntensityChanged: { [weak self] newIntensity in
         guard let self = self else { return }
         let safeIntensity = max(0.0, min(newIntensity, 1.0))
-        DispatchQueue.main.async {
-            self.cameraFilterIntensity = safeIntensity
-            let filterName = self.cameraFilters[safe: self.cameraSelectedFilterIndex] ?? "Normale"
-            self.isApplyingLUT = (filterName != "Normale")
-        }
+        print("🔍 DEBUG: onIntensityChanged chiamato con: \(safeIntensity)")
+        self.cameraFilterIntensity = safeIntensity
+        self.isApplyingLUT = (self.cameraSelectedFilterIndex > 0)
     },
     onCloseSlider: { [weak self] in
         guard let self = self else { return }
@@ -506,19 +508,35 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
     }
 
 func handleCameraFilterSelected(_ index: Int) {
-    // CORRETTO: Protezione contro indici non validi con safe access
-    guard index >= 0 && index < cameraFilters.count,
-          let filterName = cameraFilters[safe: index] else {
-        print("❌ Indice filtro non valido: \(index)")
+    print("🔍 DEBUG: handleCameraFilterSelected chiamato con indice: \(index)")
+    print("🔍 DEBUG: cameraFilters.count = \(cameraFilters.count)")
+    
+    // Indice 0 significa rimozione filtro (nessun filtro)
+    if index == 0 {
+        print("Filtro camera rimosso")
+        cameraSelectedFilterIndex = 0
+        isApplyingLUT = false
         return
     }
     
-    print("Filtro camera selezionato: \(filterName)")
-    cameraSelectedFilterIndex = index
-    isApplyingLUT = (filterName != "Normale")
+    // CORRETTO: L'indice arriva da FiltersBarView già come 1-based (1, 2, 3...)
+    // Quindi sottrai 1 per ottenere l'indice nell'array cameraFilters (0, 1, 2...)
+    let actualFilterIndex = index - 1
+    
+    // Verifica che l'indice sia valido
+    guard actualFilterIndex >= 0 && actualFilterIndex < cameraFilters.count else {
+        print("❌ Indice filtro non valido: \(index) -> \(actualFilterIndex), max consentito: \(cameraFilters.count - 1)")
+        return
+    }
+    
+    let filterName = cameraFilters[actualFilterIndex]
+    print("✅ Filtro camera selezionato: \(filterName) (indice UI: \(index), indice array: \(actualFilterIndex))")
+    
+    cameraSelectedFilterIndex = index // Mantieni l'indice UI originale
+    isApplyingLUT = true
 }
 
-// Helper to show/hide camera controls when filter slider is open/closed
+// Helper per mostrare/nascondere i controlli della camera quando la barra filtri è aperta/chiusa
 private func updateCameraControlsVisibility(hide: Bool) {
     // CORRETTO: Verifica che gli elementi esistano prima di accedervi
     DispatchQueue.main.async { [weak self] in
@@ -849,15 +867,10 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             cameraView.addGestureRecognizer(pinchGesture)
             view.sendSubviewToBack(cameraView)
 
-            // Usa un AVCaptureVideoPreviewLayer per una preview fluida
-            previewLayer?.removeFromSuperlayer()
-            previewLayer = AVCaptureVideoPreviewLayer(session: captureSession)
-            previewLayer.videoGravity = .resizeAspect
-            previewLayer.frame = cameraView.bounds
-            // Applica lo stesso corner radius al preview layer
-            previewLayer.cornerRadius = 20
-            previewLayer.masksToBounds = true
-            cameraView.layer.insertSublayer(previewLayer, at: 0)
+            // Porta la focusView sempre in primo piano sopra la cameraView (NON crearla qui!)
+            if let focusView = self.focusView {
+                view.bringSubviewToFront(focusView)
+            }
 
             // Imposta l'orientamento della connessione video in portrait
             if let connection = videoOutput.connection(with: .video) {
@@ -967,7 +980,6 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
     // MARK: - Delegate frame live
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        // CORRETTO: Protezione memoria aggiuntiva
         autoreleasepool {
             guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
             let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
@@ -976,20 +988,18 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
-                self.previewLayer.isHidden = self.isApplyingLUT
-                if !self.isApplyingLUT {
-                    self.cameraView.image = nil
-                }
+                self.previewLayer?.isHidden = self.isApplyingLUT
             }
             
             if isFrontCamera {
                 processedImage = processedImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1))
             }
             
-            if isApplyingLUT {
-                // CORRETTO: Safe access per evitare crash
-                guard let filterName = cameraFilters[safe: cameraSelectedFilterIndex] else {
-                    print("❌ Indice filtro non valido: \(cameraSelectedFilterIndex)")
+            // CORRETTO: Applica filtro solo se l'indice è > 0 (non rimozione)
+            if isApplyingLUT && cameraSelectedFilterIndex > 0 {
+                let actualFilterIndex = cameraSelectedFilterIndex - 1
+                guard let filterName = cameraFilters[safe: actualFilterIndex] else {
+                    print("❌ Indice filtro non valido: \(cameraSelectedFilterIndex) -> \(actualFilterIndex)")
                     return
                 }
                 processedImage = applyFilter(named: filterName, to: processedImage)
@@ -1023,6 +1033,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
             switch filterName {
             case "Kodak Ektar":
+                print("🎞️ DEBUG: Applicando filtro Kodak Ektar")
                 if KodakEktarFilter.shared.isCUBEFileAvailable {
                     filteredUIImage = autoreleasepool {
                         return KodakEktarFilter.shared.applyKodakEktar(to: tempUIImage)
@@ -1032,6 +1043,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                     filteredUIImage = nil
                 }
             case "KodakGold200":
+                print("🎞️ DEBUG: Applicando filtro KodakGold200")
                 if KodakGoldFilter.shared.isCUBEFileAvailable {
                     filteredUIImage = autoreleasepool {
                         return KodakGoldFilter.shared.applyKodakGold(to: tempUIImage)
@@ -1041,6 +1053,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                     filteredUIImage = nil
                 }
             case "KodakPortra400":
+                print("🎞️ DEBUG: Applicando filtro KodakPortra400")
                 if KodakPortra400Filter.shared.isCUBEFileAvailable {
                     filteredUIImage = autoreleasepool {
                         return KodakPortra400Filter.shared.applyKodakPortra400(to: tempUIImage)
@@ -1050,6 +1063,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                     filteredUIImage = nil
                 }
             case "KodakPortra800":
+                print("🎞️ DEBUG: Applicando filtro KodakPortra800")
                 if KodakPortra800Filter.shared.isCUBEFileAvailable {
                     filteredUIImage = autoreleasepool {
                         return KodakPortra800Filter.shared.applyKodakPortra800(to: tempUIImage)
@@ -1059,6 +1073,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                     filteredUIImage = nil
                 }
             case "CineStill800T":
+                print("🎞️ DEBUG: Applicando filtro CineStill800T")
                 if CineStill800TFilter.shared.isCUBEFileAvailable {
                     filteredUIImage = autoreleasepool {
                         return CineStill800TFilter.shared.applyCineStill800T(to: tempUIImage)
@@ -1068,6 +1083,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                     filteredUIImage = nil
                 }
             case "Ilford HP5":
+                print("🎞️ DEBUG: Applicando filtro Ilford HP5")
                 if IlfordHP5Filter.shared.isCUBEFileAvailable {
                     filteredUIImage = autoreleasepool {
                         return IlfordHP5Filter.shared.applyIlfordHP5(to: tempUIImage)
@@ -1076,16 +1092,8 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                     print("⚠️ Filtro Ilford HP5 non disponibile")
                     filteredUIImage = nil
                 }
-            case "LomoChrome 92":
-                if LomoChrome92Filter.shared.isCUBEFileAvailable {
-                    filteredUIImage = autoreleasepool {
-                        return LomoChrome92Filter.shared.applyLomoChrome92(to: tempUIImage)
-                    }
-                } else {
-                    print("⚠️ Filtro LomoChrome 92 non disponibile")
-                    filteredUIImage = nil
-                }
             case "Fuji Velvia":
+                print("🎞️ DEBUG: Applicando filtro Fuji Velvia")
                 if FujiVelviaFilter.shared.isCUBEFileAvailable {
                     filteredUIImage = autoreleasepool {
                         return FujiVelviaFilter.shared.applyFujiVelvia(to: tempUIImage)
@@ -1095,6 +1103,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                     filteredUIImage = nil
                 }
             default:
+                print("⚠️ DEBUG: Filtro sconosciuto: \(filterName)")
                 filteredUIImage = nil
             }
             
@@ -1120,26 +1129,6 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         }
     }
 
-// NUOVO: Metodo helper per creare blend sicuro
-private func createBlendedImage(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
-    return autoreleasepool { () -> CIImage? in
-        guard let blendFilter = CIFilter(name: "CIBlendWithAlphaMask") else {
-            print("⚠️ Impossibile creare filtro blend")
-            return nil
-        }
-        
-        blendFilter.setValue(filtered, forKey: kCIInputImageKey)
-        blendFilter.setValue(original, forKey: kCIInputBackgroundImageKey)
-        
-        // Crea maschera per intensità
-        let maskImage = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: intensity))
-            .cropped(to: original.extent)
-        blendFilter.setValue(maskImage, forKey: kCIInputMaskImageKey)
-        
-        return blendFilter.outputImage
-    }
-}
-
     // MARK: - Capture photo
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         if let error = error {
@@ -1155,12 +1144,20 @@ private func createBlendedImage(original: CIImage, filtered: CIImage, intensity:
         
         var finalImage = uiImage
         
-        // CORRETTO: Applica il filtro selezionato alla foto scattata usando CIImage
-        if isApplyingLUT {
-            let filterName = cameraFilters[cameraSelectedFilterIndex]
+        // CORRETTO: Applica il filtro solo se l'indice è > 0 (non rimozione)
+        if isApplyingLUT && cameraSelectedFilterIndex > 0 {
+            let actualFilterIndex = cameraSelectedFilterIndex - 1
+            guard let filterName = cameraFilters[safe: actualFilterIndex] else {
+                print("❌ Indice filtro non valido per foto: \(cameraSelectedFilterIndex) -> \(actualFilterIndex)")
+                capturedPhotoImage = finalImage
+                DispatchQueue.main.async {
+                    self.showPhotoPreviewOverlay()
+                }
+                return
+            }
+            
             print("🎞️ Applicando filtro \(filterName) alla foto catturata")
             
-            // Converti UIImage a CIImage per applicare il filtro
             guard let ciImage = CIImage(image: uiImage) else {
                 print("❌ Impossibile convertire UIImage a CIImage")
                 capturedPhotoImage = finalImage
@@ -1170,16 +1167,13 @@ private func createBlendedImage(original: CIImage, filtered: CIImage, intensity:
                 return
             }
             
-            // Applica il filtro al CIImage
             let filteredCIImage = applyFilter(named: filterName, to: ciImage)
             
-            // Converti il CIImage filtrato a UIImage
             if let cgImage = ciContext.createCGImage(filteredCIImage, from: filteredCIImage.extent) {
                 finalImage = UIImage(cgImage: cgImage, scale: uiImage.scale, orientation: uiImage.imageOrientation)
                 print("✅ Filtro \(filterName) applicato con successo alla foto")
             } else {
                 print("❌ Impossibile convertire CIImage filtrato a CGImage")
-                // Usa l'immagine originale se il filtro fallisce
                 finalImage = uiImage
             }
         }
@@ -1385,46 +1379,18 @@ private func configureCircularButton(_ button: UIButton,
                 device.exposurePointOfInterest = focusPoint
                 device.exposureMode = .continuousAutoExposure
             }
-            
-            // Feedback haptico leggero per tap-to-focus
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
-            
-            // Mostra slider esposizione verticale, label, barra e icona del sole
-            if let slider = self.exposureSlider,
-               let label = self.exposureValueLabel,
-               let bar = self.exposureBar,
-               let icon = self.exposureIcon {
-                slider.value = device.exposureTargetBias
-                lastExposureTargetBias = device.exposureTargetBias
-                slider.isHidden = false
-                label.text = String(format: "%.1f", slider.value)
-                label.isHidden = false
-                bar.isHidden = false
-                icon.isHidden = false
-                // Porta gli elementi esposizione in primo piano
-                view.bringSubviewToFront(slider)
-                view.bringSubviewToFront(label)
-                view.bringSubviewToFront(bar)
-                view.bringSubviewToFront(icon)
-                // Nascondi slider e label dopo 3 secondi senza interazione
-                NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
-                self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
-            }
             device.unlockForConfiguration()
-            print("🔎 Focus/Exposure impostati su: \(focusPoint)")
         } catch {
             print("❌ Impossibile impostare focus/exposure: \(error)")
         }
 
-        // Mostra il quadrato giallo dove si tocca
+        // Mostra il quadrato giallo
         if let focusView = self.focusView {
-            let size = focusView.bounds.size
             focusView.center = convertedPoint
             focusView.alpha = 1.0
             focusView.isHidden = false
 
-            // Animazione: appare, poi scompare dopo 1 secondo
+            // Animazione: ingrandisci e poi torna normale, poi svanisce
             UIView.animate(withDuration: 0.2, animations: {
                 focusView.transform = CGAffineTransform(scaleX: 1.2, y: 1.2)
             }) { _ in
@@ -2248,5 +2214,25 @@ private func configureCircularButton(_ button: UIButton,
 
         animateBlurAndSwitch(to: targetZoom, switchAction: performSwitch)
         updateAllZoomButtonsAppearance()
+    }
+}
+
+// NUOVO: Metodo helper per creare blend sicuro
+private func createBlendedImage(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
+    return autoreleasepool { () -> CIImage? in
+        guard let blendFilter = CIFilter(name: "CIBlendWithAlphaMask") else {
+            print("⚠️ Impossibile creare filtro blend")
+            return nil
+        }
+        
+        blendFilter.setValue(filtered, forKey: kCIInputImageKey)
+        blendFilter.setValue(original, forKey: kCIInputBackgroundImageKey)
+        
+        // Crea maschera per intensità
+        let maskImage = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: intensity))
+            .cropped(to: original.extent)
+        blendFilter.setValue(maskImage, forKey: kCIInputMaskImageKey)
+        
+        return blendFilter.outputImage
     }
 }

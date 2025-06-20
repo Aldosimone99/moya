@@ -63,25 +63,25 @@ struct PhotoEditFiltersBarView: View {
                         GeometryReader { geometry in
                             ZStack(alignment: .leading) {
                                 // Background track
-                                RoundedRectangle(cornerRadius: 2)
+                                RoundedRectangle(cornerRadius: 6) // RIDOTTO: da 8 a 6
                                     .fill(Color.white.opacity(0.3))
-                                    .frame(height: 4)
+                                    .frame(height: 12) // RIDOTTO: da 16 a 12
                                 
                                 // Progress track
-                                RoundedRectangle(cornerRadius: 2)
+                                RoundedRectangle(cornerRadius: 6) // RIDOTTO: da 8 a 6
                                     .fill(Color("FlashButtonColor"))
-                                    .frame(width: geometry.size.width * filterIntensity, height: 4)
+                                    .frame(width: geometry.size.width * filterIntensity, height: 12) // RIDOTTO: da 16 a 12
                                 
                                 // Cursore visibile
                                 Circle()
                                     .fill(Color.white)
-                                    .frame(width: 24, height: 24)
+                                    .frame(width: 24, height: 24) // RIDOTTO: da 28 a 24
                                     .overlay(
                                         Circle()
-                                            .stroke(Color.black.opacity(0.2), lineWidth: 1)
+                                            .stroke(Color.black.opacity(0.2), lineWidth: 1.5) // RIDOTTO: da 2 a 1.5
                                     )
-                                    .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                                    .offset(x: geometry.size.width * localIntensity - 12)
+                                    .shadow(color: Color.black.opacity(0.4), radius: 4, x: 0, y: 2) // RIDOTTO: radius da 6 a 4, y da 3 a 2
+                                    .offset(x: geometry.size.width * localIntensity - 12) // AGGIUSTATO: da -14 a -12
                             }
                             .contentShape(Rectangle())
                             .gesture(
@@ -100,16 +100,16 @@ struct PhotoEditFiltersBarView: View {
                                 onIntensityChanged?(newValue)
                             }
                         }
-                        .frame(height: 24)
+                        .frame(height: 24) // RIDOTTO: da 28 a 24
                     }
                     .padding(.horizontal, 30)
-                    .padding(.vertical, 15) // AUMENTATO: da 10 a 15
+                    .padding(.vertical, 12) // RIDOTTO: da 15 a 12
                     .background(
                         Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.8))
                     )
-                    .cornerRadius(12)
+                    .cornerRadius(15) // RIDOTTO: da 18 a 15
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12)
+                        RoundedRectangle(cornerRadius: 15) // RIDOTTO: da 18 a 15
                             .stroke(Color.white.opacity(0.3), lineWidth: 1)
                     )
                     .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
