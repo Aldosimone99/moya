@@ -223,6 +223,65 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         self.focusView = focus
         view.addSubview(focus)
 
+        // Configura la barra dell'esposizione stile MOYA - ridotta per proporzione con la linea gialla
+        let barHeight: CGFloat = 150
+        let barWidth: CGFloat = 50
+        
+        let exposureBar = UIView(frame: CGRect(x: 0, y: 0, width: barWidth, height: barHeight))
+        exposureBar.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
+        exposureBar.layer.cornerRadius = 25
+        exposureBar.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.4).cgColor
+        exposureBar.layer.borderWidth = 1.5
+        exposureBar.isHidden = true
+        // Aggiungi ombra per profondità
+        exposureBar.layer.shadowColor = UIColor.black.cgColor
+        exposureBar.layer.shadowOffset = CGSize(width: 0, height: 3)
+        exposureBar.layer.shadowRadius = 8
+        exposureBar.layer.shadowOpacity = 0.3
+        view.addSubview(exposureBar)
+        self.exposureBar = exposureBar
+
+        // Aggiungi linea gialla verticale per il percorso dello slider - estesa verso sole e luna
+        let trackLine = UIView(frame: CGRect(x: (barWidth - 2) / 2, y: 35, width: 2, height: 80))
+        trackLine.backgroundColor = UIColor.systemYellow.withAlphaComponent(0.6)
+        trackLine.layer.cornerRadius = 1
+        exposureBar.addSubview(trackLine)
+
+        let exposureSlider = UISlider(frame: CGRect(x: (barWidth - 20) / 2, y: 35, width: 20, height: 80))
+        exposureSlider.transform = CGAffineTransform(rotationAngle: .pi / 2)
+        exposureSlider.minimumValue = 0.0  // Range esteso 0-10 per maggiore movimento
+        exposureSlider.maximumValue = 10.0
+        exposureSlider.value = 5.0  // 5.0 = centro (0 di esposizione reale)
+        exposureSlider.minimumTrackTintColor = .clear
+        exposureSlider.maximumTrackTintColor = .clear
+        exposureSlider.thumbTintColor = .systemYellow
+        exposureSlider.addTarget(self, action: #selector(exposureSliderChanged(_:)), for: .valueChanged)
+        exposureBar.addSubview(exposureSlider)
+        self.exposureSlider = exposureSlider
+
+        let exposureValueLabel = UILabel(frame: CGRect(x: 0, y: barHeight - 25, width: barWidth, height: 18))
+        exposureValueLabel.textAlignment = .center
+        exposureValueLabel.textColor = .systemYellow
+        exposureValueLabel.font = UIFont.systemFont(ofSize: 12, weight: .bold)
+        exposureValueLabel.text = ""  // Nascosto
+        exposureValueLabel.isHidden = true  // Completamente nascosto
+        exposureBar.addSubview(exposureValueLabel)
+        self.exposureValueLabel = exposureValueLabel
+
+        let exposureIcon = UIImageView(frame: CGRect(x: 0, y: 8, width: barWidth, height: 18))
+        exposureIcon.image = UIImage(systemName: "sun.max.fill")
+        exposureIcon.tintColor = .systemYellow
+        exposureIcon.contentMode = .scaleAspectFit
+        exposureBar.addSubview(exposureIcon)
+        self.exposureIcon = exposureIcon
+
+        // Aggiungi icona luna nella parte inferiore della barra
+        let moonIcon = UIImageView(frame: CGRect(x: 0, y: barHeight - 26, width: barWidth, height: 18))
+        moonIcon.image = UIImage(systemName: "moon.fill")
+        moonIcon.tintColor = .systemYellow
+        moonIcon.contentMode = .scaleAspectFit
+        exposureBar.addSubview(moonIcon)
+
         // Begin listening for device orientation changes so we can rotate only the buttons
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         NotificationCenter.default.addObserver(self,
@@ -1405,6 +1464,31 @@ private func configureCircularButton(_ button: UIButton,
                 }
             }
         }
+
+        if let slider = self.exposureSlider, let label = self.exposureValueLabel, let bar = self.exposureBar, let icon = self.exposureIcon {
+            // Converte l'esposizione reale (-2.0 a +2.0) al range dello slider (0-10)
+            let sliderValue = (device.exposureTargetBias + 2.0) * 2.5 // Converte da [-2,2] a [0,10]
+            slider.value = sliderValue
+            label.text = ""  // Nasconde i numeri
+            
+            // Posiziona la barra fissa sulla destra della preview
+            let barX = self.cameraView.frame.maxX - 40 // Sovrapposta di 40pt alla preview (stesso offset di handleExposurePan)
+            let barHeight: CGFloat = 150 // Ridotto da 200 a 150 per corrispondere alla nuova dimensione
+            let barY = self.cameraView.center.y - (barHeight / 2) // Centrata verticalmente rispetto alla preview
+            
+            bar.frame = CGRect(x: barX, y: barY, width: 50, height: barHeight)
+            
+            slider.isHidden = false
+            label.isHidden = false
+            bar.isHidden = false
+            icon.isHidden = false
+            view.bringSubviewToFront(bar)
+            view.bringSubviewToFront(slider)
+            view.bringSubviewToFront(label)
+            view.bringSubviewToFront(icon)
+            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
+            self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
+        }
     }
 
     @objc func handleExposurePan(_ gesture: UIPanGestureRecognizer) {
@@ -1412,36 +1496,51 @@ private func configureCircularButton(_ button: UIButton,
         let translation = gesture.translation(in: cameraView)
         switch gesture.state {
         case .began:
-            exposurePanStartValue = exposureSlider?.value ?? device.exposureTargetBias
+            // CORRETTO: Converte l'esposizione reale della camera al valore dello slider (0-10)
+            let realExposure = device.exposureTargetBias
+            exposurePanStartValue = (realExposure + 2.0) * 2.5 // Converte da [-2,2] a [0,10]
+            
             // Mostra slider, label, barra e icona del sole se nascosti
             if let slider = self.exposureSlider,
                let label = self.exposureValueLabel,
                let bar = self.exposureBar,
                let icon = self.exposureIcon {
-                slider.value = device.exposureTargetBias
-                lastExposureTargetBias = device.exposureTargetBias
+                // Imposta il valore dello slider al valore convertito
+                slider.value = exposurePanStartValue
+                lastExposureTargetBias = realExposure
+                
+                // Posiziona la barra fissa sulla destra della preview
+                let barHeight: CGFloat = 150 // Ridotto da 200 a 150 per corrispondere alla nuova dimensione
+                let barX = self.cameraView.frame.maxX - 40 // Sovrapposta di 40pt alla preview
+                let barY = self.cameraView.center.y - (barHeight / 2) // Centrata verticalmente rispetto alla preview
+                bar.frame = CGRect(x: barX, y: barY, width: 50, height: barHeight)
+                
                 slider.isHidden = false
-                label.text = String(format: "%.1f", slider.value)
-                label.isHidden = false
+                label.text = ""  // Nasconde i numeri
+                label.isHidden = true  // Nascondi completamente la label
                 bar.isHidden = false
                 icon.isHidden = false
                 // Porta gli elementi esposizione in primo piano
+                view.bringSubviewToFront(bar)
                 view.bringSubviewToFront(slider)
                 view.bringSubviewToFront(label)
-                view.bringSubviewToFront(bar)
                 view.bringSubviewToFront(icon)
             }
             updateExposureUI()
         case .changed:
-            let delta = Float(-translation.y / 100)
-            var newValue = exposurePanStartValue + delta
-            newValue = min(max(newValue, -2.0), 2.0)
-            exposureSlider?.value = newValue
-            exposureValueLabel?.text = String(format: "%.1f", newValue)
+            let delta = Float(-translation.y / 20) * 2.5 // ULTRA AMPLIFICATO: ridotto divisore da 40 a 20
+            var newSliderValue = exposurePanStartValue + delta
+            newSliderValue = min(max(newSliderValue, 0.0), 10.0) // Limita al range dello slider
+            
+            // Converte dal valore dello slider al valore reale dell'esposizione
+            let realExposureValue = (newSliderValue - 5.0) / 2.5 // Converte da [0,10] a [-2,2]
+            
+            exposureSlider?.value = newSliderValue
+            exposureValueLabel?.text = ""  // Nasconde i numeri
             do {
                 try device.lockForConfiguration()
-                device.setExposureTargetBias(newValue, completionHandler: nil)
-                lastExposureTargetBias = newValue
+                device.setExposureTargetBias(realExposureValue, completionHandler: nil)
+                lastExposureTargetBias = realExposureValue
                 device.unlockForConfiguration()
             } catch {
                 print("❌ Impossibile regolare esposizione: \(error)")
@@ -1466,18 +1565,20 @@ private func configureCircularButton(_ button: UIButton,
 
     @objc func exposureSliderChanged(_ sender: UISlider) {
         guard let device = backCamera else { return }
+        // Converte dal range dello slider (0-10) al range reale (-2.0 a +2.0)
+        let realExposureValue = (sender.value - 5.0) / 2.5 // Converte da [0,10] a [-2,2]
         do {
             try device.lockForConfiguration()
-            device.setExposureTargetBias(sender.value, completionHandler: nil)
-            lastExposureTargetBias = sender.value
+            device.setExposureTargetBias(realExposureValue, completionHandler: nil)
+            lastExposureTargetBias = realExposureValue
             device.unlockForConfiguration()
             
             // Feedback haptico molto leggero per regolazione esposizione
             let generator = UISelectionFeedbackGenerator()
             generator.selectionChanged()
             
-            // Aggiorna label esposizione
-            exposureValueLabel?.text = String(format: "%.1f", sender.value)
+            // Non mostrare più numeri nella label
+            exposureValueLabel?.text = ""
             updateExposureUI()
             NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
             self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
