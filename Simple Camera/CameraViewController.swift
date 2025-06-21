@@ -361,8 +361,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         showFiltersButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         showFiltersButton.layer.borderWidth = 1
 
-        // CORRETTO: Usa un'icona più compatibile per i filtri fotografici
-        let filmIcon = UIImage(systemName: "film")
+        // CORRETTO: Usa un'icona più moderna in stile iOS per i filtri con dimensioni maggiori
+        let filmIcon = UIImage(systemName: "camera.filters", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .semibold))
         showFiltersButton.setImage(filmIcon, for: .normal)
         showFiltersButton.tintColor = .white
         showFiltersButton.imageView?.contentMode = .scaleAspectFit
@@ -444,7 +444,7 @@ captureButton.layer.shadowOpacity = 0.4
         switchButton.layer.cornerRadius = 35 // AGGIORNATO: Usa stesso corner radius del bottone filtri
         switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         switchButton.layer.borderWidth = 1
-        let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera")
+        let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold))
         switchButton.setImage(switchIcon, for: .normal)
         switchButton.tintColor = .white
         // Aggiungi ombra per migliorare la visibilità
