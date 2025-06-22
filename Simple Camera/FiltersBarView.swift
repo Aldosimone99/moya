@@ -14,69 +14,71 @@ struct FiltersBarView: View {
     @State private var internalSelectedIndex: Int = 0
 
     var body: some View {
-        VStack(spacing: 12) {
-            // Barra filtri principale
-            buildFiltersScrollView()
-            
-            // CORRETTO: Barra intensità sempre visibile quando c'è un filtro selezionato
-            if selectedIndex > 0 {
-                VStack(spacing: 8) {
-                    // Barra slider per intensità
-                    VStack {
-                        Slider(value: Binding(
-                            get: { filterIntensity },
-                            set: { newValue in
-                                filterIntensity = newValue
-                                onIntensityChanged?(newValue)
-                                
-                                // Feedback haptico ridotto
-                                let impactFeedback = UIImpactFeedbackGenerator(style: .rigid)
-                                impactFeedback.impactOccurred()
-                            }
-                        ), in: 0...1)
-                        .accentColor(Color(MOYAColors.uiElements))
-                        .frame(height: 16)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .background(
-                        Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.6))
-                    )
-                    .cornerRadius(12)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                    )
-                    .padding(.horizontal, 16)
-                }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-            
-            // NUOVO: Bottone per uscire dalla barra filtri
-            HStack {
-                Spacer()
+        ZStack {
+            VStack(spacing: 12) {
+                // Barra filtri principale
+                buildFiltersScrollView()
                 
-                Button(action: {
-                    onCloseFilters?()
-                }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(.white)
-                        .frame(width: 50, height: 50)
+                // OVERLAY: Barra intensità sempre visibile quando c'è un filtro selezionato
+                if selectedIndex > 0 {
+                    VStack(spacing: 8) {
+                        // Barra slider per intensità
+                        VStack {
+                            Slider(value: Binding(
+                                get: { filterIntensity },
+                                set: { newValue in
+                                    filterIntensity = newValue
+                                    onIntensityChanged?(newValue)
+                                    
+                                    // Feedback haptico ridotto
+                                    let impactFeedback = UIImpactFeedbackGenerator(style: .rigid)
+                                    impactFeedback.impactOccurred()
+                                }
+                            ), in: 0...1)
+                            .accentColor(Color(MOYAColors.uiElements))
+                            .frame(height: 16)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
                         .background(
-                            Circle()
-                                .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                                .overlay(
-                                    Circle()
-                                        .stroke(Color.white.opacity(0.25), lineWidth: 1)
-                                )
+                            Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.6))
                         )
-                        .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
+                        .cornerRadius(12)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                        )
+                        .padding(.horizontal, 16)
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 
-                Spacer()
+                // NUOVO: Bottone per uscire dalla barra filtri
+                HStack {
+                    Spacer()
+                    
+                    Button(action: {
+                        onCloseFilters?()
+                    }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(.white)
+                            .frame(width: 50, height: 50)
+                            .background(
+                                Circle()
+                                    .fill(Color(MOYAColors.uiElements).opacity(0.25))
+                                    .overlay(
+                                        Circle()
+                                            .stroke(Color.white.opacity(0.25), lineWidth: 1)
+                                    )
+                            )
+                            .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
+                    }
+                    
+                    Spacer()
+                }
+                .padding(.top, 4)
             }
-            .padding(.top, 4)
         }
         .background(Color.black)
         .onAppear {
@@ -160,7 +162,7 @@ struct FiltersBarView: View {
             }
             .padding(.horizontal, 16)
         }
-        .frame(height: 150)
+        .frame(height: 80) // RIDOTTO DRASTICAMENTE: da 120 a 80 per alzare molto i filtri
         .background(Color.black)
     }
     

@@ -551,9 +551,9 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            // sposta la barra 20pt sopra il bordo inferiore
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 220) // AUMENTATO: da 200 a 220 per dare più spazio al pallino
+            // AGGIORNATO: sposta la barra più in basso per non sovrapporsi alla preview
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 180) // RIDOTTO: da 220 a 180 per meno spazio
         ])
         self.cameraFiltersBarHostingController = hostingController
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
