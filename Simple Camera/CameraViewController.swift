@@ -197,7 +197,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // Dizionario locale per i nomi dei PNG dei filtri
     private let cameraFilterThumbnailNames: [String: String] = [
-        "Normale": "placeholder",
         "Kodak Ektar": "kodakektar",
         "KodakGold200": "kodakgold200",
         "KodakPortra400": "kodakportra400",
@@ -554,7 +553,7 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             // sposta la barra 20pt sopra il bordo inferiore
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 200) // RIDOTTO: da 250 a 200 per il nuovo design con pallini
+            hostingController.view.heightAnchor.constraint(equalToConstant: 220) // AUMENTATO: da 200 a 220 per dare più spazio al pallino
         ])
         self.cameraFiltersBarHostingController = hostingController
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
@@ -883,14 +882,24 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 print("✅ Priorità qualità massima impostata")
             }
             
-            // NUOVO: Abilita la cattura ad alta risoluzione se supportata
-            if photoOutput.isHighResolutionCaptureEnabled {
-                photoOutput.isHighResolutionCaptureEnabled = true
-                print("✅ Cattura ad alta risoluzione abilitata")
-            }
-            
             if captureSession.canAddOutput(photoOutput) {
                 captureSession.addOutput(photoOutput)
+                
+                // NUOVO: Abilita la cattura ad alta risoluzione DOPO aver aggiunto l'output
+                if #available(iOS 16.0, *) {
+                    // iOS 16+: Usa maxPhotoDimensions per la massima risoluzione
+                    let maxDimensions = backCamera.activeFormat.supportedMaxPhotoDimensions.max { $0.width * $0.height < $1.width * $1.height }
+                    if let maxDimensions = maxDimensions {
+                        photoOutput.maxPhotoDimensions = maxDimensions
+                        print("✅ Dimensioni foto massime impostate: \(maxDimensions.width)x\(maxDimensions.height)")
+                    }
+                } else {
+                    // iOS 15 e precedenti: Usa il metodo deprecato
+                    if photoOutput.isHighResolutionCaptureEnabled {
+                        photoOutput.isHighResolutionCaptureEnabled = true
+                        print("✅ Cattura ad alta risoluzione abilitata")
+                    }
+                }
             }
             
             // Calcola frame 4:3 con "letterbox" laterale (bordi neri)

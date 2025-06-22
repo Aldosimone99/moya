@@ -10,6 +10,8 @@ struct FiltersBarView: View {
     var onIntensityChanged: ((CGFloat) -> Void)?
     var onCloseSlider: (() -> Void)?
     var onCloseFilters: (() -> Void)?
+    
+    @State private var internalSelectedIndex: Int = 0
 
     var body: some View {
         VStack(spacing: 12) {
@@ -19,55 +21,20 @@ struct FiltersBarView: View {
             // CORRETTO: Barra intensità sempre visibile quando c'è un filtro selezionato
             if selectedIndex > 0 {
                 VStack(spacing: 8) {
-                    // CORRETTO: Calcola il nome del filtro correttamente
-                    let filterIndex = selectedIndex - 1 // Converti da UI index (1-based) a array index (0-based)
-                    let filterName = (filterIndex >= 0 && filterIndex < filters.count) ? filters[filterIndex] : ""
-                    
-                    // Nome del filtro selezionato
-                    Text(friendlyFilterName(for: filterName))
-                        .font(.caption)
-                        .foregroundColor(.white.opacity(0.8))
-                    
                     // Barra slider per intensità
                     VStack {
-                        GeometryReader { geometry in
-                            ZStack(alignment: .leading) {
-                                // Background track
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Color.white.opacity(0.3))
-                                    .frame(height: 8)
-                                
-                                // Progress track
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Color(MOYAColors.uiElements))
-                                    .frame(width: geometry.size.width * filterIntensity, height: 8)
-                                
-                                // Cursore
-                                Circle()
-                                    .fill(Color.white)
-                                    .frame(width: 16, height: 16)
-                                    .overlay(
-                                        Circle()
-                                            .stroke(Color.black.opacity(0.2), lineWidth: 1)
-                                    )
-                                    .shadow(color: Color.black.opacity(0.3), radius: 2, x: 0, y: 1)
-                                    .offset(x: geometry.size.width * filterIntensity - 8)
-                            }
-                            .contentShape(Rectangle())
-                            .gesture(
-                                DragGesture(minimumDistance: 0)
-                                    .onChanged { value in
-                                        let newValue = max(0, min(1, value.location.x / geometry.size.width))
-                                        filterIntensity = newValue
-                                        onIntensityChanged?(newValue)
-                                    }
-                            )
-                            .onTapGesture { location in
-                                let newValue = max(0, min(1, location.x / geometry.size.width))
+                        Slider(value: Binding(
+                            get: { filterIntensity },
+                            set: { newValue in
                                 filterIntensity = newValue
                                 onIntensityChanged?(newValue)
+                                
+                                // Feedback haptico ridotto
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .rigid)
+                                impactFeedback.impactOccurred()
                             }
-                        }
+                        ), in: 0...1)
+                        .accentColor(Color(MOYAColors.uiElements))
                         .frame(height: 16)
                     }
                     .padding(.horizontal, 20)
@@ -114,6 +81,8 @@ struct FiltersBarView: View {
         .background(Color.black)
         .onAppear {
             print("🔍 DEBUG FiltersBarView onAppear: selectedIndex = \(selectedIndex), filters.count = \(filters.count)")
+            print("🔍 DEBUG FiltersBarView filtri: \(filters)")
+            print("🔍 DEBUG FiltersBarView thumbnails: \(filterThumbnailNames)")
         }
         .onChange(of: selectedIndex) { newValue in
             print("🔍 DEBUG FiltersBarView onChange: selectedIndex = \(newValue)")
@@ -139,6 +108,7 @@ struct FiltersBarView: View {
                 // Bottone per rimuovere filtro
                 Button(action: {
                     selectedIndex = 0
+                    internalSelectedIndex = 0  // Aggiorna anche lo stato interno
                     filterIntensity = 1.0
                     onFilterSelected?(0)
                 }) {
@@ -159,33 +129,38 @@ struct FiltersBarView: View {
                 ForEach(Array(filters.enumerated()), id: \.offset) { index, name in
                     Button(action: {
                         let uiIndex = index + 1            // 1-based index
+                        print("🟡 DEBUG Button action: index=\(index), uiIndex=\(uiIndex), selectedIndex prima=\(selectedIndex)")
+                        
                         selectedIndex = uiIndex
+                        internalSelectedIndex = uiIndex  // Aggiorna anche lo stato interno
+                        print("🟡 DEBUG Button action: selectedIndex dopo=\(selectedIndex), internalSelectedIndex=\(internalSelectedIndex)")
+                        
                         onFilterSelected?(uiIndex)
                     }) {
-                        ZStack(alignment: .bottom) {
+                        VStack(spacing: 0) {
                             Image(filterThumbnailNames[index])
                                 .resizable()
                                 .scaledToFit()
                                 .frame(width: 95, height: 75)
                                 .cornerRadius(8)
                                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
-
-                            if selectedIndex == index + 1 {
-                                Circle()
-                                    .fill(Color.yellow)
-                                    .frame(width: 12, height: 12)
-                                    .shadow(color: .black.opacity(0.4), radius: 1, x: 0, y: 1)
-                                    .offset(y: 10)
-                                    .zIndex(1)
-                            }
+                            
+                            // Pallino giallo per indicare selezione
+                            Circle()
+                                .fill(internalSelectedIndex == index + 1 ? Color.yellow : Color.clear)
+                                .frame(width: 12, height: 12)
+                                .padding(.top, 8)
+                                .onAppear {
+                                    print("🔴 DEBUG Pallino filtro \(index): internalSelectedIndex=\(internalSelectedIndex), dovrebbe essere giallo? \(internalSelectedIndex == index + 1)")
+                                }
                         }
-                        .frame(width:105, height:120)    // lascia spazio per il cerchio
+                        .frame(width: 105, height: 120)
                     }
                 }
             }
             .padding(.horizontal, 16)
         }
-        .frame(height: 135)
+        .frame(height: 150)
         .background(Color.black)
     }
     
