@@ -112,10 +112,6 @@ class KodakEktarFilter {
     
     // Apply the Kodak Ektar filter to an image
     func applyKodakEktar(to image: UIImage) -> UIImage? {
-        print("🎞️ DEBUG: Inizio applicazione filtro Kodak Ektar")
-        print("🔍 DEBUG: Dimensioni immagine input: \(image.size)")
-        print("🔍 DEBUG: CUBE file disponibile: \(isCUBEFileAvailable)")
-        
         guard let ciImage = CIImage(image: image) else {
             print("❌ Cannot apply Kodak Ektar filter, invalid input image")
             return nil
@@ -130,12 +126,10 @@ class KodakEktarFilter {
         
         // CORREZIONE: Non ridimensionare automaticamente - mantieni qualità originale
         let processImage = ciImage
-        let dimensionsToTry = [64, 32, 16, 8] // CORRETTO: Prova prima la dimensione corretta
+        let dimensionsToTry = [16, 8, 32]
         
         for dimension in dimensionsToTry {
-            print("🔄 Tentativo con dimensione CUBE: \(dimension)")
             if let result = applyEktarWithDimension(dimension, to: processImage, originalImage: image, originalSize: image.size) {
-                print("✅ Successo con dimensione \(dimension)")
                 return result
             }
         }
@@ -158,10 +152,8 @@ class KodakEktarFilter {
         }
         
         print("🔄 Trying Kodak Ektar filter with cube dimension: \(dimension)...")
-        print("🔍 DEBUG: Cube data size: \(cubeData.count) bytes")
         
         guard let filter = CIFilter(name: "CIColorCube") else { 
-            print("❌ Impossibile creare filtro CIColorCube")
             return nil
         }
         
@@ -174,24 +166,18 @@ class KodakEktarFilter {
             return nil
         }
         
-        print("✅ Filtro CIColorCube ha prodotto output con dimensione \(dimension)")
-        
         if isImageAllWhiteOrBlack(outputCIImage) {
             print("⚠️ Output appears to be all white/black with dimension \(dimension), trying next dimension...")
             return nil
         }
         
         let adjustedImage = adjustEktarColors(outputCIImage)
-        print("✅ Colori Ektar regolati")
         
         // CORREZIONE: Non ridimensionare - usa le dimensioni originali
         let finalCIImage = adjustedImage
-        let grainedCIImage = applyGrainToCIImage(finalCIImage, amount: 8) // RIDOTTO: da 15 a 8 per ridurre aloni
-        print("✅ Grana applicata")
+        let grainedCIImage = applyGrainToCIImage(finalCIImage, amount: 15)
         
-        let result = renderFinalImage(from: grainedCIImage, with: originalImage)
-        print("✅ Immagine finale renderizzata: \(result != nil ? "successo" : "fallita")")
-        return result
+        return renderFinalImage(from: grainedCIImage, with: originalImage)
     }
     
     // Funzione helper per regolare i colori (ispirata a Portra)
@@ -280,68 +266,71 @@ class KodakEktarFilter {
         return renderFinalImage(from: processedImage, with: originalImage)
     }
     
-    // Nuova funzione per applicare la grana (ridotta per evitare aloni)
+    // Nuova funzione per applicare la grana (copiata da FujiVelviaFilter)
     private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
         // SICUREZZA: Usa autoreleasepool e protezioni contro crash
         return autoreleasepool { () -> CIImage in
             // CORREZIONE: Mantieni l'extent originale
             let originalExtent = image.extent
             
-            // SICUREZZA: Riduci drasticamente l'amount per evitare aloni
-            let safeAmount = max(0, min(amount * 0.3, 15)) // Ridotto da amount a amount * 0.3 e max a 15
+            // SICUREZZA: Verifica che amount sia in un range sicuro
+            let safeAmount = max(0, min(amount, 50)) // Limita a 50 per sicurezza
             
             guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: originalExtent) else {
                 return image
             }
             
-            let noiseScale: CGFloat = 0.8 // Ridotto da 1.2 a 0.8 per grana più fine
+            let noiseScale: CGFloat = 1.2
             let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
             
             // CORREZIONE: Assicurati che il rumore sia croppato all'extent originale
             let croppedNoise = scaledNoise.cropped(to: originalExtent)
             
-            // Converti il rumore in scala di grigi con contrasto ridotto
+            // Converti il rumore in scala di grigi
             guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
                 return image
             }
             grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
             grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-            grayNoiseFilter.setValue(1.2, forKey: kCIInputContrastKey) // Ridotto da 2.0 a 1.2
-            grayNoiseFilter.setValue(-0.1, forKey: kCIInputBrightnessKey) // Leggero scurimento
+            grayNoiseFilter.setValue(2.0, forKey: kCIInputContrastKey)
+            grayNoiseFilter.setValue(0.0, forKey: kCIInputBrightnessKey)
             
             guard let grayNoise = grayNoiseFilter.outputImage else {
                 return image
             }
             
-            // Usa un valore molto ridotto per il grainAmount
-            let grainAmount = max(0.0, min(0.15, CGFloat(safeAmount) / 50.0)) // Ridotto il max da 1.0 a 0.15
+            // Usa direttamente il valore di amount per il grainAmount
+            let grainAmount = max(0.0, min(1.0, CGFloat(safeAmount) / 50.0))
             
-            // Usa Overlay invece di MultiplyBlendMode per un effetto più naturale
-            guard let blendFilter = CIFilter(name: "CIOverlayBlendMode") else {
+            // Applica filtro alfa
+            guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
                 return image
             }
             
-            blendFilter.setValue(image, forKey: kCIInputImageKey)
-            blendFilter.setValue(grayNoise, forKey: kCIInputBackgroundImageKey)
+            alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
+            alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
+            alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
+            alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
+            alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
+            
+            guard let alphaGrain = alphaFilter.outputImage else {
+                return image
+            }
+            
+            // Usa Multiply per fondere la grana con l'immagine originale
+            guard let blendFilter = CIFilter(name: "CIMultiplyBlendMode") else {
+                return image
+            }
+            
+            blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
+            blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
             
             guard let blendedImage = blendFilter.outputImage else {
                 return image
             }
             
-            // Applica un leggero blur per ammorbidire la grana e ridurre gli aloni
-            guard let blurFilter = CIFilter(name: "CIGaussianBlur") else {
-                return blendedImage.extent != originalExtent ? blendedImage.cropped(to: originalExtent) : blendedImage
-            }
-            
-            blurFilter.setValue(blendedImage, forKey: kCIInputImageKey)
-            blurFilter.setValue(0.3, forKey: kCIInputRadiusKey) // Blur molto leggero
-            
-            guard let softBlendedImage = blurFilter.outputImage else {
-                return blendedImage.extent != originalExtent ? blendedImage.cropped(to: originalExtent) : blendedImage
-            }
-            
             // CORREZIONE: Assicurati che il risultato finale mantenga l'extent originale
-            return softBlendedImage.extent != originalExtent ? softBlendedImage.cropped(to: originalExtent) : softBlendedImage
+            return blendedImage.extent != originalExtent ? blendedImage.cropped(to: originalExtent) : blendedImage
         }
     }
 
