@@ -1,0 +1,293 @@
+import SwiftUI
+
+struct PhotoEditToolsView: View {
+    @Binding var brightness: CGFloat
+    @Binding var contrast: CGFloat
+    @Binding var saturation: CGFloat
+    @Binding var exposure: CGFloat
+    
+    var onBrightnessChanged: ((CGFloat) -> Void)?
+    var onContrastChanged: ((CGFloat) -> Void)?
+    var onSaturationChanged: ((CGFloat) -> Void)?
+    var onExposureChanged: ((CGFloat) -> Void)?
+    
+    @State private var selectedTool: Tool = .brightness
+    @State private var showSlider: Bool = false
+    @State private var debounceTimer: Timer?
+    @State private var lastTapTime: Date = Date()
+    @State private var adjustmentsEnabled: Bool = true
+    @State private var isEditingSlider: Bool = false
+    
+    enum Tool: String, CaseIterable {
+        case brightness = "Luminosità"
+        case contrast = "Contrasto"
+        case saturation = "Saturazione"
+        case exposure = "Esposizione"
+        
+        var icon: String {
+            switch self {
+            case .brightness: return "sun.max"
+            case .contrast: return "circle.lefthalf.filled"
+            case .saturation: return "paintbrush"
+            case .exposure: return "camera.aperture"
+            }
+        }
+    }
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            if showSlider {
+                VStack(spacing: 0) {
+                    HStack {
+                        // Bottone per salvare le modifiche
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                showSlider = false
+                            }
+                        }) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 24))
+                                .foregroundColor(.white)
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color.black.opacity(0.6))
+                                        .overlay(
+                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                        )
+                                )
+                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                        }
+                        .padding(.leading, 16)
+                        
+                        Spacer()
+                        
+                        // Nome dello strumento centrato
+                        Text(selectedTool.rawValue)
+                            .font(.headline)
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                        
+                        Spacer()
+                        
+                        // Bottone reset per rimuovere modifiche
+                        Button(action: {
+                            resetCurrentTool()
+                        }) {
+                            Image(systemName: "arrow.counterclockwise.circle.fill")
+                                .font(.system(size: 20))
+                                .foregroundColor(.white)
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color.black.opacity(0.6))
+                                        .overlay(
+                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                        )
+                                )
+                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                        }
+                        .padding(.trailing, 16)
+                    }
+                    .padding(.top, 20)
+                    
+                    Spacer(minLength: 10)
+                    
+                    // Slider per lo strumento selezionato
+                    VStack {
+                        Slider(value: Binding(
+                            get: { normalizedValue },
+                            set: { newValue in
+                                isEditingSlider = true
+                                updateSelectedTool(with: denormalizeValue(newValue))
+                            }
+                        ), in: 0...1)
+                        .accentColor(Color("FlashButtonColor"))
+                        .frame(height: 16)
+                    }
+                    .padding(.horizontal, 30)
+                    .padding(.vertical, 12)
+                    .background(
+                        Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.8))
+                    )
+                    .cornerRadius(15)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 15)
+                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                    .padding(.horizontal, 16)
+                    
+                    Spacer()
+                }
+                .frame(height: 130)
+                .offset(y: -10)
+                .transition(.opacity)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(Tool.allCases, id: \.self) { tool in
+                            Button(action: {
+                                handleToolTap(tool: tool)
+                            }) {
+                                VStack(spacing: 4) {
+                                    Image(systemName: tool.icon)
+                                        .font(.system(size: 18))
+                                        .foregroundColor(isToolModified(tool) && adjustmentsEnabled ? .white : 
+                                                       isToolModified(tool) && !adjustmentsEnabled ? Color.gray : .white)
+                                        .frame(width: 70, height: 70)
+                                        .background(
+                                            Circle()
+                                                .fill(selectedTool == tool ? Color.yellow.opacity(0.3) : 
+                                                     isToolModified(tool) && !adjustmentsEnabled ? Color.red.opacity(0.3) :
+                                                     Color.black.opacity(0.6))
+                                                .overlay(
+                                                    Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                                )
+                                        )
+                                        .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                                    
+                                    Text(tool.rawValue)
+                                        .font(.caption)
+                                        .foregroundColor(.white)
+                                }
+                            }
+                            .frame(width: 105, height: 95)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .frame(height: 100)
+                .transition(.opacity)
+            }
+        }
+        .background(Color.black)
+    }
+    
+    private func handleToolTap(tool: Tool) {
+        let currentTime = Date()
+        let timeSinceLastTap = currentTime.timeIntervalSince(lastTapTime)
+        
+        if selectedTool == tool && timeSinceLastTap < 0.5 {
+            // Doppio tap - attiva/disattiva le regolazioni
+            adjustmentsEnabled.toggle()
+            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+            impactFeedback.impactOccurred()
+        } else {
+            // Singolo tap - seleziona strumento e mostra slider
+            selectedTool = tool
+            isEditingSlider = false // Reset stato editing quando si cambia strumento
+            withAnimation(.easeInOut(duration: 0.3)) {
+                showSlider = true
+            }
+        }
+        
+        lastTapTime = currentTime
+    }
+    
+    // Computed property per verificare se ci sono modifiche
+    private var hasModifications: Bool {
+        return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0
+    }
+    
+    // Computed property per verificare se uno strumento è stato modificato
+    private func isToolModified(_ tool: Tool) -> Bool {
+        switch tool {
+        case .brightness: return brightness != 0.0
+        case .contrast: return contrast != 1.0
+        case .saturation: return saturation != 1.0
+        case .exposure: return exposure != 0.0
+        }
+    }
+    
+    private var currentValue: CGFloat {
+        switch selectedTool {
+        case .brightness: return brightness
+        case .contrast: return contrast
+        case .saturation: return saturation
+        case .exposure: return exposure
+        }
+    }
+    
+    private var normalizedValue: CGFloat {
+        // Normalizza i valori per il range 0-1 dello slider con range più sottili stile VSCO
+        switch selectedTool {
+        case .brightness: return (brightness + 0.3) / 0.6 // da -0.3,0.3 a 0,1
+        case .contrast: return (contrast - 0.7) / 0.6 // da 0.7-1.3 a 0,1
+        case .saturation: return (saturation - 0.7) / 0.6 // da 0.7-1.3 a 0,1
+        case .exposure: return (exposure + 0.5) / 1.0 // da -0.5,0.5 a 0,1
+        }
+    }
+    
+    private func denormalizeValue(_ normalized: CGFloat) -> CGFloat {
+        // Converte dal range 0-1 dello slider ai valori reali con range più sottili stile VSCO
+        switch selectedTool {
+        case .brightness: return (normalized * 0.6) - 0.3 // da 0,1 a -0.3,0.3
+        case .contrast: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
+        case .saturation: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
+        case .exposure: return (normalized * 1.0) - 0.5 // da 0,1 a -0.5,0.5
+        }
+    }
+    
+    private func updateSelectedTool(with value: CGFloat) {
+        // Aggiorna immediatamente i binding per feedback visivo istantaneo
+        switch selectedTool {
+        case .brightness:
+            brightness = value
+            onBrightnessChanged?(value)
+        case .contrast:
+            contrast = value
+            onContrastChanged?(value)
+        case .saturation:
+            saturation = value
+            onSaturationChanged?(value)
+        case .exposure:
+            exposure = value
+            onExposureChanged?(value)
+        }
+    }
+    
+    private func resetCurrentTool() {
+        // Reset del valore corrente ai valori di default
+        switch selectedTool {
+        case .brightness:
+            brightness = 0.0
+            onBrightnessChanged?(0.0)
+        case .contrast:
+            contrast = 1.0
+            onContrastChanged?(1.0)
+        case .saturation:
+            saturation = 1.0
+            onSaturationChanged?(1.0)
+        case .exposure:
+            exposure = 0.0
+            onExposureChanged?(0.0)
+        }
+    }
+}
+
+struct PhotoEditToolsView_Previews: PreviewProvider {
+    static var previews: some View {
+        StatefulPreviewWrapper((CGFloat(0), CGFloat(1), CGFloat(1), CGFloat(0))) { binding in
+            PhotoEditToolsView(
+                brightness: Binding(
+                    get: { binding.wrappedValue.0 },
+                    set: { binding.wrappedValue.0 = $0 }
+                ),
+                contrast: Binding(
+                    get: { binding.wrappedValue.1 },
+                    set: { binding.wrappedValue.1 = $0 }
+                ),
+                saturation: Binding(
+                    get: { binding.wrappedValue.2 },
+                    set: { binding.wrappedValue.2 = $0 }
+                ),
+                exposure: Binding(
+                    get: { binding.wrappedValue.3 },
+                    set: { binding.wrappedValue.3 = $0 }
+                )
+            )
+        }
+        .previewLayout(.sizeThatFits)
+    }
+}

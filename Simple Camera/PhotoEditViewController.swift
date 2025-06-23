@@ -26,6 +26,7 @@ class PhotoEditViewController: UIViewController {
     // SOSTITUISCO: Rimuovo filtersBarController e uso solo FiltersBarManager
     // private var filtersBarController: UIHostingController<FiltersBarView>?
     private var filtersBarHostingController: UIHostingController<AnyView>?
+    private var toolsBarHostingController: UIHostingController<AnyView>?
     
     // Rimuovo tutte le proprietà relative al ritaglio
     
@@ -103,6 +104,15 @@ class PhotoEditViewController: UIViewController {
 
     // Aggiungi proprietà per l'intensità del filtro
     private var filterIntensity: CGFloat = 1.0
+
+    // Aggiungi proprietà per gli strumenti di editing
+    private var brightness: CGFloat = 0.0
+    private var contrast: CGFloat = 1.0
+    private var saturation: CGFloat = 1.0
+    private var exposure: CGFloat = 0.0
+    
+    // Context condiviso per migliorare le performance
+    private let ciContext = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
 
     // MARK: - Initialization
 
@@ -804,6 +814,7 @@ private func shareImage() {
     private func updateUIForCurrentMode() {
         // Nascondi tutti i controlli specifici
         filtersBarHostingController?.view.isHidden = true
+        toolsBarHostingController?.view.isHidden = true
         hideFiltersLoadingIndicator()
         
         // Update the appearance of mode buttons con stile MOYA
@@ -836,7 +847,12 @@ private func shareImage() {
             // NON creare più automaticamente la barra se non esiste
             print("✅ Modalità filtri attiva - barra visibile solo se già esistente")
         case .tools:
-            break
+            // Crea e mostra la barra strumenti se non esiste
+            if toolsBarHostingController == nil {
+                setupToolsBar()
+            }
+            toolsBarHostingController?.view.isHidden = false
+            print("✅ Modalità strumenti attiva")
         }
     }
     
@@ -888,6 +904,79 @@ private func shareImage() {
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110), // ABBASSATO: da -110 a -90
+            hostingController.view.heightAnchor.constraint(equalToConstant: 60)
+        ])
+    }
+
+    // NUOVO: Setup barra strumenti di editing con PhotoEditToolsView
+    private func setupToolsBar() {
+        let toolsBar = PhotoEditToolsView(
+            brightness: Binding(
+                get: { self.brightness },
+                set: { [weak self] value in
+                    guard let self = self else { return }
+                    self.brightness = value
+                    self.applyAdjustments()
+                }
+            ),
+            contrast: Binding(
+                get: { self.contrast },
+                set: { [weak self] value in
+                    guard let self = self else { return }
+                    self.contrast = value
+                    self.applyAdjustments()
+                }
+            ),
+            saturation: Binding(
+                get: { self.saturation },
+                set: { [weak self] value in
+                    guard let self = self else { return }
+                    self.saturation = value
+                    self.applyAdjustments()
+                }
+            ),
+            exposure: Binding(
+                get: { self.exposure },
+                set: { [weak self] value in
+                    guard let self = self else { return }
+                    self.exposure = value
+                    self.applyAdjustments()
+                }
+            ),
+            onBrightnessChanged: { [weak self] value in
+                guard let self = self else { return }
+                self.brightness = value
+                self.applyAdjustments()
+            },
+            onContrastChanged: { [weak self] value in
+                guard let self = self else { return }
+                self.contrast = value
+                self.applyAdjustments()
+            },
+            onSaturationChanged: { [weak self] value in
+                guard let self = self else { return }
+                self.saturation = value
+                self.applyAdjustments()
+            },
+            onExposureChanged: { [weak self] value in
+                guard let self = self else { return }
+                self.exposure = value
+                self.applyAdjustments()
+            }
+        )
+        
+        let hostingController = UIHostingController(rootView: AnyView(toolsBar))
+        self.toolsBarHostingController = hostingController
+        
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+        
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110),
             hostingController.view.heightAnchor.constraint(equalToConstant: 60)
         ])
     }
@@ -1126,6 +1215,63 @@ private func shareImage() {
 
         return UIImage(cgImage: cgImage, scale: original.scale, orientation: original.imageOrientation)
     }
+
+    // NUOVO: Metodo per applicare le regolazioni degli strumenti con debouncing
+    private func applyAdjustments() {
+        // Cancella il timer precedente
+        adjustmentTimer?.invalidate()
+        
+        // Imposta un nuovo timer con debouncing molto breve
+        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+            self.performAdjustments()
+        }
+    }
+    
+    private func performAdjustments() {
+        // Usa l'immagine filtrata come base se disponibile, altrimenti l'originale
+        let baseImage = self.filteredImage ?? self.originalImage
+        
+        guard let ciImage = CIImage(image: baseImage) else {
+            print("❌ Impossibile creare CIImage per le regolazioni")
+            return
+        }
+        
+        var adjustedImage = ciImage
+        
+        // Crea un filtro combinato per migliori performance
+        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
+            let colorControlsFilter = CIFilter(name: "CIColorControls")
+            colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+            colorControlsFilter?.setValue(brightness, forKey: kCIInputBrightnessKey)
+            colorControlsFilter?.setValue(contrast, forKey: kCIInputContrastKey)
+            colorControlsFilter?.setValue(saturation, forKey: kCIInputSaturationKey)
+            if let output = colorControlsFilter?.outputImage {
+                adjustedImage = output
+            }
+        }
+        
+        if exposure != 0.0 {
+            let exposureFilter = CIFilter(name: "CIExposureAdjust")
+            exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+            exposureFilter?.setValue(exposure, forKey: kCIInputEVKey)
+            if let output = exposureFilter?.outputImage {
+                adjustedImage = output
+            }
+        }
+        
+        // Elabora in background con priorità alta
+        DispatchQueue.global(qos: .userInteractive).async {
+            if let cgImage = self.ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
+                let finalImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
+                
+                DispatchQueue.main.async {
+                    self.currentImage = finalImage
+                    self.imageView.image = finalImage
+                }
+            }
+        }
+    }
 }
 
 // MARK: - UIScrollViewDelegate
@@ -1209,5 +1355,13 @@ extension UIImage {
         
         draw(in: CGRect(origin: .zero, size: size))
         return UIGraphicsGetImageFromCurrentImageContext()
+    }
+}
+
+extension CGRect {
+    func scaled(to size: CGSize) -> CGRect {
+        let aspectRatio = min(size.width / width, size.height / height)
+        let scaledSize = CGSize(width: width * aspectRatio, height: height * aspectRatio)
+        return CGRect(origin: .zero, size: scaledSize)
     }
 }
