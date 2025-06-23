@@ -1,6 +1,7 @@
 import UIKit
 import SwiftUI
 import Photos
+import PhotosUI
 
 // Colori della palette MOYA spostati a livello globale per l'accesso da tutte le strutture
 struct MOYAColors {
@@ -158,7 +159,7 @@ fileprivate struct TabBarView: View {
     }
 }
 
-class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UICollectionViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, CameraViewControllerDelegate {
+class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UICollectionViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, CameraViewControllerDelegate, PHPickerViewControllerDelegate {
     
     private var selectedTab = 1 // Impostiamo il tab iniziale su Home (ora indice 1)
     private var customTabBarController: UIHostingController<TabBarView>?
@@ -170,6 +171,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Aggiunta proprietà per la collezione di foto e le immagini selezionate
     private var collectionView: UICollectionView!
+    
+    // Nuova proprietà per la vista delle frecce quando non ci sono immagini
+    private var emptyStateView: UIView?
     
     // Add missing properties for filters
     private var selectedFilterIndex = 0
@@ -258,7 +262,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         setupUI()
         setupTabBar()
         setupCollectionView()
-        setupLongPressGesture() // Aggiungiamo il riconoscitore di pressione lunga
+        
+        // Aggiorna la visibilità delle viste in base al numero di immagini
+        updateEmptyStateVisibility()
         
         // Avvia il precaricamento dei filtri in background
         preloadFiltersInBackground()
@@ -349,189 +355,178 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             collectionView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110) // Aumentato da -100 a -110
         ])
+        
+        // Configura la vista per quando non ci sono immagini
+        setupEmptyStateView()
     }
     
-    // Nuovo metodo per configurare il gestore della pressione prolungata
-    private func setupLongPressGesture() {
-        let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress))
-        longPressGesture.minimumPressDuration = 0.5 // Mezzo secondo di pressione
-        longPressGesture.delaysTouchesBegan = false // Cambiato da true a false
-        longPressGesture.delaysTouchesEnded = true  // Aggiungiamo questa proprietà
-        longPressGesture.cancelsTouchesInView = false // Non cancelliamo altri tocchi
-        collectionView.addGestureRecognizer(longPressGesture)
-    }
-    
-    // Gestore per la pressione prolungata
-    @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
-        let point = gesture.location(in: collectionView)
+    // Nuovo metodo per configurare la vista vuota con le frecce
+    private func setupEmptyStateView() {
+        emptyStateView = UIView()
+        emptyStateView?.translatesAutoresizingMaskIntoConstraints = false
+        emptyStateView?.backgroundColor = .clear
+        view.addSubview(emptyStateView!)
         
-        switch gesture.state {
-        case .began:
-            // Solo quando inizia la pressione, verifichiamo se c'è un'immagine e la mostriamo
-            if let indexPath = collectionView.indexPathForItem(at: point),
-               let image = selectedImages[indexPath.item].image {
-                // Quando inizia la pressione, mostra l'anteprima ingrandita con l'indice
-                showLargePreview(for: image, at: indexPath)
-                
-                // Fornisci feedback tattile
-                let generator = UIImpactFeedbackGenerator(style: .medium)
-                generator.impactOccurred()
-            }
-            
-        case .ended, .cancelled, .failed:
-            // Quando la pressione termina, rimuovi l'anteprima
-            hideLargePreview()
-            
-        case .changed:
-            // Se il dito si è spostato, non facciamo nulla per evitare conflitti con lo scroll
-            break
-            
-        default:
-            break
-        }
-    }
-    
-    // Mostra l'anteprima ingrandita
-    private func showLargePreview(for image: UIImage, at indexPath: IndexPath) {
-        // Crea lo sfondo semi-trasparente
-        let background = UIView(frame: view.bounds)
-        background.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        view.addSubview(background)
+        // Container principale per il contenuto
+        let containerView = UIView()
+        containerView.translatesAutoresizingMaskIntoConstraints = false
+        containerView.backgroundColor = .clear
+        containerView.layer.cornerRadius = 20
+        emptyStateView?.addSubview(containerView)
         
-        // Aggiungi un tap gesture per chiudere l'anteprima
-        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissPreview))
-        background.addGestureRecognizer(tapGesture)
+        // Titolo principale
+        let titleLabel = UILabel()
+        titleLabel.text = "Inizia a catturare i tuoi ricordi"
         
-        // Crea la vista immagine ingrandita
-        let imageView = UIImageView(image: image)
-        imageView.contentMode = .scaleAspectFit
-        imageView.clipsToBounds = true
-        imageView.layer.cornerRadius = 12
-        imageView.isUserInteractionEnabled = false
-        
-        // Calcola le dimensioni ottimali mantenendo l'aspect ratio
-        let screenWidth = view.bounds.width * 0.85
-        let screenHeight = view.bounds.height * 0.75
-        let imageRatio = image.size.width / image.size.height
-        let screenRatio = screenWidth / screenHeight
-        
-        var imageSize: CGSize
-        if imageRatio > screenRatio {
-            imageSize = CGSize(width: screenWidth, height: screenWidth / imageRatio)
+        // Applica il font Playfair Display per uno stile MOYA elegante
+        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 28) {
+            titleLabel.font = playfairFont
+        } else if let playfairFont = UIFont(name: "Playfair Display-Bold", size: 28) {
+            titleLabel.font = playfairFont
         } else {
-            imageSize = CGSize(width: screenHeight * imageRatio, height: screenHeight)
+            // Fallback su un font serif elegante
+            titleLabel.font = UIFont(descriptor: UIFontDescriptor.preferredFontDescriptor(withTextStyle: .title1).withSymbolicTraits(.traitBold)!, size: 28)
         }
         
-        imageView.frame = CGRect(
-            x: (view.bounds.width - imageSize.width) / 2,
-            y: (view.bounds.height - imageSize.height) / 3,
-            width: imageSize.width,
-            height: imageSize.height
+        titleLabel.textColor = MOYAColors.uiElements
+        titleLabel.textAlignment = .center
+        titleLabel.numberOfLines = 0
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        containerView.addSubview(titleLabel)
+        
+        // Sottotitolo
+        let subtitleLabel = UILabel()
+        subtitleLabel.text = "Scatta una nuova foto o importane una dalla galleria"
+        subtitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        subtitleLabel.textColor = MOYAColors.uiElements.withAlphaComponent(0.7)
+        subtitleLabel.textAlignment = .center
+        subtitleLabel.numberOfLines = 0
+        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        containerView.addSubview(subtitleLabel)
+        
+        // Freccia verso la fotocamera (sinistra)
+        let cameraArrow = createArrowView(
+            direction: .downToLeft,
+            text: "Scatta una foto"
         )
+        emptyStateView?.addSubview(cameraArrow)
         
-        // Aggiungi l'animazione di scala
-        imageView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
-        background.addSubview(imageView)
+        // Freccia verso la galleria (destra)
+        let galleryArrow = createArrowView(
+            direction: .downToRight,
+            text: "Importa dalla\ngalleria"
+        )
+        emptyStateView?.addSubview(galleryArrow)
         
-        // Rimosso: creazione e visualizzazione dei metadati sopra l'immagine
-        // let metadataView = createMetadataView(for: indexPath.item)
-        // metadataView.alpha = 0
-        // background.addSubview(metadataView)
-        // metadataView.frame = CGRect(
-        //     x: (view.bounds.width - screenWidth) / 2,
-        //     y: imageView.frame.maxY + 20,
-        //     width: screenWidth,
-        //     height: 150
-        // )
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            // Empty state view
+            emptyStateView!.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80),
+            emptyStateView!.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            emptyStateView!.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            emptyStateView!.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110),
+            
+            // Container view
+            containerView.centerXAnchor.constraint(equalTo: emptyStateView!.centerXAnchor),
+            containerView.centerYAnchor.constraint(equalTo: emptyStateView!.centerYAnchor, constant: -50),
+            containerView.leadingAnchor.constraint(equalTo: emptyStateView!.leadingAnchor, constant: 20),
+            containerView.trailingAnchor.constraint(equalTo: emptyStateView!.trailingAnchor, constant: -20),
+            
+            // Title
+            titleLabel.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 30),
+            titleLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -20),
+            
+            // Subtitle
+            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 10),
+            subtitleLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 20),
+            subtitleLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -20),
+            subtitleLabel.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -30),
+            
+            // Camera arrow (punta al pulsante camera nella tab bar)
+            cameraArrow.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120),
+            cameraArrow.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: -85),
+            cameraArrow.widthAnchor.constraint(equalToConstant: 120),
+            cameraArrow.heightAnchor.constraint(equalToConstant: 108), // Aumentato da 80 a 108
+            
+            // Gallery arrow (punta al pulsante galleria nella tab bar)
+            galleryArrow.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120),
+            galleryArrow.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: 85),
+            galleryArrow.widthAnchor.constraint(equalToConstant: 120),
+            galleryArrow.heightAnchor.constraint(equalToConstant: 108) // Aumentato da 80 a 108
+        ])
         
-        // Salva i riferimenti per l'aggiornamento/rimozione
-        previewImageView = imageView
-        previewBackground = background
-        
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut], animations: {
-            imageView.transform = .identity
-            // Rimosso: animazione metadati
-            // metadataView.alpha = 1
-        })
+        // Inizialmente nascosta
+        emptyStateView?.isHidden = true
     }
     
-    // Crea una vista per mostrare i metadati dell'immagine
-    private func createMetadataView(for index: Int) -> UIView {
-        // Contenitore principale
+    // Enum per le direzioni delle frecce
+    private enum ArrowDirection {
+        case downToLeft, downToRight
+    }
+    
+    // Metodo per creare una vista freccia con testo
+    private func createArrowView(direction: ArrowDirection, text: String) -> UIView {
         let container = UIView()
-        container.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        container.layer.cornerRadius = 12
+        container.translatesAutoresizingMaskIntoConstraints = false
         
-        // Recupera i metadati salvati per questa immagine
-        let imageItem = selectedImages[index]
-        let imageIdentifier = imageItem.imagePath.replacingOccurrences(of: ".jpg", with: "")
+        // Testo sopra la freccia
+        let label = UILabel()
+        label.text = text
+        label.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        label.textColor = MOYAColors.uiElements
+        label.textAlignment = .center
+        label.numberOfLines = 2
+        label.lineBreakMode = .byWordWrapping
+        label.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(label)
         
-        // Interroga UserDefaults per i metadati
-        let defaults = UserDefaults.standard
-        let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
+        // Container circolare per la freccia
+        let arrowContainer = UIView()
+        arrowContainer.translatesAutoresizingMaskIntoConstraints = false
+        arrowContainer.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.4)
+        arrowContainer.layer.cornerRadius = 30
+        arrowContainer.layer.shadowColor = MOYAColors.uiElements.cgColor
+        arrowContainer.layer.shadowOffset = CGSize(width: 0, height: 2)
+        arrowContainer.layer.shadowRadius = 4
+        arrowContainer.layer.shadowOpacity = 0.2
+        container.addSubview(arrowContainer)
         
-        // Crea una label per i metadati
-        let metadataLabel = UILabel()
-        metadataLabel.textColor = .white
-        metadataLabel.font = UIFont.systemFont(ofSize: 14)
-        metadataLabel.numberOfLines = 0
-        metadataLabel.textAlignment = .left
-        metadataLabel.translatesAutoresizingMaskIntoConstraints = false
+        // Freccia di sistema più grande e visibile
+        let arrowImageView = UIImageView()
+        let arrowImageName = direction == .downToLeft ? "arrow.down.left" : "arrow.down.right"
+        arrowImageView.image = UIImage(systemName: arrowImageName)
+        arrowImageView.tintColor = MOYAColors.uiElements
+        arrowImageView.contentMode = .scaleAspectFit
+        arrowImageView.translatesAutoresizingMaskIntoConstraints = false
+        arrowContainer.addSubview(arrowImageView)
         
-        // Imposta il testo dei metadati
-        var metadataText = "Dimensione: \(Int(imageItem.image?.size.width ?? 0))x\(Int(imageItem.image?.size.height ?? 0))\n"
-        
-        // Aggiungi metadati EXIF se presenti
-        if let photoData = editedPhotos[imageIdentifier],
-           let exifMetadata = photoData["exifMetadata"] as? [String: Any] {
-            
-            if let cameraMake = exifMetadata["cameraMake"] as? String,
-               let cameraModel = exifMetadata["cameraModel"] as? String {
-                metadataText += "Fotocamera: \(cameraMake) \(cameraModel)\n"
-            }
-            
-            if let focalLength = exifMetadata["focalLength"] as? String {
-                metadataText += "Focale: \(focalLength)\n"
-            }
-            
-            if let aperture = exifMetadata["aperture"] as? String,
-               let shutterSpeed = exifMetadata["shutterSpeed"] as? String,
-               let iso = exifMetadata["iso"] as? String {
-                metadataText += "Esposizione: \(aperture), \(shutterSpeed), \(iso)\n"
-            }
-        } else {
-            metadataText += "Nessun metadato EXIF disponibile"
-        }
-        
-        metadataLabel.text = metadataText
-        container.addSubview(metadataLabel)
-        
+        // Layout con testo sopra e freccia sotto
         NSLayoutConstraint.activate([
-            metadataLabel.topAnchor.constraint(equalTo: container.topAnchor, constant: 16),
-            metadataLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
-            metadataLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
-            metadataLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16)
+            label.topAnchor.constraint(equalTo: container.topAnchor),
+            label.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            label.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            label.heightAnchor.constraint(equalToConstant: 42), // Aumentato da 32 a 42 per due righe
+            
+            arrowContainer.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 6),
+            arrowContainer.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            arrowContainer.widthAnchor.constraint(equalToConstant: 60),
+            arrowContainer.heightAnchor.constraint(equalToConstant: 60),
+            arrowContainer.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            
+            arrowImageView.centerXAnchor.constraint(equalTo: arrowContainer.centerXAnchor),
+            arrowImageView.centerYAnchor.constraint(equalTo: arrowContainer.centerYAnchor),
+            arrowImageView.widthAnchor.constraint(equalToConstant: 28),
+            arrowImageView.heightAnchor.constraint(equalToConstant: 28)
         ])
         
         return container
     }
     
-    // Nuovo metodo per gestire il tap sul background
-    @objc private func dismissPreview() {
-        hideLargePreview()
-    }
-    
-    // Nasconde l'anteprima ingrandita
-    private func hideLargePreview() {
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn], animations: {
-            self.previewImageView?.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
-            self.previewBackground?.alpha = 0
-        }, completion: { _ in
-            self.previewImageView?.removeFromSuperview()
-            self.previewBackground?.removeFromSuperview()
-            self.previewImageView = nil
-            self.previewBackground = nil
-        })
+    // Metodo per aggiornare la visibilità della vista vuota
+    private func updateEmptyStateVisibility() {
+        emptyStateView?.isHidden = !selectedImages.isEmpty
+        collectionView.isHidden = selectedImages.isEmpty
     }
     
     private func tabSelected(index: Int) {
@@ -561,45 +556,39 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Metodo per aprire la galleria
     private func openGallery() {
-        // Verifica i permessi di accesso alla galleria
-        PHPhotoLibrary.requestAuthorization { [weak self] status in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                
-                if status == .authorized {
-                    // Configura il picker con le opzioni per la galleria
-                    let imagePicker = UIImagePickerController()
-                    imagePicker.delegate = self
-                    imagePicker.sourceType = .photoLibrary
-                    imagePicker.allowsEditing = false
-                    self.present(imagePicker, animated: true)
-                } else {
-                    // Mostra un alert se i permessi sono negati
-                    let alert = UIAlertController(title: "Accesso negato", message: "Per favore, abilita l'accesso alla galleria nelle impostazioni.", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "OK", style: .default))
-                    self.present(alert, animated: true)
-                }
-            }
-        }
+        // Usa PHPickerViewController che è più veloce e moderno
+        var configuration = PHPickerConfiguration()
+        configuration.filter = .images // Solo immagini
+        configuration.selectionLimit = 1 // Una sola immagine alla volta
+        
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        present(picker, animated: true)
     }
     
-    // Callback quando un'immagine è selezionata dalla galleria
-    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
+    // Callback quando un'immagine è selezionata dalla galleria (PHPickerViewController)
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true) { [weak self] in
-            guard let self = self else { return }
+            guard let self = self,
+                  let result = results.first else { return }
             
-            if let selectedImage = info[.originalImage] as? UIImage {
-                // Crea un nuovo ImageItem che salverà l'immagine sul disco
-                let imageItem = ImageItem(image: selectedImage)
+            // Carica l'immagine dal risultato
+            result.itemProvider.loadObject(ofClass: UIImage.self) { [weak self] (image, error) in
+                guard let self = self,
+                      let selectedImage = image as? UIImage else { return }
                 
-                // Inserisci all'inizio dell'array invece che alla fine
-                self.selectedImages.insert(imageItem, at: 0)  // ← MODIFICATO: inserisci all'inizio
-                
-                // Salva gli aggiornamenti
-                self.saveImages()
-                
-                // Aggiorna la collezione
                 DispatchQueue.main.async {
+                    // Crea un nuovo ImageItem che salverà l'immagine sul disco
+                    let imageItem = ImageItem(image: selectedImage)
+                    
+                    // Inserisci all'inizio dell'array
+                    self.selectedImages.insert(imageItem, at: 0)
+                    
+                    // Salva gli aggiornamenti
+                    self.saveImages()
+                    
+                    // Aggiorna la collezione
+                    self.updateEmptyStateVisibility()
                     self.collectionView.reloadData()
                     
                     // Scroll all'inizio per mostrare la nuova foto
@@ -1048,6 +1037,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             
             // Esci dalla modalità selezione
             self.cancelSelection()
+            
+            // Aggiorna la visibilità dell'empty state
+            self.updateEmptyStateVisibility()
         })
         
         present(alert, animated: true)
@@ -1079,8 +1071,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Salva le immagini aggiornate in UserDefaults
         saveImages()
         
-        // Aggiorna la collezione di immagini
+        // Aggiorna la collezione di immagini e la visibilità dell'empty state
         DispatchQueue.main.async {
+            self.updateEmptyStateVisibility()
             self.collectionView.reloadData()
             
             // Animazione dello scroll all'inizio della collezione (opzionale)
