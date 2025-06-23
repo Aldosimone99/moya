@@ -454,9 +454,28 @@ class PhotoEditViewController: UIViewController {
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancelButton)
         
-        // MODIFICATO: Pulsante applica con dimensioni ridotte
+        // MODIFICATO: Inizializza applyButton prima di usarlo
         applyButton = UIButton(type: .system)
-        applyButton.setImage(UIImage(systemName: "square.and.arrow.up")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal) // RIDOTTO: da 18 a 16
+        
+        // Menu nativo per iOS 14+ e fallback per versioni precedenti
+        if #available(iOS 14.0, *) {
+            // Crea il menu nativo per iOS 14+
+            let saveAction = UIAction(title: "Salva", image: UIImage(systemName: "square.and.arrow.down")) { _ in
+                self.saveInApp()
+            }
+            
+            let shareAction = UIAction(title: "Condividi", image: UIImage(systemName: "square.and.arrow.up")) { _ in
+                self.shareImage()
+            }
+            
+            applyButton.menu = UIMenu(title: "", children: [saveAction, shareAction])
+            applyButton.showsMenuAsPrimaryAction = true
+        } else {
+            // Fallback per iOS 13 e precedenti
+            applyButton.addTarget(self, action: #selector(showLegacyMenu), for: .touchUpInside)
+        }
+        
+        applyButton.setImage(UIImage(systemName: "square.and.arrow.up")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
         applyButton.tintColor = .white
         applyButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         applyButton.layer.cornerRadius = 25 // RIDOTTO: da 30 a 25
@@ -467,7 +486,6 @@ class PhotoEditViewController: UIViewController {
         applyButton.layer.shadowOffset = CGSize(width: 0, height: 2)
         applyButton.layer.shadowRadius = 4
         applyButton.layer.shadowOpacity = 0.25
-        applyButton.addTarget(self, action: #selector(applyButtonTapped), for: .touchUpInside)
         applyButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(applyButton)
         
@@ -592,131 +610,128 @@ class PhotoEditViewController: UIViewController {
         dismiss(animated: true)
     }
     
-    @objc private func applyButtonTapped() {
-        // CORREZIONE: Reset dello zoom prima di applicare per evitare bug
-        if scrollView.zoomScale != minimumZoomScale {
-            scrollView.setZoomScale(minimumZoomScale, animated: false)
+    // NUOVO: Salva nell'app
+    private func saveInApp() {
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        
+        // Callback per salvare nell'app
+        onImageEdited?(currentImage)
+        
+        // Mostra un toast di conferma
+        showToast(message: "Immagine salvata nell'app")
+        
+        // Chiudi dopo un breve delay
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            self.dismiss(animated: true)
+        }
+    }
+    
+    // NUOVO: Condividi immagine
+    private func shareImage() {
+        let activityViewController = UIActivityViewController(activityItems: [currentImage], applicationActivities: nil)
+        
+        // Configura per iPad
+        if let popover = activityViewController.popoverPresentationController {
+            popover.sourceView = applyButton
+            popover.sourceRect = applyButton.bounds
+            popover.permittedArrowDirections = [.up, .down]
         }
         
-        // Feedback haptico per applica
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
-        // Animazione di feedback visivo
-        UIView.animate(withDuration: 0.1, animations: {
-            self.applyButton.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
-        }) { _ in
-            UIView.animate(withDuration: 0.1) {
-                self.applyButton.transform = .identity
+        // Callback per quando la condivisione è completata
+        activityViewController.completionWithItemsHandler = { [weak self] activityType, completed, items, error in
+            if completed {
+                let generator = UINotificationFeedbackGenerator()
+                generator.notificationOccurred(.success)
+                self?.showToast(message: "Immagine condivisa")
             }
         }
         
-        // NUOVO: Mostra il menu di condivisione
-        showShareMenu()
+        present(activityViewController, animated: true)
     }
     
-    // NUOVO: Metodo per mostrare il menu di condivisione con stile MOYA
-    private func showShareMenu() {
+    // Menu MOYA unificato per tutte le versioni iOS
+    @objc private func showMOYAStyleMenu() {
         let alertController = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
         
-        // Configura lo stile del menu per apparire come i componenti MOYA
+        // Applica stile MOYA al menu
         alertController.view.tintColor = .white
+        alertController.overrideUserInterfaceStyle = .dark
         
-        // Azione: Salva nell'app
-        let saveInAppAction = UIAlertAction(title: "Salva nell'app", style: .default) { [weak self] _ in
-            guard let self = self else { return }
+        // Personalizza l'aspetto del background
+        DispatchQueue.main.async {
+            if let bgView = alertController.view.subviews.first?.subviews.first?.subviews.first {
+                bgView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.95)
+                bgView.layer.cornerRadius = 16
+                bgView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
+                bgView.layer.borderWidth = 1
+            }
+        }
+        
+        let saveAction = UIAlertAction(title: "Salva", style: .default) { _ in
             self.saveInApp()
         }
-        saveInAppAction.setValue(UIImage(systemName: "folder.badge.plus"), forKey: "image")
+        saveAction.setValue(UIImage(systemName: "square.and.arrow.down"), forKey: "image")
         
-        // Azione: Salva nella galleria
-        let saveToGalleryAction = UIAlertAction(title: "Salva nella galleria", style: .default) { [weak self] _ in
-            guard let self = self else { return }
-            self.saveToGallery()
-    }
-    saveToGalleryAction.setValue(UIImage(systemName: "photo.badge.plus"), forKey: "image")
-    
-    // Azione: Condividi
-    let shareAction = UIAlertAction(title: "Condividi", style: .default) { [weak self] _ in
-        guard let self = self else { return }
-        self.shareImage()
-    }
-    shareAction.setValue(UIImage(systemName: "square.and.arrow.up"), forKey: "image")
-    
-    // Azione: Annulla
-    let cancelAction = UIAlertAction(title: "Annulla", style: .cancel)
-    
-    alertController.addAction(saveInAppAction)
-    alertController.addAction(saveToGalleryAction)
-    alertController.addAction(shareAction)
-    alertController.addAction(cancelAction)
-    
-    // Configura per iPad
-    if let popover = alertController.popoverPresentationController {
-        popover.sourceView = applyButton
-        popover.sourceRect = applyButton.bounds
-        popover.permittedArrowDirections = [.up, .down]
-    }
-    
-    present(alertController, animated: true)
-}
-
-// NUOVO: Salva nell'app
-private func saveInApp() {
-    let generator = UINotificationFeedbackGenerator()
-    generator.notificationOccurred(.success)
-    
-    // Callback per salvare nell'app
-    onImageEdited?(currentImage)
-    
-    // Mostra un toast di conferma
-    showToast(message: "Immagine salvata nell'app")
-    
-    // Chiudi dopo un breve delay
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-        self.dismiss(animated: true)
-    }
-}
-
-// NUOVO: Salva nella galleria
-private func saveToGallery() {
-    UIImageWriteToSavedPhotosAlbum(currentImage, self, #selector(imageSavedToGallery(_:didFinishSavingWithError:contextInfo:)), nil)
-}
-
-@objc private func imageSavedToGallery(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
-    let generator = UINotificationFeedbackGenerator()
-    
-    if let error = error {
-        generator.notificationOccurred(.error)
-        showToast(message: "Errore nel salvare l'immagine: \(error.localizedDescription)")
-    } else {
-        generator.notificationOccurred(.success)
-        showToast(message: "Immagine salvata nella galleria")
-    }
-}
-
-// NUOVO: Condividi immagine
-private func shareImage() {
-    let activityViewController = UIActivityViewController(activityItems: [currentImage], applicationActivities: nil)
-    
-    // Configura per iPad
-    if let popover = activityViewController.popoverPresentationController {
-        popover.sourceView = applyButton
-        popover.sourceRect = applyButton.bounds
-        popover.permittedArrowDirections = [.up, .down]
-    }
-    
-    // Callback per quando la condivisione è completata
-    activityViewController.completionWithItemsHandler = { [weak self] activityType, completed, items, error in
-        if completed {
-            let generator = UINotificationFeedbackGenerator()
-            generator.notificationOccurred(.success)
-            self?.showToast(message: "Immagine condivisa")
+        let shareAction = UIAlertAction(title: "Condividi", style: .default) { _ in
+            self.shareImage()
         }
+        shareAction.setValue(UIImage(systemName: "square.and.arrow.up"), forKey: "image")
+        
+        let cancelAction = UIAlertAction(title: "Annulla", style: .cancel)
+        
+        alertController.addAction(saveAction)
+        alertController.addAction(shareAction)
+        alertController.addAction(cancelAction)
+        
+        // Configura per iPad
+        if let popover = alertController.popoverPresentationController {
+            popover.sourceView = applyButton
+            popover.sourceRect = applyButton.bounds
+            popover.permittedArrowDirections = [.up, .down]
+            popover.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.95)
+        }
+        
+        present(alertController, animated: true)
     }
     
-    present(activityViewController, animated: true)
-}
+    // Fallback menu per iOS 13 e precedenti con stile MOYA
+    @objc private func showLegacyMenu() {
+        let alertController = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        
+        // Applica stile MOYA al menu
+        alertController.view.tintColor = .white
+        if let bgView = alertController.view.subviews.first?.subviews.first?.subviews.first {
+            bgView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
+            bgView.layer.cornerRadius = 16
+        }
+        
+        let saveAction = UIAlertAction(title: "Salva", style: .default) { _ in
+            self.saveInApp()
+        }
+        saveAction.setValue(UIImage(systemName: "square.and.arrow.down"), forKey: "image")
+        
+        let shareAction = UIAlertAction(title: "Condividi", style: .default) { _ in
+            self.shareImage()
+        }
+        shareAction.setValue(UIImage(systemName: "square.and.arrow.up"), forKey: "image")
+        
+        let cancelAction = UIAlertAction(title: "Annulla", style: .cancel)
+        
+        alertController.addAction(saveAction)
+        alertController.addAction(shareAction)
+        alertController.addAction(cancelAction)
+        
+        // Configura per iPad
+        if let popover = alertController.popoverPresentationController {
+            popover.sourceView = applyButton
+            popover.sourceRect = applyButton.bounds
+            popover.permittedArrowDirections = [.up, .down]
+            popover.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
+        }
+        
+        present(alertController, animated: true)
+    }
     
     @objc private func restoreButtonTapped() {
         // Feedback haptico per ripristino
