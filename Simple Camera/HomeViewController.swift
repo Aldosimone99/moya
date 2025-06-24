@@ -765,19 +765,22 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             showActionBar()
         } else {
             hideActionBar()
-            // Ripristina la tab bar normale
-            customTabBarController?.view.isHidden = false
         }
     }
     
     // Mostra la barra delle azioni
     private func showActionBar() {
-        // Nascondi la tab bar normale
-        customTabBarController?.view.isHidden = true
-        
         // Rimuovi la precedente barra delle azioni se esiste
         actionBarController?.view.removeFromSuperview()
         actionBarController?.removeFromParent()
+        actionBarController = nil
+        
+        // Nascondi immediatamente la tab bar normale con animazione
+        UIView.animate(withDuration: 0.2, animations: {
+            self.customTabBarController?.view.alpha = 0
+        }, completion: { _ in
+            self.customTabBarController?.view.isHidden = true
+        })
         
         // Crea la barra delle azioni
         let actionBar = ActionBarView(
@@ -809,40 +812,34 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             hostingController.view.heightAnchor.constraint(equalToConstant: 95)
         ])
         
-        // Anima l'apparizione
+        // Anima l'apparizione della action bar
         hostingController.view.alpha = 0
-        UIView.animate(withDuration: 0.4) { // Leggermente più lenta
+        UIView.animate(withDuration: 0.3, delay: 0.1) {
             hostingController.view.alpha = 1
         }
     }
     
-    // Nascondi la barra delle azioni con animazione ulteriormente ottimizzata
+    // Nascondi la barra delle azioni con animazione migliorata
     private func hideActionBar() {
-        // Preparazione: assicurati che la tab bar standard sia ancora nascosta
+        // Assicurati che la tab bar standard sia nascosta e preparata
         customTabBarController?.view.isHidden = true
         customTabBarController?.view.alpha = 0
         
-        // Fade-out più veloce della barra delle azioni
-        UIView.animate(withDuration: 0.3, animations: { // Ridotta ulteriormente da 0.5 a 0.3 secondi
-            self.actionBarController?.view.alpha = 0
-        }, completion: { _ in
-            // Rimuovi la barra delle azioni dalla vista
-            self.actionBarController?.view.removeFromSuperview()
-            self.actionBarController?.removeFromParent()
-            self.actionBarController = nil
+        // Rimuovi immediatamente la action bar senza animazione per evitare sovrapposizioni
+        actionBarController?.view.removeFromSuperview()
+        actionBarController?.removeFromParent()
+        actionBarController = nil
+        
+        // Attendi un momento breve prima di mostrare la tab bar standard
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            // Prepara e mostra la tab bar standard
+            self.customTabBarController?.view.isHidden = false
             
-            // Attendi un tempo minimo prima di mostrare la tab bar standard
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { // Ridotto da 0.3 a 0.15
-                // Prepara la tab bar standard mantenendola invisibile
-                self.customTabBarController?.view.isHidden = false
-                self.customTabBarController?.view.alpha = 0
-                
-                // Animazione più veloce di fade-in per la tab bar standard
-                UIView.animate(withDuration: 0.25, delay: 0.0, options: [.curveEaseIn], animations: { // Ridotta da 0.4 a 0.25, delay rimosso
-                    self.customTabBarController?.view.alpha = 1
-                })
-            }
-        })
+            // Animazione di fade-in per la tab bar standard
+            UIView.animate(withDuration: 0.25, delay: 0.0, options: [.curveEaseOut], animations: {
+                self.customTabBarController?.view.alpha = 1
+            })
+        }
     }
     
     // Azioni per la barra delle azioni
@@ -1056,8 +1053,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         selectedImageIndex = nil
         isSelectionMode = false
         
-        // Nascondi la barra delle azioni
-        updateActionBar(visible: false)
+        // Nascondi la barra delle azioni e mostra la tab bar normale
+        hideActionBar()
     }
     
     // Implementazione del metodo del delegato CameraViewControllerDelegate

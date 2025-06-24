@@ -203,6 +203,14 @@ class PhotoEditViewController: UIViewController {
         } else {
             print("ℹ️ Nessun filtro da applicare all'avvio")
         }
+        
+        // NUOVO: Applica le regolazioni degli strumenti se necessario
+        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 {
+            print("🔧 Applicazione regolazioni necessaria all'avvio")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                self.applyAdjustments()
+            }
+        }
     }
     
     override func viewWillDisappear(_ animated: Bool) {
@@ -225,8 +233,21 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func loadOriginalImage(withIdentifier identifier: String) -> UIImage? {
-        // Implementazione per caricare l'immagine originale dal disco
-        // Placeholder - implementa secondo la tua logica di storage
+        // CORREZIONE: Carica l'immagine originale dal DocumentsDirectory
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let imageURL = documentsDirectory.appendingPathComponent("photo_\(identifier).jpg")
+        
+        if FileManager.default.fileExists(atPath: imageURL.path) {
+            if let originalImage = UIImage(contentsOfFile: imageURL.path) {
+                print("✅ Immagine originale caricata dal disco: \(imageURL.path)")
+                return originalImage
+            } else {
+                print("❌ Errore nel caricamento dell'immagine dal disco")
+            }
+        } else {
+            print("⚠️ File immagine originale non trovato: \(imageURL.path)")
+        }
+        
         return nil
     }
     
@@ -269,6 +290,12 @@ class PhotoEditViewController: UIViewController {
                         self.selectedFilterIndex = index
                         print("✅ Filtro trovato all'indice \(index): \(filterName)")
 
+                        // Carica intensità del filtro se disponibile
+                        if let intensity = photoData["filterIntensity"] as? CGFloat {
+                            self.filterIntensity = intensity
+                            print("🎚️ Intensità filtro caricata: \(intensity)")
+                        }
+
                         // IMPORTANTE: Reset della variabile filteredImage per forzare riapplicazione
                         self.filteredImage = nil
 
@@ -280,6 +307,31 @@ class PhotoEditViewController: UIViewController {
                     } else {
                         print("❌ Filtro non trovato negli array disponibili: \(filterName)")
                         print("📋 Filtri disponibili: \(filters)")
+                    }
+                }
+                
+                // NUOVO: Carica le regolazioni degli strumenti
+                if let adjustments = photoData["adjustments"] as? [String: Any] {
+                    print("🔧 Regolazioni trovate nei dati salvati")
+                    
+                    if let savedBrightness = adjustments["brightness"] as? CGFloat {
+                        self.brightness = savedBrightness
+                        print("☀️ Luminosità caricata: \(savedBrightness)")
+                    }
+                    
+                    if let savedContrast = adjustments["contrast"] as? CGFloat {
+                        self.contrast = savedContrast
+                        print("🔄 Contrasto caricato: \(savedContrast)")
+                    }
+                    
+                    if let savedSaturation = adjustments["saturation"] as? CGFloat {
+                        self.saturation = savedSaturation
+                        print("🎨 Saturazione caricata: \(savedSaturation)")
+                    }
+                    
+                    if let savedExposure = adjustments["exposure"] as? CGFloat {
+                        self.exposure = savedExposure
+                        print("📸 Esposizione caricata: \(savedExposure)")
                     }
                 }
             } else {
@@ -330,6 +382,8 @@ class PhotoEditViewController: UIViewController {
         
         // Configura i pulsanti delle modalità di editing
         setupEditModeButtons()
+        
+        // RIMOSSO: setupResetButton() - non mostrare più il pulsante di ripristino
         // RIMOSSO: updateUIForCurrentMode() - non chiamare più questo metodo all'avvio
     }
     
@@ -610,12 +664,21 @@ class PhotoEditViewController: UIViewController {
         dismiss(animated: true)
     }
     
-    // NUOVO: Salva nell'app
+    // NUOVO: Salva nell'app con tutte le modifiche
     private func saveInApp() {
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
         
-        // Callback per salvare nell'app
+        // Salva tutte le modifiche correnti prima di salvare l'immagine
+        saveCurrentEdits()
+        
+        // NUOVO: Sistema duale - salva originale su disco e processata per HomeViewController
+        if let identifier = photoIdentifier {
+            saveOriginalImageToDisk(identifier: identifier)
+        }
+        
+        // MODIFICATO: Salva l'immagine corrente (con modifiche applicate) per la preview
+        // ma mantieni anche l'originale per l'editing futuro
         onImageEdited?(currentImage)
         
         // Mostra un toast di conferma
@@ -627,9 +690,30 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    // NUOVO: Condividi immagine
+    // NUOVO: Salva l'immagine originale su disco per editing futuro
+    private func saveOriginalImageToDisk(identifier: String) {
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let imageURL = documentsDirectory.appendingPathComponent("photo_\(identifier).jpg")
+        
+        guard let imageData = originalImage.jpegData(compressionQuality: 0.9) else {
+            print("❌ Errore nella conversione dell'immagine originale in Data")
+            return
+        }
+        
+        do {
+            try imageData.write(to: imageURL)
+            print("✅ Immagine originale salvata su disco: \(imageURL.path)")
+        } catch {
+            print("❌ Errore nel salvataggio dell'immagine originale: \(error)")
+        }
+    }
+    
+    // NUOVO: Condividi immagine processata al momento
     private func shareImage() {
-        let activityViewController = UIActivityViewController(activityItems: [currentImage], applicationActivities: nil)
+        // Per la condivisione, usa l'immagine attualmente visualizzata (con filtri applicati)
+        let imageToShare = currentImage
+        
+        let activityViewController = UIActivityViewController(activityItems: [imageToShare], applicationActivities: nil)
         
         // Configura per iPad
         if let popover = activityViewController.popoverPresentationController {
@@ -747,7 +831,95 @@ class PhotoEditViewController: UIViewController {
             }
         }
         
-        onRestoreRequested?()
+        // Mostra alert di conferma stile VSCO
+        showRestoreAlert()
+    }
+    
+    // NUOVO: Alert per confermare il ripristino delle modifiche
+    private func showRestoreAlert() {
+        let alert = UIAlertController(
+            title: "Ripristina modifiche", 
+            message: "Tutte le modifiche salvate verranno rimosse e l'immagine tornerà all'originale.", 
+            preferredStyle: .alert
+        )
+        
+        // Stile MOYA per l'alert
+        alert.overrideUserInterfaceStyle = .dark
+        
+        let restoreAction = UIAlertAction(title: "Ripristina", style: .destructive) { _ in
+            self.restoreToOriginal()
+        }
+        
+        let cancelAction = UIAlertAction(title: "Annulla", style: .cancel)
+        
+        alert.addAction(restoreAction)
+        alert.addAction(cancelAction)
+        
+        present(alert, animated: true)
+    }
+    
+    // NUOVO: Ripristina l'immagine all'originale rimuovendo tutte le modifiche
+    private func restoreToOriginal() {
+        guard let identifier = photoIdentifier else { return }
+        
+        // Rimuovi le modifiche salvate
+        let defaults = UserDefaults.standard
+        var editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
+        editedPhotos.removeValue(forKey: identifier)
+        defaults.set(editedPhotos, forKey: "EditedPhotos")
+        defaults.synchronize()
+        
+        // Reset tutti i valori ai default
+        selectedFilterIndex = 0
+        filterIntensity = 1.0
+        brightness = 0.0
+        contrast = 1.0
+        saturation = 1.0
+        exposure = 0.0
+        
+        // NUOVO: Reset completo delle immagini e forza riapplicazione
+        filteredImage = nil
+        currentImage = originalImage
+        imageView.image = originalImage
+        
+        // NUOVO: Forza l'aggiornamento della UI dei filtri se esistente
+        if let filtersBar = filtersBarHostingController {
+            // Rimuove e ricrea la barra per forzare l'aggiornamento del binding
+            filtersBar.view.removeFromSuperview()
+            filtersBar.removeFromParent()
+            filtersBarHostingController = nil
+            
+            // Se la modalità filtri è attiva, ricrea la barra
+            if currentEditMode == .filters {
+                setupFiltersBarWithManager()
+                filtersBarHostingController?.view.isHidden = false
+            }
+        }
+        
+        // NUOVO: Aggiorna anche la barra strumenti se visibile
+        if let toolsBar = toolsBarHostingController {
+            toolsBar.view.removeFromSuperview()
+            toolsBar.removeFromParent()
+            toolsBarHostingController = nil
+            
+            // Se la modalità strumenti è attiva, ricrea la barra
+            if currentEditMode == .tools {
+                setupToolsBar()
+                toolsBarHostingController?.view.isHidden = false
+            }
+        }
+        
+        // Nasconde il pulsante di ripristino
+        showRestoreButton = false
+        resetButton?.removeFromSuperview()
+        resetButton = nil
+        
+        // Feedback di successo
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        showToast(message: "Immagine ripristinata all'originale")
+        
+        print("✅ Foto ripristinata all'originale - tutte le modifiche e filtri rimossi")
     }
     
     @objc private func editModeButtonTapped(_ sender: UIButton) {
@@ -809,7 +981,18 @@ class PhotoEditViewController: UIViewController {
     // CORREZIONE: Metodo per aggiornare la selezione filtri nel FiltersBarManager
     private func updateFilterSelection(_ index: Int) {
         selectedFilterIndex = index
-        // Il FiltersBarManager gestisce automaticamente l'aggiornamento UI tramite il binding
+        
+        // NUOVO: Forza l'aggiornamento della UI della barra filtri se esiste
+        if let filtersBar = filtersBarHostingController {
+            // Rimuove e ricrea la barra per forzare l'aggiornamento del binding
+            filtersBar.view.removeFromSuperview()
+            filtersBar.removeFromParent()
+            
+            // Ricrea la barra con il nuovo indice selezionato
+            setupFiltersBarWithManager()
+            filtersBarHostingController?.view.isHidden = false
+        }
+        
         print("✅ Filtro selezionato aggiornato all'indice: \(index)")
     }
 
@@ -1047,6 +1230,7 @@ class PhotoEditViewController: UIViewController {
         
         isCurrentlyProcessing = true
         
+        // NUOVO: Aggiorna sempre selectedFilterIndex per permettere cambio filtro
         selectedFilterIndex = index
         
         // Usa la proprietà filters per coerenza
@@ -1059,7 +1243,7 @@ class PhotoEditViewController: UIViewController {
         }
         
         let filterName = filters[index]
-        print("🔍 Tentativo di applicare filtro: \(filterName) (indice \(index)) con intensità: \(filterIntensity)")
+        print("🔍 Applicazione filtro: \(filterName) (indice \(index)) con intensità: \(filterIntensity)")
         
         // IMPORTANTE: Salva il frame corrente dell'ImageView PRIMA di applicare il filtro
         let currentFrame = imageView.frame
@@ -1068,10 +1252,10 @@ class PhotoEditViewController: UIViewController {
         if filterName == "Normale" {
             print("🔄 Ripristino immagine originale senza filtri")
             
-            // MODIFICATO: Applicazione immediata senza delay
+            // NUOVO: Reset completo per filtro "Normale"
+            self.filteredImage = nil
             self.currentImage = self.originalImage
             self.imageView.image = self.originalImage
-            self.filteredImage = nil
             
             // CORREZIONE CRITICA: Ripristina esattamente il frame salvato
             self.imageView.frame = currentFrame
@@ -1081,6 +1265,13 @@ class PhotoEditViewController: UIViewController {
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
             isCurrentlyProcessing = false
+            
+            // NUOVO: Applica regolazioni se presenti anche senza filtro
+            if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    self.applyAdjustments()
+                }
+            }
         } else {
             // L'applicazione del filtro viene eseguita in background.
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -1155,6 +1346,7 @@ class PhotoEditViewController: UIViewController {
                     
                     autoreleasepool {
                         if let result = finalImage {
+                            // NUOVO: Salva sempre l'immagine filtrata per permettere modifiche successive
                             self.filteredImage = result
                             self.currentImage = result
                             self.imageView.image = result
@@ -1166,6 +1358,13 @@ class PhotoEditViewController: UIViewController {
                                 self.scrollView.contentOffset = .zero
                             }
                             print("✅ Filtro \(filterName) applicato con intensità \(self.filterIntensity) - frame ripristinato: \(self.imageView.frame)")
+                            
+                            // NUOVO: Applica regolazioni aggiuntive se presenti
+                            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                    self.applyAdjustments()
+                                }
+                            }
                         } else {
                             // Se il filtro non è disponibile, ripristina l'originale
                             self.currentImage = self.originalImage
@@ -1283,9 +1482,68 @@ class PhotoEditViewController: UIViewController {
                 DispatchQueue.main.async {
                     self.currentImage = finalImage
                     self.imageView.image = finalImage
+                    
+                    // NUOVO: Salva automaticamente le regolazioni (stile VSCO)
+                    if let _ = self.photoIdentifier {
+                        self.saveCurrentEdits()
+                    }
                 }
             }
         }
+    }
+    
+    // NUOVO: Salva le modifiche correnti in UserDefaults stile VSCO
+    private func saveCurrentEdits() {
+        guard let identifier = photoIdentifier else {
+            print("⚠️ Nessun identificatore foto disponibile per salvare le modifiche")
+            return
+        }
+        
+        let defaults = UserDefaults.standard
+        var editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
+        
+        // Crea il dizionario delle modifiche
+        var photoEdits: [String: Any] = [:]
+        
+        // Salva il filtro selezionato
+        if selectedFilterIndex > 0 && selectedFilterIndex < filters.count {
+            photoEdits["filter"] = filters[selectedFilterIndex]
+            photoEdits["filterIntensity"] = filterIntensity
+        }
+        
+        // Salva le regolazioni degli strumenti solo se sono state modificate
+        var adjustments: [String: Any] = [:]
+        if brightness != 0.0 {
+            adjustments["brightness"] = brightness
+        }
+        if contrast != 1.0 {
+            adjustments["contrast"] = contrast
+        }
+        if saturation != 1.0 {
+            adjustments["saturation"] = saturation
+        }
+        if exposure != 0.0 {
+            adjustments["exposure"] = exposure
+        }
+        
+        if !adjustments.isEmpty {
+            photoEdits["adjustments"] = adjustments
+        }
+        
+        // Salva timestamp dell'ultima modifica
+        photoEdits["lastEdited"] = Date().timeIntervalSince1970
+        
+        // Se ci sono modifiche, salvale; altrimenti rimuovi l'entry
+        if !photoEdits.isEmpty {
+            editedPhotos[identifier] = photoEdits
+            print("✅ Modifiche salvate per foto \(identifier): \(photoEdits)")
+        } else {
+            editedPhotos.removeValue(forKey: identifier)
+            print("🗑️ Nessuna modifica da salvare, rimossa entry per foto \(identifier)")
+        }
+        
+        defaults.set(editedPhotos, forKey: "EditedPhotos")
+        defaults.synchronize()
     }
 }
 
