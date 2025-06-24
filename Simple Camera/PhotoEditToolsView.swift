@@ -13,10 +13,10 @@ struct PhotoEditToolsView: View {
     
     @State private var selectedTool: Tool = .brightness
     @State private var showSlider: Bool = false
-    @State private var debounceTimer: Timer?
     @State private var lastTapTime: Date = Date()
     @State private var adjustmentsEnabled: Bool = true
-    @State private var isEditingSlider: Bool = false
+    @State private var isDragging: Bool = false
+    @State private var localValue: CGFloat = 0.0
     
     enum Tool: String, CaseIterable {
         case brightness = "Luminosità"
@@ -96,12 +96,27 @@ struct PhotoEditToolsView: View {
                     // Slider per lo strumento selezionato
                     VStack {
                         Slider(value: Binding(
-                            get: { normalizedValue },
+                            get: { 
+                                isDragging ? localValue : normalizedValue
+                            },
                             set: { newValue in
-                                isEditingSlider = true
-                                updateSelectedTool(with: denormalizeValue(newValue))
+                                if !isDragging {
+                                    isDragging = true
+                                    localValue = newValue
+                                } else {
+                                    localValue = newValue
+                                }
                             }
-                        ), in: 0...1)
+                        ), in: 0...1, onEditingChanged: { editing in
+                            if editing && !isDragging {
+                                isDragging = true
+                                localValue = normalizedValue
+                            } else if !editing && isDragging {
+                                isDragging = false
+                                updateSelectedTool(with: denormalizeValue(localValue))
+                                callFinalCallback()
+                            }
+                        })
                         .accentColor(Color("FlashButtonColor"))
                         .frame(height: 16)
                     }
@@ -176,7 +191,6 @@ struct PhotoEditToolsView: View {
         } else {
             // Singolo tap - seleziona strumento e mostra slider
             selectedTool = tool
-            isEditingSlider = false // Reset stato editing quando si cambia strumento
             withAnimation(.easeInOut(duration: 0.3)) {
                 showSlider = true
             }
@@ -230,20 +244,30 @@ struct PhotoEditToolsView: View {
     }
     
     private func updateSelectedTool(with value: CGFloat) {
-        // Aggiorna immediatamente i binding per feedback visivo istantaneo
+        // Aggiorna i binding solo quando si finisce di trascinare
         switch selectedTool {
         case .brightness:
             brightness = value
-            onBrightnessChanged?(value)
         case .contrast:
             contrast = value
-            onContrastChanged?(value)
         case .saturation:
             saturation = value
-            onSaturationChanged?(value)
         case .exposure:
             exposure = value
-            onExposureChanged?(value)
+        }
+    }
+    
+    private func callFinalCallback() {
+        // Chiama il callback finale solo quando si finisce di modificare
+        switch selectedTool {
+        case .brightness:
+            onBrightnessChanged?(brightness)
+        case .contrast:
+            onContrastChanged?(contrast)
+        case .saturation:
+            onSaturationChanged?(saturation)
+        case .exposure:
+            onExposureChanged?(exposure)
         }
     }
     
@@ -263,6 +287,10 @@ struct PhotoEditToolsView: View {
             exposure = 0.0
             onExposureChanged?(0.0)
         }
+        
+        // Reset dello stato di dragging e valore locale per aggiornare visivamente lo slider
+        isDragging = false
+        localValue = 0.0
     }
 }
 
