@@ -112,50 +112,25 @@ struct PhotoEditToolsView: View {
                             
                             Spacer()
                             
-                            // Schema di linee con indicatore
-                            HStack(spacing: 0) {
-                                // Valore minimo
-                                Text(String(format: "%.1f", minValue))
-                                    .font(.caption2)
-                                    .foregroundColor(.white.opacity(0.5))
-                                    .frame(width: 40)
-                                
-                                // Barra con linee ingrandita
-                                GeometryReader { geometry in
-                                    HStack(spacing: 4) {
-                                        ForEach(0..<15, id: \.self) { index in
-                                            Rectangle()
-                                                .fill(Color.white.opacity(0.3))
-                                                .frame(width: 3, height: index % 3 == 0 ? 20 : 14)
-                                        }
-                                    }
-                                    .frame(width: geometry.size.width, height: geometry.size.height)
-                                    .overlay(
-                                        // Barra gialla che si muove
+                            // Schema di linee stile MOYA perfettamente centrato
+                            ZStack {
+                                // Linee di background - più sottili e eleganti
+                                HStack(spacing: 3) {
+                                    ForEach(0..<21, id: \.self) { index in
                                         Rectangle()
-                                            .fill(Color.yellow)
-                                            .frame(width: 4, height: 24)
-                                            .position(
-                                                x: geometry.size.width / 2 + currentOffset,
-                                                y: geometry.size.height / 2
-                                            )
-                                            .animation(.easeInOut(duration: 0.2), value: currentOffset)
-                                    )
+                                            .fill(Color.white.opacity(isMainLine(index) ? 0.4 : 0.2))
+                                            .frame(width: 1, height: isMainLine(index) ? 16 : 8)
+                                    }
                                 }
-                                .frame(width: 180, height: 24)
                                 
-                                // Valore massimo
-                                Text(String(format: "%.1f", maxValue))
-                                    .font(.caption2)
-                                    .foregroundColor(.white.opacity(0.5))
-                                    .frame(width: 40)
+                                // Barra gialla che si muove - più sottile e moderna
+                                Rectangle()
+                                    .fill(Color.yellow)
+                                    .frame(width: 2, height: 20)
+                                    .offset(x: currentOffset)
+                                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: currentOffset)
                             }
-                            
-                            // Debug: mostra valore corrente
-                            Text("Val: \(String(format: "%.1f", displayValue))")
-                                .font(.caption2)
-                                .foregroundColor(.yellow)
-                                .padding(.top, 4)
+                            .frame(width: 200, height: 20)
                             
                             Spacer()
                             
@@ -305,25 +280,24 @@ struct PhotoEditToolsView: View {
         let normalizedCurrent = (displayValue - minValue) / range
         let normalizedDefault = (defaultValue - minValue) / range
         
-        // Calcola la posizione basata sulle 15 linee dello schema
-        let totalLines = 15
-        let lineSpacing: CGFloat = 4 // spacing tra le linee
-        let lineWidth: CGFloat = 3 // larghezza di ogni linea
+        // Posizioni esatte delle 7 linee principali nell'array di 21 linee
+        let mainLinePositions: [Int] = [0, 3, 6, 10, 14, 17, 20]
+        let defaultLinePosition = 10 // Centro (sempre linea 10)
         
-        // Larghezza effettiva dell'HStack delle linee
-        let actualLinesWidth = CGFloat(totalLines) * lineWidth + CGFloat(totalLines - 1) * lineSpacing
+        // Trova l'indice della linea principale più vicina al valore corrente
+        let targetLineIndex = Int(round(normalizedCurrent * CGFloat(mainLinePositions.count - 1)))
+        let currentLinePosition = mainLinePositions[targetLineIndex]
         
-        // Trova la linea più vicina per ogni posizione
-        let currentLineIndex = round(normalizedCurrent * CGFloat(totalLines - 1))
-        let defaultLineIndex = round(normalizedDefault * CGFloat(totalLines - 1))
+        // Calcola l'offset in pixel
+        let lineSpacing: CGFloat = 3
+        let lineWidth: CGFloat = 1
+        let pixelPerLine = lineWidth + lineSpacing
         
-        // Calcola l'offset dalla posizione della linea di default alla linea corrente
-        // Partiamo dal centro dell'HStack delle linee e ci spostiamo
-        let defaultLinePosition = CGFloat(defaultLineIndex) * (lineWidth + lineSpacing) - actualLinesWidth / 2 + lineWidth / 2
-        let currentLinePosition = CGFloat(currentLineIndex) * (lineWidth + lineSpacing) - actualLinesWidth / 2 + lineWidth / 2
+        // Offset dalla linea centrale (10) alla linea target
+        let offsetInLines = currentLinePosition - defaultLinePosition
+        currentOffset = CGFloat(offsetInLines) * pixelPerLine
         
-        currentOffset = currentLinePosition - defaultLinePosition
-        print("🔄 Line \(Int(currentLineIndex)) selected, offset: \(currentOffset)")
+        print("🔄 Line \(currentLinePosition) selected, offset: \(currentOffset)px")
     }
     
     private var displayValue: CGFloat {
@@ -381,6 +355,12 @@ struct PhotoEditToolsView: View {
             onExposureChanged?(exposure)
         }
         updateIndicatorOffset()
+    }
+    
+    // Funzione per determinare se una linea è principale (più lunga)
+    private func isMainLine(_ index: Int) -> Bool {
+        // 7 linee principali: 0, 3, 6, 10, 14, 17, 20
+        return [0, 3, 6, 10, 14, 17, 20].contains(index)
     }
     
     private func resetCurrentTool() {

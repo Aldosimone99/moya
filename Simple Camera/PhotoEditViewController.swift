@@ -1432,16 +1432,10 @@ class PhotoEditViewController: UIViewController {
         return UIImage(cgImage: cgImage, scale: original.scale, orientation: original.imageOrientation)
     }
 
-    // NUOVO: Metodo per applicare le regolazioni degli strumenti con debouncing
+    // NUOVO: Metodo per applicare le regolazioni degli strumenti senza debouncing
     private func applyAdjustments() {
-        // Cancella il timer precedente
-        adjustmentTimer?.invalidate()
-        
-        // Imposta un nuovo timer con debouncing minimo per massima fluidità
-        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.001, repeats: false) { [weak self] _ in
-            guard let self = self else { return }
-            self.performAdjustments()
-        }
+        // Elimina completamente il debouncing per massima reattività
+        performAdjustments()
     }
     
     private func performAdjustments() {
@@ -1476,7 +1470,7 @@ class PhotoEditViewController: UIViewController {
             }
         }
         
-        // Elabora in background con priorità alta
+        // Elabora in background con priorità alta mantenendo qualità originale
         DispatchQueue.global(qos: .userInteractive).async {
             if let cgImage = self.ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
                 let finalImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
@@ -1484,9 +1478,6 @@ class PhotoEditViewController: UIViewController {
                 DispatchQueue.main.async {
                     self.currentImage = finalImage
                     self.imageView.image = finalImage
-                    
-                    // RIMOSSO: Non salvare più automaticamente durante le regolazioni
-                    // Il salvataggio avverrà solo quando l'utente esce dall'editor
                 }
             }
         }
