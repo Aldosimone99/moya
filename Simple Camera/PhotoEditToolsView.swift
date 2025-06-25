@@ -38,25 +38,28 @@ struct PhotoEditToolsView: View {
             if showSlider {
                 VStack(spacing: 0) {
                     HStack {
-                        // Bottone per salvare le modifiche
+                        // Bottone X per annullare e tornare alla vista principale
                         Button(action: {
+                            // Reset ai valori precedenti e torna alla vista principale
+                            resetCurrentTool()
                             withAnimation(.easeInOut(duration: 0.3)) {
                                 showSlider = false
                             }
                         }) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 24))
+                            Image(systemName: "xmark")
+                                .font(.system(size: 16, weight: .medium))
                                 .foregroundColor(.white)
-                                .frame(width: 40, height: 40)
-                                .background(
-                                    Circle()
-                                        .fill(Color.black.opacity(0.6))
-                                        .overlay(
-                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
-                                        )
-                                )
-                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
                         }
+                        .frame(width: 44, height: 44) // Area di tocco più grande
+                        .background(
+                            Circle()
+                                .fill(Color.black.opacity(0.6))
+                                .overlay(
+                                    Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                )
+                        )
+                        .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                        .contentShape(Circle()) // Assicura che l'intera area sia toccabile
                         .padding(.leading, 16)
                         
                         Spacer()
@@ -69,23 +72,26 @@ struct PhotoEditToolsView: View {
                         
                         Spacer()
                         
-                        // Bottone reset per rimuovere modifiche
+                        // Bottone checkmark per confermare e tornare alla vista principale
                         Button(action: {
-                            resetCurrentTool()
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                showSlider = false
+                            }
                         }) {
-                            Image(systemName: "arrow.counterclockwise.circle.fill")
-                                .font(.system(size: 20))
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 16, weight: .medium))
                                 .foregroundColor(.white)
-                                .frame(width: 40, height: 40)
-                                .background(
-                                    Circle()
-                                        .fill(Color.black.opacity(0.6))
-                                        .overlay(
-                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
-                                        )
-                                )
-                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
                         }
+                        .frame(width: 44, height: 44) // Area di tocco più grande
+                        .background(
+                            Circle()
+                                .fill(Color.black.opacity(0.6))
+                                .overlay(
+                                    Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                )
+                        )
+                        .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                        .contentShape(Circle()) // Assicura che l'intera area sia toccabile
                         .padding(.trailing, 16)
                     }
                     .padding(.top, 20)
@@ -223,12 +229,19 @@ struct PhotoEditToolsView: View {
         .background(Color.black)
     }
     
+    // Funzione pubblica per tornare alla vista principale
+    func returnToMainView() {
+        withAnimation(.easeInOut(duration: 0.3)) {
+            showSlider = false
+        }
+    }
+    
     private func handleToolTap(tool: Tool) {
         let currentTime = Date()
         let timeSinceLastTap = currentTime.timeIntervalSince(lastTapTime)
         
-        if selectedTool == tool && timeSinceLastTap < 0.5 {
-            // Doppio tap - attiva/disattiva le regolazioni
+        if selectedTool == tool && timeSinceLastTap < 0.5 && showSlider {
+            // Doppio tap quando già nel tool - attiva/disattiva le regolazioni
             adjustmentsEnabled.toggle()
             let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
             impactFeedback.impactOccurred()
@@ -238,6 +251,8 @@ struct PhotoEditToolsView: View {
             withAnimation(.easeInOut(duration: 0.3)) {
                 showSlider = true
             }
+            // Aggiorna l'offset quando selezioni un nuovo tool
+            updateIndicatorOffset()
         }
         
         lastTapTime = currentTime

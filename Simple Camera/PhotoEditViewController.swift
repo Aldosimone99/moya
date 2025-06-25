@@ -1045,12 +1045,14 @@ class PhotoEditViewController: UIViewController {
             // NON creare più automaticamente la barra se non esiste
             print("✅ Modalità filtri attiva - barra visibile solo se già esistente")
         case .tools:
-            // Crea e mostra la barra strumenti se non esiste
-            if toolsBarHostingController == nil {
-                setupToolsBar()
+            // Sempre ricrea la barra strumenti per tornare alla vista principale
+            if let existingToolsBar = toolsBarHostingController {
+                existingToolsBar.view.removeFromSuperview()
+                existingToolsBar.removeFromParent()
             }
+            setupToolsBar()
             toolsBarHostingController?.view.isHidden = false
-            print("✅ Modalità strumenti attiva")
+            print("✅ Modalità strumenti attiva - vista principale ripristinata")
         }
     }
     
