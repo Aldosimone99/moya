@@ -15,8 +15,7 @@ struct PhotoEditToolsView: View {
     @State private var showSlider: Bool = false
     @State private var lastTapTime: Date = Date()
     @State private var adjustmentsEnabled: Bool = true
-    @State private var isDragging: Bool = false
-    @State private var localValue: CGFloat = 0.0
+    @State private var currentOffset: CGFloat = 0.0
     
     enum Tool: String, CaseIterable {
         case brightness = "Luminosità"
@@ -93,32 +92,77 @@ struct PhotoEditToolsView: View {
                     
                     Spacer(minLength: 10)
                     
-                    // Slider per lo strumento selezionato
+                    // Controlli + e - per lo strumento selezionato
                     VStack {
-                        Slider(value: Binding(
-                            get: { 
-                                isDragging ? localValue : normalizedValue
-                            },
-                            set: { newValue in
-                                if !isDragging {
-                                    isDragging = true
-                                    localValue = newValue
-                                } else {
-                                    localValue = newValue
+                        HStack(spacing: 16) {
+                            // Bottone -
+                            Button(action: {
+                                decreaseValue()
+                            }) {
+                                Image(systemName: "minus.circle.fill")
+                                    .font(.system(size: 28))
+                                    .foregroundColor(.white)
+                            }
+                            
+                            Spacer()
+                            
+                            // Schema di linee con indicatore
+                            HStack(spacing: 0) {
+                                // Valore minimo
+                                Text(String(format: "%.1f", minValue))
+                                    .font(.caption2)
+                                    .foregroundColor(.white.opacity(0.5))
+                                    .frame(width: 40)
+                                
+                                // Barra con linee ingrandita
+                                GeometryReader { geometry in
+                                    HStack(spacing: 4) {
+                                        ForEach(0..<15, id: \.self) { index in
+                                            Rectangle()
+                                                .fill(Color.white.opacity(0.3))
+                                                .frame(width: 3, height: index % 3 == 0 ? 20 : 14)
+                                        }
+                                    }
+                                    .frame(width: geometry.size.width, height: geometry.size.height)
+                                    .overlay(
+                                        // Barra gialla che si muove
+                                        Rectangle()
+                                            .fill(Color.yellow)
+                                            .frame(width: 4, height: 24)
+                                            .position(
+                                                x: geometry.size.width / 2 + currentOffset,
+                                                y: geometry.size.height / 2
+                                            )
+                                            .animation(.easeInOut(duration: 0.2), value: currentOffset)
+                                    )
                                 }
+                                .frame(width: 180, height: 24)
+                                
+                                // Valore massimo
+                                Text(String(format: "%.1f", maxValue))
+                                    .font(.caption2)
+                                    .foregroundColor(.white.opacity(0.5))
+                                    .frame(width: 40)
                             }
-                        ), in: 0...1, onEditingChanged: { editing in
-                            if editing && !isDragging {
-                                isDragging = true
-                                localValue = normalizedValue
-                            } else if !editing && isDragging {
-                                isDragging = false
-                                updateSelectedTool(with: denormalizeValue(localValue))
-                                callFinalCallback()
+                            
+                            // Debug: mostra valore corrente
+                            Text("Val: \(String(format: "%.1f", displayValue))")
+                                .font(.caption2)
+                                .foregroundColor(.yellow)
+                                .padding(.top, 4)
+                            
+                            Spacer()
+                            
+                            // Bottone +
+                            Button(action: {
+                                increaseValue()
+                            }) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 28))
+                                    .foregroundColor(.white)
                             }
-                        })
-                        .accentColor(Color("FlashButtonColor"))
-                        .frame(height: 16)
+                        }
+                        .padding(.horizontal, 40)
                     }
                     .padding(.horizontal, 30)
                     .padding(.vertical, 12)
@@ -214,61 +258,114 @@ struct PhotoEditToolsView: View {
         }
     }
     
-    private var currentValue: CGFloat {
+    private var minValue: CGFloat {
+        switch selectedTool {
+        case .brightness: return -0.3
+        case .contrast: return 0.7
+        case .saturation: return 0.7
+        case .exposure: return -0.5
+        }
+    }
+    
+    private var maxValue: CGFloat {
+        switch selectedTool {
+        case .brightness: return 0.3
+        case .contrast: return 1.3
+        case .saturation: return 1.3
+        case .exposure: return 0.5
+        }
+    }
+    
+    private func updateIndicatorOffset() {
+        let range = maxValue - minValue
+        let defaultValue: CGFloat = {
+            switch selectedTool {
+            case .brightness: return 0.0
+            case .contrast: return 1.0
+            case .saturation: return 1.0
+            case .exposure: return 0.0
+            }
+        }()
+        
+        let normalizedCurrent = (displayValue - minValue) / range
+        let normalizedDefault = (defaultValue - minValue) / range
+        
+        // Calcola la posizione basata sulle 15 linee dello schema
+        let totalLines = 15
+        let lineSpacing: CGFloat = 4 // spacing tra le linee
+        let lineWidth: CGFloat = 3 // larghezza di ogni linea
+        
+        // Larghezza effettiva dell'HStack delle linee
+        let actualLinesWidth = CGFloat(totalLines) * lineWidth + CGFloat(totalLines - 1) * lineSpacing
+        
+        // Trova la linea più vicina per ogni posizione
+        let currentLineIndex = round(normalizedCurrent * CGFloat(totalLines - 1))
+        let defaultLineIndex = round(normalizedDefault * CGFloat(totalLines - 1))
+        
+        // Calcola l'offset dalla posizione della linea di default alla linea corrente
+        // Partiamo dal centro dell'HStack delle linee e ci spostiamo
+        let defaultLinePosition = CGFloat(defaultLineIndex) * (lineWidth + lineSpacing) - actualLinesWidth / 2 + lineWidth / 2
+        let currentLinePosition = CGFloat(currentLineIndex) * (lineWidth + lineSpacing) - actualLinesWidth / 2 + lineWidth / 2
+        
+        currentOffset = currentLinePosition - defaultLinePosition
+        print("🔄 Line \(Int(currentLineIndex)) selected, offset: \(currentOffset)")
+    }
+    
+    private var displayValue: CGFloat {
         switch selectedTool {
         case .brightness: return brightness
-        case .contrast: return contrast
+        case .contrast: return contrast  
         case .saturation: return saturation
         case .exposure: return exposure
         }
     }
     
-    private var normalizedValue: CGFloat {
-        // Normalizza i valori per il range 0-1 dello slider con range più sottili stile VSCO
-        switch selectedTool {
-        case .brightness: return (brightness + 0.3) / 0.6 // da -0.3,0.3 a 0,1
-        case .contrast: return (contrast - 0.7) / 0.6 // da 0.7-1.3 a 0,1
-        case .saturation: return (saturation - 0.7) / 0.6 // da 0.7-1.3 a 0,1
-        case .exposure: return (exposure + 0.5) / 1.0 // da -0.5,0.5 a 0,1
-        }
-    }
-    
-    private func denormalizeValue(_ normalized: CGFloat) -> CGFloat {
-        // Converte dal range 0-1 dello slider ai valori reali con range più sottili stile VSCO
-        switch selectedTool {
-        case .brightness: return (normalized * 0.6) - 0.3 // da 0,1 a -0.3,0.3
-        case .contrast: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
-        case .saturation: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
-        case .exposure: return (normalized * 1.0) - 0.5 // da 0,1 a -0.5,0.5
-        }
-    }
-    
-    private func updateSelectedTool(with value: CGFloat) {
-        // Aggiorna i binding solo quando si finisce di trascinare
+    private func increaseValue() {
+        print("📈 increaseValue called for \(selectedTool)")
+        let step: CGFloat = 0.1
         switch selectedTool {
         case .brightness:
-            brightness = value
-        case .contrast:
-            contrast = value
-        case .saturation:
-            saturation = value
-        case .exposure:
-            exposure = value
-        }
-    }
-    
-    private func callFinalCallback() {
-        // Chiama il callback finale solo quando si finisce di modificare
-        switch selectedTool {
-        case .brightness:
+            brightness = min(0.3, brightness + step)
+            print("📈 Brightness increased to: \(brightness)")
             onBrightnessChanged?(brightness)
         case .contrast:
+            contrast = min(1.3, contrast + step)
+            print("📈 Contrast increased to: \(contrast)")
             onContrastChanged?(contrast)
         case .saturation:
+            saturation = min(1.3, saturation + step)
+            print("📈 Saturation increased to: \(saturation)")
             onSaturationChanged?(saturation)
         case .exposure:
+            exposure = min(0.5, exposure + step)
+            print("📈 Exposure increased to: \(exposure)")
             onExposureChanged?(exposure)
         }
+        updateIndicatorOffset()
+    }
+    
+    private func decreaseValue() {
+        print("📉 decreaseValue called for \(selectedTool)")
+        let step: CGFloat = 0.1
+        switch selectedTool {
+        case .brightness:
+            brightness = max(-0.3, brightness - step)
+            print("📉 Brightness decreased to: \(brightness)")
+            onBrightnessChanged?(brightness)
+        case .contrast:
+            contrast = max(0.7, contrast - step)
+            print("📉 Contrast decreased to: \(contrast)")
+            onContrastChanged?(contrast)
+        case .saturation:
+            saturation = max(0.7, saturation - step)
+            print("📉 Saturation decreased to: \(saturation)")
+            onSaturationChanged?(saturation)
+        case .exposure:
+            exposure = max(-0.5, exposure - step)
+            print("📉 Exposure decreased to: \(exposure)")
+            onExposureChanged?(exposure)
+        }
+        updateIndicatorOffset()
     }
     
     private func resetCurrentTool() {
@@ -287,10 +384,6 @@ struct PhotoEditToolsView: View {
             exposure = 0.0
             onExposureChanged?(0.0)
         }
-        
-        // Reset dello stato di dragging e valore locale per aggiornare visivamente lo slider
-        isDragging = false
-        localValue = 0.0
     }
 }
 

@@ -1435,8 +1435,8 @@ class PhotoEditViewController: UIViewController {
         // Cancella il timer precedente
         adjustmentTimer?.invalidate()
         
-        // Imposta un nuovo timer con debouncing molto breve
-        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: false) { [weak self] _ in
+        // Imposta un nuovo timer con debouncing minimo per massima fluidità
+        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.001, repeats: false) { [weak self] _ in
             guard let self = self else { return }
             self.performAdjustments()
         }
@@ -1483,10 +1483,8 @@ class PhotoEditViewController: UIViewController {
                     self.currentImage = finalImage
                     self.imageView.image = finalImage
                     
-                    // NUOVO: Salva automaticamente le regolazioni (stile VSCO)
-                    if let _ = self.photoIdentifier {
-                        self.saveCurrentEdits()
-                    }
+                    // RIMOSSO: Non salvare più automaticamente durante le regolazioni
+                    // Il salvataggio avverrà solo quando l'utente esce dall'editor
                 }
             }
         }
