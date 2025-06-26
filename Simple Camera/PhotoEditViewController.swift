@@ -4,6 +4,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import ImageIO
 import MobileCoreServices
+import Foundation
 
 class PhotoEditViewController: UIViewController {
     
@@ -113,9 +114,6 @@ class PhotoEditViewController: UIViewController {
     
     // Context condiviso per migliorare le performance
     private let ciContext = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
-    
-    // NUOVO: Cache intelligente per le immagini elaborate
-    private var imageCache: [String: UIImage] = [:]
 
     // MARK: - Initialization
 
@@ -207,11 +205,11 @@ class PhotoEditViewController: UIViewController {
             print("ℹ️ Nessun filtro da applicare all'avvio")
         }
         
-        // NUOVO: Applica regolazioni se presenti
+        // NUOVO: Applica le regolazioni degli strumenti se necessario
         if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 {
             print("🔧 Applicazione regolazioni necessaria all'avvio")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                self.updateImageWithFullRes()
+                self.applyAdjustments()
             }
         }
     }
@@ -667,7 +665,7 @@ class PhotoEditViewController: UIViewController {
         dismiss(animated: true)
     }
     
-    // NUOVO: Salva nell'app con elaborazione finale
+    // NUOVO: Salva nell'app con tutte le modifiche
     private func saveInApp() {
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
@@ -680,11 +678,9 @@ class PhotoEditViewController: UIViewController {
             saveOriginalImageToDisk(identifier: identifier)
         }
         
-        // IMPORTANTE: Elabora l'immagine finale con tutte le regolazioni
-        let finalProcessedImage = renderFinalImage()
-        
-        // Salva l'immagine finale (con modifiche applicate) per la preview
-        onImageEdited?(finalProcessedImage)
+        // MODIFICATO: Salva l'immagine corrente (con modifiche applicate) per la preview
+        // ma mantieni anche l'originale per l'editing futuro
+        onImageEdited?(currentImage)
         
         // Mostra un toast di conferma
         showToast(message: "Immagine salvata nell'app")
@@ -713,10 +709,10 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    // NUOVO: Condividi immagine finale elaborata
+    // NUOVO: Condividi immagine processata al momento
     private func shareImage() {
-        // Per la condivisione, elabora l'immagine finale con tutte le regolazioni
-        let imageToShare = renderFinalImage()
+        // Per la condivisione, usa l'immagine attualmente visualizzata (con filtri applicati)
+        let imageToShare = currentImage
         
         let activityViewController = UIActivityViewController(activityItems: [imageToShare], applicationActivities: nil)
         
@@ -1050,14 +1046,12 @@ class PhotoEditViewController: UIViewController {
             // NON creare più automaticamente la barra se non esiste
             print("✅ Modalità filtri attiva - barra visibile solo se già esistente")
         case .tools:
-            // Sempre ricrea la barra strumenti per tornare alla vista principale
-            if let existingToolsBar = toolsBarHostingController {
-                existingToolsBar.view.removeFromSuperview()
-                existingToolsBar.removeFromParent()
+            // Crea e mostra la barra strumenti se non esiste
+            if toolsBarHostingController == nil {
+                setupToolsBar()
             }
-            setupToolsBar()
             toolsBarHostingController?.view.isHidden = false
-            print("✅ Modalità strumenti attiva - vista principale ripristinata")
+            print("✅ Modalità strumenti attiva")
         }
     }
     
@@ -1115,12 +1109,13 @@ class PhotoEditViewController: UIViewController {
 
     // NUOVO: Setup barra strumenti di editing con PhotoEditToolsView
     private func setupToolsBar() {
-        let toolsView = PhotoEditToolsView(
+        let toolsBar = PhotoEditToolsView(
             brightness: Binding(
                 get: { self.brightness },
                 set: { [weak self] value in
                     guard let self = self else { return }
                     self.brightness = value
+                    self.applyAdjustments()
                 }
             ),
             contrast: Binding(
@@ -1128,6 +1123,7 @@ class PhotoEditViewController: UIViewController {
                 set: { [weak self] value in
                     guard let self = self else { return }
                     self.contrast = value
+                    self.applyAdjustments()
                 }
             ),
             saturation: Binding(
@@ -1135,6 +1131,7 @@ class PhotoEditViewController: UIViewController {
                 set: { [weak self] value in
                     guard let self = self else { return }
                     self.saturation = value
+                    self.applyAdjustments()
                 }
             ),
             exposure: Binding(
@@ -1142,27 +1139,36 @@ class PhotoEditViewController: UIViewController {
                 set: { [weak self] value in
                     guard let self = self else { return }
                     self.exposure = value
+                    self.applyAdjustments()
                 }
             ),
             onBrightnessChanged: { [weak self] value in
-                self?.applyAdjustments()
+                guard let self = self else { return }
+                self.brightness = value
+                self.applyAdjustments()
             },
             onContrastChanged: { [weak self] value in
-                self?.applyAdjustments()
+                guard let self = self else { return }
+                self.contrast = value
+                self.applyAdjustments()
             },
             onSaturationChanged: { [weak self] value in
-                self?.applyAdjustments()
+                guard let self = self else { return }
+                self.saturation = value
+                self.applyAdjustments()
             },
             onExposureChanged: { [weak self] value in
-                self?.applyAdjustments()
+                guard let self = self else { return }
+                self.exposure = value
+                self.applyAdjustments()
             },
-            onFinalAdjustment: { [weak self] in
-                // Applica qualità piena al termine del drag
-                self?.applyFinalAdjustments()
+            onCropSelected: { [weak self] in
+                guard let self = self else { return }
+                self.presentCropView()
             }
         )
         
-        let hostingController = UIHostingController(rootView: AnyView(toolsView))
+        let hostingController = UIHostingController(rootView: AnyView(toolsBar))
         self.toolsBarHostingController = hostingController
         
         addChild(hostingController)
@@ -1350,9 +1356,6 @@ class PhotoEditViewController: UIViewController {
                             self.currentImage = result
                             self.imageView.image = result
                             
-                            // IMPORTANTE: Pulisci la cache quando cambia il filtro base
-                            self.clearImageCache()
-                            
                             // CORREZIONE CRITICA: Ripristina esattamente il frame salvato E reset zoom
                             self.imageView.frame = currentFrame
                             if self.scrollView.zoomScale != self.minimumZoomScale {
@@ -1432,274 +1435,23 @@ class PhotoEditViewController: UIViewController {
         return UIImage(cgImage: cgImage, scale: original.scale, orientation: original.imageOrientation)
     }
 
-    // NUOVO: Sistema dual-quality come iOS/VSCO - veloce durante drag, qualità finale al rilascio
+    // NUOVO: Metodo per applicare le regolazioni degli strumenti con debouncing
     private func applyAdjustments() {
-        // Cancella timer precedente
+        // Cancella il timer precedente
         adjustmentTimer?.invalidate()
         
-        // IMMEDIATO: Elaborazione istantanea a bassa risoluzione per fluidità
-        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.016, repeats: false) { [weak self] _ in // 60fps
-            self?.updateImageWithLowRes()
+        // Imposta un nuovo timer con debouncing molto breve
+        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+            self.performAdjustments()
         }
     }
     
-    // NUOVO: Qualità finale solo al termine del drag
-    private func applyFinalAdjustments() {
-        adjustmentTimer?.invalidate()
-        updateImageWithFullRes()
-    }
-    
-    // NUOVO: Preview veloce a bassa risoluzione per fluidità (come iOS/VSCO)
-    private func updateImageWithLowRes() {
-        let baseImage = self.filteredImage ?? self.originalImage
-        
-        // Se non ci sono regolazioni, mostra l'immagine base
-        if brightness == 0.0 && contrast == 1.0 && saturation == 1.0 && exposure == 0.0 {
-            DispatchQueue.main.async {
-                self.currentImage = baseImage
-                self.imageView.image = baseImage
-            }
-            return
-        }
-        
-        // CORREZIONE: Mantieni orientamento originale durante elaborazione
-        let originalOrientation = baseImage.imageOrientation
-        print("📐 iOS 26 Beta - Orientamento originale: \(originalOrientation.rawValue)")
-        
-        // VELOCITÀ: Elabora solo a 400x400 per preview ultrarapida
-        let previewSize = CGSize(width: 400, height: 400)
-        let scale = min(previewSize.width / baseImage.size.width, previewSize.height / baseImage.size.height)
-        
-        let quickImage: UIImage
-        if scale < 1.0 {
-            let newSize = CGSize(width: baseImage.size.width * scale, height: baseImage.size.height * scale)
-            // CORREZIONE iOS 26 Beta: Forza orientamento up durante ridimensionamento
-            if originalOrientation != .up {
-                let orientedImage = baseImage.fixOrientation()
-                quickImage = orientedImage.resized(to: newSize) ?? baseImage
-            } else {
-                quickImage = baseImage.resized(to: newSize) ?? baseImage
-            }
-        } else {
-            // CORREZIONE iOS 26 Beta: Forza orientamento up se necessario
-            if originalOrientation != .up {
-                quickImage = baseImage.fixOrientation()
-            } else {
-                quickImage = baseImage
-            }
-        }
-        
-        // CORREZIONE: Gestione orientamento robusta per iOS 26 Beta
-        guard let cgImage = quickImage.cgImage else { return }
-        
-        // Approccio più sicuro: usa sempre CIImage diretto senza trasformazioni
-        let ciImage = CIImage(cgImage: cgImage)
-        var adjustedImage = ciImage
-        
-        // Applica regolazioni alla preview veloce
-        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
-            let colorControlsFilter = CIFilter(name: "CIColorControls")
-            colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-            colorControlsFilter?.setValue(brightness, forKey: kCIInputBrightnessKey)
-            colorControlsFilter?.setValue(contrast, forKey: kCIInputContrastKey)
-            colorControlsFilter?.setValue(saturation, forKey: kCIInputSaturationKey)
-            if let output = colorControlsFilter?.outputImage {
-                adjustedImage = output
-            }
-        }
-        
-        if exposure != 0.0 {
-            let exposureFilter = CIFilter(name: "CIExposureAdjust")
-            exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-            exposureFilter?.setValue(exposure, forKey: kCIInputEVKey)
-            if let output = exposureFilter?.outputImage {
-                adjustedImage = output
-            }
-        }
-        
-        // VELOCITÀ: Context rapido con priorità velocità
-        let quickContext = CIContext(options: [
-            CIContextOption.useSoftwareRenderer: false,
-            CIContextOption.priorityRequestLow: false
-        ])
-        
-        if let finalCGImage = quickContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
-            // CORREZIONE iOS 26 Beta: Crea immagine con orientamento up e poi applica orientamento originale
-            let processedImage = UIImage(cgImage: finalCGImage, scale: baseImage.scale, orientation: .up)
-            
-            // Se l'orientamento originale era diverso da up, restituisci con orientamento originale
-            let previewResult = UIImage(cgImage: finalCGImage, scale: baseImage.scale, orientation: originalOrientation)
-            
-            // SICUREZZA: Verifica che le dimensioni siano corrette
-            if previewResult.size.width > 0 && previewResult.size.height > 0 {
-                print("📐 iOS 26 Beta - Dimensioni corrette: \(previewResult.size) vs originale: \(baseImage.size)")
-                // VELOCITÀ: Ridimensiona al display size per visualizzazione solo se necessario
-                let finalPreview: UIImage
-                if originalOrientation != .up {
-                    // Per orientamenti ruotati, usa l'immagine processata direttamente
-                    finalPreview = processedImage.resized(to: baseImage.size) ?? previewResult
-                } else {
-                    finalPreview = previewResult.resized(to: baseImage.size) ?? previewResult
-                }
-                
-                DispatchQueue.main.async {
-                    self.currentImage = finalPreview
-                    self.imageView.image = finalPreview
-                }
-            } else {
-                print("⚠️ iOS 26 Beta - Dimensioni immagine non valide: \(previewResult.size)")
-            }
-        }
-    }
-    
-    // NUOVO: Qualità finale a risoluzione completa (solo al rilascio)
-    private func updateImageWithFullRes() {
-        let baseImage = self.filteredImage ?? self.originalImage
-        
-        // Se non ci sono regolazioni, mostra l'immagine base
-        if brightness == 0.0 && contrast == 1.0 && saturation == 1.0 && exposure == 0.0 {
-            DispatchQueue.main.async {
-                self.currentImage = baseImage
-                self.imageView.image = baseImage
-            }
-            return
-        }
-        
-        // Crea chiave cache per qualità finale
-        let cacheKey = "\(Int(brightness * 1000))_\(Int(contrast * 1000))_\(Int(saturation * 1000))_\(Int(exposure * 1000))"
-        
-        // Controlla cache qualità finale
-        if let cachedImage = imageCache[cacheKey] {
-            DispatchQueue.main.async {
-                self.currentImage = cachedImage
-                self.imageView.image = cachedImage
-            }
-            return
-        }
-        
-        // CORREZIONE: Mantieni orientamento originale
-        let originalOrientation = baseImage.imageOrientation
-        
-        // CORREZIONE: Crea CIImage senza applicare orientamento (verrà applicato solo alla fine)
-        guard let cgImage = baseImage.cgImage else { return }
-        let ciImage = CIImage(cgImage: cgImage)
-        var adjustedImage = ciImage
-        
-        // Applica regolazioni a qualità finale
-        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
-            let colorControlsFilter = CIFilter(name: "CIColorControls")
-            colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-            colorControlsFilter?.setValue(brightness, forKey: kCIInputBrightnessKey)
-            colorControlsFilter?.setValue(contrast, forKey: kCIInputContrastKey)
-            colorControlsFilter?.setValue(saturation, forKey: kCIInputSaturationKey)
-            if let output = colorControlsFilter?.outputImage {
-                adjustedImage = output
-            }
-        }
-        
-        if exposure != 0.0 {
-            let exposureFilter = CIFilter(name: "CIExposureAdjust")
-            exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-            exposureFilter?.setValue(exposure, forKey: kCIInputEVKey)
-            if let output = exposureFilter?.outputImage {
-                adjustedImage = output
-            }
-        }
-        
-        // QUALITÀ: Elabora in background con qualità massima
-        DispatchQueue.global(qos: .userInitiated).async {
-            if let finalCGImage = self.ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
-                // CORREZIONE: Ricostruisci UIImage con orientamento originale
-                let finalImage = UIImage(cgImage: finalCGImage, scale: baseImage.scale, orientation: originalOrientation)
-                
-                // SICUREZZA: Verifica che le dimensioni siano corrette
-                if finalImage.size.width > 0 && finalImage.size.height > 0 {
-                    // Salva in cache qualità finale
-                    self.imageCache[cacheKey] = finalImage
-                    
-                    DispatchQueue.main.async {
-                        self.currentImage = finalImage
-                        self.imageView.image = finalImage
-                    }
-                } else {
-                    print("⚠️ Dimensioni immagine finale non valide")
-                }
-            }
-        }
-    }
-    
-    // NUOVO: Elabora l'immagine finale solo per il salvataggio (come iOS Galleria)
-    private func renderFinalImage() -> UIImage {
+    private func performAdjustments() {
         // Usa l'immagine filtrata come base se disponibile, altrimenti l'originale
         let baseImage = self.filteredImage ?? self.originalImage
         
-        // Se non ci sono regolazioni, ritorna l'immagine base
-        if brightness == 0.0 && contrast == 1.0 && saturation == 1.0 && exposure == 0.0 {
-            return baseImage
-        }
-        
-        // CORREZIONE: Mantieni orientamento originale
-        let originalOrientation = baseImage.imageOrientation
-        
-        // CORREZIONE: Crea CIImage senza applicare orientamento (verrà applicato solo alla fine)
-        guard let cgImage = baseImage.cgImage else {
-            return baseImage
-        }
-        
-        let ciImage = CIImage(cgImage: cgImage)
-        var adjustedImage = ciImage
-        
-        // Applica le regolazioni per l'immagine finale
-        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
-            let colorControlsFilter = CIFilter(name: "CIColorControls")
-            colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-            colorControlsFilter?.setValue(brightness, forKey: kCIInputBrightnessKey)
-            colorControlsFilter?.setValue(contrast, forKey: kCIInputContrastKey)
-            colorControlsFilter?.setValue(saturation, forKey: kCIInputSaturationKey)
-            if let output = colorControlsFilter?.outputImage {
-                adjustedImage = output
-            }
-        }
-        
-        if exposure != 0.0 {
-            let exposureFilter = CIFilter(name: "CIExposureAdjust")
-            exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-            exposureFilter?.setValue(exposure, forKey: kCIInputEVKey)
-            if let output = exposureFilter?.outputImage {
-                adjustedImage = output
-            }
-        }
-        
-        // Elabora con massima qualità
-        if let finalCGImage = ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
-            // CORREZIONE: Ricostruisci UIImage con orientamento originale
-            return UIImage(cgImage: finalCGImage, scale: baseImage.scale, orientation: originalOrientation)
-        }
-        
-        return baseImage
-    }
-    
-    private func performAdjustments(usePreview: Bool = false) {
-        // Usa l'immagine filtrata come base se disponibile, altrimenti l'originale
-        let baseImage = self.filteredImage ?? self.originalImage
-        
-        // Per preview, crea una versione ridotta ma mantenendo proporzioni
-        let workingImage: UIImage
-        if usePreview {
-            // Ridimensiona solo per elaborazione, non per visualizzazione
-            let maxDimension: CGFloat = 800 // Più grande di prima ma ancora veloce
-            let scale = min(maxDimension / baseImage.size.width, maxDimension / baseImage.size.height)
-            if scale < 1.0 {
-                let newSize = CGSize(width: baseImage.size.width * scale, height: baseImage.size.height * scale)
-                workingImage = baseImage.resized(to: newSize) ?? baseImage
-            } else {
-                workingImage = baseImage
-            }
-        } else {
-            workingImage = baseImage
-        }
-        
-        guard let ciImage = CIImage(image: workingImage) else {
+        guard let ciImage = CIImage(image: baseImage) else {
             print("❌ Impossibile creare CIImage per le regolazioni")
             return
         }
@@ -1727,41 +1479,22 @@ class PhotoEditViewController: UIViewController {
             }
         }
         
-        // Elaborazione ottimizzata per tipo di operazione
-        let qos: DispatchQoS.QoSClass = usePreview ? .utility : .userInitiated
-        DispatchQueue.global(qos: qos).async {
-            // Context ottimizzato per velocità vs qualità
-            let contextOptions: [CIContextOption: Any] = usePreview ? 
-                [CIContextOption.useSoftwareRenderer: false,
-                 CIContextOption.priorityRequestLow: true,
-                 CIContextOption.allowLowPower: true] :
-                [CIContextOption.useSoftwareRenderer: false]
-            
-            let renderContext = CIContext(options: contextOptions)
-            
-            if let cgImage = renderContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
+        // Elabora in background con priorità alta
+        DispatchQueue.global(qos: .userInteractive).async {
+            if let cgImage = self.ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
                 let finalImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
                 
                 DispatchQueue.main.async {
-                    // Se è preview e l'immagine è ridimensionata, ridimensiona al display size
-                    if usePreview && workingImage.size != baseImage.size {
-                        // Ridimensiona l'output per la visualizzazione
-                        let displayImage = finalImage.resized(to: baseImage.size) ?? finalImage
-                        self.currentImage = displayImage
-                        self.imageView.image = displayImage
-                    } else {
-                        self.currentImage = finalImage
-                        self.imageView.image = finalImage
+                    self.currentImage = finalImage
+                    self.imageView.image = finalImage
+                    
+                    // NUOVO: Salva automaticamente le regolazioni (stile VSCO)
+                    if let _ = self.photoIdentifier {
+                        self.saveCurrentEdits()
                     }
                 }
             }
         }
-    }
-    
-    // NUOVO: Pulisce la cache quando cambia il filtro base
-    private func clearImageCache() {
-        imageCache.removeAll()
-        print("🧹 Cache immagini pulita")
     }
     
     // NUOVO: Salva le modifiche correnti in UserDefaults stile VSCO
@@ -1816,6 +1549,106 @@ class PhotoEditViewController: UIViewController {
         
         defaults.set(editedPhotos, forKey: "EditedPhotos")
         defaults.synchronize()
+    }
+    
+    // NUOVO: Presenta la vista di ritaglio
+    private func presentCropView() {
+        let cropView = PhotoCropView(
+            image: Binding(
+                get: { self.currentImage },
+                set: { _ in }
+            ),
+            onCropChanged: { [weak self] cropRect in
+                guard let self = self else { return }
+                self.applyCrop(with: cropRect)
+            },
+            onRotationChanged: { [weak self] rotation in
+                guard let self = self else { return }
+                self.applyRotation(rotation)
+            },
+            onDismiss: { [weak self] in
+                guard let self = self else { return }
+                self.dismiss(animated: true)
+            }
+        )
+        
+        let hostingController = UIHostingController(rootView: cropView)
+        hostingController.modalPresentationStyle = UIModalPresentationStyle.fullScreen
+        present(hostingController, animated: true)
+    }
+    
+    // NUOVO: Applica il ritaglio all'immagine
+    private func applyCrop(with rect: CGRect) {
+        guard let cgImage = currentImage.cgImage else { return }
+        
+        // Calcola le proporzioni tra la vista e l'immagine reale
+        let imageSize = currentImage.size
+        let viewSize = imageView.frame.size
+        
+        let scaleX = imageSize.width / viewSize.width
+        let scaleY = imageSize.height / viewSize.height
+        
+        // Converti il rect della vista alle coordinate dell'immagine
+        let cropRectInImage = CGRect(
+            x: rect.origin.x * scaleX,
+            y: rect.origin.y * scaleY,
+            width: rect.size.width * scaleX,
+            height: rect.size.height * scaleY
+        )
+        
+        // Ritaglia l'immagine
+        if let croppedCGImage = cgImage.cropping(to: cropRectInImage) {
+            let croppedImage = UIImage(cgImage: croppedCGImage, scale: currentImage.scale, orientation: currentImage.imageOrientation)
+            
+            DispatchQueue.main.async {
+                self.currentImage = croppedImage
+                self.imageView.image = croppedImage
+                
+                // Feedback haptico
+                let generator = UIImpactFeedbackGenerator(style: .medium)
+                generator.impactOccurred()
+                
+                // Salva le modifiche
+                self.saveCurrentEdits()
+            }
+        }
+    }
+    
+    // NUOVO: Applica la rotazione all'immagine
+    private func applyRotation(_ degrees: Double) {
+        let radians = CGFloat(degrees * .pi / 180)
+        
+        guard let cgImage = currentImage.cgImage else { return }
+        
+        let originalSize = currentImage.size
+        let rotatedSize = CGSize(
+            width: abs(originalSize.width * cos(radians)) + abs(originalSize.height * sin(radians)),
+            height: abs(originalSize.width * sin(radians)) + abs(originalSize.height * cos(radians))
+        )
+        
+        UIGraphicsBeginImageContextWithOptions(rotatedSize, false, currentImage.scale)
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        
+        context.translateBy(x: rotatedSize.width / 2, y: rotatedSize.height / 2)
+        context.rotate(by: radians)
+        context.draw(cgImage, in: CGRect(x: -originalSize.width / 2, y: -originalSize.height / 2, width: originalSize.width, height: originalSize.height))
+        
+        let rotatedImage = UIGraphicsGetImageFromCurrentImageContext()
+        UIGraphicsEndImageContext()
+        
+        if let rotated = rotatedImage {
+            DispatchQueue.main.async {
+                self.currentImage = rotated
+                self.imageView.image = rotated
+                
+                // Feedback haptico
+                let generator = UIImpactFeedbackGenerator(style: .light)
+                generator.impactOccurred()
+                
+                // Salva le modifiche
+                self.saveCurrentEdits()
+            }
+        }
     }
 }
 
@@ -1900,58 +1733,6 @@ extension UIImage {
         
         draw(in: CGRect(origin: .zero, size: size))
         return UIGraphicsGetImageFromCurrentImageContext()
-    }
-    
-    // NUOVO: Metodo per correggere l'orientamento su iOS 26 Beta
-    func fixOrientation() -> UIImage {
-        if imageOrientation == .up {
-            return self
-        }
-        
-        var transform = CGAffineTransform.identity
-        
-        switch imageOrientation {
-        case .down, .downMirrored:
-            transform = transform.translatedBy(x: size.width, y: size.height)
-            transform = transform.rotated(by: .pi)
-        case .left, .leftMirrored:
-            transform = transform.translatedBy(x: size.width, y: 0)
-            transform = transform.rotated(by: .pi/2)
-        case .right, .rightMirrored:
-            transform = transform.translatedBy(x: 0, y: size.height)
-            transform = transform.rotated(by: -.pi/2)
-        default:
-            break
-        }
-        
-        switch imageOrientation {
-        case .upMirrored, .downMirrored:
-            transform = transform.translatedBy(x: size.width, y: 0)
-            transform = transform.scaledBy(x: -1, y: 1)
-        case .leftMirrored, .rightMirrored:
-            transform = transform.translatedBy(x: size.height, y: 0)
-            transform = transform.scaledBy(x: -1, y: 1)
-        default:
-            break
-        }
-        
-        guard let cgImage = cgImage else { return self }
-        guard let colorSpace = cgImage.colorSpace else { return self }
-        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height),
-                                    bitsPerComponent: cgImage.bitsPerComponent, bytesPerRow: 0,
-                                    space: colorSpace, bitmapInfo: cgImage.bitmapInfo.rawValue) else { return self }
-        
-        context.concatenate(transform)
-        
-        switch imageOrientation {
-        case .left, .leftMirrored, .right, .rightMirrored:
-            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: size.height, height: size.width))
-        default:
-            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
-        }
-        
-        guard let newCGImage = context.makeImage() else { return self }
-        return UIImage(cgImage: newCGImage, scale: scale, orientation: .up)
     }
 }
 

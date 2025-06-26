@@ -10,22 +10,24 @@ struct PhotoEditToolsView: View {
     var onContrastChanged: ((CGFloat) -> Void)?
     var onSaturationChanged: ((CGFloat) -> Void)?
     var onExposureChanged: ((CGFloat) -> Void)?
-    var onFinalAdjustment: (() -> Void)? // Nuovo callback per qualità finale
+    var onCropSelected: (() -> Void)?
     
     @State private var selectedTool: Tool = .brightness
     @State private var showSlider: Bool = false
+    @State private var showCropOptions: Bool = false
+    @State private var selectedAspectRatio: AspectRatio = .free
     @State private var lastTapTime: Date = Date()
     @State private var adjustmentsEnabled: Bool = true
-    @State private var currentOffset: CGFloat = 0.0
-    @State private var lastDragUpdate: Date = Date()
-    @State private var currentLineIndex: Int = 12 // Centro delle 25 linee (indice 12)
-    @State private var dragThrottleTimer: Timer? // Timer per throttling del drag
+    @State private var isDragging: Bool = false
+    @State private var localValue: CGFloat = 0.0
+    @State private var lastUpdateTime: Date = Date()
     
     enum Tool: String, CaseIterable {
         case brightness = "Luminosità"
         case contrast = "Contrasto"
         case saturation = "Saturazione"
         case exposure = "Esposizione"
+        case crop = "Ritaglia"
         
         var icon: String {
             switch self {
@@ -33,6 +35,45 @@ struct PhotoEditToolsView: View {
             case .contrast: return "circle.lefthalf.filled"
             case .saturation: return "paintbrush"
             case .exposure: return "camera.aperture"
+            case .crop: return "crop"
+            }
+        }
+    }
+    
+    // Enum per le proporzioni di ritaglio
+    enum AspectRatio: String, CaseIterable {
+        case free = "Libero"
+        case original = "Originale"
+        case square = "1:1"
+        case portrait = "4:5"
+        case landscape = "5:4"
+        case wide = "16:9"
+        case ultraWide = "21:9"
+        case story = "9:16"
+        
+        var ratio: CGFloat? {
+            switch self {
+            case .free: return nil
+            case .original: return nil
+            case .square: return 1.0
+            case .portrait: return 4.0/5.0
+            case .landscape: return 5.0/4.0
+            case .wide: return 16.0/9.0
+            case .ultraWide: return 21.0/9.0
+            case .story: return 9.0/16.0
+            }
+        }
+        
+        var icon: String {
+            switch self {
+            case .free: return "crop"
+            case .original: return "crop.rotate"
+            case .square: return "square"
+            case .portrait: return "rectangle.portrait"
+            case .landscape: return "rectangle"
+            case .wide: return "rectangle.wide"
+            case .ultraWide: return "rectangle.ultra.wide"
+            case .story: return "rectangle.portrait.fill"
             }
         }
     }
@@ -42,125 +83,172 @@ struct PhotoEditToolsView: View {
             if showSlider {
                 VStack(spacing: 0) {
                     HStack {
-                        // Bottone X per annullare e tornare alla vista principale
+                        // Bottone per salvare le modifiche
                         Button(action: {
-                            // Reset ai valori precedenti e torna alla vista principale
-                            resetCurrentTool()
                             withAnimation(.easeInOut(duration: 0.3)) {
                                 showSlider = false
                             }
                         }) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 16, weight: .medium))
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 24))
                                 .foregroundColor(.white)
-                        }
-                        .frame(width: 44, height: 44) // Area di tocco più grande
-                        .background(
-                            Circle()
-                                .fill(Color.black.opacity(0.6))
-                                .overlay(
-                                    Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color.black.opacity(0.6))
+                                        .overlay(
+                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                        )
                                 )
-                        )
-                        .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                        .contentShape(Circle()) // Assicura che l'intera area sia toccabile
+                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                        }
                         .padding(.leading, 16)
                         
                         Spacer()
                         
-                        // Nome dello strumento centrato con bordino stile MOYA
+                        // Nome dello strumento centrato
                         Text(selectedTool.rawValue)
                             .font(.headline)
                             .foregroundColor(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 20)
-                                    .fill(Color.black.opacity(0.6))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 20)
-                                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
-                                    )
-                            )
-                            .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                            .frame(maxWidth: .infinity)
                         
                         Spacer()
                         
-                        // Bottone checkmark per confermare e tornare alla vista principale
+                        // Bottone reset per rimuovere modifiche
                         Button(action: {
-                            withAnimation(.easeInOut(duration: 0.3)) {
-                                showSlider = false
-                            }
+                            resetCurrentTool()
                         }) {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 16, weight: .medium))
+                            Image(systemName: "arrow.counterclockwise.circle.fill")
+                                .font(.system(size: 20))
                                 .foregroundColor(.white)
-                        }
-                        .frame(width: 44, height: 44) // Area di tocco più grande
-                        .background(
-                            Circle()
-                                .fill(Color.black.opacity(0.6))
-                                .overlay(
-                                    Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color.black.opacity(0.6))
+                                        .overlay(
+                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                        )
                                 )
-                        )
-                        .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                        .contentShape(Circle()) // Assicura che l'intera area sia toccabile
+                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                        }
                         .padding(.trailing, 16)
                     }
                     .padding(.top, 20)
                     
-                    Spacer()
+                    Spacer(minLength: 10)
                     
-                    // Area di controllo touch per lo strumento selezionato - Stile iOS 18 compatto
-                    VStack(spacing: 15) {
-                        // Slider con linee discrete come iOS 18 - versione compatta
-                        ZStack {
-                            // Background trasparente per il touch
-                            Rectangle()
-                                .fill(Color.clear)
-                                .frame(width: 250, height: 40)
-                            
-                            // Linee verticali discrete - più piccole
-                            HStack(spacing: 6) {
-                                ForEach(0..<25, id: \.self) { index in
-                                    Rectangle()
-                                        .fill(getLineColor(for: index))
-                                        .frame(width: 1.5, height: getLineHeightCompact(for: index))
-                                        .animation(.easeInOut(duration: 0.2), value: currentLineIndex)
+                    // Slider per lo strumento selezionato
+                    VStack {
+                        Slider(value: Binding(
+                            get: { 
+                                isDragging ? localValue : normalizedValue
+                            },
+                            set: { newValue in
+                                if !isDragging {
+                                    isDragging = true
+                                    localValue = newValue
+                                } else {
+                                    localValue = newValue
+                                }
+                                // Throttle gli aggiornamenti per migliorare le prestazioni
+                                let now = Date()
+                                if now.timeIntervalSince(lastUpdateTime) > 0.016 { // ~60 FPS
+                                    updateSelectedTool(with: denormalizeValue(newValue))
+                                    lastUpdateTime = now
                                 }
                             }
-                        }
-                        .frame(width: 270, height: 45)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture()
-                                .onChanged { value in
-                                    handleDiscreteDragChanged(value: value)
-                                }
-                                .onEnded { value in
-                                    handleDragEnded(value: value)
-                                }
-                        )
+                        ), in: 0...1, onEditingChanged: { editing in
+                            if editing && !isDragging {
+                                isDragging = true
+                                localValue = normalizedValue
+                            } else if !editing && isDragging {
+                                isDragging = false
+                                // Chiama solo i callback alla fine del drag
+                                callFinalCallback()
+                            }
+                        })
+                        .accentColor(Color("FlashButtonColor"))
+                        .frame(height: 16)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 30)
+                    .padding(.vertical, 12)
                     .background(
                         Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.8))
                     )
-                    .cornerRadius(12)
+                    .cornerRadius(15)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: 15)
+                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
                     )
-                    .shadow(color: Color.black.opacity(0.2), radius: 2, x: 0, y: 1)
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 20)
+                    .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                    .padding(.horizontal, 16)
+                    
+                    Spacer()
                 }
-                .frame(height: 100) // RIDOTTO: da 130 a 100
+                .frame(height: 130)
                 .offset(y: -10)
                 .transition(.opacity)
+            } else if showCropOptions {
+                // Opzioni di ritaglio
+                VStack(spacing: 12) {
+                    Text("Formato")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                        .padding(.top, 16)
+                    
+                    // Selettore proporzioni
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 16) {
+                            ForEach(AspectRatio.allCases, id: \.self) { ratio in
+                                Button(action: {
+                                    selectedAspectRatio = ratio
+                                }) {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: ratio.icon)
+                                            .font(.system(size: 20))
+                                            .foregroundColor(selectedAspectRatio == ratio ? .yellow : .white)
+                                        
+                                        Text(ratio.rawValue)
+                                            .font(.caption)
+                                            .foregroundColor(selectedAspectRatio == ratio ? .yellow : .white)
+                                    }
+                                }
+                                .frame(width: 60, height: 60)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(selectedAspectRatio == ratio ? Color.yellow.opacity(0.2) : Color.clear)
+                                )
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    .frame(height: 80)
+                    
+                    // Bottone per chiudere le opzioni crop
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            showCropOptions = false
+                        }
+                    }) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 24))
+                            .foregroundColor(.white)
+                            .frame(width: 40, height: 40)
+                            .background(
+                                Circle()
+                                    .fill(Color.black.opacity(0.6))
+                                    .overlay(
+                                        Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                    )
+                            )
+                            .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                    }
+                    .padding(.bottom, 16)
+                }
+                .background(Color.black.opacity(0.9))
+                .transition(.opacity)
             } else {
+                // Lista degli strumenti
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         ForEach(Tool.allCases, id: \.self) { tool in
@@ -201,70 +289,41 @@ struct PhotoEditToolsView: View {
         .background(Color.black)
     }
     
-    // Funzione pubblica per tornare alla vista principale
-    func returnToMainView() {
-        withAnimation(.easeInOut(duration: 0.3)) {
-            showSlider = false
-        }
-    }
-    
     private func handleToolTap(tool: Tool) {
         let currentTime = Date()
         let timeSinceLastTap = currentTime.timeIntervalSince(lastTapTime)
         
-        if selectedTool == tool && timeSinceLastTap < 0.5 && showSlider {
-            // Doppio tap quando già nel tool - attiva/disattiva le regolazioni
+        if selectedTool == tool && timeSinceLastTap < 0.5 {
+            // Doppio tap - attiva/disattiva le regolazioni
             adjustmentsEnabled.toggle()
             let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
             impactFeedback.impactOccurred()
         } else {
-            // Singolo tap - seleziona strumento e mostra slider
+            // Singolo tap - seleziona strumento
             selectedTool = tool
-            withAnimation(.easeInOut(duration: 0.3)) {
-                showSlider = true
+            
+            if tool == .crop {
+                // Per il crop mostra le opzioni di proporzione
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    showCropOptions = true
+                    showSlider = false
+                }
+                onCropSelected?()
+            } else {
+                // Per gli altri strumenti mostra lo slider
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    showSlider = true
+                    showCropOptions = false
+                }
             }
-            // Aggiorna l'offset quando selezioni un nuovo tool
-            updateIndicatorOffset()
         }
         
         lastTapTime = currentTime
     }
     
-    // NUOVO: Ottiene il colore per ogni linea
-    private func getLineColor(for index: Int) -> Color {
-        if index == currentLineIndex {
-            return .yellow // Linea attiva in giallo
-        } else if index == 12 {
-            return .white.opacity(0.8) // Linea centrale in bianco
-        } else {
-            return .white.opacity(0.4) // Altre linee in grigio chiaro
-        }
-    }
-    
-    // NUOVO: Ottiene l'altezza per ogni linea
-    private func getLineHeight(for index: Int) -> CGFloat {
-        if index == currentLineIndex {
-            return 35 // Linea attiva più alta
-        } else if index == 12 {
-            return 30 // Linea centrale alta
-        } else if index % 4 == 0 {
-            return 25 // Linee principali
-        } else {
-            return 15 // Linee secondarie
-        }
-    }
-    
-    // NUOVO: Ottiene l'altezza per ogni linea - versione compatta
-    private func getLineHeightCompact(for index: Int) -> CGFloat {
-        if index == currentLineIndex {
-            return 25 // Linea attiva più alta ma compatta
-        } else if index == 12 {
-            return 20 // Linea centrale compatta
-        } else if index % 4 == 0 {
-            return 18 // Linee principali compatte
-        } else {
-            return 12 // Linee secondarie più piccole
-        }
+    // Computed property per verificare se ci sono modifiche
+    private var hasModifications: Bool {
+        return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0
     }
     
     // Computed property per verificare se uno strumento è stato modificato
@@ -274,136 +333,71 @@ struct PhotoEditToolsView: View {
         case .contrast: return contrast != 1.0
         case .saturation: return saturation != 1.0
         case .exposure: return exposure != 0.0
+        case .crop: return false // Il crop non ha uno stato "modificato" tradizionale
         }
     }
     
-    private var displayValue: CGFloat {
+    private var currentValue: CGFloat {
+        switch selectedTool {
+        case .brightness: return brightness
+        case .contrast: return contrast
+        case .saturation: return saturation
+        case .exposure: return exposure
+        case .crop: return 0.0 // Il crop non usa valori numerici
+        }
+    }
+    
+    private var normalizedValue: CGFloat {
+        // Normalizza i valori per il range 0-1 dello slider con range più sottili stile VSCO
+        switch selectedTool {
+        case .brightness: return (brightness + 0.3) / 0.6 // da -0.3,0.3 a 0,1
+        case .contrast: return (contrast - 0.7) / 0.6 // da 0.7-1.3 a 0,1
+        case .saturation: return (saturation - 0.7) / 0.6 // da 0.7-1.3 a 0,1
+        case .exposure: return (exposure + 0.5) / 1.0 // da -0.5,0.5 a 0,1
+        case .crop: return 0.5 // Il crop non usa slider
+        }
+    }
+    
+    private func denormalizeValue(_ normalized: CGFloat) -> CGFloat {
+        // Converte dal range 0-1 dello slider ai valori reali con range più sottili stile VSCO
+        switch selectedTool {
+        case .brightness: return (normalized * 0.6) - 0.3 // da 0,1 a -0.3,0.3
+        case .contrast: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
+        case .saturation: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
+        case .exposure: return (normalized * 1.0) - 0.5 // da 0,1 a -0.5,0.5
+        case .crop: return 0.0 // Il crop non usa slider
+        }
+    }
+    
+    private func updateSelectedTool(with value: CGFloat) {
+        // Aggiorna i binding in tempo reale per feedback visivo immediato
         switch selectedTool {
         case .brightness:
-            // Converti da CoreImage a iOS range per la UI
-            return (brightness / 0.3) * 100
+            brightness = value
         case .contrast:
-            // Converti da CoreImage a iOS range per la UI
-            return ((contrast - 1.0) / 0.3) * 100
+            contrast = value
         case .saturation:
-            // Converti da CoreImage a iOS range per la UI
-            return ((saturation - 1.0) / 0.3) * 100
+            saturation = value
         case .exposure:
-            // Converti da CoreImage a iOS range per la UI
-            return (exposure / 0.5) * 100
+            exposure = value
+        case .crop:
+            break // Il crop non usa valori numerici
         }
     }
     
-    private var minValue: CGFloat {
-        switch selectedTool {
-        case .brightness: return -100
-        case .contrast: return -100
-        case .saturation: return -100
-        case .exposure: return -100
-        }
-    }
-    
-    private var maxValue: CGFloat {
-        switch selectedTool {
-        case .brightness: return 100
-        case .contrast: return 100
-        case .saturation: return 100
-        case .exposure: return 100
-        }
-    }
-    
-    // NUOVO: Gestisce il drag tra linee discrete con feedback IMMEDIATO (come iOS/VSCO)
-    private func handleDiscreteDragChanged(value: DragGesture.Value) {
-        let translation = value.translation
-        let sliderWidth: CGFloat = 250  // Larghezza ridotta per versione compatta
-        let lineSpacing: CGFloat = sliderWidth / 24 // 25 linee = 24 spazi
-        
-        // Calcola la nuova posizione della linea basata sul movimento
-        let movement = translation.width
-        let lineMovement = Int(round(movement / lineSpacing))
-        let startLineIndex = 12 // Linea centrale di partenza
-        
-        // Calcola il nuovo indice della linea
-        let newLineIndex = max(0, min(24, startLineIndex + lineMovement))
-        
-        if newLineIndex != currentLineIndex {
-            currentLineIndex = newLineIndex
-            
-            // Calcola il valore basato sulla posizione della linea
-            let normalizedPosition = CGFloat(currentLineIndex) / 24.0
-            let range = maxValue - minValue
-            let newValue = minValue + (normalizedPosition * range)
-            
-            // Aggiorna il valore localmente
-            updateToolValueSilently(newValue)
-            
-            // FEEDBACK IMMEDIATO senza throttling (come iOS/VSCO)
-            switch selectedTool {
-            case .brightness:
-                onBrightnessChanged?(brightness)
-            case .contrast:
-                onContrastChanged?(contrast)
-            case .saturation:
-                onSaturationChanged?(saturation)
-            case .exposure:
-                onExposureChanged?(exposure)
-            }
-        }
-    }
-    
-    private func handleDragEnded(value: DragGesture.Value) {
-        // Applica la qualità finale quando il drag finisce
-        onFinalAdjustment?()
-        
-        // Feedback haptico al termine del drag
-        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-        impactFeedback.impactOccurred()
-    }
-    
-    // NUOVO: Aggiorna i valori convertendo da iOS range (-100 a +100) a CoreImage range
-    private func updateToolValueSilently(_ value: CGFloat) {
+    private func callFinalCallback() {
+        // Chiama il callback finale solo quando si finisce di modificare
         switch selectedTool {
         case .brightness:
-            // iOS: -100 to +100 → CoreImage: -0.3 to +0.3
-            brightness = (value / 100.0) * 0.3
-        case .contrast:
-            // iOS: -100 to +100 → CoreImage: 0.7 to 1.3 (0 = 1.0)
-            contrast = 1.0 + (value / 100.0) * 0.3
-        case .saturation:
-            // iOS: -100 to +100 → CoreImage: 0.7 to 1.3 (0 = 1.0)
-            saturation = 1.0 + (value / 100.0) * 0.3
-        case .exposure:
-            // iOS: -100 to +100 → CoreImage: -0.5 to +0.5
-            exposure = (value / 100.0) * 0.5
-        }
-    }
-    
-    private func updateIndicatorOffset() {
-        // Per il sistema di linee discrete, calcola quale linea dovrebbe essere evidenziata
-        let range = maxValue - minValue
-        let normalizedValue = (displayValue - minValue) / range
-        
-        // Converti in indice di linea (0-24)
-        currentLineIndex = Int(round(normalizedValue * 24.0))
-        currentLineIndex = max(0, min(24, currentLineIndex))
-        
-        print("🔄 Line index updated to: \(currentLineIndex) for value: \(displayValue)")
-    }
-    
-    private func updateToolValue(_ value: CGFloat) {
-        switch selectedTool {
-        case .brightness:
-            brightness = max(-0.3, min(0.3, value))
             onBrightnessChanged?(brightness)
         case .contrast:
-            contrast = max(0.7, min(1.3, value))
             onContrastChanged?(contrast)
         case .saturation:
-            saturation = max(0.7, min(1.3, value))
             onSaturationChanged?(saturation)
         case .exposure:
-            exposure = max(-0.5, min(0.5, value))
             onExposureChanged?(exposure)
+        case .crop:
+            break // Il crop ha la sua gestione separata
         }
     }
     
@@ -422,7 +416,13 @@ struct PhotoEditToolsView: View {
         case .exposure:
             exposure = 0.0
             onExposureChanged?(0.0)
+        case .crop:
+            break // Il crop non ha valori da resettare
         }
+        
+        // Reset dello stato di dragging e valore locale per aggiornare visivamente lo slider
+        isDragging = false
+        localValue = 0.0
     }
 }
 
