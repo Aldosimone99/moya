@@ -81,10 +81,10 @@ struct PhotoCropView: View {
                             .rotationEffect(.degrees(rotation))
                             .offset(dragOffset)
                             .clipShape(
-                                Rectangle()
-                                    .size(width: cropRect.width, height: cropRect.height)
-                                    .offset(x: cropRect.minX - imageDisplayRect.midX + cropRect.width/2,
-                                           y: cropRect.minY - imageDisplayRect.midY + cropRect.height/2)
+                                CropMaskShape(
+                                    cropRect: cropRect,
+                                    imageDisplayRect: imageDisplayRect
+                                )
                             )
                         
                         // Overlay di crop
@@ -101,15 +101,24 @@ struct PhotoCropView: View {
                     }
                     .gesture(
                         SimultaneousGesture(
-                            // Pan gesture
+                            // Pan gesture - muove l'immagine, NON il crop
                             DragGesture()
                                 .onChanged { value in
                                     if !isResizing {
-                                        dragOffset = value.translation
+                                        // Calcola il nuovo offset limitato all'area di crop
+                                        let newDragOffset = CGSize(
+                                            width: value.translation.width,
+                                            height: value.translation.height
+                                        )
+                                        
+                                        // Limita il movimento dell'immagine per non uscire dal crop
+                                        dragOffset = limitImageMovement(newDragOffset)
                                     }
                                 }
-                                .onEnded { _ in
-                                    // Mantieni l'offset per il prossimo drag
+                                .onEnded { value in
+                                    // Applica l'offset finale limitato
+                                    let finalOffset = limitImageMovement(value.translation)
+                                    dragOffset = finalOffset
                                 },
                             
                             // Zoom gesture
@@ -123,6 +132,8 @@ struct PhotoCropView: View {
                                     if !isResizing {
                                         scale *= value
                                         scale = max(0.5, min(scale, 3.0))
+                                        // Dopo lo zoom, limita il movimento
+                                        dragOffset = limitImageMovement(dragOffset)
                                     }
                                 }
                         )
@@ -372,33 +383,36 @@ struct PhotoCropView: View {
             var newRect = cropRect
             
             if let ratio = aspectRatio.ratio {
-                // Calcola le nuove dimensioni mantenendo il centro
+                // Calcola dimensioni ottimali basate sull'immagine, non sul crop corrente
                 let centerX = cropRect.midX
                 let centerY = cropRect.midY
                 
-                let maxWidth = min(imageDisplayRect.width, imageDisplayRect.width * 0.9)
-                let maxHeight = min(imageDisplayRect.height, imageDisplayRect.height * 0.9)
+                // Usa l'area massima disponible dell'immagine
+                let maxWidth = imageDisplayRect.width * 0.95
+                let maxHeight = imageDisplayRect.height * 0.95
                 
                 var newWidth: CGFloat
                 var newHeight: CGFloat
                 
                 if ratio > 1 {
-                    // Formato landscape
-                    newHeight = min(cropRect.height, maxHeight)
-                    newWidth = newHeight * ratio
-                    
-                    if newWidth > maxWidth {
-                        newWidth = maxWidth
-                        newHeight = newWidth / ratio
-                    }
-                } else {
-                    // Formato portrait o quadrato
-                    newWidth = min(cropRect.width, maxWidth)
+                    // Formato landscape - inizia dalla larghezza massima
+                    newWidth = maxWidth
                     newHeight = newWidth / ratio
                     
+                    // Se l'altezza è troppo grande, scala dalla altezza
                     if newHeight > maxHeight {
                         newHeight = maxHeight
                         newWidth = newHeight * ratio
+                    }
+                } else {
+                    // Formato portrait o quadrato - inizia dall'altezza massima
+                    newHeight = maxHeight
+                    newWidth = newHeight * ratio
+                    
+                    // Se la larghezza è troppo grande, scala dalla larghezza
+                    if newWidth > maxWidth {
+                        newWidth = maxWidth
+                        newHeight = newWidth / ratio
                     }
                 }
                 
@@ -420,27 +434,30 @@ struct PhotoCropView: View {
                 let centerX = cropRect.midX
                 let centerY = cropRect.midY
                 
-                let maxWidth = min(imageDisplayRect.width, containerSize.width * 0.9)
-                let maxHeight = min(imageDisplayRect.height, containerSize.height * 0.8)
+                // Usa l'area massima disponible dell'immagine
+                let maxWidth = imageDisplayRect.width * 0.95
+                let maxHeight = imageDisplayRect.height * 0.95
                 
                 var newWidth: CGFloat
                 var newHeight: CGFloat
                 
                 if originalRatio > 1 {
-                    newHeight = min(cropRect.height, maxHeight)
-                    newWidth = newHeight * originalRatio
-                    
-                    if newWidth > maxWidth {
-                        newWidth = maxWidth
-                        newHeight = newWidth / originalRatio
-                    }
-                } else {
-                    newWidth = min(cropRect.width, maxWidth)
+                    // Immagine landscape
+                    newWidth = maxWidth
                     newHeight = newWidth / originalRatio
                     
                     if newHeight > maxHeight {
                         newHeight = maxHeight
                         newWidth = newHeight * originalRatio
+                    }
+                } else {
+                    // Immagine portrait
+                    newHeight = maxHeight
+                    newWidth = newHeight * originalRatio
+                    
+                    if newWidth > maxWidth {
+                        newWidth = maxWidth
+                        newHeight = newWidth / originalRatio
                     }
                 }
                 
@@ -453,6 +470,14 @@ struct PhotoCropView: View {
                 let newY = max(minY, min(maxY, centerY - newHeight / 2))
                 
                 newRect = CGRect(x: newX, y: newY, width: newWidth, height: newHeight)
+            } else {
+                // Formato libero - ripristina alle dimensioni dell'immagine
+                newRect = CGRect(
+                    x: imageDisplayRect.minX + imageDisplayRect.width * 0.025,
+                    y: imageDisplayRect.minY + imageDisplayRect.height * 0.025,
+                    width: imageDisplayRect.width * 0.95,
+                    height: imageDisplayRect.height * 0.95
+                )
             }
             
             cropRect = newRect
@@ -479,6 +504,44 @@ struct PhotoCropView: View {
             // Flip orizzontale invertendo la scala X
             scale *= -1
         }
+    }
+    
+    // NUOVO: Limita il movimento dell'immagine per mantenerla sempre nell'area di crop
+    private func limitImageMovement(_ proposedOffset: CGSize) -> CGSize {
+        let currentScale = scale * magnifyBy
+        
+        // Calcola le dimensioni effettive dell'immagine scalata
+        let scaledImageWidth = imageDisplayRect.width * currentScale
+        let scaledImageHeight = imageDisplayRect.height * currentScale
+        
+        // Calcola i limiti per assicurarsi che l'immagine riempia sempre l'area di crop
+        let minOffsetX = cropRect.minX - imageDisplayRect.minX - (scaledImageWidth - cropRect.width) / 2
+        let maxOffsetX = cropRect.maxX - imageDisplayRect.maxX + (scaledImageWidth - cropRect.width) / 2
+        
+        let minOffsetY = cropRect.minY - imageDisplayRect.minY - (scaledImageHeight - cropRect.height) / 2
+        let maxOffsetY = cropRect.maxY - imageDisplayRect.maxY + (scaledImageHeight - cropRect.height) / 2
+        
+        // Se l'immagine è più piccola del crop, centrata
+        let limitedOffsetX: CGFloat
+        let limitedOffsetY: CGFloat
+        
+        if scaledImageWidth <= cropRect.width {
+            // Immagine più piccola del crop - centra orizzontalmente
+            limitedOffsetX = (cropRect.midX - imageDisplayRect.midX)
+        } else {
+            // Immagine più grande del crop - limita il movimento
+            limitedOffsetX = max(minOffsetX, min(maxOffsetX, proposedOffset.width))
+        }
+        
+        if scaledImageHeight <= cropRect.height {
+            // Immagine più piccola del crop - centra verticalmente
+            limitedOffsetY = (cropRect.midY - imageDisplayRect.midY)
+        } else {
+            // Immagine più grande del crop - limita il movimento
+            limitedOffsetY = max(minOffsetY, min(maxOffsetY, proposedOffset.height))
+        }
+        
+        return CGSize(width: limitedOffsetX, height: limitedOffsetY)
     }
 }
 
@@ -531,10 +594,24 @@ struct CropOverlayView: View {
                                 }
                                 
                                 // Calcola la nuova posizione basata sulla posizione iniziale + translation
-                                let newX = max(imageDisplayRect.minX, min(imageDisplayRect.maxX - cropRect.width, dragStartPosition.x + value.translation.width))
-                                let newY = max(imageDisplayRect.minY, min(imageDisplayRect.maxY - cropRect.height, dragStartPosition.y + value.translation.height))
+                                let proposedX = dragStartPosition.x + value.translation.width
+                                let proposedY = dragStartPosition.y + value.translation.height
                                 
-                                cropRect = CGRect(x: newX, y: newY, width: cropRect.width, height: cropRect.height)
+                                // Limita rigorosamente all'area dell'immagine
+                                let newX = max(imageDisplayRect.minX, 
+                                             min(imageDisplayRect.maxX - cropRect.width, proposedX))
+                                let newY = max(imageDisplayRect.minY, 
+                                             min(imageDisplayRect.maxY - cropRect.height, proposedY))
+                                
+                                // Verifica che il crop rimanga completamente dentro l'immagine
+                                let newCropRect = CGRect(x: newX, y: newY, width: cropRect.width, height: cropRect.height)
+                                
+                                if newCropRect.minX >= imageDisplayRect.minX &&
+                                   newCropRect.maxX <= imageDisplayRect.maxX &&
+                                   newCropRect.minY >= imageDisplayRect.minY &&
+                                   newCropRect.maxY <= imageDisplayRect.maxY {
+                                    cropRect = newCropRect
+                                }
                             }
                         }
                         .onEnded { _ in
@@ -787,13 +864,25 @@ struct CropOverlayView: View {
             )
         }
         
-        // Assicurati che il nuovo rect sia dentro i bounds dell'immagine
+        // Assicurati che il nuovo rect sia SEMPRE dentro i bounds dell'immagine
+        // Prima limita le dimensioni
+        let maxWidth = imageDisplayRect.maxX - max(newRect.origin.x, imageDisplayRect.minX)
+        let maxHeight = imageDisplayRect.maxY - max(newRect.origin.y, imageDisplayRect.minY)
+        
+        newRect.size.width = min(newRect.width, maxWidth)
+        newRect.size.height = min(newRect.height, maxHeight)
+        
+        // Poi limita la posizione
         newRect.origin.x = max(imageDisplayRect.minX, min(imageDisplayRect.maxX - newRect.width, newRect.origin.x))
         newRect.origin.y = max(imageDisplayRect.minY, min(imageDisplayRect.maxY - newRect.height, newRect.origin.y))
-        newRect.size.width = min(newRect.width, imageDisplayRect.maxX - newRect.origin.x)
-        newRect.size.height = min(newRect.height, imageDisplayRect.maxY - newRect.origin.y)
         
-        cropRect = newRect
+        // Verifica finale che il rect sia completamente dentro l'immagine
+        if newRect.minX >= imageDisplayRect.minX && 
+           newRect.maxX <= imageDisplayRect.maxX && 
+           newRect.minY >= imageDisplayRect.minY && 
+           newRect.maxY <= imageDisplayRect.maxY {
+            cropRect = newRect
+        }
     }
 }
 
@@ -832,5 +921,29 @@ struct PhotoCropView_Previews: PreviewProvider {
         PhotoCropView(
             image: .constant(UIImage(systemName: "photo")!)
         )
+    }
+}
+
+struct CropMaskShape: Shape {
+    let cropRect: CGRect
+    let imageDisplayRect: CGRect
+    
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        
+        // Calcola la posizione del crop rect relativa al container dell'immagine
+        let relativeX = cropRect.minX - imageDisplayRect.minX
+        let relativeY = cropRect.minY - imageDisplayRect.minY
+        
+        // Crea il rettangolo di clip
+        let clipRect = CGRect(
+            x: relativeX,
+            y: relativeY,
+            width: cropRect.width,
+            height: cropRect.height
+        )
+        
+        path.addRect(clipRect)
+        return path
     }
 }
