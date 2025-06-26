@@ -10,12 +10,16 @@ struct PhotoEditToolsView: View {
     var onContrastChanged: ((CGFloat) -> Void)?
     var onSaturationChanged: ((CGFloat) -> Void)?
     var onExposureChanged: ((CGFloat) -> Void)?
+    var onFinalAdjustment: (() -> Void)? // Nuovo callback per qualità finale
     
     @State private var selectedTool: Tool = .brightness
     @State private var showSlider: Bool = false
     @State private var lastTapTime: Date = Date()
     @State private var adjustmentsEnabled: Bool = true
     @State private var currentOffset: CGFloat = 0.0
+    @State private var lastDragUpdate: Date = Date()
+    @State private var currentLineIndex: Int = 12 // Centro delle 25 linee (indice 12)
+    @State private var dragThrottleTimer: Timer? // Timer per throttling del drag
     
     enum Tool: String, CaseIterable {
         case brightness = "Luminosità"
@@ -64,11 +68,21 @@ struct PhotoEditToolsView: View {
                         
                         Spacer()
                         
-                        // Nome dello strumento centrato
+                        // Nome dello strumento centrato con bordino stile MOYA
                         Text(selectedTool.rawValue)
                             .font(.headline)
                             .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 20)
+                                    .fill(Color.black.opacity(0.6))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 20)
+                                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                    )
+                            )
+                            .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
                         
                         Spacer()
                         
@@ -96,71 +110,54 @@ struct PhotoEditToolsView: View {
                     }
                     .padding(.top, 20)
                     
-                    Spacer(minLength: 10)
+                    Spacer()
                     
-                    // Controlli + e - per lo strumento selezionato
-                    VStack {
-                        HStack(spacing: 16) {
-                            // Bottone -
-                            Button(action: {
-                                decreaseValue()
-                            }) {
-                                Image(systemName: "minus.circle.fill")
-                                    .font(.system(size: 28))
-                                    .foregroundColor(.white)
-                            }
+                    // Area di controllo touch per lo strumento selezionato - Stile iOS 18 compatto
+                    VStack(spacing: 15) {
+                        // Slider con linee discrete come iOS 18 - versione compatta
+                        ZStack {
+                            // Background trasparente per il touch
+                            Rectangle()
+                                .fill(Color.clear)
+                                .frame(width: 250, height: 40)
                             
-                            Spacer()
-                            
-                            // Schema di linee stile MOYA perfettamente centrato
-                            ZStack {
-                                // Linee di background - più sottili e eleganti
-                                HStack(spacing: 3) {
-                                    ForEach(0..<21, id: \.self) { index in
-                                        Rectangle()
-                                            .fill(Color.white.opacity(isMainLine(index) ? 0.4 : 0.2))
-                                            .frame(width: 1, height: isMainLine(index) ? 16 : 8)
-                                    }
+                            // Linee verticali discrete - più piccole
+                            HStack(spacing: 6) {
+                                ForEach(0..<25, id: \.self) { index in
+                                    Rectangle()
+                                        .fill(getLineColor(for: index))
+                                        .frame(width: 1.5, height: getLineHeightCompact(for: index))
+                                        .animation(.easeInOut(duration: 0.2), value: currentLineIndex)
                                 }
-                                
-                                // Barra gialla che si muove - più sottile e moderna
-                                Rectangle()
-                                    .fill(Color.yellow)
-                                    .frame(width: 2, height: 20)
-                                    .offset(x: currentOffset)
-                                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: currentOffset)
-                            }
-                            .frame(width: 200, height: 20)
-                            
-                            Spacer()
-                            
-                            // Bottone +
-                            Button(action: {
-                                increaseValue()
-                            }) {
-                                Image(systemName: "plus.circle.fill")
-                                    .font(.system(size: 28))
-                                    .foregroundColor(.white)
                             }
                         }
-                        .padding(.horizontal, 40)
+                        .frame(width: 270, height: 45)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture()
+                                .onChanged { value in
+                                    handleDiscreteDragChanged(value: value)
+                                }
+                                .onEnded { value in
+                                    handleDragEnded(value: value)
+                                }
+                        )
                     }
-                    .padding(.horizontal, 30)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
                     .background(
                         Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.8))
                     )
-                    .cornerRadius(15)
+                    .cornerRadius(12)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 15)
-                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
                     )
-                    .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                    .padding(.horizontal, 16)
-                    
-                    Spacer()
+                    .shadow(color: Color.black.opacity(0.2), radius: 2, x: 0, y: 1)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 20)
                 }
-                .frame(height: 130)
+                .frame(height: 100) // RIDOTTO: da 130 a 100
                 .offset(y: -10)
                 .transition(.opacity)
             } else {
@@ -233,9 +230,41 @@ struct PhotoEditToolsView: View {
         lastTapTime = currentTime
     }
     
-    // Computed property per verificare se ci sono modifiche
-    private var hasModifications: Bool {
-        return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0
+    // NUOVO: Ottiene il colore per ogni linea
+    private func getLineColor(for index: Int) -> Color {
+        if index == currentLineIndex {
+            return .yellow // Linea attiva in giallo
+        } else if index == 12 {
+            return .white.opacity(0.8) // Linea centrale in bianco
+        } else {
+            return .white.opacity(0.4) // Altre linee in grigio chiaro
+        }
+    }
+    
+    // NUOVO: Ottiene l'altezza per ogni linea
+    private func getLineHeight(for index: Int) -> CGFloat {
+        if index == currentLineIndex {
+            return 35 // Linea attiva più alta
+        } else if index == 12 {
+            return 30 // Linea centrale alta
+        } else if index % 4 == 0 {
+            return 25 // Linee principali
+        } else {
+            return 15 // Linee secondarie
+        }
+    }
+    
+    // NUOVO: Ottiene l'altezza per ogni linea - versione compatta
+    private func getLineHeightCompact(for index: Int) -> CGFloat {
+        if index == currentLineIndex {
+            return 25 // Linea attiva più alta ma compatta
+        } else if index == 12 {
+            return 20 // Linea centrale compatta
+        } else if index % 4 == 0 {
+            return 18 // Linee principali compatte
+        } else {
+            return 12 // Linee secondarie più piccole
+        }
     }
     
     // Computed property per verificare se uno strumento è stato modificato
@@ -248,119 +277,134 @@ struct PhotoEditToolsView: View {
         }
     }
     
+    private var displayValue: CGFloat {
+        switch selectedTool {
+        case .brightness:
+            // Converti da CoreImage a iOS range per la UI
+            return (brightness / 0.3) * 100
+        case .contrast:
+            // Converti da CoreImage a iOS range per la UI
+            return ((contrast - 1.0) / 0.3) * 100
+        case .saturation:
+            // Converti da CoreImage a iOS range per la UI
+            return ((saturation - 1.0) / 0.3) * 100
+        case .exposure:
+            // Converti da CoreImage a iOS range per la UI
+            return (exposure / 0.5) * 100
+        }
+    }
+    
     private var minValue: CGFloat {
         switch selectedTool {
-        case .brightness: return -0.3
-        case .contrast: return 0.7
-        case .saturation: return 0.7
-        case .exposure: return -0.5
+        case .brightness: return -100
+        case .contrast: return -100
+        case .saturation: return -100
+        case .exposure: return -100
         }
     }
     
     private var maxValue: CGFloat {
         switch selectedTool {
-        case .brightness: return 0.3
-        case .contrast: return 1.3
-        case .saturation: return 1.3
-        case .exposure: return 0.5
+        case .brightness: return 100
+        case .contrast: return 100
+        case .saturation: return 100
+        case .exposure: return 100
+        }
+    }
+    
+    // NUOVO: Gestisce il drag tra linee discrete con feedback IMMEDIATO (come iOS/VSCO)
+    private func handleDiscreteDragChanged(value: DragGesture.Value) {
+        let translation = value.translation
+        let sliderWidth: CGFloat = 250  // Larghezza ridotta per versione compatta
+        let lineSpacing: CGFloat = sliderWidth / 24 // 25 linee = 24 spazi
+        
+        // Calcola la nuova posizione della linea basata sul movimento
+        let movement = translation.width
+        let lineMovement = Int(round(movement / lineSpacing))
+        let startLineIndex = 12 // Linea centrale di partenza
+        
+        // Calcola il nuovo indice della linea
+        let newLineIndex = max(0, min(24, startLineIndex + lineMovement))
+        
+        if newLineIndex != currentLineIndex {
+            currentLineIndex = newLineIndex
+            
+            // Calcola il valore basato sulla posizione della linea
+            let normalizedPosition = CGFloat(currentLineIndex) / 24.0
+            let range = maxValue - minValue
+            let newValue = minValue + (normalizedPosition * range)
+            
+            // Aggiorna il valore localmente
+            updateToolValueSilently(newValue)
+            
+            // FEEDBACK IMMEDIATO senza throttling (come iOS/VSCO)
+            switch selectedTool {
+            case .brightness:
+                onBrightnessChanged?(brightness)
+            case .contrast:
+                onContrastChanged?(contrast)
+            case .saturation:
+                onSaturationChanged?(saturation)
+            case .exposure:
+                onExposureChanged?(exposure)
+            }
+        }
+    }
+    
+    private func handleDragEnded(value: DragGesture.Value) {
+        // Applica la qualità finale quando il drag finisce
+        onFinalAdjustment?()
+        
+        // Feedback haptico al termine del drag
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+    }
+    
+    // NUOVO: Aggiorna i valori convertendo da iOS range (-100 a +100) a CoreImage range
+    private func updateToolValueSilently(_ value: CGFloat) {
+        switch selectedTool {
+        case .brightness:
+            // iOS: -100 to +100 → CoreImage: -0.3 to +0.3
+            brightness = (value / 100.0) * 0.3
+        case .contrast:
+            // iOS: -100 to +100 → CoreImage: 0.7 to 1.3 (0 = 1.0)
+            contrast = 1.0 + (value / 100.0) * 0.3
+        case .saturation:
+            // iOS: -100 to +100 → CoreImage: 0.7 to 1.3 (0 = 1.0)
+            saturation = 1.0 + (value / 100.0) * 0.3
+        case .exposure:
+            // iOS: -100 to +100 → CoreImage: -0.5 to +0.5
+            exposure = (value / 100.0) * 0.5
         }
     }
     
     private func updateIndicatorOffset() {
+        // Per il sistema di linee discrete, calcola quale linea dovrebbe essere evidenziata
         let range = maxValue - minValue
-        let defaultValue: CGFloat = {
-            switch selectedTool {
-            case .brightness: return 0.0
-            case .contrast: return 1.0
-            case .saturation: return 1.0
-            case .exposure: return 0.0
-            }
-        }()
+        let normalizedValue = (displayValue - minValue) / range
         
-        let normalizedCurrent = (displayValue - minValue) / range
-        let normalizedDefault = (defaultValue - minValue) / range
+        // Converti in indice di linea (0-24)
+        currentLineIndex = Int(round(normalizedValue * 24.0))
+        currentLineIndex = max(0, min(24, currentLineIndex))
         
-        // Posizioni esatte delle 7 linee principali nell'array di 21 linee
-        let mainLinePositions: [Int] = [0, 3, 6, 10, 14, 17, 20]
-        let defaultLinePosition = 10 // Centro (sempre linea 10)
-        
-        // Trova l'indice della linea principale più vicina al valore corrente
-        let targetLineIndex = Int(round(normalizedCurrent * CGFloat(mainLinePositions.count - 1)))
-        let currentLinePosition = mainLinePositions[targetLineIndex]
-        
-        // Calcola l'offset in pixel
-        let lineSpacing: CGFloat = 3
-        let lineWidth: CGFloat = 1
-        let pixelPerLine = lineWidth + lineSpacing
-        
-        // Offset dalla linea centrale (10) alla linea target
-        let offsetInLines = currentLinePosition - defaultLinePosition
-        currentOffset = CGFloat(offsetInLines) * pixelPerLine
-        
-        print("🔄 Line \(currentLinePosition) selected, offset: \(currentOffset)px")
+        print("🔄 Line index updated to: \(currentLineIndex) for value: \(displayValue)")
     }
     
-    private var displayValue: CGFloat {
-        switch selectedTool {
-        case .brightness: return brightness
-        case .contrast: return contrast  
-        case .saturation: return saturation
-        case .exposure: return exposure
-        }
-    }
-    
-    private func increaseValue() {
-        print("📈 increaseValue called for \(selectedTool)")
-        let step: CGFloat = 0.1
+    private func updateToolValue(_ value: CGFloat) {
         switch selectedTool {
         case .brightness:
-            brightness = min(0.3, brightness + step)
-            print("📈 Brightness increased to: \(brightness)")
+            brightness = max(-0.3, min(0.3, value))
             onBrightnessChanged?(brightness)
         case .contrast:
-            contrast = min(1.3, contrast + step)
-            print("📈 Contrast increased to: \(contrast)")
+            contrast = max(0.7, min(1.3, value))
             onContrastChanged?(contrast)
         case .saturation:
-            saturation = min(1.3, saturation + step)
-            print("📈 Saturation increased to: \(saturation)")
+            saturation = max(0.7, min(1.3, value))
             onSaturationChanged?(saturation)
         case .exposure:
-            exposure = min(0.5, exposure + step)
-            print("📈 Exposure increased to: \(exposure)")
+            exposure = max(-0.5, min(0.5, value))
             onExposureChanged?(exposure)
         }
-        updateIndicatorOffset()
-    }
-    
-    private func decreaseValue() {
-        print("📉 decreaseValue called for \(selectedTool)")
-        let step: CGFloat = 0.1
-        switch selectedTool {
-        case .brightness:
-            brightness = max(-0.3, brightness - step)
-            print("📉 Brightness decreased to: \(brightness)")
-            onBrightnessChanged?(brightness)
-        case .contrast:
-            contrast = max(0.7, contrast - step)
-            print("📉 Contrast decreased to: \(contrast)")
-            onContrastChanged?(contrast)
-        case .saturation:
-            saturation = max(0.7, saturation - step)
-            print("📉 Saturation decreased to: \(saturation)")
-            onSaturationChanged?(saturation)
-        case .exposure:
-            exposure = max(-0.5, exposure - step)
-            print("📉 Exposure decreased to: \(exposure)")
-            onExposureChanged?(exposure)
-        }
-        updateIndicatorOffset()
-    }
-    
-    // Funzione per determinare se una linea è principale (più lunga)
-    private func isMainLine(_ index: Int) -> Bool {
-        // 7 linee principali: 0, 3, 6, 10, 14, 17, 20
-        return [0, 3, 6, 10, 14, 17, 20].contains(index)
     }
     
     private func resetCurrentTool() {
