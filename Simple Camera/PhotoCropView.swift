@@ -64,28 +64,16 @@ struct PhotoCropView: View {
                 
                 if let image = image {
                     ZStack {
-                        // Immagine di sfondo (dimmed)
+                        // Immagine principale
                         Image(uiImage: image)
                             .resizable()
-                            .aspectRatio(contentMode: .fit)
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: imageDisplayRect.width, height: imageDisplayRect.height)
+                            .clipped()
+                            .position(x: imageDisplayRect.midX, y: imageDisplayRect.midY)
                             .scaleEffect(scale * magnifyBy)
                             .rotationEffect(.degrees(rotation))
                             .offset(dragOffset)
-                            .opacity(0.5)
-                        
-                        // Immagine nella zona di crop (normale)
-                        Image(uiImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .scaleEffect(scale * magnifyBy)
-                            .rotationEffect(.degrees(rotation))
-                            .offset(dragOffset)
-                            .clipShape(
-                                CropMaskShape(
-                                    cropRect: cropRect,
-                                    imageDisplayRect: imageDisplayRect
-                                )
-                            )
                         
                         // Overlay di crop
                         CropOverlayView(
@@ -322,28 +310,46 @@ struct PhotoCropView: View {
         
         // Calcola le dimensioni dell'immagine nel container
         let imageAspectRatio = image.size.width / image.size.height
-        let containerAspectRatio = containerSize.width / containerSize.height
         
         // Spazio per i controlli (top bar + bottom toolbar)
         let topSpace: CGFloat = 80
-        let bottomSpace: CGFloat = 160
+        let bottomSpace: CGFloat = 160 // Ridotto ulteriormente per dare più spazio all'immagine
         let availableHeight = containerSize.height - topSpace - bottomSpace
-        let availableWidth = containerSize.width - 40 // Margini laterali
+        let availableWidth = containerSize.width - 30 // Margini laterali ancora più ridotti
         
-        var imageDisplaySize: CGSize
+        // Calcola dimensioni base dell'immagine
+        var baseImageSize: CGSize
         if imageAspectRatio > (availableWidth / availableHeight) {
             // Immagine più larga - scala in base alla larghezza disponibile
-            imageDisplaySize = CGSize(
+            baseImageSize = CGSize(
                 width: availableWidth,
                 height: availableWidth / imageAspectRatio
             )
         } else {
             // Immagine più alta - scala in base all'altezza disponibile
-            imageDisplaySize = CGSize(
+            baseImageSize = CGSize(
                 width: availableHeight * imageAspectRatio,
                 height: availableHeight
             )
         }
+        
+        // Applica fattore di riduzione basato sull'aspect ratio per adattarsi meglio al crop
+        let reductionFactor: CGFloat
+        if imageAspectRatio < 0.6 {
+            // Immagini molto verticali (9:16) - riduzione leggera
+            reductionFactor = 0.85
+        } else if imageAspectRatio < 0.8 {
+            // Immagini moderatamente verticali (4:5) - riduzione minima
+            reductionFactor = 0.9
+        } else {
+            // Immagini normali/orizzontali - quasi nessuna riduzione
+            reductionFactor = 0.95
+        }
+        
+        let imageDisplaySize = CGSize(
+            width: baseImageSize.width * reductionFactor,
+            height: baseImageSize.height * reductionFactor
+        )
         
         // Centra l'immagine nello spazio disponibile
         imageDisplayRect = CGRect(
@@ -562,12 +568,10 @@ struct CropOverlayView: View {
     
     var body: some View {
         ZStack {
-            // Overlay scuro con effetto dimming
-            Rectangle()
-                .fill(Color.black.opacity(0.7))
+            // Overlay scuro con buco trasparente per l'area di crop
+            Color.black.opacity(0.6)
                 .mask(
                     Rectangle()
-                        .fill(Color.black)
                         .overlay(
                             Rectangle()
                                 .frame(width: cropRect.width, height: cropRect.height)
@@ -575,6 +579,7 @@ struct CropOverlayView: View {
                                 .blendMode(.destinationOut)
                         )
                 )
+                .allowsHitTesting(false)
             
             // Griglia di ritaglio (rule of thirds)
             CropGridView(cropRect: cropRect)
@@ -921,29 +926,5 @@ struct PhotoCropView_Previews: PreviewProvider {
         PhotoCropView(
             image: .constant(UIImage(systemName: "photo")!)
         )
-    }
-}
-
-struct CropMaskShape: Shape {
-    let cropRect: CGRect
-    let imageDisplayRect: CGRect
-    
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        
-        // Calcola la posizione del crop rect relativa al container dell'immagine
-        let relativeX = cropRect.minX - imageDisplayRect.minX
-        let relativeY = cropRect.minY - imageDisplayRect.minY
-        
-        // Crea il rettangolo di clip
-        let clipRect = CGRect(
-            x: relativeX,
-            y: relativeY,
-            width: cropRect.width,
-            height: cropRect.height
-        )
-        
-        path.addRect(clipRect)
-        return path
     }
 }
