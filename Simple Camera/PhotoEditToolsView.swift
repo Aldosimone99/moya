@@ -10,7 +10,6 @@ struct PhotoEditToolsView: View {
     var onContrastChanged: ((CGFloat) -> Void)?
     var onSaturationChanged: ((CGFloat) -> Void)?
     var onExposureChanged: ((CGFloat) -> Void)?
-    var onCropSelected: (() -> Void)?
     
     @State private var selectedTool: Tool = .brightness
     @State private var showSlider: Bool = false
@@ -25,7 +24,6 @@ struct PhotoEditToolsView: View {
         case contrast = "Contrasto"
         case saturation = "Saturazione"
         case exposure = "Esposizione"
-        case crop = "Ritaglia"
         
         var icon: String {
             switch self {
@@ -33,7 +31,6 @@ struct PhotoEditToolsView: View {
             case .contrast: return "circle.lefthalf.filled"
             case .saturation: return "paintbrush"
             case .exposure: return "camera.aperture"
-            case .crop: return "crop"
             }
         }
     }
@@ -194,8 +191,8 @@ struct PhotoEditToolsView: View {
         let currentTime = Date()
         let timeSinceLastTap = currentTime.timeIntervalSince(lastTapTime)
         
-        if selectedTool == tool && timeSinceLastTap < 0.5 && tool != .crop {
-            // Doppio tap - attiva/disattiva le regolazioni (non per crop)
+        if selectedTool == tool && timeSinceLastTap < 0.5 {
+            // Doppio tap - attiva/disattiva le regolazioni
             adjustmentsEnabled.toggle()
             let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
             impactFeedback.impactOccurred()
@@ -203,14 +200,8 @@ struct PhotoEditToolsView: View {
             // Singolo tap - seleziona strumento
             selectedTool = tool
             
-            if tool == .crop {
-                // Per il crop chiama il callback per aprire PhotoCropView
-                onCropSelected?()
-            } else {
-                // Per gli altri strumenti mostra lo slider
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    showSlider = true
-                }
+            withAnimation(.easeInOut(duration: 0.3)) {
+                showSlider = true
             }
         }
         
@@ -229,7 +220,6 @@ struct PhotoEditToolsView: View {
         case .contrast: return contrast != 1.0
         case .saturation: return saturation != 1.0
         case .exposure: return exposure != 0.0
-        case .crop: return false // Il crop non ha uno stato "modificato" tradizionale
         }
     }
     
@@ -239,7 +229,6 @@ struct PhotoEditToolsView: View {
         case .contrast: return contrast
         case .saturation: return saturation
         case .exposure: return exposure
-        case .crop: return 0.0 // Il crop non usa valori numerici
         }
     }
     
@@ -250,7 +239,6 @@ struct PhotoEditToolsView: View {
         case .contrast: return (contrast - 0.7) / 0.6 // da 0.7-1.3 a 0,1
         case .saturation: return (saturation - 0.7) / 0.6 // da 0.7-1.3 a 0,1
         case .exposure: return (exposure + 0.5) / 1.0 // da -0.5,0.5 a 0,1
-        case .crop: return 0.5 // Il crop non usa slider
         }
     }
     
@@ -261,7 +249,6 @@ struct PhotoEditToolsView: View {
         case .contrast: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
         case .saturation: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
         case .exposure: return (normalized * 1.0) - 0.5 // da 0,1 a -0.5,0.5
-        case .crop: return 0.0 // Il crop non usa slider
         }
     }
     
@@ -276,8 +263,6 @@ struct PhotoEditToolsView: View {
             saturation = value
         case .exposure:
             exposure = value
-        case .crop:
-            break // Il crop non usa valori numerici
         }
     }
     
@@ -292,8 +277,6 @@ struct PhotoEditToolsView: View {
             onSaturationChanged?(saturation)
         case .exposure:
             onExposureChanged?(exposure)
-        case .crop:
-            break // Il crop ha la sua gestione separata
         }
     }
     
@@ -312,8 +295,6 @@ struct PhotoEditToolsView: View {
         case .exposure:
             exposure = 0.0
             onExposureChanged?(0.0)
-        case .crop:
-            break // Il crop non ha valori da resettare
         }
         
         // Reset dello stato di dragging e valore locale per aggiornare visivamente lo slider

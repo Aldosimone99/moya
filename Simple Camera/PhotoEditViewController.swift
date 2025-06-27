@@ -1168,10 +1168,6 @@ class PhotoEditViewController: UIViewController {
                 guard let self = self else { return }
                 self.exposure = value
                 self.applyAdjustments()
-            },
-            onCropSelected: { [weak self] in
-                guard let self = self else { return }
-                self.presentCropView()
             }
         )
         
@@ -1191,107 +1187,7 @@ class PhotoEditViewController: UIViewController {
         ])
     }
 
-    // NUOVO: Presenta la vista di ritaglio
-    private func presentCropView() {
-        let cropView = PhotoCropView(
-            image: Binding(
-                get: { self.currentImage },
-                set: { _ in }
-            ),
-            onCropChanged: { [weak self] cropRect in
-                guard let self = self else { return }
-                self.applyCrop(with: cropRect)
-            },
-            onRotationChanged: { [weak self] rotation in
-                guard let self = self else { return }
-                self.applyRotation(rotation)
-            },
-            onDismiss: { [weak self] in
-                guard let self = self else { return }
-                self.dismiss(animated: true)
-            }
-        )
-        
-        let hostingController = UIHostingController(rootView: cropView)
-        hostingController.modalPresentationStyle = .fullScreen
-        present(hostingController, animated: true)
-    }
-
-    // NUOVO: Applica il ritaglio all'immagine
-    private func applyCrop(with rect: CGRect) {
-        guard let cgImage = currentImage.cgImage else { return }
-        
-        // Calcola le proporzioni tra la vista e l'immagine reale
-        let imageSize = currentImage.size
-        let viewSize = imageView.frame.size
-        
-        let scaleX = imageSize.width / viewSize.width
-        let scaleY = imageSize.height / viewSize.height
-        
-        // Converti il rect della vista alle coordinate dell'immagine
-        let cropRectInImage = CGRect(
-            x: rect.origin.x * scaleX,
-            y: rect.origin.y * scaleY,
-            width: rect.size.width * scaleX,
-            height: rect.size.height * scaleY
-        )
-        
-        // Ritaglia l'immagine
-        if let croppedCGImage = cgImage.cropping(to: cropRectInImage) {
-            let croppedImage = UIImage(cgImage: croppedCGImage, scale: currentImage.scale, orientation: currentImage.imageOrientation)
-            
-            DispatchQueue.main.async {
-                self.currentImage = croppedImage
-                self.imageView.image = croppedImage
-                
-                // Feedback haptico
-                let generator = UIImpactFeedbackGenerator(style: .medium)
-                generator.impactOccurred()
-                
-                // Salva le modifiche
-                self.saveCurrentEdits()
-            }
-        }
-    }
-    
-    // NUOVO: Applica la rotazione all'immagine
-    private func applyRotation(_ degrees: Double) {
-        let radians = CGFloat(degrees * .pi / 180)
-        
-        guard let cgImage = currentImage.cgImage else { return }
-        
-        let originalSize = currentImage.size
-        let rotatedSize = CGSize(
-            width: abs(originalSize.width * cos(radians)) + abs(originalSize.height * sin(radians)),
-            height: abs(originalSize.width * sin(radians)) + abs(originalSize.height * cos(radians))
-        )
-        
-        UIGraphicsBeginImageContextWithOptions(rotatedSize, false, currentImage.scale)
-        guard let context = UIGraphicsGetCurrentContext() else { return }
-        
-        context.translateBy(x: rotatedSize.width / 2, y: rotatedSize.height / 2)
-        context.rotate(by: radians)
-        context.draw(cgImage, in: CGRect(x: -originalSize.width / 2, y: -originalSize.height / 2, width: originalSize.width, height: originalSize.height))
-        
-        let rotatedImage = UIGraphicsGetImageFromCurrentImageContext()
-        UIGraphicsEndImageContext()
-        
-        if let rotated = rotatedImage {
-            DispatchQueue.main.async {
-                self.currentImage = rotated
-                self.imageView.image = rotated
-                
-                // Feedback haptico
-                let generator = UIImpactFeedbackGenerator(style: .light)
-                generator.impactOccurred()
-                
-                // Salva le modifiche
-                self.saveCurrentEdits()
-            }
-        }
-    }
-    
-    // NUOVO: Metodo per applicare il filtro con intensità
+// NUOVO: Metodo per applicare il filtro con intensità
     private func applyFilterWithIntensity() {
         adjustmentTimer?.invalidate()
         adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
