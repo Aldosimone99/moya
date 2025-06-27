@@ -14,8 +14,6 @@ struct PhotoEditToolsView: View {
     
     @State private var selectedTool: Tool = .brightness
     @State private var showSlider: Bool = false
-    @State private var showCropOptions: Bool = false
-    @State private var selectedAspectRatio: AspectRatio = .free
     @State private var lastTapTime: Date = Date()
     @State private var adjustmentsEnabled: Bool = true
     @State private var isDragging: Bool = false
@@ -36,44 +34,6 @@ struct PhotoEditToolsView: View {
             case .saturation: return "paintbrush"
             case .exposure: return "camera.aperture"
             case .crop: return "crop"
-            }
-        }
-    }
-    
-    // Enum per le proporzioni di ritaglio
-    enum AspectRatio: String, CaseIterable {
-        case free = "Libero"
-        case original = "Originale"
-        case square = "1:1"
-        case portrait = "4:5"
-        case landscape = "5:4"
-        case wide = "16:9"
-        case ultraWide = "21:9"
-        case story = "9:16"
-        
-        var ratio: CGFloat? {
-            switch self {
-            case .free: return nil
-            case .original: return nil
-            case .square: return 1.0
-            case .portrait: return 4.0/5.0
-            case .landscape: return 5.0/4.0
-            case .wide: return 16.0/9.0
-            case .ultraWide: return 21.0/9.0
-            case .story: return 9.0/16.0
-            }
-        }
-        
-        var icon: String {
-            switch self {
-            case .free: return "crop"
-            case .original: return "crop.rotate"
-            case .square: return "square"
-            case .portrait: return "rectangle.portrait"
-            case .landscape: return "rectangle"
-            case .wide: return "rectangle.wide"
-            case .ultraWide: return "rectangle.ultra.wide"
-            case .story: return "rectangle.portrait.fill"
             }
         }
     }
@@ -188,65 +148,6 @@ struct PhotoEditToolsView: View {
                 .frame(height: 130)
                 .offset(y: -10)
                 .transition(.opacity)
-            } else if showCropOptions {
-                // Opzioni di ritaglio
-                VStack(spacing: 12) {
-                    Text("Formato")
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .padding(.top, 16)
-                    
-                    // Selettore proporzioni
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 16) {
-                            ForEach(AspectRatio.allCases, id: \.self) { ratio in
-                                Button(action: {
-                                    selectedAspectRatio = ratio
-                                }) {
-                                    VStack(spacing: 4) {
-                                        Image(systemName: ratio.icon)
-                                            .font(.system(size: 20))
-                                            .foregroundColor(selectedAspectRatio == ratio ? .yellow : .white)
-                                        
-                                        Text(ratio.rawValue)
-                                            .font(.caption)
-                                            .foregroundColor(selectedAspectRatio == ratio ? .yellow : .white)
-                                    }
-                                }
-                                .frame(width: 60, height: 60)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(selectedAspectRatio == ratio ? Color.yellow.opacity(0.2) : Color.clear)
-                                )
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                    }
-                    .frame(height: 80)
-                    
-                    // Bottone per chiudere le opzioni crop
-                    Button(action: {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            showCropOptions = false
-                        }
-                    }) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 24))
-                            .foregroundColor(.white)
-                            .frame(width: 40, height: 40)
-                            .background(
-                                Circle()
-                                    .fill(Color.black.opacity(0.6))
-                                    .overlay(
-                                        Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
-                                    )
-                            )
-                            .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                    }
-                    .padding(.bottom, 16)
-                }
-                .background(Color.black.opacity(0.9))
-                .transition(.opacity)
             } else {
                 // Lista degli strumenti
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -293,8 +194,8 @@ struct PhotoEditToolsView: View {
         let currentTime = Date()
         let timeSinceLastTap = currentTime.timeIntervalSince(lastTapTime)
         
-        if selectedTool == tool && timeSinceLastTap < 0.5 {
-            // Doppio tap - attiva/disattiva le regolazioni
+        if selectedTool == tool && timeSinceLastTap < 0.5 && tool != .crop {
+            // Doppio tap - attiva/disattiva le regolazioni (non per crop)
             adjustmentsEnabled.toggle()
             let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
             impactFeedback.impactOccurred()
@@ -303,17 +204,12 @@ struct PhotoEditToolsView: View {
             selectedTool = tool
             
             if tool == .crop {
-                // Per il crop mostra le opzioni di proporzione
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    showCropOptions = true
-                    showSlider = false
-                }
+                // Per il crop chiama il callback per aprire PhotoCropView
                 onCropSelected?()
             } else {
                 // Per gli altri strumenti mostra lo slider
                 withAnimation(.easeInOut(duration: 0.3)) {
                     showSlider = true
-                    showCropOptions = false
                 }
             }
         }

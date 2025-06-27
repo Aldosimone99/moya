@@ -30,8 +30,8 @@ enum AspectRatio: String, CaseIterable {
         case .square: return "square"
         case .portrait: return "rectangle.portrait"
         case .landscape: return "rectangle"
-        case .wide: return "rectangle.wide"
-        case .ultraWide: return "rectangle.ultra.wide"
+        case .wide: return "rectangle.split.2x1"
+        case .ultraWide: return "rectangle.split.3x1"
         case .story: return "rectangle.portrait.fill"
         }
     }
@@ -54,6 +54,7 @@ struct PhotoCropView: View {
     var onCropChanged: ((CGRect) -> Void)?
     var onRotationChanged: ((Double) -> Void)?
     var onDismiss: (() -> Void)?
+    var onSaveCompleted: (() -> Void)? // Callback per quando il salvataggio è completato
     
     private let minCropSize: CGFloat = 50
     
@@ -71,9 +72,8 @@ struct PhotoCropView: View {
                             .frame(width: imageDisplayRect.width, height: imageDisplayRect.height)
                             .clipped()
                             .position(x: imageDisplayRect.midX, y: imageDisplayRect.midY)
-                            .scaleEffect(scale * magnifyBy)
+                            .scaleEffect(scale)
                             .rotationEffect(.degrees(rotation))
-                            .offset(dragOffset)
                         
                         // Overlay di crop
                         CropOverlayView(
@@ -87,45 +87,6 @@ struct PhotoCropView: View {
                             }
                         )
                     }
-                    .gesture(
-                        SimultaneousGesture(
-                            // Pan gesture - muove l'immagine, NON il crop
-                            DragGesture()
-                                .onChanged { value in
-                                    if !isResizing {
-                                        // Calcola il nuovo offset limitato all'area di crop
-                                        let newDragOffset = CGSize(
-                                            width: value.translation.width,
-                                            height: value.translation.height
-                                        )
-                                        
-                                        // Limita il movimento dell'immagine per non uscire dal crop
-                                        dragOffset = limitImageMovement(newDragOffset)
-                                    }
-                                }
-                                .onEnded { value in
-                                    // Applica l'offset finale limitato
-                                    let finalOffset = limitImageMovement(value.translation)
-                                    dragOffset = finalOffset
-                                },
-                            
-                            // Zoom gesture
-                            MagnificationGesture()
-                                .updating($magnifyBy) { value, state, _ in
-                                    if !isResizing {
-                                        state = value
-                                    }
-                                }
-                                .onEnded { value in
-                                    if !isResizing {
-                                        scale *= value
-                                        scale = max(0.5, min(scale, 3.0))
-                                        // Dopo lo zoom, limita il movimento
-                                        dragOffset = limitImageMovement(dragOffset)
-                                    }
-                                }
-                        )
-                    )
                     .onAppear {
                         setupInitialLayout(image: image, containerSize: geometry.size)
                     }
@@ -149,6 +110,7 @@ struct PhotoCropView: View {
                         
                         Button("Fatto") {
                             applyCropAndDismiss()
+                            onSaveCompleted?() // Notifica il completamento del salvataggio
                         }
                         .foregroundColor(.yellow)
                         .padding()
@@ -220,7 +182,7 @@ struct PhotoCropView: View {
                         .background(Color.black.opacity(0.8))
                     }
                     
-                    // Toolbar inferiore
+                    // Toolbar inferiore per ritaglio
                     HStack(spacing: 30) {
                         // Bottone proporzioni
                         Button(action: {
@@ -293,7 +255,7 @@ struct PhotoCropView: View {
                         }
                     }
                     .padding(.horizontal, 30)
-                    .padding(.vertical, 20)
+                    .padding(.vertical, 30)
                     .background(Color.black.opacity(0.8))
                 }
             }
@@ -313,7 +275,7 @@ struct PhotoCropView: View {
         
         // Spazio per i controlli (top bar + bottom toolbar)
         let topSpace: CGFloat = 80
-        let bottomSpace: CGFloat = 160 // Ridotto ulteriormente per dare più spazio all'immagine
+        let bottomSpace: CGFloat = 200 // Spazio per la barra degli strumenti di ritaglio
         let availableHeight = containerSize.height - topSpace - bottomSpace
         let availableWidth = containerSize.width - 30 // Margini laterali ancora più ridotti
         
@@ -367,6 +329,8 @@ struct PhotoCropView: View {
         // Calcola il crop rect relativo all'immagine originale
         guard let originalImage = image else { return }
         
+        // Usa sempre scale assoluto per i calcoli del crop (evita problemi con flip)
+        let absoluteScale = abs(scale)
         let scaleX = originalImage.size.width / imageDisplayRect.width
         let scaleY = originalImage.size.height / imageDisplayRect.height
         
@@ -507,8 +471,9 @@ struct PhotoCropView: View {
     
     private func flipHorizontal() {
         withAnimation(.easeInOut(duration: 0.3)) {
-            // Flip orizzontale invertendo la scala X
-            scale *= -1
+            // Flip orizzontale usando scaleEffect separato per evitare problemi con il crop
+            // Nota: questo è solo per preview, l'effetto reale sarà applicato durante il salvataggio
+            scale = scale > 0 ? -abs(scale) : abs(scale)
         }
     }
     
