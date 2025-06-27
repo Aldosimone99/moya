@@ -96,36 +96,64 @@ struct PhotoEditToolsView: View {
                     
                     // Slider per lo strumento selezionato
                     VStack {
-                        Slider(value: Binding(
-                            get: { 
-                                isDragging ? localValue : normalizedValue
-                            },
-                            set: { newValue in
-                                if !isDragging {
-                                    isDragging = true
-                                    localValue = newValue
-                                } else {
-                                    localValue = newValue
+                        ZStack {
+                            // Sfondo con tick stile Moya
+                            GeometryReader { geometry in
+                                let width = geometry.size.width
+                                let tickCount = 21
+                                let tickSpacing = width / CGFloat(tickCount - 1)
+                                let centerIndex = tickCount / 2
+                                ZStack(alignment: .leading) {
+                                    // Tick
+                                    HStack(spacing: 0) {
+                                        ForEach(0..<tickCount, id: \ .self) { i in
+                                            Rectangle()
+                                                .fill(i == centerIndex ? Color.white.opacity(0.5) : Color.white.opacity(0.25))
+                                                .frame(width: 1, height: i % 5 == 0 ? 22 : 12)
+                                                .padding(.horizontal, i == 0 || i == tickCount-1 ? 0 : tickSpacing/2)
+                                        }
+                                    }
+                                    .frame(height: 24)
+                                    // Indicatore mobile: linea verticale gialla
+                                    let indicatorX = max(0, min(width, (isDragging ? localValue : normalizedValue) * width))
+                                    Rectangle()
+                                        .fill(Color.yellow)
+                                        .frame(width: 3, height: 32)
+                                        .cornerRadius(1.5)
+                                        .position(x: indicatorX, y: 16)
+                                        .shadow(color: Color.yellow.opacity(0.25), radius: 2, x: 0, y: 1)
                                 }
-                                // Throttle gli aggiornamenti per migliorare le prestazioni
-                                let now = Date()
-                                if now.timeIntervalSince(lastUpdateTime) > 0.016 { // ~60 FPS
-                                    updateSelectedTool(with: denormalizeValue(newValue))
-                                    lastUpdateTime = now
-                                }
+                                .contentShape(Rectangle())
+                                .gesture(
+                                    DragGesture(minimumDistance: 0)
+                                        .onChanged { value in
+                                            let x = min(max(0, value.location.x), width)
+                                            let newValue = x / width
+                                            if !isDragging {
+                                                isDragging = true
+                                            }
+                                            withAnimation(.linear(duration: 0.08)) {
+                                                localValue = newValue
+                                            }
+                                            let now = Date()
+                                            if now.timeIntervalSince(lastUpdateTime) > 0.016 {
+                                                updateSelectedTool(with: denormalizeValue(newValue))
+                                                lastUpdateTime = now
+                                            }
+                                        }
+                                        .onEnded { value in
+                                            let x = min(max(0, value.location.x), width)
+                                            let newValue = x / width
+                                            isDragging = false
+                                            localValue = newValue
+                                            updateSelectedTool(with: denormalizeValue(newValue))
+                                            callFinalCallback()
+                                        }
+                                )
                             }
-                        ), in: 0...1, onEditingChanged: { editing in
-                            if editing && !isDragging {
-                                isDragging = true
-                                localValue = normalizedValue
-                            } else if !editing && isDragging {
-                                isDragging = false
-                                // Chiama solo i callback alla fine del drag
-                                callFinalCallback()
-                            }
-                        })
-                        .accentColor(Color("FlashButtonColor"))
-                        .frame(height: 16)
+                            .frame(height: 32)
+                        }
+                        .frame(height: 32)
                     }
                     .padding(.horizontal, 30)
                     .padding(.vertical, 12)
