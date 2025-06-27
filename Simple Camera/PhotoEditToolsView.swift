@@ -10,7 +10,10 @@ struct PhotoEditToolsView: View {
     var onContrastChanged: ((CGFloat) -> Void)?
     var onSaturationChanged: ((CGFloat) -> Void)?
     var onExposureChanged: ((CGFloat) -> Void)?
-    
+
+    // AGGIUNGI: callback per drag regolazioni
+    var onAdjustmentDragChanged: ((Bool) -> Void)? = nil
+
     @State private var selectedTool: Tool = .brightness
     @State private var showSlider: Bool = false
     @State private var lastTapTime: Date = Date()
@@ -131,6 +134,8 @@ struct PhotoEditToolsView: View {
                                             let newValue = x / width
                                             if !isDragging {
                                                 isDragging = true
+                                                // NOTIFICA INIZIO DRAG
+                                                onAdjustmentDragChanged?(true)
                                             }
                                             withAnimation(.linear(duration: 0.08)) {
                                                 localValue = newValue
@@ -148,6 +153,8 @@ struct PhotoEditToolsView: View {
                                             localValue = newValue
                                             updateSelectedTool(with: denormalizeValue(newValue))
                                             callFinalCallback()
+                                            // NOTIFICA FINE DRAG
+                                            onAdjustmentDragChanged?(false)
                                         }
                                 )
                             }

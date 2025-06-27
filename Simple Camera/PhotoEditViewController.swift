@@ -122,6 +122,10 @@ class PhotoEditViewController: UIViewController {
     // Context condiviso per migliorare le performance
     private let ciContext = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
 
+    // Aggiungi proprietà per il prerendering low-res
+    private var lowResImage: UIImage?
+    private var isDraggingAdjustmentSlider = false
+
     // MARK: - Initialization
 
     init(image: UIImage) {
@@ -1168,6 +1172,14 @@ class PhotoEditViewController: UIViewController {
                 guard let self = self else { return }
                 self.exposure = value
                 self.applyAdjustments()
+            },
+            // AGGIUNGI: callback per drag regolazioni
+            onAdjustmentDragChanged: { [weak self] isDragging in
+                guard let self = self else { return }
+                self.isDraggingAdjustmentSlider = isDragging
+                if isDragging {
+                    self.prepareLowResImageForAdjustment()
+                }
             }
         )
         
@@ -1186,8 +1198,18 @@ class PhotoEditViewController: UIViewController {
             hostingController.view.heightAnchor.constraint(equalToConstant: 60)
         ])
     }
+    
+    // NUOVO: Prepara una versione low-res dell'immagine per regolazioni fluide
+    private func prepareLowResImageForAdjustment() {
+        // Usa l'immagine filtrata se presente, altrimenti l'originale
+        let base = self.filteredImage ?? self.originalImage
+        let targetSize = CGSize(width: 320, height: 320 * base.size.height / base.size.width)
+        if let resized = base.resized(to: targetSize) {
+            self.lowResImage = resized
+        }
+    }
 
-// NUOVO: Metodo per applicare il filtro con intensità
+    // NUOVO: Metodo per applicare il filtro con intensità
     private func applyFilterWithIntensity() {
         adjustmentTimer?.invalidate()
         adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
@@ -1434,29 +1456,33 @@ class PhotoEditViewController: UIViewController {
         return UIImage(cgImage: cgImage, scale: original.scale, orientation: original.imageOrientation)
     }
 
-    // NUOVO: Metodo per applicare le regolazioni degli strumenti con debouncing
+    // NUOVO: Metodo per applicare le regolazioni degli strumenti con debouncing e low-res
     private func applyAdjustments() {
-        // Cancella il timer precedente
         adjustmentTimer?.invalidate()
-        
-        // Imposta un nuovo timer con debouncing molto breve
-        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: false) { [weak self] _ in
+        // Se si sta trascinando, usa un debouncing più breve
+        let debounce: TimeInterval = isDraggingAdjustmentSlider ? 0.01 : 0.02
+        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: debounce, repeats: false) { [weak self] _ in
             guard let self = self else { return }
             self.performAdjustments()
         }
     }
-    
+
     private func performAdjustments() {
-        // Usa l'immagine filtrata come base se disponibile, altrimenti l'originale
-        let baseImage = self.filteredImage ?? self.originalImage
-        
+        // Usa lowResImage durante il drag, altrimenti l'immagine filtrata o originale
+        let baseImage: UIImage
+        if isDraggingAdjustmentSlider, let lowRes = self.lowResImage {
+            baseImage = lowRes
+        } else {
+            baseImage = self.filteredImage ?? self.originalImage
+        }
+
         guard let ciImage = CIImage(image: baseImage) else {
             print("❌ Impossibile creare CIImage per le regolazioni")
             return
         }
-        
+
         var adjustedImage = ciImage
-        
+
         // Crea un filtro combinato per migliori performance
         if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
             let colorControlsFilter = CIFilter(name: "CIColorControls")
@@ -1487,8 +1513,8 @@ class PhotoEditViewController: UIViewController {
                     self.currentImage = finalImage
                     self.imageView.image = finalImage
                     
-                    // NUOVO: Salva automaticamente le regolazioni (stile VSCO)
-                    if let _ = self.photoIdentifier {
+                    // Salva solo se NON si sta trascinando (così non salva ogni frame low-res)
+                    if let _ = self.photoIdentifier, !self.isDraggingAdjustmentSlider {
                         self.saveCurrentEdits()
                     }
                 }
