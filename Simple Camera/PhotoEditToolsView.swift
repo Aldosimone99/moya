@@ -5,11 +5,13 @@ struct PhotoEditToolsView: View {
     @Binding var contrast: CGFloat
     @Binding var saturation: CGFloat
     @Binding var exposure: CGFloat
-    
+    @Binding var shadows: CGFloat // AGGIUNTA: binding per ombre
+
     var onBrightnessChanged: ((CGFloat) -> Void)?
     var onContrastChanged: ((CGFloat) -> Void)?
     var onSaturationChanged: ((CGFloat) -> Void)?
     var onExposureChanged: ((CGFloat) -> Void)?
+    var onShadowsChanged: ((CGFloat) -> Void)? // AGGIUNTA: callback per ombre
 
     // AGGIUNGI: callback per drag regolazioni
     var onAdjustmentDragChanged: ((Bool) -> Void)? = nil
@@ -27,13 +29,15 @@ struct PhotoEditToolsView: View {
         case contrast = "Contrasto"
         case saturation = "Saturazione"
         case exposure = "Esposizione"
-        
+        case shadows = "Ombre" // AGGIUNTA: ombre
+
         var icon: String {
             switch self {
             case .brightness: return "sun.max"
             case .contrast: return "circle.lefthalf.filled"
             case .saturation: return "paintbrush"
             case .exposure: return "camera.aperture"
+            case .shadows: return "moon.stars" // AGGIUNTA: icona ombre
             }
         }
     }
@@ -245,7 +249,7 @@ struct PhotoEditToolsView: View {
     
     // Computed property per verificare se ci sono modifiche
     private var hasModifications: Bool {
-        return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0
+        return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 // AGGIUNTA: ombre
     }
     
     // Computed property per verificare se uno strumento è stato modificato
@@ -255,6 +259,7 @@ struct PhotoEditToolsView: View {
         case .contrast: return contrast != 1.0
         case .saturation: return saturation != 1.0
         case .exposure: return exposure != 0.0
+        case .shadows: return shadows != 0.0 // MODIFICATO: 0 è il valore di default
         }
     }
     
@@ -264,6 +269,7 @@ struct PhotoEditToolsView: View {
         case .contrast: return contrast
         case .saturation: return saturation
         case .exposure: return exposure
+        case .shadows: return shadows // AGGIUNTA: ombre
         }
     }
     
@@ -274,6 +280,7 @@ struct PhotoEditToolsView: View {
         case .contrast: return (contrast - 0.7) / 0.6 // da 0.7-1.3 a 0,1
         case .saturation: return (saturation - 0.7) / 0.6 // da 0.7-1.3 a 0,1
         case .exposure: return (exposure + 0.5) / 1.0 // da -0.5,0.5 a 0,1
+        case .shadows: return shadows // MODIFICATO: ombre da 0 (sinistra) a 1 (destra)
         }
     }
     
@@ -284,6 +291,7 @@ struct PhotoEditToolsView: View {
         case .contrast: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
         case .saturation: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
         case .exposure: return (normalized * 1.0) - 0.5 // da 0,1 a -0.5,0.5
+        case .shadows: return min(max(normalized, 0), 1) // MODIFICATO: ombre da 0 a 1
         }
     }
     
@@ -292,12 +300,19 @@ struct PhotoEditToolsView: View {
         switch selectedTool {
         case .brightness:
             brightness = value
+            onBrightnessChanged?(value)
         case .contrast:
             contrast = value
+            onContrastChanged?(value)
         case .saturation:
             saturation = value
+            onSaturationChanged?(value)
         case .exposure:
             exposure = value
+            onExposureChanged?(value)
+        case .shadows:
+            shadows = value // AGGIUNTA: ombre
+            onShadowsChanged?(value) // AGGIUNTA: callback in tempo reale per ombre
         }
     }
     
@@ -312,6 +327,8 @@ struct PhotoEditToolsView: View {
             onSaturationChanged?(saturation)
         case .exposure:
             onExposureChanged?(exposure)
+        case .shadows:
+            onShadowsChanged?(shadows) // AGGIUNTA: ombre
         }
     }
     
@@ -330,8 +347,11 @@ struct PhotoEditToolsView: View {
         case .exposure:
             exposure = 0.0
             onExposureChanged?(0.0)
+        case .shadows:
+            shadows = 0.0 // MODIFICATO: default ombre = 0
+            onShadowsChanged?(0.0)
         }
-        
+
         // Reset dello stato di dragging e valore locale per aggiornare visivamente lo slider
         isDragging = false
         localValue = 0.0
@@ -340,7 +360,7 @@ struct PhotoEditToolsView: View {
 
 struct PhotoEditToolsView_Previews: PreviewProvider {
     static var previews: some View {
-        StatefulPreviewWrapper((CGFloat(0), CGFloat(1), CGFloat(1), CGFloat(0))) { binding in
+        StatefulPreviewWrapper((CGFloat(0), CGFloat(1), CGFloat(1), CGFloat(0), CGFloat(0))) { binding in
             PhotoEditToolsView(
                 brightness: Binding(
                     get: { binding.wrappedValue.0 },
@@ -357,6 +377,10 @@ struct PhotoEditToolsView_Previews: PreviewProvider {
                 exposure: Binding(
                     get: { binding.wrappedValue.3 },
                     set: { binding.wrappedValue.3 = $0 }
+                ),
+                shadows: Binding(
+                    get: { binding.wrappedValue.4 },
+                    set: { binding.wrappedValue.4 = $0 }
                 )
             )
         }

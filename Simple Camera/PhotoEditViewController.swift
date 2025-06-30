@@ -1153,6 +1153,14 @@ class PhotoEditViewController: UIViewController {
                     self.applyAdjustments()
                 }
             ),
+            shadows: Binding(
+                get: { self.shadows },
+                set: { [weak self] value in
+                    guard let self = self else { return }
+                    self.shadows = value
+                    self.applyAdjustments()
+                }
+            ),
             onBrightnessChanged: { [weak self] value in
                 guard let self = self else { return }
                 self.brightness = value
@@ -1171,6 +1179,11 @@ class PhotoEditViewController: UIViewController {
             onExposureChanged: { [weak self] value in
                 guard let self = self else { return }
                 self.exposure = value
+                self.applyAdjustments()
+            },
+            onShadowsChanged: { [weak self] value in
+                guard let self = self else { return }
+                self.shadows = value
                 self.applyAdjustments()
             },
             // AGGIUNGI: callback per drag regolazioni
@@ -1504,6 +1517,19 @@ class PhotoEditViewController: UIViewController {
             }
         }
         
+        // AGGIUNTA: filtro per le ombre
+        if shadows != 0.0 {
+            if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
+                highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
+                // inputShadows: 0 = nessuna modifica, 1 = massimo recupero ombre
+                highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
+                // inputHighlights lasciato a default (1.0)
+                if let output = highlightShadowFilter.outputImage {
+                    adjustedImage = output
+                }
+            }
+        }
+
         // Elabora in background con priorità alta
         DispatchQueue.global(qos: .userInteractive).async {
             if let cgImage = self.ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
