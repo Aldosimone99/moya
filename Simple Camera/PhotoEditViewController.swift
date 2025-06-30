@@ -1186,7 +1186,6 @@ class PhotoEditViewController: UIViewController {
                 self.shadows = value
                 self.applyAdjustments()
             },
-            // AGGIUNGI: callback per drag regolazioni
             onAdjustmentDragChanged: { [weak self] isDragging in
                 guard let self = self else { return }
                 self.isDraggingAdjustmentSlider = isDragging
@@ -1517,13 +1516,12 @@ class PhotoEditViewController: UIViewController {
             }
         }
         
-        // AGGIUNTA: filtro per le ombre
-        if shadows != 0.0 {
+        // Applica filtro ombre se necessario
+        if shadows != 0.0 || highlights != 0.0 {
             if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
                 highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
-                // inputShadows: 0 = nessuna modifica, 1 = massimo recupero ombre
                 highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
-                // inputHighlights lasciato a default (1.0)
+                highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount") // AGGIUNTA: alte luci
                 if let output = highlightShadowFilter.outputImage {
                     adjustedImage = output
                 }

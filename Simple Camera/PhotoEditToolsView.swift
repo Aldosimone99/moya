@@ -5,16 +5,42 @@ struct PhotoEditToolsView: View {
     @Binding var contrast: CGFloat
     @Binding var saturation: CGFloat
     @Binding var exposure: CGFloat
-    @Binding var shadows: CGFloat // AGGIUNTA: binding per ombre
+    @Binding var shadows: CGFloat
 
     var onBrightnessChanged: ((CGFloat) -> Void)?
     var onContrastChanged: ((CGFloat) -> Void)?
     var onSaturationChanged: ((CGFloat) -> Void)?
     var onExposureChanged: ((CGFloat) -> Void)?
-    var onShadowsChanged: ((CGFloat) -> Void)? // AGGIUNTA: callback per ombre
+    var onShadowsChanged: ((CGFloat) -> Void)?
 
-    // AGGIUNGI: callback per drag regolazioni
     var onAdjustmentDragChanged: ((Bool) -> Void)? = nil
+
+    // Aggiungi l'inizializzatore esplicito
+    init(
+        brightness: Binding<CGFloat>,
+        contrast: Binding<CGFloat>,
+        saturation: Binding<CGFloat>,
+        exposure: Binding<CGFloat>,
+        shadows: Binding<CGFloat>,
+        onBrightnessChanged: ((CGFloat) -> Void)? = nil,
+        onContrastChanged: ((CGFloat) -> Void)? = nil,
+        onSaturationChanged: ((CGFloat) -> Void)? = nil,
+        onExposureChanged: ((CGFloat) -> Void)? = nil,
+        onShadowsChanged: ((CGFloat) -> Void)? = nil,
+        onAdjustmentDragChanged: ((Bool) -> Void)? = nil
+    ) {
+        self._brightness = brightness
+        self._contrast = contrast
+        self._saturation = saturation
+        self._exposure = exposure
+        self._shadows = shadows
+        self.onBrightnessChanged = onBrightnessChanged
+        self.onContrastChanged = onContrastChanged
+        self.onSaturationChanged = onSaturationChanged
+        self.onExposureChanged = onExposureChanged
+        self.onShadowsChanged = onShadowsChanged
+        self.onAdjustmentDragChanged = onAdjustmentDragChanged
+    }
 
     @State private var selectedTool: Tool = .brightness
     @State private var showSlider: Bool = false
@@ -29,7 +55,7 @@ struct PhotoEditToolsView: View {
         case contrast = "Contrasto"
         case saturation = "Saturazione"
         case exposure = "Esposizione"
-        case shadows = "Ombre" // AGGIUNTA: ombre
+        case shadows = "Ombre"
 
         var icon: String {
             switch self {
@@ -37,7 +63,7 @@ struct PhotoEditToolsView: View {
             case .contrast: return "circle.lefthalf.filled"
             case .saturation: return "paintbrush"
             case .exposure: return "camera.aperture"
-            case .shadows: return "moon.stars" // AGGIUNTA: icona ombre
+            case .shadows: return "moon.stars"
             }
         }
     }
@@ -110,19 +136,27 @@ struct PhotoEditToolsView: View {
                                 let tickCount = 21
                                 let tickSpacing = width / CGFloat(tickCount - 1)
                                 let centerIndex = tickCount / 2
-                                ZStack(alignment: .leading) {
-                                    // Tick
-                                    HStack(spacing: 0) {
-                                        ForEach(0..<tickCount, id: \ .self) { i in
-                                            Rectangle()
-                                                .fill(i == centerIndex ? Color.white.opacity(0.5) : Color.white.opacity(0.25))
-                                                .frame(width: 1, height: i % 5 == 0 ? 22 : 12)
-                                                .padding(.horizontal, i == 0 || i == tickCount-1 ? 0 : tickSpacing/2)
+
+                                // Estrai la view dei tick in una variabile separata per aiutare il compilatore
+                                let ticksView: AnyView = {
+                                    AnyView(
+                                        HStack(spacing: 0) {
+                                            ForEach(0..<tickCount, id: \.self) { i in
+                                                Rectangle()
+                                                    .fill(i == centerIndex ? Color.white.opacity(0.5) : Color.white.opacity(0.25))
+                                                    .frame(width: 1, height: i % 5 == 0 ? 22 : 12)
+                                                    .padding(.horizontal, i == 0 || i == tickCount-1 ? 0 : tickSpacing/2)
+                                            }
                                         }
-                                    }
-                                    .frame(height: 24)
+                                    )
+                                }()
+
+                                ZStack(alignment: .leading) {
+                                    ticksView
+                                        .frame(height: 24)
                                     // Indicatore mobile: linea verticale gialla
-                                    let indicatorX = max(0, min(width, (isDragging ? localValue : normalizedValue) * width))
+                                    let effectiveValue: CGFloat = isDragging ? localValue : normalizedValue
+                                    let indicatorX = max(0, min(width, effectiveValue * width))
                                     Rectangle()
                                         .fill(Color.yellow)
                                         .frame(width: 3, height: 32)
@@ -249,7 +283,7 @@ struct PhotoEditToolsView: View {
     
     // Computed property per verificare se ci sono modifiche
     private var hasModifications: Bool {
-        return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 // AGGIUNTA: ombre
+        return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0
     }
     
     // Computed property per verificare se uno strumento è stato modificato
@@ -259,7 +293,7 @@ struct PhotoEditToolsView: View {
         case .contrast: return contrast != 1.0
         case .saturation: return saturation != 1.0
         case .exposure: return exposure != 0.0
-        case .shadows: return shadows != 0.0 // MODIFICATO: 0 è il valore di default
+        case .shadows: return shadows != 0.0
         }
     }
     
@@ -269,34 +303,31 @@ struct PhotoEditToolsView: View {
         case .contrast: return contrast
         case .saturation: return saturation
         case .exposure: return exposure
-        case .shadows: return shadows // AGGIUNTA: ombre
+        case .shadows: return shadows
         }
     }
     
     private var normalizedValue: CGFloat {
-        // Normalizza i valori per il range 0-1 dello slider con range più sottili stile VSCO
         switch selectedTool {
-        case .brightness: return (brightness + 0.3) / 0.6 // da -0.3,0.3 a 0,1
-        case .contrast: return (contrast - 0.7) / 0.6 // da 0.7-1.3 a 0,1
-        case .saturation: return (saturation - 0.7) / 0.6 // da 0.7-1.3 a 0,1
-        case .exposure: return (exposure + 0.5) / 1.0 // da -0.5,0.5 a 0,1
-        case .shadows: return shadows // MODIFICATO: ombre da 0 (sinistra) a 1 (destra)
+        case .brightness: return (brightness + 0.3) / 0.6
+        case .contrast: return (contrast - 0.7) / 0.6
+        case .saturation: return (saturation - 0.7) / 0.6
+        case .exposure: return (exposure + 0.5) / 1.0
+        case .shadows: return shadows
         }
     }
     
     private func denormalizeValue(_ normalized: CGFloat) -> CGFloat {
-        // Converte dal range 0-1 dello slider ai valori reali con range più sottili stile VSCO
         switch selectedTool {
-        case .brightness: return (normalized * 0.6) - 0.3 // da 0,1 a -0.3,0.3
-        case .contrast: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
-        case .saturation: return (normalized * 0.6) + 0.7 // da 0,1 a 0.7,1.3
-        case .exposure: return (normalized * 1.0) - 0.5 // da 0,1 a -0.5,0.5
-        case .shadows: return min(max(normalized, 0), 1) // MODIFICATO: ombre da 0 a 1
+        case .brightness: return (normalized * 0.6) - 0.3
+        case .contrast: return (normalized * 0.6) + 0.7
+        case .saturation: return (normalized * 0.6) + 0.7
+        case .exposure: return (normalized * 1.0) - 0.5
+        case .shadows: return min(max(normalized, 0), 1)
         }
     }
-    
+
     private func updateSelectedTool(with value: CGFloat) {
-        // Aggiorna i binding in tempo reale per feedback visivo immediato
         switch selectedTool {
         case .brightness:
             brightness = value
@@ -311,8 +342,8 @@ struct PhotoEditToolsView: View {
             exposure = value
             onExposureChanged?(value)
         case .shadows:
-            shadows = value // AGGIUNTA: ombre
-            onShadowsChanged?(value) // AGGIUNTA: callback in tempo reale per ombre
+            shadows = value
+            onShadowsChanged?(value)
         }
     }
     
@@ -328,7 +359,7 @@ struct PhotoEditToolsView: View {
         case .exposure:
             onExposureChanged?(exposure)
         case .shadows:
-            onShadowsChanged?(shadows) // AGGIUNTA: ombre
+            onShadowsChanged?(shadows)
         }
     }
     
@@ -348,7 +379,7 @@ struct PhotoEditToolsView: View {
             exposure = 0.0
             onExposureChanged?(0.0)
         case .shadows:
-            shadows = 0.0 // MODIFICATO: default ombre = 0
+            shadows = 0.0
             onShadowsChanged?(0.0)
         }
 
