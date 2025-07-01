@@ -55,14 +55,32 @@ class PhotoEditViewController: UIViewController {
         "CineStill800T",
         "Ilford HP5",
         "Fuji Velvia",
-        "Expired 1", // AGGIUNTO QUI
+        // AGGIUNTA: Filtri expired da 1 a 17
+        "Expired 1",
+        "Expired 2",
+        "Expired 3",
+        "Expired 4",
+        "Expired 5",
+        "Expired 6",
+        "Expired 7",
+        "Expired 8",
+        "Expired 9",
+        "Expired 10",
+        "Expired 11",
+        "Expired 12",
+        "Expired 13",
+        "Expired 14",
+        "Expired 15",
+        "Expired 16",
+        "Expired 17",
+        // Filtri cinematic
         "Cinematic 1",
         "Cinematic 2",
-        "Cinematic 3", // AGGIUNTO
-        "Cinematic 4", // AGGIUNTO
-        "Cinematic 5", // AGGIUNTO
-        "Cinematic 6", // AGGIUNTO
-        "Cinematic 7", // AGGIUNTO
+        "Cinematic 3",
+        "Cinematic 4",
+        "Cinematic 5",
+        "Cinematic 6",
+        "Cinematic 7",
         "Cinematic 8",
         "Cinematic 9",
         "Cinematic 10",
@@ -72,8 +90,7 @@ class PhotoEditViewController: UIViewController {
         "Cinematic 14",
         "Cinematic 15",
         "Cinematic 16",
-        "Cinematic 17",
-        
+        "Cinematic 17"
     ]
     
     // Callback per salvare l'immagine modificata
@@ -1738,6 +1755,8 @@ extension PhotoEditViewController: UIScrollViewDelegate {
         let currentOffset = scrollView.contentOffset
         let limitedOffsetX = max(0, min(currentOffset.x, maxOffsetX))
         let limitedOffsetY = max(0, min(currentOffset.y, maxOffsetY))
+        
+
         
         if currentOffset.x != limitedOffsetX || currentOffset.y != limitedOffsetY {
             scrollView.contentOffset = CGPoint(x: limitedOffsetX, y: limitedOffsetY)
