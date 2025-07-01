@@ -127,25 +127,24 @@ struct PhotoEditFiltersBarView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 4) {
                             if showCinematic {
-                                // Bottone indietro stile MOYA
+                                // Bottone indietro stile MOYA con cerchio attorno
                                 Button(action: {
                                     withAnimation {
                                         showCinematic = false
-                                        // Torna all'inizio dello scroll
                                         proxy.scrollTo("filtersBarStart", anchor: .leading)
                                     }
                                 }) {
                                     ZStack {
                                         Circle()
                                             .fill(Color("FlashButtonColor").opacity(0.85))
-                                            .frame(width: 60, height: 60)
+                                            .frame(width: 70, height: 70) // leggermente più grande per il cerchio
                                             .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
                                         Image(systemName: "chevron.left")
-                                            .font(.system(size: 28, weight: .bold))
+                                            .font(.system(size: 32, weight: .bold))
                                             .foregroundColor(.white)
                                     }
                                 }
-                                .frame(width: 100, height: 100)
+                                .frame(width: 105, height: 95)
                                 .id("filtersBarStart")
                                 // Filtri cinematic
                                 ForEach(Array(filters.enumerated()).filter { $0.element.hasPrefix("Cinematic") }, id: \.offset) { item in
