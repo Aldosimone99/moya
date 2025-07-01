@@ -137,7 +137,7 @@ struct PhotoEditFiltersBarView: View {
                                     ZStack {
                                         Circle()
                                             .fill(Color("FlashButtonColor").opacity(0.85))
-                                            .frame(width: 70, height: 70) // leggermente più grande per il cerchio
+                                            .frame(width: 70, height: 70)
                                             .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
                                         Image(systemName: "chevron.left")
                                             .font(.system(size: 32, weight: .bold))
@@ -146,7 +146,7 @@ struct PhotoEditFiltersBarView: View {
                                 }
                                 .frame(width: 105, height: 95)
                                 .id("filtersBarStart")
-                                // Filtri cinematic
+                                // Filtri cinematic 1-17
                                 ForEach(Array(filters.enumerated()).filter { $0.element.hasPrefix("Cinematic") }, id: \.offset) { item in
                                     Button(action: {
                                         handleFilterTap(index: item.offset)
@@ -316,25 +316,55 @@ struct PhotoEditFiltersBarView: View {
                         "Normale",
                         "Kodak Ektar",
                         "KodakGold200",
+                        "KodakPortra400",
+                        "KodakPortra800",
+                        "CineStill800T",
+                        "Ilford HP5",
+                        "Fuji Velvia",
                         "Cinematic 1",
                         "Cinematic 2",
-                        "Cinematic 3", // AGGIUNTO
-                        "Cinematic 4", // AGGIUNTO
-                        "Cinematic 5", // AGGIUNTO
-                        "Cinematic 6", // AGGIUNTO
-                        "Cinematic 7"  // AGGIUNTO
+                        "Cinematic 3",
+                        "Cinematic 4",
+                        "Cinematic 5",
+                        "Cinematic 6",
+                        "Cinematic 7",
+                        "Cinematic 8",
+                        "Cinematic 9",
+                        "Cinematic 10",
+                        "Cinematic 11",
+                        "Cinematic 12",
+                        "Cinematic 13",
+                        "Cinematic 14",
+                        "Cinematic 15",
+                        "Cinematic 16",
+                        "Cinematic 17"
                     ],
                     filterThumbnailNames: [
                         "normale",
                         "kodakektar",
                         "kodakgold200",
+                        "kodakportra400",
+                        "kodakportra800",
+                        "cinestill800t",
+                        "ilfordhp5",
+                        "fujivelvia",
                         "cinematic1",
                         "cinematic2",
-                        "cinematic3", // AGGIUNTO
-                        "cinematic4", // AGGIUNTO
-                        "cinematic5", // AGGIUNTO
-                        "cinematic6", // AGGIUNTO
-                        "cinematic7"  // AGGIUNTO
+                        "cinematic3",
+                        "cinematic4",
+                        "cinematic5",
+                        "cinematic6",
+                        "cinematic7",
+                        "cinematic8",
+                        "cinematic9",
+                        "cinematic10",
+                        "cinematic11",
+                        "cinematic12",
+                        "cinematic13",
+                        "cinematic14",
+                        "cinematic15",
+                        "cinematic16",
+                        "cinematic17"
                     ],
                     selectedIndex: binding.0,
                     filterIntensity: binding.1

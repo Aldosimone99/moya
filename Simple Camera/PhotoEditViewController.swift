@@ -55,13 +55,25 @@ class PhotoEditViewController: UIViewController {
         "CineStill800T",
         "Ilford HP5",
         "Fuji Velvia",
+        "Expired 1", // AGGIUNTO QUI
         "Cinematic 1",
         "Cinematic 2",
         "Cinematic 3", // AGGIUNTO
         "Cinematic 4", // AGGIUNTO
         "Cinematic 5", // AGGIUNTO
         "Cinematic 6", // AGGIUNTO
-        "Cinematic 7"  // AGGIUNTO
+        "Cinematic 7", // AGGIUNTO
+        "Cinematic 8",
+        "Cinematic 9",
+        "Cinematic 10",
+        "Cinematic 11",
+        "Cinematic 12",
+        "Cinematic 13",
+        "Cinematic 14",
+        "Cinematic 15",
+        "Cinematic 16",
+        "Cinematic 17",
+        
     ]
     
     // Callback per salvare l'immagine modificata
@@ -1075,7 +1087,12 @@ class PhotoEditViewController: UIViewController {
     
     // NUOVO: Setup barra filtri con thumbnail centralizzate come CameraViewController
     private func setupFiltersBarWithManager() {
-        let filterThumbnailNames = filters.map { $0.replacingOccurrences(of: " ", with: "").lowercased() }
+        let filterThumbnailNames = filters.map {
+            if $0 == "Expired 1" {
+                return "expiredfilm1" // Usa l'asset corretto per l'icona del filtro
+            }
+            return $0.replacingOccurrences(of: " ", with: "").lowercased()
+        }
         
         let filtersBar = PhotoEditFiltersBarView(
             filters: filters,
@@ -1392,6 +1409,51 @@ class PhotoEditViewController: UIViewController {
                             result = autoreleasepool {
                                 Cinematic7Filter.shared.apply(to: self.originalImage)
                             }
+                         case "Cinematic 8":
+                            result = autoreleasepool {
+                                Cinematic8Filter.shared.apply(to: self.originalImage)
+                            }
+                         case "Cinematic 9":
+                            result = autoreleasepool {
+                                Cinematic9Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 10":
+                            result = autoreleasepool {
+                                Cinematic10Filter.shared.apply(to: self.originalImage)
+                            }
+                         case "Cinematic 11":
+                            result = autoreleasepool {
+                                Cinematic11Filter.shared.apply(to: self.originalImage)
+                            }
+                         case "Cinematic 12":
+                            result = autoreleasepool {
+                                Cinematic12Filter.shared.apply(to: self.originalImage)
+                            }
+                         case "Cinematic 13":
+                            result = autoreleasepool {
+                                Cinematic13Filter.shared.apply(to: self.originalImage)
+                            }
+                         case "Cinematic 14":
+                            result = autoreleasepool {
+                                Cinematic14Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 15":
+                            result = autoreleasepool {
+                                Cinematic15Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 16":
+                            result = autoreleasepool {
+                                Cinematic16Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 17":
+                            result = autoreleasepool {
+                                Cinematic17Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 1":
+                            result = autoreleasepool {
+                                Expired1Filter.shared.apply(to: self.originalImage)
+                            }
+                            
                         default:
                             print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
                             result = nil
