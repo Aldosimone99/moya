@@ -158,15 +158,28 @@ struct PhotoEditFiltersBarView: View {
                                 handleFilterTap(index: item.offset)
                             }) {
                                 VStack(spacing: 4) {
-                                    Image(filterThumbnailNames[item.offset])
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 95, height: 75)
-                                        .cornerRadius(8)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 8)
-                                                .stroke(Color.black, lineWidth: 1)
-                                        )
+                                    // Mostra l'icona "cinematic1" se il filtro è Cinematic 1
+                                    if item.element == "Cinematic 1" {
+                                        Image("cinematic1")
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 95, height: 75)
+                                            .cornerRadius(8)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 8)
+                                                    .stroke(Color.black, lineWidth: 1)
+                                            )
+                                    } else {
+                                        Image(filterThumbnailNames[item.offset])
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 95, height: 75)
+                                            .cornerRadius(8)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 8)
+                                                    .stroke(Color.black, lineWidth: 1)
+                                            )
+                                    }
                                     if selectedIndex == item.offset {
                                         Circle()
                                             .fill(Color.yellow)
@@ -198,6 +211,7 @@ struct PhotoEditFiltersBarView: View {
             selectedIndex = index
             showSlider = false
             lastTappedIndex = index
+            // Applica il filtro Cinematic 1 tramite Cinematic1Filter.swift
             onFilterSelected?(index)
         }
     }
@@ -228,8 +242,8 @@ struct PhotoEditFiltersBarView_Previews: PreviewProvider {
     static var previews: some View {
         StatefulPreviewWrapper((0, CGFloat(1.0))) { binding in
             PhotoEditFiltersBarView(
-                filters: ["Normale", "Kodak Ektar", "KodakGold200"],
-                filterThumbnailNames: ["normale", "kodakektar", "kodakgold200"],
+                filters: ["Normale", "Kodak Ektar", "KodakGold200", "Cinematic 1"], // Assicurati che Cinematic 1 sia qui
+                filterThumbnailNames: ["normale", "kodakektar", "kodakgold200", "cinematic1"], // E qui
                 selectedIndex: binding.0,
                 filterIntensity: binding.1
             )

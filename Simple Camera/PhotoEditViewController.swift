@@ -54,7 +54,8 @@ class PhotoEditViewController: UIViewController {
         "KodakPortra800",
         "CineStill800T",
         "Ilford HP5",
-        "Fuji Velvia"
+        "Fuji Velvia",
+        "Cinematic 1" // AGGIUNTO: Cinematic 1
     ]
     
     // Callback per salvare l'immagine modificata
@@ -1356,6 +1357,10 @@ class PhotoEditViewController: UIViewController {
                         case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
                             result = autoreleasepool {
                                 FujiVelviaFilter.shared.applyFujiVelvia(to: self.originalImage)
+                            }
+                        case "Cinematic 1":
+                            result = autoreleasepool {
+                                Cinematic1Filter.shared.apply(to: self.originalImage)
                             }
                         default:
                             print("❌ Filtro \(filterName) non disponibile o non riconosciuto")

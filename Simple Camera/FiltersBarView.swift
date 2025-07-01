@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CoreImage
 
 struct FiltersBarView: View {
     let filters: [String]
@@ -12,6 +13,10 @@ struct FiltersBarView: View {
     var onCloseFilters: (() -> Void)?
     
     @State private var internalSelectedIndex: Int = 0
+    
+    // AGGIUNGI: proprietà per l'immagine da filtrare e callback per immagine filtrata
+    var inputImage: UIImage?
+    var onFilteredImage: ((UIImage?) -> Void)?
 
     var body: some View {
         ZStack {
@@ -94,10 +99,22 @@ struct FiltersBarView: View {
     private func handleFilterTap(index: Int) {
         print("🔍 DEBUG handleFilterTap: index = \(index)")
         
-        // CORRETTO: Usa direttamente l'indice passato senza modificarlo
         selectedIndex = index
         if index == 0 {
             filterIntensity = 1.0 // Reset intensità quando si rimuove il filtro
+            // AGGIUNGI: ripristina immagine originale
+            onFilteredImage?(inputImage)
+        } else if filters.indices.contains(index - 1), filters[index - 1] == "Cinematic 1" {
+            // Applica Cinematic1Filter
+            if let inputImage = inputImage {
+                let filteredUIImage = Cinematic1Filter.shared.apply(to: inputImage)
+                onFilteredImage?(filteredUIImage)
+            } else {
+                onFilteredImage?(nil)
+            }
+        } else {
+            // ...eventuale logica per altri filtri...
+            onFilteredImage?(inputImage) // fallback
         }
         
         print("🔍 DEBUG handleFilterTap: selectedIndex impostato a = \(selectedIndex)")
@@ -112,6 +129,8 @@ struct FiltersBarView: View {
                     selectedIndex = 0
                     internalSelectedIndex = 0  // Aggiorna anche lo stato interno
                     filterIntensity = 1.0
+                    // AGGIUNGI: ripristina immagine originale
+                    onFilteredImage?(inputImage)
                     onFilterSelected?(0)
                 }) {
                     VStack {
@@ -137,15 +156,26 @@ struct FiltersBarView: View {
                         internalSelectedIndex = uiIndex  // Aggiorna anche lo stato interno
                         print("🟡 DEBUG Button action: selectedIndex dopo=\(selectedIndex), internalSelectedIndex=\(internalSelectedIndex)")
                         
-                        onFilterSelected?(uiIndex)
+                        // AGGIUNGI: gestisci selezione Cinematic 1
+                        handleFilterTap(index: uiIndex)
                     }) {
                         VStack(spacing: 0) {
-                            Image(filterThumbnailNames[index])
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 95, height: 75)
-                                .cornerRadius(8)
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
+                            // AGGIUNGI: usa l'icona "cinematic1" se il filtro è Cinematic 1
+                            if name == "Cinematic 1" {
+                                Image("cinematic1")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 95, height: 75)
+                                    .cornerRadius(8)
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
+                            } else {
+                                Image(filterThumbnailNames[index])
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 95, height: 75)
+                                    .cornerRadius(8)
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
+                            }
                             
                             // Pallino giallo per indicare selezione
                             Circle()
@@ -187,3 +217,40 @@ struct FiltersBarView: View {
         }
     }
 }
+
+#if DEBUG
+struct FiltersBarView_Previews: PreviewProvider {
+    @State static var selectedIndex: Int = 0
+    @State static var filterIntensity: CGFloat = 1.0
+
+    static var previews: some View {
+        FiltersBarView(
+            filters: [
+                "Kodak Ektar",
+                "KodakGold200",
+                "KodakPortra400",
+                "KodakPortra800",
+                "CineStill800T",
+                "Ilford HP5",
+                "Fuji Velvia",
+                "Cinematic 1" // AGGIUNTO: Cinematic 1
+            ],
+            filterThumbnailNames: [
+                "kodakektar",
+                "kodakgold200",
+                "kodakportra400",
+                "kodakportra800",
+                "cinestill800t",
+                "ilfordhp5",
+                "fujivelvia",
+                "cinematic1" // AGGIUNTO: Cinematic 1 thumbnail
+            ],
+            selectedIndex: $selectedIndex,
+            filterIntensity: $filterIntensity
+        )
+        .background(Color.black)
+        .previewLayout(.sizeThatFits)
+    }
+}
+#endif
+
