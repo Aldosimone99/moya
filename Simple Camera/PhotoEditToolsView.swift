@@ -389,30 +389,36 @@ struct PhotoEditToolsView: View {
     }
 }
 
+// AGGIUNGI QUESTO PRIMA DEL PREVIEW PROVIDER (in fondo al file, ma fuori dalla struct principale)
+struct StatefulPreviewWrapper<Value, Content: View>: View {
+    @State var value: Value
+    var content: (Binding<Value>) -> Content
+
+    init(_ initialValue: Value, content: @escaping (Binding<Value>) -> Content) {
+        _value = State(initialValue: initialValue)
+        self.content = content
+    }
+
+    var body: some View {
+        content($value)
+    }
+}
+
 struct PhotoEditToolsView_Previews: PreviewProvider {
     static var previews: some View {
-        StatefulPreviewWrapper((CGFloat(0), CGFloat(1), CGFloat(1), CGFloat(0), CGFloat(0))) { binding in
+        StatefulPreviewWrapper((0.0, 1.0, 1.0, 0.0, 0.0)) { binding in
             PhotoEditToolsView(
-                brightness: Binding(
-                    get: { binding.wrappedValue.0 },
-                    set: { binding.wrappedValue.0 = $0 }
-                ),
-                contrast: Binding(
-                    get: { binding.wrappedValue.1 },
-                    set: { binding.wrappedValue.1 = $0 }
-                ),
-                saturation: Binding(
-                    get: { binding.wrappedValue.2 },
-                    set: { binding.wrappedValue.2 = $0 }
-                ),
-                exposure: Binding(
-                    get: { binding.wrappedValue.3 },
-                    set: { binding.wrappedValue.3 = $0 }
-                ),
-                shadows: Binding(
-                    get: { binding.wrappedValue.4 },
-                    set: { binding.wrappedValue.4 = $0 }
-                )
+                brightness: .constant(binding.wrappedValue.0),
+                contrast: .constant(binding.wrappedValue.1),
+                saturation: .constant(binding.wrappedValue.2),
+                exposure: .constant(binding.wrappedValue.3),
+                shadows: .constant(binding.wrappedValue.4),
+                onBrightnessChanged: { _ in },
+                onContrastChanged: { _ in },
+                onSaturationChanged: { _ in },
+                onExposureChanged: { _ in },
+                onShadowsChanged: { _ in },
+                onAdjustmentDragChanged: { _ in }
             )
         }
         .previewLayout(.sizeThatFits)

@@ -55,7 +55,13 @@ class PhotoEditViewController: UIViewController {
         "CineStill800T",
         "Ilford HP5",
         "Fuji Velvia",
-        "Cinematic 1" // AGGIUNTO: Cinematic 1
+        "Cinematic 1",
+        "Cinematic 2",
+        "Cinematic 3", // AGGIUNTO
+        "Cinematic 4", // AGGIUNTO
+        "Cinematic 5", // AGGIUNTO
+        "Cinematic 6", // AGGIUNTO
+        "Cinematic 7"  // AGGIUNTO
     ]
     
     // Callback per salvare l'immagine modificata
@@ -1361,6 +1367,30 @@ class PhotoEditViewController: UIViewController {
                         case "Cinematic 1":
                             result = autoreleasepool {
                                 Cinematic1Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 2":
+                            result = autoreleasepool {
+                                Cinematic2Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 3":
+                            result = autoreleasepool {
+                                Cinematic3Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 4":
+                            result = autoreleasepool {
+                                Cinematic4Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 5":
+                            result = autoreleasepool {
+                                Cinematic5Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 6":
+                            result = autoreleasepool {
+                                Cinematic6Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Cinematic 7":
+                            result = autoreleasepool {
+                                Cinematic7Filter.shared.apply(to: self.originalImage)
                             }
                         default:
                             print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
