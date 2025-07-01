@@ -227,30 +227,18 @@ struct PhotoEditFiltersBarView: View {
                                         }
                                     }
                                     .frame(width: 105, height: 95)
-                                    // DOPO "Fuji Velvia" aggiungi la linea e la cartella
-                                    .overlay(
-                                        Group {
-                                            if item.element == "Fuji Velvia" {
-                                                HStack(spacing: 0) {
-                                                    Spacer()
-                                                    Rectangle()
-                                                        .fill(Color.yellow)
-                                                        .frame(width: 2, height: 60)
-                                                        .cornerRadius(1)
-                                                        .padding(.vertical, 8)
-                                                        .padding(.leading, 8)
-                                                    Spacer().frame(width: 0)
-                                                }
-                                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                                            }
-                                        }
-                                    )
                                 }
+                                // INSERISCI LA LINEA GIALLO DIVISORIA QUI, DOPO IL FOR EACH DEI FILTRI NORMALI E PRIMA DEL BOTTONE CARTELLA CINEMATIC
+                                Rectangle()
+                                    .fill(Color.yellow)
+                                    .frame(width: 6, height: 70)
+                                    .cornerRadius(3)
+                                    .padding(.vertical, 4)
+                                
                                 // Dopo la linea, mostra la cartella cinematic come filtro (stile thumbnail)
                                 Button(action: {
                                     withAnimation {
                                         showCinematic.toggle()
-                                        // Torna all'inizio dello scroll quando si apre la cartella
                                         proxy.scrollTo("filtersBarStart", anchor: .leading)
                                     }
                                 }) {
@@ -258,7 +246,7 @@ struct PhotoEditFiltersBarView: View {
                                         Image("cinematic")
                                             .resizable()
                                             .scaledToFit()
-                                            .frame(width: 95, height: 75) // UGUALE agli altri filtri
+                                            .frame(width: 95, height: 75)
                                             .cornerRadius(8)
                                             .overlay(
                                                 RoundedRectangle(cornerRadius: 8)
@@ -354,20 +342,6 @@ struct PhotoEditFiltersBarView: View {
                 )
             }
             .previewLayout(.sizeThatFits)
-        }
-    }
-    
-    struct StatefulPreviewWrapper<Value, Content: View>: View {
-        @State var value: Value
-        var content: (Binding<Value>) -> Content
-        
-        init(_ initialValue: Value, content: @escaping (Binding<Value>) -> Content) {
-            _value = State(initialValue: initialValue)
-            self.content = content
-        }
-        
-        var body: some View {
-            content($value)
         }
     }
 }
