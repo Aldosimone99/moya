@@ -12,6 +12,7 @@ struct PhotoEditFiltersBarView: View {
     @State private var lastTappedIndex: Int? = nil
     @State private var localIntensity: CGFloat = 1.0
     @State private var showCinematic: Bool = false
+    @State private var showExpired: Bool = false
     @State private var scrollProxy: ScrollViewProxy? = nil // Per scroll automatico
 
     var body: some View {
@@ -170,6 +171,50 @@ struct PhotoEditFiltersBarView: View {
                                     }
                                     .frame(width: 105, height: 95)
                                 }
+                            } else if showExpired {
+                                // Bottone indietro per gruppo expired
+                                Button(action: {
+                                    withAnimation {
+                                        showExpired = false
+                                        proxy.scrollTo("filtersBarStart", anchor: .leading)
+                                    }
+                                }) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(Color.orange.opacity(0.85))
+                                            .frame(width: 70, height: 70)
+                                            .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
+                                        Image(systemName: "chevron.left")
+                                            .font(.system(size: 32, weight: .bold))
+                                            .foregroundColor(.white)
+                                    }
+                                }
+                                .frame(width: 105, height: 95)
+                                .id("filtersBarStart")
+                                // Filtri expired
+                                ForEach(Array(filters.enumerated()).filter { $0.element.hasPrefix("Expired") }, id: \.offset) { item in
+                                    Button(action: {
+                                        handleFilterTap(index: item.offset)
+                                    }) {
+                                        VStack(spacing: 4) {
+                                            Image(filterThumbnailNames[item.offset])
+                                                .resizable()
+                                                .scaledToFit()
+                                                .frame(width: 95, height: 75)
+                                                .cornerRadius(8)
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 8)
+                                                        .stroke(Color.black, lineWidth: 1)
+                                                )
+                                            if selectedIndex == item.offset {
+                                                Circle()
+                                                    .fill(Color.yellow)
+                                                    .frame(width: 10, height: 10)
+                                            }
+                                        }
+                                    }
+                                    .frame(width: 105, height: 95)
+                                }
                             } else {
                                 // Bottone rimuovi
                                 Button(action: {
@@ -177,6 +222,7 @@ struct PhotoEditFiltersBarView: View {
                                     showSlider = false
                                     lastTappedIndex = nil
                                     showCinematic = false
+                                    showExpired = false
                                     onFilterSelected?(0)
                                 }) {
                                     VStack {
@@ -227,17 +273,40 @@ struct PhotoEditFiltersBarView: View {
                                     }
                                     .frame(width: 105, height: 95)
                                 }
-                                // INSERISCI LA LINEA GIALLO DIVISORIA QUI, DOPO IL FOR EACH DEI FILTRI NORMALI E PRIMA DEL BOTTONE CARTELLA CINEMATIC
+                                // INSERISCI LA LINEA GIALLO DIVISORIA QUI, DOPO IL FOR EACH DEI FILTRI NORMALI E PRIMA DEL BOTTONE CARTELLA EXPIRED
                                 Rectangle()
                                     .fill(Color.yellow)
                                     .frame(width: 6, height: 70)
                                     .cornerRadius(3)
                                     .padding(.vertical, 4)
                                 
-                                // Dopo la linea, mostra la cartella cinematic come filtro (stile thumbnail)
+                                // Bottone gruppo expired
+                                Button(action: {
+                                    withAnimation {
+                                        showExpired.toggle()
+                                        showCinematic = false
+                                        proxy.scrollTo("filtersBarStart", anchor: .leading)
+                                    }
+                                }) {
+                                    VStack(spacing: 4) {
+                                        Image("expired") // Assicurati che esista una thumbnail "expired"
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 95, height: 75)
+                                            .cornerRadius(8)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 8)
+                                                    .stroke(Color.black, lineWidth: 1)
+                                            )
+                                    }
+                                }
+                                .frame(width: 105, height: 95)
+                                
+                                // Bottone gruppo cinematic
                                 Button(action: {
                                     withAnimation {
                                         showCinematic.toggle()
+                                        showExpired = false
                                         proxy.scrollTo("filtersBarStart", anchor: .leading)
                                     }
                                 }) {
@@ -251,7 +320,6 @@ struct PhotoEditFiltersBarView: View {
                                                 RoundedRectangle(cornerRadius: 8)
                                                     .stroke(Color.black, lineWidth: 1)
                                             )
-                                        // Nessun testo sotto
                                     }
                                 }
                                 .frame(width: 105, height: 95)
