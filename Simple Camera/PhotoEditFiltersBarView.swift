@@ -206,7 +206,7 @@ struct PhotoEditFiltersBarView: View {
                                     .cornerRadius(12)
                                 }
                                 .frame(width: 100, height: 100)
-                                .id("filtersBarStart")
+                                // .id("filtersBarStart")  <-- rimosso per non forzare il reset della scroll
                                 // Filtri normali + expired (come prima, senza escludere expired)
                                 ForEach(Array(filters.enumerated()).filter { $0.element != "Normale" && !$0.element.hasPrefix("Cinematic") }, id: \.offset) { item in
                                     Button(action: {
@@ -278,10 +278,13 @@ struct PhotoEditFiltersBarView: View {
 
     // Le funzioni devono stare qui, fuori dal body ma dentro la struct
     func handleFilterTap(index: Int) {
-        // Chiudi la cartella expired o cinematic PRIMA di cambiare selectedIndex
+        // Selezione filtro cinematic mantiene apertura, altrimenti chiude la cartella
+        let tappedIsCinematic = filters[index].hasPrefix("Cinematic")
         let wasCinematic = showCinematic
-        if showCinematic { showCinematic = false }
-        let delay = wasCinematic ? 0.15 : 0.0
+        if showCinematic && !tappedIsCinematic {
+            showCinematic = false
+        }
+        let delay = (wasCinematic && !tappedIsCinematic) ? 0.15 : 0.0
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             if selectedIndex == index && lastTappedIndex == index {
                 withAnimation(.easeInOut(duration: 0.3)) {

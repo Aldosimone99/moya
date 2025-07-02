@@ -1031,18 +1031,6 @@ class PhotoEditViewController: UIViewController {
     // CORREZIONE: Metodo per aggiornare la selezione filtri nel FiltersBarManager
     private func updateFilterSelection(_ index: Int) {
         selectedFilterIndex = index
-        
-        // NUOVO: Forza l'aggiornamento della UI della barra filtri se esiste
-        if let filtersBar = filtersBarHostingController {
-            // Rimuove e ricrea la barra per forzare l'aggiornamento del binding
-            filtersBar.view.removeFromSuperview()
-            filtersBar.removeFromParent()
-            
-            // Ricrea la barra con il nuovo indice selezionato
-            setupFiltersBarWithManager()
-            filtersBarHostingController?.view.isHidden = false
-        }
-        
         print("✅ Filtro selezionato aggiornato all'indice: \(index)")
     }
 

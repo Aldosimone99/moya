@@ -18,36 +18,6 @@
             endingLineNumber = "345"
             landmarkName = "previews"
             landmarkType = "24">
-            <Locations>
-               <Location
-                  uuid = "DB8F5A43-97AB-4A73-A077-6A941F663504 - 2f8e992541490e2a"
-                  shouldBeEnabled = "Yes"
-                  ignoreCount = "0"
-                  continueAfterRunningActions = "No"
-                  symbolName = "closure #2 () -&gt; () in Simple_Camera.PhotoEditFiltersBarView.body.getter : some"
-                  moduleName = "Simple Camera.debug.dylib"
-                  usesParentBreakpointCondition = "Yes"
-                  urlString = "file:///Users/aldosimone/Documents/GitHub/simplecamera/Simple%20Camera/PhotoEditFiltersBarView.swift"
-                  startingColumnNumber = "9223372036854775807"
-                  endingColumnNumber = "9223372036854775807"
-                  startingLineNumber = "345"
-                  endingLineNumber = "345">
-               </Location>
-               <Location
-                  uuid = "DB8F5A43-97AB-4A73-A077-6A941F663504 - 5345369013794657"
-                  shouldBeEnabled = "Yes"
-                  ignoreCount = "0"
-                  continueAfterRunningActions = "No"
-                  symbolName = "closure #1 (SwiftUI.Binding&lt;(Swift.Int, CoreGraphics.CGFloat)&gt;) -&gt; Simple_Camera.PhotoEditFiltersBarView in static Simple_Camera.PhotoEditFiltersBarView.PhotoEditFiltersBarView_Previews.previews.getter : some"
-                  moduleName = "Simple Camera.debug.dylib"
-                  usesParentBreakpointCondition = "Yes"
-                  urlString = "file:///Users/aldosimone/Documents/GitHub/simplecamera/Simple%20Camera/PhotoEditFiltersBarView.swift"
-                  startingColumnNumber = "9223372036854775807"
-                  endingColumnNumber = "9223372036854775807"
-                  startingLineNumber = "345"
-                  endingLineNumber = "345">
-               </Location>
-            </Locations>
          </BreakpointContent>
       </BreakpointProxy>
    </Breakpoints>
