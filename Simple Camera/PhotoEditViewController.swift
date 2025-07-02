@@ -73,6 +73,8 @@ class PhotoEditViewController: UIViewController {
         "Expired 15",
         "Expired 16",
         "Expired 17",
+        "Expired BW",      // <--- aggiunto
+        "Expired Sepia",   // <--- aggiunto
         // Filtri cinematic
         "Cinematic 1",
         "Cinematic 2",
@@ -1108,6 +1110,12 @@ class PhotoEditViewController: UIViewController {
             if $0 == "Expired 1" {
                 return "expiredfilm1" // Usa l'asset corretto per l'icona del filtro
             }
+            if $0 == "Expired BW" {
+                return "expiredbw" // Usa l'asset expiredbw per il filtro Expired BW
+            }
+            if $0 == "Expired Sepia" {
+                return "expiredsepia" // Usa l'asset expiredsepia per il filtro Expired Sepia
+            }
             return $0.replacingOccurrences(of: " ", with: "").lowercased()
         }
         
@@ -1470,7 +1478,78 @@ class PhotoEditViewController: UIViewController {
                             result = autoreleasepool {
                                 Expired1Filter.shared.apply(to: self.originalImage)
                             }
-                            
+                        case "Expired 2":
+                            result = autoreleasepool {
+                                Expired2Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 3":
+                            result = autoreleasepool {
+                                Expired3Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 4":
+                            result = autoreleasepool {
+                                Expired4Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 5":
+                            result = autoreleasepool {
+                                Expired5Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 6":
+                            result = autoreleasepool {
+                                Expired6Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 7":
+                            result = autoreleasepool {
+                                Expired7Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 8":
+                            result = autoreleasepool {
+                                Expired8Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 9":
+                            result = autoreleasepool {
+                                Expired9Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 10":
+                            result = autoreleasepool {
+                                Expired10Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 11":
+                            result = autoreleasepool {
+                                Expired11Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 12":
+                            result = autoreleasepool {
+                                Expired12Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 13":
+                            result = autoreleasepool {
+                                Expired13Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 14":
+                            result = autoreleasepool {
+                                Expired14Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 15":
+                            result = autoreleasepool {
+                                Expired15Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 16":
+                            result = autoreleasepool {
+                                Expired16Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired 17":
+                            result = autoreleasepool {
+                                Expired17Filter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired BW":
+                            result = autoreleasepool {
+                                ExpiredBWFilter.shared.apply(to: self.originalImage)
+                            }
+                        case "Expired Sepia":
+                            result = autoreleasepool {
+                                ExpiredSepiaFilter.shared.apply(to: self.originalImage)
+                            }
                         default:
                             print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
                             result = nil
@@ -1693,6 +1772,7 @@ class PhotoEditViewController: UIViewController {
         if exposure != 0.0 {
             adjustments["exposure"] = exposure
         }
+ 
         
         if !adjustments.isEmpty {
             photoEdits["adjustments"] = adjustments
