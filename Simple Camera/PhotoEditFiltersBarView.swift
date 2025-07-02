@@ -12,7 +12,6 @@ struct PhotoEditFiltersBarView: View {
     @State private var lastTappedIndex: Int? = nil
     @State private var localIntensity: CGFloat = 1.0
     @State private var showCinematic: Bool = false
-    @State private var showExpired: Bool = false
     @State private var scrollProxy: ScrollViewProxy? = nil // Per scroll automatico
 
     var body: some View {
@@ -45,7 +44,11 @@ struct PhotoEditFiltersBarView: View {
                         Spacer()
                         
                         // CENTRATO: Nome del filtro perfettamente al centro
-                        Text(friendlyFilterName(for: filters[selectedIndex]))
+                        Text(
+                            selectedIndex >= 0 && selectedIndex < filters.count
+                            ? friendlyFilterName(for: filters[selectedIndex])
+                            : ""
+                        )
                             .font(.headline)
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
@@ -171,50 +174,6 @@ struct PhotoEditFiltersBarView: View {
                                     }
                                     .frame(width: 105, height: 95)
                                 }
-                            } else if showExpired {
-                                // Bottone indietro per gruppo expired
-                                Button(action: {
-                                    withAnimation {
-                                        showExpired = false
-                                        proxy.scrollTo("filtersBarStart", anchor: .leading)
-                                    }
-                                }) {
-                                    ZStack {
-                                        Circle()
-                                            .fill(Color.orange.opacity(0.85))
-                                            .frame(width: 70, height: 70)
-                                            .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
-                                        Image(systemName: "chevron.left")
-                                            .font(.system(size: 32, weight: .bold))
-                                            .foregroundColor(.white)
-                                    }
-                                }
-                                .frame(width: 105, height: 95)
-                                .id("filtersBarStart")
-                                // Filtri expired
-                                ForEach(Array(filters.enumerated()).filter { $0.element.hasPrefix("Expired") }, id: \.offset) { item in
-                                    Button(action: {
-                                        handleFilterTap(index: item.offset)
-                                    }) {
-                                        VStack(spacing: 4) {
-                                            Image(filterThumbnailNames[item.offset])
-                                                .resizable()
-                                                .scaledToFit()
-                                                .frame(width: 95, height: 75)
-                                                .cornerRadius(8)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 8)
-                                                        .stroke(Color.black, lineWidth: 1)
-                                                )
-                                            if selectedIndex == item.offset {
-                                                Circle()
-                                                    .fill(Color.yellow)
-                                                    .frame(width: 10, height: 10)
-                                            }
-                                        }
-                                    }
-                                    .frame(width: 105, height: 95)
-                                }
                             } else {
                                 // Bottone rimuovi
                                 Button(action: {
@@ -222,7 +181,6 @@ struct PhotoEditFiltersBarView: View {
                                     showSlider = false
                                     lastTappedIndex = nil
                                     showCinematic = false
-                                    showExpired = false
                                     onFilterSelected?(0)
                                 }) {
                                     VStack {
@@ -249,7 +207,7 @@ struct PhotoEditFiltersBarView: View {
                                 }
                                 .frame(width: 100, height: 100)
                                 .id("filtersBarStart")
-                                // Filtri normali fino a "Fuji Velvia"
+                                // Filtri normali + expired (come prima, senza escludere expired)
                                 ForEach(Array(filters.enumerated()).filter { $0.element != "Normale" && !$0.element.hasPrefix("Cinematic") }, id: \.offset) { item in
                                     Button(action: {
                                         handleFilterTap(index: item.offset)
@@ -273,40 +231,17 @@ struct PhotoEditFiltersBarView: View {
                                     }
                                     .frame(width: 105, height: 95)
                                 }
-                                // INSERISCI LA LINEA GIALLO DIVISORIA QUI, DOPO IL FOR EACH DEI FILTRI NORMALI E PRIMA DEL BOTTONE CARTELLA EXPIRED
+                                // INSERISCI LA LINEA GIALLO DIVISORIA QUI, DOPO IL FOR EACH DEI FILTRI E PRIMA DEL BOTTONE CARTELLA CINEMATIC
                                 Rectangle()
                                     .fill(Color.yellow)
                                     .frame(width: 6, height: 70)
                                     .cornerRadius(3)
                                     .padding(.vertical, 4)
                                 
-                                // Bottone gruppo expired
-                                Button(action: {
-                                    withAnimation {
-                                        showExpired.toggle()
-                                        showCinematic = false
-                                        proxy.scrollTo("filtersBarStart", anchor: .leading)
-                                    }
-                                }) {
-                                    VStack(spacing: 4) {
-                                        Image("expired") // Assicurati che esista una thumbnail "expired"
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 95, height: 75)
-                                            .cornerRadius(8)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 8)
-                                                    .stroke(Color.black, lineWidth: 1)
-                                            )
-                                    }
-                                }
-                                .frame(width: 105, height: 95)
-                                
                                 // Bottone gruppo cinematic
                                 Button(action: {
                                     withAnimation {
                                         showCinematic.toggle()
-                                        showExpired = false
                                         proxy.scrollTo("filtersBarStart", anchor: .leading)
                                     }
                                 }) {
@@ -343,15 +278,21 @@ struct PhotoEditFiltersBarView: View {
 
     // Le funzioni devono stare qui, fuori dal body ma dentro la struct
     func handleFilterTap(index: Int) {
-        if selectedIndex == index && lastTappedIndex == index {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                showSlider = true
+        // Chiudi la cartella expired o cinematic PRIMA di cambiare selectedIndex
+        let wasCinematic = showCinematic
+        if showCinematic { showCinematic = false }
+        let delay = wasCinematic ? 0.15 : 0.0
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            if selectedIndex == index && lastTappedIndex == index {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    showSlider = true
+                }
+            } else {
+                selectedIndex = index
+                showSlider = false
+                lastTappedIndex = index
+                onFilterSelected?(index)
             }
-        } else {
-            selectedIndex = index
-            showSlider = false
-            lastTappedIndex = index
-            onFilterSelected?(index)
         }
     }
 
@@ -442,3 +383,69 @@ struct PhotoEditFiltersBarView: View {
         }
     }
 }
+    
+    struct PhotoEditFiltersBarView_Previews: PreviewProvider {
+        static var previews: some View {
+            StatefulPreviewWrapper((0, CGFloat(1.0))) { binding in
+                PhotoEditFiltersBarView(
+                    filters: [
+                        "Normale",
+                        "Kodak Ektar",
+                        "KodakGold200",
+                        "KodakPortra400",
+                        "KodakPortra800",
+                        "CineStill800T",
+                        "Ilford HP5",
+                        "Fuji Velvia",
+                        "Cinematic 1",
+                        "Cinematic 2",
+                        "Cinematic 3",
+                        "Cinematic 4",
+                        "Cinematic 5",
+                        "Cinematic 6",
+                        "Cinematic 7",
+                        "Cinematic 8",
+                        "Cinematic 9",
+                        "Cinematic 10",
+                        "Cinematic 11",
+                        "Cinematic 12",
+                        "Cinematic 13",
+                        "Cinematic 14",
+                        "Cinematic 15",
+                        "Cinematic 16",
+                        "Cinematic 17"
+                    ],
+                    filterThumbnailNames: [
+                        "normale",
+                        "kodakektar",
+                        "kodakgold200",
+                        "kodakportra400",
+                        "kodakportra800",
+                        "cinestill800t",
+                        "ilfordhp5",
+                        "fujivelvia",
+                        "cinematic1",
+                        "cinematic2",
+                        "cinematic3",
+                        "cinematic4",
+                        "cinematic5",
+                        "cinematic6",
+                        "cinematic7",
+                        "cinematic8",
+                        "cinematic9",
+                        "cinematic10",
+                        "cinematic11",
+                        "cinematic12",
+                        "cinematic13",
+                        "cinematic14",
+                        "cinematic15",
+                        "cinematic16",
+                        "cinematic17"
+                    ],
+                    selectedIndex: binding.0,
+                    filterIntensity: binding.1
+                )
+            }
+            .previewLayout(.sizeThatFits)
+        }
+    }

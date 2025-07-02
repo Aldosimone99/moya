@@ -20,11 +20,11 @@
             landmarkType = "24">
             <Locations>
                <Location
-                  uuid = "DB8F5A43-97AB-4A73-A077-6A941F663504 - 5345369013794657"
+                  uuid = "DB8F5A43-97AB-4A73-A077-6A941F663504 - 2f8e992541490e2a"
                   shouldBeEnabled = "Yes"
                   ignoreCount = "0"
                   continueAfterRunningActions = "No"
-                  symbolName = "closure #1 (SwiftUI.Binding&lt;(Swift.Int, CoreGraphics.CGFloat)&gt;) -&gt; Simple_Camera.PhotoEditFiltersBarView in static Simple_Camera.PhotoEditFiltersBarView.PhotoEditFiltersBarView_Previews.previews.getter : some"
+                  symbolName = "closure #2 () -&gt; () in Simple_Camera.PhotoEditFiltersBarView.body.getter : some"
                   moduleName = "Simple Camera.debug.dylib"
                   usesParentBreakpointCondition = "Yes"
                   urlString = "file:///Users/aldosimone/Documents/GitHub/simplecamera/Simple%20Camera/PhotoEditFiltersBarView.swift"
@@ -34,11 +34,11 @@
                   endingLineNumber = "345">
                </Location>
                <Location
-                  uuid = "DB8F5A43-97AB-4A73-A077-6A941F663504 - c39fa83202504dbb"
+                  uuid = "DB8F5A43-97AB-4A73-A077-6A941F663504 - 5345369013794657"
                   shouldBeEnabled = "Yes"
                   ignoreCount = "0"
                   continueAfterRunningActions = "No"
-                  symbolName = "Simple_Camera.PhotoEditFiltersBarView.handleFilterTap(index: Swift.Int) -&gt; ()"
+                  symbolName = "closure #1 (SwiftUI.Binding&lt;(Swift.Int, CoreGraphics.CGFloat)&gt;) -&gt; Simple_Camera.PhotoEditFiltersBarView in static Simple_Camera.PhotoEditFiltersBarView.PhotoEditFiltersBarView_Previews.previews.getter : some"
                   moduleName = "Simple Camera.debug.dylib"
                   usesParentBreakpointCondition = "Yes"
                   urlString = "file:///Users/aldosimone/Documents/GitHub/simplecamera/Simple%20Camera/PhotoEditFiltersBarView.swift"
