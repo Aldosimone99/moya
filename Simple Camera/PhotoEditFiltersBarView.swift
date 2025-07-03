@@ -1,454 +1,354 @@
 import SwiftUI
 
 struct PhotoEditFiltersBarView: View {
-    let filters: [String]
-    let filterThumbnailNames: [String]
     @Binding var selectedIndex: Int
     @Binding var filterIntensity: CGFloat
-    var onFilterSelected: ((Int) -> Void)?
-    var onIntensityChanged: ((CGFloat) -> Void)?
+    let onFilterSelected: (Int) -> Void
+    let onIntensityChanged: (CGFloat) -> Void
+    let onDoubleTap: (() -> Void)?
     
-    @State private var showSlider: Bool = false
-    @State private var lastTappedIndex: Int? = nil
-    @State private var localIntensity: CGFloat = 1.0
-    @State private var showCinematic: Bool = false
-    @State private var scrollProxy: ScrollViewProxy? = nil // Per scroll automatico
+    // Usa FilterManager per i dati
+    private let filterManager = FilterManager.shared
+    private var filters: [String] { filterManager.filters }
+    private var filterThumbnailNames: [String] { filterManager.filterThumbnailNames }
+    
+    @State private var currentView: ViewMode = .normal
+    @State private var animationTrigger: Int = 0 // Trigger per forzare l'animazione
+    
+    enum ViewMode {
+        case normal      // Mostra filtri normali + cartelle
+        case cinematic   // Mostra solo filtri cinematici
+        case expired     // Mostra solo filtri expired
+    }
+    
+    // Struttura per rappresentare gli elementi della barra (filtri + cartelle)
+    struct BarItem {
+        let id: String
+        let displayName: String
+        let thumbnailName: String
+        let filterIndex: Int?  // nil per le cartelle
+        let isFolder: Bool
+        let folderType: ViewMode?
+    }
+    
+    // Ottiene gli elementi da mostrare nella barra in base al view mode
+    private func getBarItems() -> [BarItem] {
+        switch currentView {
+        case .normal:
+            // Filtri normali fino a Fuji Velvia + cartelle
+            var items: [BarItem] = []
+            
+            // Aggiungi i filtri normali fino a Fuji Velvia (index 7)
+            for (index, filter) in filters.enumerated() {
+                if index <= 7 { // Da "Normale" a "Fuji Velvia"
+                    items.append(BarItem(
+                        id: filter,
+                        displayName: filter,
+                        thumbnailName: filterThumbnailNames[index],
+                        filterIndex: index,
+                        isFolder: false,
+                        folderType: nil
+                    ))
+                }
+            }
+            
+            // Aggiungi le cartelle
+            items.append(BarItem(
+                id: "cinematicFolder",
+                displayName: "Cinematic",
+                thumbnailName: "cinematic", // Usa l'asset cinematic come icona
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .cinematic
+            ))
+            
+            items.append(BarItem(
+                id: "expiredFolder",
+                displayName: "Expired",
+                thumbnailName: "expired", // Usa l'asset expired come icona
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .expired
+            ))
+            
+            return items
+            
+        case .cinematic:
+            // Solo filtri cinematici
+            return filters.enumerated().compactMap { index, filter in
+                if filter.hasPrefix("Cinematic") {
+                    return BarItem(
+                        id: filter,
+                        displayName: filter,
+                        thumbnailName: filterThumbnailNames[index],
+                        filterIndex: index,
+                        isFolder: false,
+                        folderType: nil
+                    )
+                }
+                return nil
+            }
+            
+        case .expired:
+            // Solo filtri expired
+            return filters.enumerated().compactMap { index, filter in
+                if filter.hasPrefix("Expired") {
+                    return BarItem(
+                        id: filter,
+                        displayName: filter,
+                        thumbnailName: filterThumbnailNames[index],
+                        filterIndex: index,
+                        isFolder: false,
+                        folderType: nil
+                    )
+                }
+                return nil
+            }
+        }
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if showSlider {
-                VStack(spacing: 0) {
-                    HStack {
-                        // Bottone per tornare indietro in alto a sinistra
-                        Button(action: {
-                            withAnimation(.easeInOut(duration: 0.3)) {
-                                showSlider = false
-                                lastTappedIndex = nil
-                            }
-                        }) {
-                            Image(systemName: "arrow.uturn.backward.circle.fill")
-                                .font(.system(size: 24))
-                                .foregroundColor(.white)
-                                .frame(width: 40, height: 40)
-                                .background(
-                                    Circle()
-                                        .fill(Color.black.opacity(0.6))
-                                        .overlay(
-                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
-                                        )
-                                )
-                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+        VStack(spacing: 12) {
+            // Header solo per le viste filtri (non per la vista normale)
+            if currentView != .normal {
+                HStack {
+                    Button(action: {
+                        currentView = .normal
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 14, weight: .medium))
+                            Text("Indietro")
+                                .font(.system(size: 14, weight: .medium))
                         }
-                        .padding(.leading, 16)
-                        
-                        Spacer()
-                        
-                        // CENTRATO: Nome del filtro perfettamente al centro
-                        Text(
-                            selectedIndex >= 0 && selectedIndex < filters.count
-                            ? friendlyFilterName(for: filters[selectedIndex])
-                            : ""
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(Color.white.opacity(0.15))
                         )
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                        
-                        Spacer()
-                        
-                        // AGGIUNTO: Spacer invisibile per bilanciare il bottone a sinistra
-                        Color.clear
-                            .frame(width: 40, height: 40)
-                            .padding(.trailing, 16)
                     }
-                    .padding(.top, 20) // AUMENTATO: da 5 a 15 per spostare più in basso
-                    
-                    Spacer(minLength: 10) // AGGIUNTO: Spacer per separare dal slider
-                    
-                    // Barra centrale per lo slider - posizionata separatamente
-                    VStack {
-                        GeometryReader { geometry in
-                            ZStack(alignment: .leading) {
-                                // Background track
-                                RoundedRectangle(cornerRadius: 6) // RIDOTTO: da 8 a 6
-                                    .fill(Color.white.opacity(0.3))
-                                    .frame(height: 12) // RIDOTTO: da 16 a 12
-                                
-                                // Progress track
-                                RoundedRectangle(cornerRadius: 6) // RIDOTTO: da 8 a 6
-                                    .fill(Color("FlashButtonColor"))
-                                    .frame(width: geometry.size.width * filterIntensity, height: 12) // RIDOTTO: da 16 a 12
-                                
-                                // Cursore visibile
-                                Circle()
-                                    .fill(Color.white)
-                                    .frame(width: 24, height: 24) // RIDOTTO: da 28 a 24
-                                    .overlay(
-                                        Circle()
-                                            .stroke(Color.black.opacity(0.2), lineWidth: 1.5) // RIDOTTO: da 2 a 1.5
-                                    )
-                                    .shadow(color: Color.black.opacity(0.4), radius: 4, x: 0, y: 2) // RIDOTTO: radius da 6 a 4, y da 3 a 2
-                                    .offset(x: geometry.size.width * localIntensity - 12) // AGGIUSTATO: da -14 a -12
-                            }
-                            .contentShape(Rectangle())
-                            .gesture(
-                                DragGesture(minimumDistance: 0)
-                                    .onChanged { value in
-                                        let newValue = max(0, min(1, value.location.x / geometry.size.width))
-                                        localIntensity = newValue
-                                        filterIntensity = newValue
-                                        onIntensityChanged?(newValue)
-                                    }
-                            )
-                            .onTapGesture { location in
-                                let newValue = max(0, min(1, location.x / geometry.size.width))
-                                localIntensity = newValue
-                                filterIntensity = newValue
-                                onIntensityChanged?(newValue)
-                            }
-                        }
-                        .frame(height: 24) // RIDOTTO: da 28 a 24
-                    }
-                    .padding(.horizontal, 30)
-                    .padding(.vertical, 12) // RIDOTTO: da 15 a 12
-                    .background(
-                        Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.8))
-                    )
-                    .cornerRadius(15) // RIDOTTO: da 18 a 15
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 15) // RIDOTTO: da 18 a 15
-                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
-                    )
-                    .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                    .padding(.horizontal, 16)
                     
                     Spacer()
+                    
+                    Text(currentView == .cinematic ? "Filtri Cinematici" : "Filtri Expired")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.white)
+                    
+                    Spacer()
+                    
+                    // Placeholder per bilanciare il layout
+                    Color.clear
+                        .frame(width: 80, height: 32)
                 }
-                .frame(height: 130) // AUMENTATO: da 120 a 130 per accomodare la barra più alta
-                .offset(y: -10) // AGGIUNTO: offset negativo per spostare tutto verso l'alto
-                .transition(.opacity)
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            if showCinematic {
-                                // Bottone indietro stile MOYA con cerchio attorno
-                                Button(action: {
-                                    withAnimation {
-                                        showCinematic = false
-                                        proxy.scrollTo("filtersBarStart", anchor: .leading)
-                                    }
-                                }) {
-                                    ZStack {
-                                        Circle()
-                                            .fill(Color("FlashButtonColor").opacity(0.85))
-                                            .frame(width: 70, height: 70)
-                                            .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
-                                        Image(systemName: "chevron.left")
-                                            .font(.system(size: 32, weight: .bold))
-                                            .foregroundColor(.white)
-                                    }
+                .padding(.horizontal, 20)
+            }
+            
+            // Miniature filtri o cartelle in base al view mode
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    let barItems = getBarItems()
+                    
+                    ForEach(barItems.indices, id: \.self) { index in
+                        let item = barItems[index]
+                        
+                        // Se siamo nella vista normale e questo è il primo elemento cartella, aggiungi il divisore
+                        if currentView == .normal && item.isFolder && 
+                           index > 0 && !barItems[index - 1].isFolder {
+                            // Divisore giallo verticale più grosso e alto
+                            Rectangle()
+                                .fill(Color.yellow)
+                                .frame(width: 4, height: 80)
+                                .padding(.horizontal, 12)
+                        }
+                        
+                        FilterThumbnailView(
+                            filterName: item.displayName,
+                            thumbnailName: item.thumbnailName,
+                            isSelected: item.isFolder ? false : (selectedIndex == item.filterIndex),
+                            isFolder: item.isFolder,
+                            selectedIndex: selectedIndex,
+                            animationTrigger: animationTrigger
+                        )
+                        .id("\(item.id)_\(selectedIndex)_\(animationTrigger)") // ID con trigger per forzare l'animazione
+                        .onTapGesture {
+                            if item.isFolder {
+                                // Cambia vista per mostrare i filtri della cartella
+                                if let folderType = item.folderType {
+                                    currentView = folderType
                                 }
-                                .frame(width: 105, height: 95)
-                                .id("filtersBarStart")
-                                // Filtri cinematic 1-17
-                                ForEach(Array(filters.enumerated()).filter { $0.element.hasPrefix("Cinematic") }, id: \.offset) { item in
-                                    Button(action: {
-                                        handleFilterTap(index: item.offset)
-                                    }) {
-                                        VStack(spacing: 4) {
-                                            Image(filterThumbnailNames[item.offset])
-                                                .resizable()
-                                                .scaledToFit()
-                                                .frame(width: 95, height: 75)
-                                                .cornerRadius(8)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 8)
-                                                        .stroke(Color.black, lineWidth: 1)
-                                                )
-                                            if selectedIndex == item.offset {
-                                                Circle()
-                                                    .fill(Color.yellow)
-                                                    .frame(width: 10, height: 10)
-                                            }
-                                        }
-                                    }
-                                    .frame(width: 105, height: 95)
+                            } else if let filterIndex = item.filterIndex {
+                                // Seleziona il filtro con trigger esplicito
+                                print("🎯 Filtro toccato: \(item.displayName), index: \(filterIndex)")
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                                    selectedIndex = filterIndex
+                                    animationTrigger += 1 // Incrementa il trigger per forzare l'animazione
                                 }
-                            } else {
-                                // Bottone rimuovi
-                                Button(action: {
-                                    selectedIndex = 0
-                                    showSlider = false
-                                    lastTappedIndex = nil
-                                    showCinematic = false
-                                    onFilterSelected?(0)
-                                }) {
-                                    VStack {
-                                        Image(systemName: "arrow.uturn.backward.circle.fill")
-                                            .font(.system(size: 28))
-                                            .foregroundColor(.white)
-                                            .frame(width: 70, height: 70)
-                                            .background(
-                                                Circle()
-                                                    .fill(Color.black.opacity(0.6))
-                                                    .overlay(
-                                                        Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
-                                                    )
-                                            )
-                                            .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                                        
-                                        Text("Rimuovi")
-                                            .font(.caption)
-                                            .foregroundColor(.white)
-                                    }
-                                    .padding(.top, 3)
-                                    .background(Color.clear)
-                                    .cornerRadius(12)
-                                }
-                                .frame(width: 100, height: 100)
-                                // .id("filtersBarStart")  <-- rimosso per non forzare il reset della scroll
-                                // Filtri normali + expired (come prima, senza escludere expired)
-                                ForEach(Array(filters.enumerated()).filter { $0.element != "Normale" && !$0.element.hasPrefix("Cinematic") }, id: \.offset) { item in
-                                    Button(action: {
-                                        handleFilterTap(index: item.offset)
-                                    }) {
-                                        VStack(spacing: 4) {
-                                            Image(filterThumbnailNames[item.offset])
-                                                .resizable()
-                                                .scaledToFit()
-                                                .frame(width: 95, height: 75)
-                                                .cornerRadius(8)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 8)
-                                                        .stroke(Color.black, lineWidth: 1)
-                                                )
-                                            if selectedIndex == item.offset {
-                                                Circle()
-                                                    .fill(Color.yellow)
-                                                    .frame(width: 10, height: 10)
-                                            }
-                                        }
-                                    }
-                                    .frame(width: 105, height: 95)
-                                }
-                                // INSERISCI LA LINEA GIALLO DIVISORIA QUI, DOPO IL FOR EACH DEI FILTRI E PRIMA DEL BOTTONE CARTELLA CINEMATIC
-                                Rectangle()
-                                    .fill(Color.yellow)
-                                    .frame(width: 6, height: 70)
-                                    .cornerRadius(3)
-                                    .padding(.vertical, 4)
-                                
-                                // Bottone gruppo cinematic
-                                Button(action: {
-                                    withAnimation {
-                                        showCinematic.toggle()
-                                        proxy.scrollTo("filtersBarStart", anchor: .leading)
-                                    }
-                                }) {
-                                    VStack(spacing: 4) {
-                                        Image("cinematic")
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 95, height: 75)
-                                            .cornerRadius(8)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 8)
-                                                    .stroke(Color.black, lineWidth: 1)
-                                            )
-                                    }
-                                }
-                                .frame(width: 105, height: 95)
+                                onFilterSelected(filterIndex)
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .onAppear {
-                            self.scrollProxy = proxy
+                        .onTapGesture(count: 2) {
+                            // Doppio tap: mostra schermata intensità solo per i filtri (non cartelle)
+                            if !item.isFolder, let filterIndex = item.filterIndex, filterIndex > 0 {
+                                onDoubleTap?()
+                            }
                         }
                     }
-                    .frame(height: 100)
-                    .transition(.opacity)
                 }
+                .padding(.horizontal, 20)
             }
         }
         .background(Color.black)
-        .onAppear {
-            localIntensity = filterIntensity
-        }
     }
+}
 
-    // Le funzioni devono stare qui, fuori dal body ma dentro la struct
-    func handleFilterTap(index: Int) {
-        // Selezione filtro cinematic mantiene apertura, altrimenti chiude la cartella
-        let tappedIsCinematic = filters[index].hasPrefix("Cinematic")
-        let wasCinematic = showCinematic
-        if showCinematic && !tappedIsCinematic {
-            showCinematic = false
-        }
-        let delay = (wasCinematic && !tappedIsCinematic) ? 0.15 : 0.0
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            if selectedIndex == index && lastTappedIndex == index {
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    showSlider = true
+struct FilterThumbnailView: View {
+    let filterName: String
+    let thumbnailName: String
+    let isSelected: Bool
+    let isFolder: Bool
+    let selectedIndex: Int // Parametro per triggare l'animazione
+    let animationTrigger: Int // Nuovo trigger per forzare l'animazione
+    
+    @State private var animationScale: CGFloat = 1.0
+    @State private var animationOffset: CGFloat = 0.0
+    @State private var yellowDotOpacity: Double = 0.0
+    @State private var yellowDotScale: CGFloat = 0.1
+    
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                if filterName == "Normale" {
+                    // Cerchio con freccia indietro per il filtro "Normale" 
+                    Circle()
+                        .fill(Color.white.opacity(0.15))
+                        .frame(width: 60, height: 60)
+                        .overlay(
+                            Circle()
+                                .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                        )
+                        .overlay(
+                            Image(systemName: "arrow.uturn.backward")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.white)
+                        )
+                        .scaleEffect(animationScale)
+                        .offset(y: animationOffset + 4) // Sempre un po' più in basso
+                        .onAppear {
+                            print("🎭 FilterThumbnailView (Normale) appeared - isSelected: \(isSelected)")
+                            updateAnimation()
+                        }
+                        .onChange(of: isSelected) { newValue in
+                            print("🎭 isSelected changed (Normale): \(newValue)")
+                            updateAnimation()
+                        }
+                        .onChange(of: selectedIndex) { newValue in
+                            print("🎭 selectedIndex changed (Normale): \(newValue)")
+                            updateAnimation()
+                        }
+                        .onChange(of: animationTrigger) { newValue in
+                            print("🎭 animationTrigger changed (Normale): \(newValue)")
+                            updateAnimation()
+                        }
+                } else {
+                    // Immagine in miniatura rettangolare
+                    Image(thumbnailName)
+                        .resizable()
+                        .aspectRatio(1.2, contentMode: .fill)
+                        .frame(width: 85, height: 70)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .scaleEffect(animationScale)
+                        .offset(y: animationOffset)
+                        .onAppear {
+                            print("🎭 FilterThumbnailView (\(filterName)) appeared - isSelected: \(isSelected)")
+                            updateAnimation()
+                        }
+                        .onChange(of: isSelected) { newValue in
+                            print("🎭 isSelected changed (\(filterName)): \(newValue)")
+                            updateAnimation()
+                        }
+                        .onChange(of: selectedIndex) { newValue in
+                            print("🎭 selectedIndex changed (\(filterName)): \(newValue)")
+                            updateAnimation()
+                        }
+                        .onChange(of: animationTrigger) { newValue in
+                            print("🎭 animationTrigger changed (\(filterName)): \(newValue)")
+                            updateAnimation()
+                        }
                 }
-            } else {
-                selectedIndex = index
-                showSlider = false
-                lastTappedIndex = index
-                onFilterSelected?(index)
             }
+            
+            // Pallino giallo di selezione (solo per i filtri selezionati, esclusi "Normale" e cartelle)
+            Circle()
+                .fill(Color.yellow)
+                .frame(width: 12, height: 12)
+                .opacity(yellowDotOpacity)
+                .scaleEffect(yellowDotScale)
+                .onAppear {
+                    print("🟡 YellowDot appeared for \(filterName)")
+                    updateYellowDot()
+                }
+                .onChange(of: isSelected) { newValue in
+                    print("🟡 isSelected changed for \(filterName): \(newValue)")
+                    updateYellowDot()
+                }
+                .onChange(of: selectedIndex) { newValue in
+                    print("🟡 selectedIndex changed for \(filterName): \(newValue)")
+                    updateYellowDot()
+                }
+                .onChange(of: animationTrigger) { newValue in
+                    print("🟡 animationTrigger changed for \(filterName): \(newValue)")
+                    updateYellowDot()
+                }
         }
+        .frame(height: 90)
     }
-
-    func friendlyFilterName(for filter: String) -> String {
-        switch filter {
-        case "Kodak Ektar":
-            return "Analog Ektar"
-        case "KodakGold200":
-            return "Analog Gold 200"
-        case "KodakPortra400":
-            return "Analog Portra 400"
-        case "KodakPortra800":
-            return "Analog Portra 800"
-        case "CineStill800T":
-            return "Analog Cine 800T"
-        case "Ilford HP5":
-            return "Analog Mono HP5"
-        case "Fuji Velvia":
-            return "Analog Velvia 100"
-        default:
-            return filter
+    
+    private func updateAnimation() {
+        print("🎬 updateAnimation chiamato - isSelected: \(isSelected), filterName: \(filterName)")
+        
+        // Animazione più aggressiva e immediata
+        withAnimation(.spring(response: 0.2, dampingFraction: 0.8, blendDuration: 0)) {
+            if isSelected {
+                animationScale = 1.3
+                animationOffset = -25
+                print("🎬 Animazione attivata - scale: 1.3, offset: -25")
+            } else {
+                animationScale = 1.0
+                animationOffset = 0.0
+                print("🎬 Animazione disattivata - scale: 1.0, offset: 0")
+            }
         }
     }
     
-    struct PhotoEditFiltersBarView_Previews: PreviewProvider {
-        static var previews: some View {
-            StatefulPreviewWrapper((0, CGFloat(1.0))) { binding in
-                PhotoEditFiltersBarView(
-                    filters: [
-                        "Normale",
-                        "Kodak Ektar",
-                        "KodakGold200",
-                        "KodakPortra400",
-                        "KodakPortra800",
-                        "CineStill800T",
-                        "Ilford HP5",
-                        "Fuji Velvia",
-                        "Cinematic 1",
-                        "Cinematic 2",
-                        "Cinematic 3",
-                        "Cinematic 4",
-                        "Cinematic 5",
-                        "Cinematic 6",
-                        "Cinematic 7",
-                        "Cinematic 8",
-                        "Cinematic 9",
-                        "Cinematic 10",
-                        "Cinematic 11",
-                        "Cinematic 12",
-                        "Cinematic 13",
-                        "Cinematic 14",
-                        "Cinematic 15",
-                        "Cinematic 16",
-                        "Cinematic 17"
-                    ],
-                    filterThumbnailNames: [
-                        "normale",
-                        "kodakektar",
-                        "kodakgold200",
-                        "kodakportra400",
-                        "kodakportra800",
-                        "cinestill800t",
-                        "ilfordhp5",
-                        "fujivelvia",
-                        "cinematic1",
-                        "cinematic2",
-                        "cinematic3",
-                        "cinematic4",
-                        "cinematic5",
-                        "cinematic6",
-                        "cinematic7",
-                        "cinematic8",
-                        "cinematic9",
-                        "cinematic10",
-                        "cinematic11",
-                        "cinematic12",
-                        "cinematic13",
-                        "cinematic14",
-                        "cinematic15",
-                        "cinematic16",
-                        "cinematic17"
-                    ],
-                    selectedIndex: binding.0,
-                    filterIntensity: binding.1
-                )
+    private func updateYellowDot() {
+        let shouldShow = isSelected && !isFolder && filterName != "Normale"
+        print("🟡 updateYellowDot chiamato - shouldShow: \(shouldShow), filterName: \(filterName)")
+        
+        // Animazione più veloce e immediata
+        withAnimation(.spring(response: 0.2, dampingFraction: 0.8, blendDuration: 0)) {
+            if shouldShow {
+                yellowDotOpacity = 1.0
+                yellowDotScale = 1.2
+                print("🟡 Pallino giallo mostrato")
+            } else {
+                yellowDotOpacity = 0.0
+                yellowDotScale = 0.1
+                print("🟡 Pallino giallo nascosto")
             }
-            .previewLayout(.sizeThatFits)
         }
     }
 }
-    
-    struct PhotoEditFiltersBarView_Previews: PreviewProvider {
-        static var previews: some View {
-            StatefulPreviewWrapper((0, CGFloat(1.0))) { binding in
-                PhotoEditFiltersBarView(
-                    filters: [
-                        "Normale",
-                        "Kodak Ektar",
-                        "KodakGold200",
-                        "KodakPortra400",
-                        "KodakPortra800",
-                        "CineStill800T",
-                        "Ilford HP5",
-                        "Fuji Velvia",
-                        "Cinematic 1",
-                        "Cinematic 2",
-                        "Cinematic 3",
-                        "Cinematic 4",
-                        "Cinematic 5",
-                        "Cinematic 6",
-                        "Cinematic 7",
-                        "Cinematic 8",
-                        "Cinematic 9",
-                        "Cinematic 10",
-                        "Cinematic 11",
-                        "Cinematic 12",
-                        "Cinematic 13",
-                        "Cinematic 14",
-                        "Cinematic 15",
-                        "Cinematic 16",
-                        "Cinematic 17"
-                    ],
-                    filterThumbnailNames: [
-                        "normale",
-                        "kodakektar",
-                        "kodakgold200",
-                        "kodakportra400",
-                        "kodakportra800",
-                        "cinestill800t",
-                        "ilfordhp5",
-                        "fujivelvia",
-                        "cinematic1",
-                        "cinematic2",
-                        "cinematic3",
-                        "cinematic4",
-                        "cinematic5",
-                        "cinematic6",
-                        "cinematic7",
-                        "cinematic8",
-                        "cinematic9",
-                        "cinematic10",
-                        "cinematic11",
-                        "cinematic12",
-                        "cinematic13",
-                        "cinematic14",
-                        "cinematic15",
-                        "cinematic16",
-                        "cinematic17"
-                    ],
-                    selectedIndex: binding.0,
-                    filterIntensity: binding.1
-                )
-            }
-            .previewLayout(.sizeThatFits)
-        }
-    }
+
+#Preview {
+    PhotoEditFiltersBarView(
+        selectedIndex: .constant(0),
+        filterIntensity: .constant(1.0),
+        onFilterSelected: { _ in },
+        onIntensityChanged: { _ in },
+        onDoubleTap: { }
+    )
+    .background(Color.black)
+    .previewLayout(.sizeThatFits)
+}

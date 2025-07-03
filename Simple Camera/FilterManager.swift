@@ -1,0 +1,448 @@
+import Foundation
+import UIKit
+
+class FilterManager {
+    static let shared = FilterManager()
+    
+    private init() {}
+    
+    // MARK: - Filter Data
+    
+    let filters: [String] = [
+        "Normale",
+        "Kodak Ektar",
+        "KodakGold200",
+        "KodakPortra400",
+        "KodakPortra800",
+        "CineStill800T",
+        "Ilford HP5",
+        "Fuji Velvia",
+        // Filtri expired da 1 a 17
+        "Expired 1",
+        "Expired 2",
+        "Expired 3",
+        "Expired 4",
+        "Expired 5",
+        "Expired 6",
+        "Expired 7",
+        "Expired 8",
+        "Expired 9",
+        "Expired 10",
+        "Expired 11",
+        "Expired 12",
+        "Expired 13",
+        "Expired 14",
+        "Expired 15",
+        "Expired 16",
+        "Expired 17",
+        "Expired BW",
+        "Expired Sepia",
+        // Filtri cinematic
+        "Cinematic 1",
+        "Cinematic 2",
+        "Cinematic 3",
+        "Cinematic 4",
+        "Cinematic 5",
+        "Cinematic 6",
+        "Cinematic 7",
+        "Cinematic 8",
+        "Cinematic 9",
+        "Cinematic 10",
+        "Cinematic 11",
+        "Cinematic 12",
+        "Cinematic 13",
+        "Cinematic 14",
+        "Cinematic 15",
+        "Cinematic 16",
+        "Cinematic 17"
+    ]
+    
+    var filterThumbnailNames: [String] {
+        return filters.map { filterName in
+            switch filterName {
+            case "Expired 1":
+                return "expiredfilm1"
+            case "Expired BW":
+                return "expiredbw"
+            case "Expired Sepia":
+                return "expiredsepia"
+            default:
+                return filterName.replacingOccurrences(of: " ", with: "").lowercased()
+            }
+        }
+    }
+    
+    // MARK: - Filter Categories
+    
+    var normalFilters: [(name: String, index: Int)] {
+        return filters.enumerated().compactMap { index, filter in
+            if filter != "Normale" && !filter.hasPrefix("Cinematic") {
+                return (filter, index)
+            }
+            return nil
+        }
+    }
+    
+    var cinematicFilters: [(name: String, index: Int)] {
+        return filters.enumerated().compactMap { index, filter in
+            if filter.hasPrefix("Cinematic") {
+                return (filter, index)
+            }
+            return nil
+        }
+    }
+    
+    // MARK: - Filter Application
+    
+    func applyFilter(named filterName: String, to image: UIImage) -> UIImage? {
+        return autoreleasepool { () -> UIImage? in
+            var result: UIImage?
+            
+            do {
+                switch filterName {
+                case "MonoChrome" where MonoChromeFilter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool {
+                        MonoChromeFilter.shared.applyMonoChrome(to: image)
+                    }
+                case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool {
+                        KodakEktarFilter.shared.applyKodakEktar(to: image)
+                    }
+                case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool {
+                        KodakGoldFilter.shared.applyKodakGold(to: image)
+                    }
+                case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool {
+                        KodakPortra400Filter.shared.applyKodakPortra400(to: image)
+                    }
+                case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool {
+                        KodakPortra800Filter.shared.applyKodakPortra800(to: image)
+                    }
+                case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool {
+                        CineStill800TFilter.shared.applyCineStill800T(to: image)
+                    }
+                case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool {
+                        IlfordHP5Filter.shared.applyIlfordHP5(to: image)
+                    }
+                case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool {
+                        FujiVelviaFilter.shared.applyFujiVelvia(to: image)
+                    }
+                case "Cinematic 1":
+                    result = autoreleasepool { Cinematic1Filter.shared.apply(to: image) }
+                case "Cinematic 2":
+                    result = autoreleasepool { Cinematic2Filter.shared.apply(to: image) }
+                case "Cinematic 3":
+                    result = autoreleasepool { Cinematic3Filter.shared.apply(to: image) }
+                case "Cinematic 4":
+                    result = autoreleasepool { Cinematic4Filter.shared.apply(to: image) }
+                case "Cinematic 5":
+                    result = autoreleasepool { Cinematic5Filter.shared.apply(to: image) }
+                case "Cinematic 6":
+                    result = autoreleasepool { Cinematic6Filter.shared.apply(to: image) }
+                case "Cinematic 7":
+                    result = autoreleasepool { Cinematic7Filter.shared.apply(to: image) }
+                case "Cinematic 8":
+                    result = autoreleasepool { Cinematic8Filter.shared.apply(to: image) }
+                case "Cinematic 9":
+                    result = autoreleasepool { Cinematic9Filter.shared.apply(to: image) }
+                case "Cinematic 10":
+                    result = autoreleasepool { Cinematic10Filter.shared.apply(to: image) }
+                case "Cinematic 11":
+                    result = autoreleasepool { Cinematic11Filter.shared.apply(to: image) }
+                case "Cinematic 12":
+                    result = autoreleasepool { Cinematic12Filter.shared.apply(to: image) }
+                case "Cinematic 13":
+                    result = autoreleasepool { Cinematic13Filter.shared.apply(to: image) }
+                case "Cinematic 14":
+                    result = autoreleasepool { Cinematic14Filter.shared.apply(to: image) }
+                case "Cinematic 15":
+                    result = autoreleasepool { Cinematic15Filter.shared.apply(to: image) }
+                case "Cinematic 16":
+                    result = autoreleasepool { Cinematic16Filter.shared.apply(to: image) }
+                case "Cinematic 17":
+                    result = autoreleasepool { Cinematic17Filter.shared.apply(to: image) }
+                case "Expired 1":
+                    result = autoreleasepool { Expired1Filter.shared.apply(to: image) }
+                case "Expired 2":
+                    result = autoreleasepool { Expired2Filter.shared.apply(to: image) }
+                case "Expired 3":
+                    result = autoreleasepool { Expired3Filter.shared.apply(to: image) }
+                case "Expired 4":
+                    result = autoreleasepool { Expired4Filter.shared.apply(to: image) }
+                case "Expired 5":
+                    result = autoreleasepool { Expired5Filter.shared.apply(to: image) }
+                case "Expired 6":
+                    result = autoreleasepool { Expired6Filter.shared.apply(to: image) }
+                case "Expired 7":
+                    result = autoreleasepool { Expired7Filter.shared.apply(to: image) }
+                case "Expired 8":
+                    result = autoreleasepool { Expired8Filter.shared.apply(to: image) }
+                case "Expired 9":
+                    result = autoreleasepool { Expired9Filter.shared.apply(to: image) }
+                case "Expired 10":
+                    result = autoreleasepool { Expired10Filter.shared.apply(to: image) }
+                case "Expired 11":
+                    result = autoreleasepool { Expired11Filter.shared.apply(to: image) }
+                case "Expired 12":
+                    result = autoreleasepool { Expired12Filter.shared.apply(to: image) }
+                case "Expired 13":
+                    result = autoreleasepool { Expired13Filter.shared.apply(to: image) }
+                case "Expired 14":
+                    result = autoreleasepool { Expired14Filter.shared.apply(to: image) }
+                case "Expired 15":
+                    result = autoreleasepool { Expired15Filter.shared.apply(to: image) }
+                case "Expired 16":
+                    result = autoreleasepool { Expired16Filter.shared.apply(to: image) }
+                case "Expired 17":
+                    result = autoreleasepool { Expired17Filter.shared.apply(to: image) }
+                case "Expired BW":
+                    result = autoreleasepool { ExpiredBWFilter.shared.apply(to: image) }
+                case "Expired Sepia":
+                    result = autoreleasepool { ExpiredSepiaFilter.shared.apply(to: image) }
+                default:
+                    print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
+                    result = nil
+                }
+            } catch {
+                print("❌ Eccezione durante applicazione filtro \(filterName): \(error)")
+                result = nil
+            }
+            
+            return result
+        }
+    }
+    
+    // MARK: - Filter Names
+    
+    func friendlyFilterName(for filter: String) -> String {
+        switch filter {
+        case "Kodak Ektar":
+            return "Analog Ektar"
+        case "KodakGold200":
+            return "Analog Gold 200"
+        case "KodakPortra400":
+            return "Analog Portra 400"
+        case "KodakPortra800":
+            return "Analog Portra 800"
+        case "CineStill800T":
+            return "Analog Cine 800T"
+        case "Ilford HP5":
+            return "Analog Mono HP5"
+        case "Fuji Velvia":
+            return "Analog Velvia 100"
+        default:
+            return filter
+        }
+    }
+    
+    // MARK: - Filter Display Names
+    
+    func displayName(for filterName: String) -> String {
+        switch filterName {
+        case "Normale":
+            return "Normale"
+        case "Kodak Ektar":
+            return "Ektar"
+        case "KodakGold200":
+            return "Gold 200"
+        case "KodakPortra400":
+            return "Portra 400"
+        case "KodakPortra800":
+            return "Portra 800"
+        case "CineStill800T":
+            return "CineStill"
+        case "Ilford HP5":
+            return "HP5"
+        case "Fuji Velvia":
+            return "Velvia"
+        case let name where name.hasPrefix("Expired"):
+            return name
+        case let name where name.hasPrefix("Cinematic"):
+            return name
+        default:
+            return filterName
+        }
+    }
+    
+    // MARK: - Filter Utilities
+    
+    func isFilterAvailable(_ filterName: String) -> Bool {
+        return filters.contains(filterName)
+    }
+    
+    func filterIndex(for filterName: String) -> Int? {
+        return filters.firstIndex(of: filterName)
+    }
+    
+    func filterName(at index: Int) -> String? {
+        guard index >= 0 && index < filters.count else { return nil }
+        return filters[index]
+    }
+    
+    func thumbnailName(for filterName: String) -> String {
+        let index = filterIndex(for: filterName) ?? 0
+        return filterThumbnailNames[index]
+    }
+    
+    func thumbnailName(at index: Int) -> String {
+        guard index >= 0 && index < filterThumbnailNames.count else { return "normale" }
+        return filterThumbnailNames[index]
+    }
+    
+    // MARK: - Filter Blending
+    
+    func applyFilterWithIntensity(named filterName: String, to image: UIImage, intensity: CGFloat) -> UIImage? {
+        // Se intensità è 0, ritorna l'originale
+        guard intensity > 0 else { return image }
+        
+        // Se intensità è 1, applica il filtro completamente
+        guard intensity < 1.0 else {
+            return applyFilter(named: filterName, to: image)
+        }
+        
+        // Applica il filtro e poi fai il blend con l'originale
+        guard let filteredImage = applyFilter(named: filterName, to: image) else {
+            return image
+        }
+        
+        return blendImages(original: image, filtered: filteredImage, intensity: intensity)
+    }
+    
+    private func blendImages(original: UIImage, filtered: UIImage, intensity: CGFloat) -> UIImage? {
+        guard let originalCIImage = CIImage(image: original),
+              let filteredCIImage = CIImage(image: filtered) else {
+            return filtered
+        }
+        
+        // Usa CIBlendWithMask per il blending controllato
+        let blendFilter = CIFilter(name: "CIBlendWithMask")
+        blendFilter?.setValue(filteredCIImage, forKey: kCIInputImageKey)
+        blendFilter?.setValue(originalCIImage, forKey: kCIInputBackgroundImageKey)
+        
+        // Crea una maschera uniforme basata sull'intensità
+        let maskImage = CIImage(color: CIColor(red: intensity, green: intensity, blue: intensity, alpha: 1.0))
+            .cropped(to: originalCIImage.extent)
+        blendFilter?.setValue(maskImage, forKey: kCIInputMaskImageKey)
+        
+        guard let outputImage = blendFilter?.outputImage else {
+            return filtered
+        }
+        
+        let context = CIContext()
+        guard let cgImage = context.createCGImage(outputImage, from: originalCIImage.extent) else {
+            return filtered
+        }
+        
+        return UIImage(cgImage: cgImage, scale: original.scale, orientation: original.imageOrientation)
+    }
+    
+    // MARK: - Filter State Management
+    
+    func saveFilterState(identifier: String, filterName: String?, intensity: CGFloat, adjustments: [String: Any]?) {
+        let defaults = UserDefaults.standard
+        var editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
+        
+        var photoEdits: [String: Any] = [:]
+        
+        // Salva il filtro selezionato se diverso da normale
+        if let filterName = filterName, filterName != "Normale", let index = filterIndex(for: filterName), index > 0 {
+            photoEdits["filter"] = filterName
+            photoEdits["filterIntensity"] = intensity
+        }
+        
+        // Salva le regolazioni se presenti
+        if let adjustments = adjustments, !adjustments.isEmpty {
+            photoEdits["adjustments"] = adjustments
+        }
+        
+        // Salva timestamp dell'ultima modifica
+        photoEdits["lastEdited"] = Date().timeIntervalSince1970
+        
+        // Se ci sono modifiche, salvale; altrimenti rimuovi l'entry
+        if !photoEdits.isEmpty {
+            editedPhotos[identifier] = photoEdits
+            print("✅ FilterManager: Stato filtro salvato per foto \(identifier): \(photoEdits)")
+        } else {
+            editedPhotos.removeValue(forKey: identifier)
+            print("🗑️ FilterManager: Nessuna modifica da salvare, rimossa entry per foto \(identifier)")
+        }
+        
+        defaults.set(editedPhotos, forKey: "EditedPhotos")
+        defaults.synchronize()
+    }
+    
+    func loadFilterState(identifier: String) -> (filterIndex: Int, intensity: CGFloat, adjustments: [String: Any]?) {
+        let defaults = UserDefaults.standard
+        
+        guard let editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]],
+              let photoEdits = editedPhotos[identifier] else {
+            print("ℹ️ FilterManager: Nessuna modifica salvata trovata per foto \(identifier)")
+            return (0, 1.0, nil)
+        }
+        
+        var filterIndex = 0
+        var intensity: CGFloat = 1.0
+        var adjustments: [String: Any]? = nil
+        
+        // Carica il filtro salvato
+        if let savedFilter = photoEdits["filter"] as? String,
+           let index = self.filterIndex(for: savedFilter) {
+            filterIndex = index
+            intensity = photoEdits["filterIntensity"] as? CGFloat ?? 1.0
+            print("✅ FilterManager: Filtro \(savedFilter) caricato all'indice \(index) con intensità \(intensity)")
+        }
+        
+        // Carica le regolazioni salvate
+        if let savedAdjustments = photoEdits["adjustments"] as? [String: Any] {
+            adjustments = savedAdjustments
+            print("✅ FilterManager: Regolazioni caricate: \(savedAdjustments)")
+        }
+        
+        return (filterIndex, intensity, adjustments)
+    }
+    
+    func removeFilterState(identifier: String) {
+        let defaults = UserDefaults.standard
+        var editedPhotos = defaults.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
+        editedPhotos.removeValue(forKey: identifier)
+        defaults.set(editedPhotos, forKey: "EditedPhotos")
+        defaults.synchronize()
+        print("🗑️ FilterManager: Stato filtro rimosso per foto \(identifier)")
+    }
+    
+    // MARK: - Convenience Methods
+    
+    struct FilterInfo {
+        let name: String
+        let displayName: String
+        let thumbnailName: String
+        let index: Int
+    }
+    
+    func getAllFiltersInfo() -> [FilterInfo] {
+        return filters.enumerated().map { index, filterName in
+            FilterInfo(
+                name: filterName,
+                displayName: displayName(for: filterName),
+                thumbnailName: thumbnailName(at: index),
+                index: index
+            )
+        }
+    }
+    
+    func getFilterInfo(at index: Int) -> FilterInfo? {
+        guard index >= 0 && index < filters.count else { return nil }
+        let filterName = filters[index]
+        return FilterInfo(
+            name: filterName,
+            displayName: displayName(for: filterName),
+            thumbnailName: thumbnailName(at: index),
+            index: index
+        )
+    }
+}
