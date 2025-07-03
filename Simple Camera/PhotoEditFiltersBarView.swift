@@ -108,7 +108,7 @@ struct PhotoEditFiltersBarView: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 4) {
             // Header solo per le viste filtri (non per la vista normale)
             if currentView != .normal {
                 HStack {
@@ -197,6 +197,7 @@ struct PhotoEditFiltersBarView: View {
                     }
                 }
                 .padding(.horizontal, 20)
+                .padding(.top, 10) // Padding superiore per evitare che l'animazione venga tagliata
             }
         }
         .background(Color.black)
@@ -282,7 +283,7 @@ struct FilterThumbnailView: View {
             // Pallino giallo di selezione (solo per i filtri selezionati, esclusi "Normale" e cartelle)
             Circle()
                 .fill(Color.yellow)
-                .frame(width: 12, height: 12)
+                .frame(width: 8, height: 8)  // Ridotto da 12x12 a 8x8
                 .opacity(yellowDotOpacity)
                 .scaleEffect(yellowDotScale)
                 .onAppear {
@@ -302,18 +303,18 @@ struct FilterThumbnailView: View {
                     updateYellowDot()
                 }
         }
-        .frame(height: 90)
+        .frame(height: 100) // Aumentato da 90 a 100 per compensare il padding
     }
     
     private func updateAnimation() {
         print("🎬 updateAnimation chiamato - isSelected: \(isSelected), filterName: \(filterName)")
         
-        // Animazione più aggressiva e immediata
+        // Animazione solo con movimento verticale (senza zoom)
         withAnimation(.spring(response: 0.2, dampingFraction: 0.8, blendDuration: 0)) {
             if isSelected {
-                animationScale = 1.3
-                animationOffset = -25
-                print("🎬 Animazione attivata - scale: 1.3, offset: -25")
+                animationScale = 1.0  // Nessun zoom, dimensione normale
+                animationOffset = -8  // Movimento verso l'alto (aumentato da -5 a -8px)
+                print("🎬 Animazione attivata - scale: 1.0, offset: -8")
             } else {
                 animationScale = 1.0
                 animationOffset = 0.0
