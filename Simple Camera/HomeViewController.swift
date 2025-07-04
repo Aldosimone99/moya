@@ -898,107 +898,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             }
         }
         
-        // MIGLIORAMENTO: Callback migliorato per il ripristino dell'immagine originale
-        editVC.onRestoreRequested = { [weak self] in
-            guard let self = self else { return }
-            print("🔁 Richiesta di ripristino per l'immagine con ID: \(identifier)")
-            
-            // Ricarica l'immagine originale dal percorso corretto
-            if let originalImage = self.loadOriginalImage(withIdentifier: identifier) {
-                print("✅ Immagine originale caricata con successo")
-                
-                // Aggiorna l'immagine nell'array
-                if let index = self.findImageIndex(withPath: imagePath) {
-                    // Crea un nuovo ImageItem con l'immagine originale e lo stesso path
-                    let newImageItem = ImageItem(image: originalImage, savePath: imagePath)
-                    
-                    // Sostituisci l'immagine nell'array
-                    self.selectedImages[index] = newImageItem
-                    
-                    // Forza il salvataggio immediato in UserDefaults
-                    self.saveImages()
-                    
-                    // Aggiorna la visualizzazione
-                    DispatchQueue.main.async {
-                        self.collectionView.reloadItems(at: [IndexPath(item: index, section: 0)])
-                    }
-                    
-                    self.showToast(message: "Immagine originale ripristinata")
-                } else {
-                    print("❌ Impossibile trovare l'indice dell'immagine")
-                    self.showToast(message: "Errore nel ripristino dell'immagine")
-                }
-            } else {
-                print("❌ Impossibile caricare l'immagine originale")
-                self.showToast(message: "Originale non trovato")
-            }
-        }
-        
         // Presenta il controller di modifica a schermo intero
         editVC.modalPresentationStyle = .fullScreen
         present(editVC, animated: true)
-    }
-    
-    // Nuovo metodo per trovare l'indice di un'immagine dato il suo path
-    private func findImageIndex(withPath path: String) -> Int? {
-        return selectedImages.firstIndex { $0.imagePath == path }
-    }
-    
-    // Nuovo metodo per caricare l'immagine originale
-    private func loadOriginalImage(withIdentifier identifier: String) -> UIImage? {
-        let fileManager = FileManager.default
-        guard let documentDirectory = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
-            return nil
-        }
-        
-        // Prova diversi percorsi possibili
-        let possiblePaths = [
-            documentDirectory.appendingPathComponent("OriginalImages/\(identifier).jpg"),
-            documentDirectory.appendingPathComponent("\(identifier)_original.jpg"),
-            documentDirectory.appendingPathComponent("OriginalImages").appendingPathComponent("\(identifier).jpg")
-        ]
-        
-        print("🔍 Cercando l'immagine originale per \(identifier) in:")
-        
-        for path in possiblePaths {
-            print("   - \(path.path)")
-            if fileManager.fileExists(atPath: path.path),
-               let image = UIImage(contentsOfFile: path.path) {
-                print("✅ Immagine originale trovata in: \(path.path)")
-                return image
-            }
-        }
-        
-        print("❌ Nessuna immagine originale trovata per \(identifier)")
-        return nil
-    }
-    
-    // Modifica il metodo restoreOriginalPhoto per utilizzare la nuova funzione
-    private func restoreOriginalPhoto(withIdentifier identifier: String) {
-        if let originalImage = loadOriginalImage(withIdentifier: identifier) {
-            // Cerca l'immagine corrispondente nell'array delle immagini
-            for (index, item) in selectedImages.enumerated() {
-                let itemIdentifier = item.imagePath.replacingOccurrences(of: ".jpg", with: "")
-                
-                if itemIdentifier == identifier {
-                    // Sostituisci l'immagine con l'originale
-                    let newItem = ImageItem(image: originalImage, savePath: item.imagePath)
-                    selectedImages[index] = newItem
-                    
-                    // Salva le modifiche e aggiorna la UI
-                    saveImages()
-                    refreshLatestPhotos()
-                    
-                    showToast(message: "Foto originale ripristinata")
-                    return
-                }
-            }
-            
-            // Se arriviamo qui, l'immagine non è stata trovata nell'array
-            showToast(message: "Immagine non trovata nella galleria")
-        } else {
-            showToast(message: "Originale non trovato")
-        }
     }
     
     private func shareSelectedImage() {
@@ -1088,14 +990,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         let photoEditor = PhotoEditViewController(image: image, identifier: identifier)
         
-        // Aggiungi un pulsante di ripristino se l'immagine è stata modificata precedentemente
-        if let photoId = identifier, canRestoreOriginal(photoId) {
-            photoEditor.showRestoreButton = true
-            photoEditor.onRestoreRequested = { [weak self] in
-                self?.restoreOriginalPhoto(withIdentifier: photoId)
-            }
-        }
-        
         photoEditor.onImageEdited = { [weak self] editedImage in
             // Gestisci l'immagine modificata
             self?.refreshLatestPhotos()
@@ -1115,18 +1009,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Questo è un placeholder - in una implementazione reale dovresti usare
         // un meccanismo per confrontare le immagini o i loro identificatori
         return nil // Per ora sempre nil (implementazione vera da completare)
-    }
-    
-    private func canRestoreOriginal(_ identifier: String) -> Bool {
-        let fileManager = FileManager.default
-        guard let documentDirectory = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
-            return false
-        }
-        
-        let originalImagesDirectory = documentDirectory.appendingPathComponent("OriginalImages")
-        let filePath = originalImagesDirectory.appendingPathComponent("\(identifier).jpg")
-        
-        return fileManager.fileExists(atPath: filePath.path)
     }
     
     // MARK: - Filter Preloading

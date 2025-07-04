@@ -15,7 +15,6 @@ class PhotoEditViewController: UIViewController {
     private var imageView: UIImageView!
     private var applyButton: UIButton!
     private var cancelButton: UIButton!
-    private var resetButton: UIButton!
     private var modeButtons: [UIButton] = []
     private var editModeSegmentedControl: UISegmentedControl!
     private var filtersBarHostingController: UIHostingController<AnyView>?
@@ -39,11 +38,6 @@ class PhotoEditViewController: UIViewController {
     
     // Proprietà per l'identificatore univoco della foto
     private var photoIdentifier: String?
-    
-    // Proprietà per il pulsante di ripristino
-    var showRestoreButton = false
-    var onRestoreRequested: (() -> Void)?
-    private var restoreButton: UIButton?
     
     // Timer di debouncing
     private var adjustmentTimer: Timer?
@@ -104,7 +98,6 @@ class PhotoEditViewController: UIViewController {
     init(image: UIImage) {
         self.originalImage = image
         self.currentImage = image
-        self.showRestoreButton = false
         
         super.init(nibName: nil, bundle: nil)
         
@@ -214,7 +207,6 @@ class PhotoEditViewController: UIViewController {
             if filterIndex > 0 {
                 self.selectedFilterIndex = filterIndex
                 self.filterIntensity = intensity
-                self.showRestoreButton = true
                 
                 if let adjustments = adjustments {
                     self.brightness = adjustments["brightness"] as? CGFloat ?? 0.0
@@ -261,7 +253,6 @@ class PhotoEditViewController: UIViewController {
         if filterIndex > 0 {
             self.selectedFilterIndex = filterIndex
             self.filterIntensity = intensity
-            self.showRestoreButton = true
             
             self.filteredImage = nil
             
@@ -497,30 +488,6 @@ class PhotoEditViewController: UIViewController {
         ])
     }
     
-    private func setupResetButton() {
-        resetButton = UIButton(type: .system)
-        resetButton.setImage(UIImage(systemName: "arrow.clockwise.circle"), for: .normal)
-        resetButton.tintColor = .white
-        resetButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        resetButton.layer.cornerRadius = 20
-        resetButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        resetButton.layer.borderWidth = 1
-        resetButton.layer.shadowColor = UIColor.black.cgColor
-        resetButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        resetButton.layer.shadowRadius = 4
-        resetButton.layer.shadowOpacity = 0.25
-        resetButton.translatesAutoresizingMaskIntoConstraints = false
-        resetButton.addTarget(self, action: #selector(restoreButtonTapped), for: .touchUpInside)
-        view.addSubview(resetButton)
-        
-        NSLayoutConstraint.activate([
-            resetButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            resetButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            resetButton.widthAnchor.constraint(equalToConstant: 40),
-            resetButton.heightAnchor.constraint(equalToConstant: 40)
-        ])
-    }
-    
     private func createEditModeButton(title: String, image: String, mode: EditMode) -> UIButton {
         let button = UIButton(type: .system)
         button.setTitle(title, for: .normal)
@@ -664,91 +631,6 @@ class PhotoEditViewController: UIViewController {
         }
         
         present(alertController, animated: true)
-    }
-    
-    @objc private func restoreButtonTapped() {
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-        
-        UIView.animate(withDuration: 0.1, animations: {
-            self.resetButton.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
-        }) { _ in
-            UIView.animate(withDuration: 0.1) {
-                self.resetButton.transform = .identity
-            }
-        }
-        
-        showRestoreAlert()
-    }
-    
-    private func showRestoreAlert() {
-        let alert = UIAlertController(
-            title: "Ripristina modifiche", 
-            message: "Tutte le modifiche salvate verranno rimosse e l'immagine tornerà all'originale.", 
-            preferredStyle: .alert
-        )
-        
-        alert.overrideUserInterfaceStyle = .dark
-        
-        let restoreAction = UIAlertAction(title: "Ripristina", style: .destructive) { _ in
-            self.restoreToOriginal()
-        }
-        
-        let cancelAction = UIAlertAction(title: "Annulla", style: .cancel)
-        
-        alert.addAction(restoreAction)
-        alert.addAction(cancelAction)
-        
-        present(alert, animated: true)
-    }
-    
-    private func restoreToOriginal() {
-        guard let identifier = photoIdentifier else { return }
-        
-        filterManager.removeFilterState(identifier: identifier)
-        
-        selectedFilterIndex = 0
-        filterIntensity = 1.0
-        brightness = 0.0
-        contrast = 1.0
-        saturation = 1.0
-        exposure = 0.0
-        
-        filteredImage = nil
-        currentImage = originalImage
-        imageView.image = originalImage
-        
-        if let filtersBar = filtersBarHostingController {
-            filtersBar.view.removeFromSuperview()
-            filtersBar.removeFromParent()
-            filtersBarHostingController = nil
-            
-            if currentEditMode == .filters {
-                setupFiltersBarWithManager()
-                filtersBarHostingController?.view.isHidden = false
-            }
-        }
-        
-        if let toolsBar = toolsBarHostingController {
-            toolsBar.view.removeFromSuperview()
-            toolsBar.removeFromParent()
-            toolsBarHostingController = nil
-            
-            if currentEditMode == .tools {
-                setupToolsBar()
-                toolsBarHostingController?.view.isHidden = false
-            }
-        }
-        
-        showRestoreButton = false
-        resetButton?.removeFromSuperview()
-        resetButton = nil
-        
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-        showToast(message: "Immagine ripristinata all'originale")
-        
-        print("✅ Foto ripristinata all'originale - tutte le modifiche e filtri rimossi")
     }
     
     @objc private func editModeButtonTapped(_ sender: UIButton) {
@@ -1399,12 +1281,6 @@ extension PhotoEditViewController {
                     // Aggiungi feedback visivo
                     let generator = UIImpactFeedbackGenerator(style: .light)
                     generator.impactOccurred()
-                    
-                    // Mostra il pulsante di reset se necessario
-                    if newIndex > 0 && !self.showRestoreButton {
-                        self.showRestoreButton = true
-                        self.setupResetButton()
-                    }
                 }
             ),
             filterIntensity: Binding(
@@ -1435,12 +1311,6 @@ extension PhotoEditViewController {
                     // Aggiungi feedback visivo
                     let generator = UIImpactFeedbackGenerator(style: .light)
                     generator.impactOccurred()
-                    
-                    // Mostra il pulsante di reset se necessario
-                    if index > 0 && !self.showRestoreButton {
-                        self.showRestoreButton = true
-                        self.setupResetButton()
-                    }
                 }
             },
             onIntensityChanged: { [weak self] intensity in

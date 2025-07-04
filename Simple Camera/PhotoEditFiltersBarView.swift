@@ -74,8 +74,21 @@ struct PhotoEditFiltersBarView: View {
             return items
             
         case .cinematic:
-            // Solo filtri cinematici
-            return filters.enumerated().compactMap { index, filter in
+            // Bottone "Indietro" + filtri cinematici
+            var items: [BarItem] = []
+            
+            // Aggiungi bottone per tornare indietro
+            items.append(BarItem(
+                id: "backButton",
+                displayName: "Indietro",
+                thumbnailName: "arrow.left.circle.fill", // Usa un'icona di sistema
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .normal
+            ))
+            
+            // Aggiungi i filtri cinematici
+            items.append(contentsOf: filters.enumerated().compactMap { index, filter in
                 if filter.hasPrefix("Cinematic") {
                     return BarItem(
                         id: filter,
@@ -87,11 +100,26 @@ struct PhotoEditFiltersBarView: View {
                     )
                 }
                 return nil
-            }
+            })
+            
+            return items
             
         case .expired:
-            // Solo filtri expired
-            return filters.enumerated().compactMap { index, filter in
+            // Bottone "Indietro" + filtri expired
+            var items: [BarItem] = []
+            
+            // Aggiungi bottone per tornare indietro
+            items.append(BarItem(
+                id: "backButton",
+                displayName: "Indietro",
+                thumbnailName: "arrow.left.circle.fill", // Usa un'icona di sistema
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .normal
+            ))
+            
+            // Aggiungi i filtri expired
+            items.append(contentsOf: filters.enumerated().compactMap { index, filter in
                 if filter.hasPrefix("Expired") {
                     return BarItem(
                         id: filter,
@@ -103,48 +131,14 @@ struct PhotoEditFiltersBarView: View {
                     )
                 }
                 return nil
-            }
+            })
+            
+            return items
         }
     }
 
     var body: some View {
         VStack(spacing: 4) {
-            // Header solo per le viste filtri (non per la vista normale)
-            if currentView != .normal {
-                HStack {
-                    Button(action: {
-                        currentView = .normal
-                    }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 14, weight: .medium))
-                            Text("Indietro")
-                                .font(.system(size: 14, weight: .medium))
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(Color.white.opacity(0.15))
-                        )
-                    }
-                    
-                    Spacer()
-                    
-                    Text(currentView == .cinematic ? "Filtri Cinematici" : "Filtri Expired")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.white)
-                    
-                    Spacer()
-                    
-                    // Placeholder per bilanciare il layout
-                    Color.clear
-                        .frame(width: 80, height: 32)
-                }
-                .padding(.horizontal, 20)
-            }
-            
             // Miniature filtri o cartelle in base al view mode
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
@@ -180,7 +174,6 @@ struct PhotoEditFiltersBarView: View {
                                 }
                             } else if let filterIndex = item.filterIndex {
                                 // Seleziona il filtro con trigger esplicito
-                                print("🎯 Filtro toccato: \(item.displayName), index: \(filterIndex)")
                                 withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
                                     selectedIndex = filterIndex
                                     animationTrigger += 1 // Incrementa il trigger per forzare l'animazione
@@ -237,21 +230,33 @@ struct FilterThumbnailView: View {
                         .scaleEffect(animationScale)
                         .offset(y: animationOffset + 4) // Sempre un po' più in basso
                         .onAppear {
-                            print("🎭 FilterThumbnailView (Normale) appeared - isSelected: \(isSelected)")
                             updateAnimation()
                         }
                         .onChange(of: isSelected) { newValue in
-                            print("🎭 isSelected changed (Normale): \(newValue)")
                             updateAnimation()
                         }
                         .onChange(of: selectedIndex) { newValue in
-                            print("🎭 selectedIndex changed (Normale): \(newValue)")
                             updateAnimation()
                         }
                         .onChange(of: animationTrigger) { newValue in
-                            print("🎭 animationTrigger changed (Normale): \(newValue)")
                             updateAnimation()
                         }
+                } else if filterName == "Indietro" {
+                    // Cerchio con freccia sinistra per il bottone "Indietro"
+                    Circle()
+                        .fill(Color.white.opacity(0.15))
+                        .frame(width: 60, height: 60)
+                        .overlay(
+                            Circle()
+                                .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                        )
+                        .overlay(
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.white)
+                        )
+                        .scaleEffect(animationScale)
+                        .offset(y: animationOffset + 4) // Sempre un po' più in basso
                 } else {
                     // Immagine in miniatura rettangolare
                     Image(thumbnailName)
@@ -262,19 +267,15 @@ struct FilterThumbnailView: View {
                         .scaleEffect(animationScale)
                         .offset(y: animationOffset)
                         .onAppear {
-                            print("🎭 FilterThumbnailView (\(filterName)) appeared - isSelected: \(isSelected)")
                             updateAnimation()
                         }
                         .onChange(of: isSelected) { newValue in
-                            print("🎭 isSelected changed (\(filterName)): \(newValue)")
                             updateAnimation()
                         }
                         .onChange(of: selectedIndex) { newValue in
-                            print("🎭 selectedIndex changed (\(filterName)): \(newValue)")
                             updateAnimation()
                         }
                         .onChange(of: animationTrigger) { newValue in
-                            print("🎭 animationTrigger changed (\(filterName)): \(newValue)")
                             updateAnimation()
                         }
                 }
@@ -287,19 +288,15 @@ struct FilterThumbnailView: View {
                 .opacity(yellowDotOpacity)
                 .scaleEffect(yellowDotScale)
                 .onAppear {
-                    print("🟡 YellowDot appeared for \(filterName)")
                     updateYellowDot()
                 }
                 .onChange(of: isSelected) { newValue in
-                    print("🟡 isSelected changed for \(filterName): \(newValue)")
                     updateYellowDot()
                 }
                 .onChange(of: selectedIndex) { newValue in
-                    print("🟡 selectedIndex changed for \(filterName): \(newValue)")
                     updateYellowDot()
                 }
                 .onChange(of: animationTrigger) { newValue in
-                    print("🟡 animationTrigger changed for \(filterName): \(newValue)")
                     updateYellowDot()
                 }
         }
@@ -307,36 +304,29 @@ struct FilterThumbnailView: View {
     }
     
     private func updateAnimation() {
-        print("🎬 updateAnimation chiamato - isSelected: \(isSelected), filterName: \(filterName)")
-        
         // Animazione solo con movimento verticale (senza zoom)
         withAnimation(.spring(response: 0.2, dampingFraction: 0.8, blendDuration: 0)) {
             if isSelected {
                 animationScale = 1.0  // Nessun zoom, dimensione normale
                 animationOffset = -8  // Movimento verso l'alto (aumentato da -5 a -8px)
-                print("🎬 Animazione attivata - scale: 1.0, offset: -8")
             } else {
                 animationScale = 1.0
                 animationOffset = 0.0
-                print("🎬 Animazione disattivata - scale: 1.0, offset: 0")
             }
         }
     }
     
     private func updateYellowDot() {
-        let shouldShow = isSelected && !isFolder && filterName != "Normale"
-        print("🟡 updateYellowDot chiamato - shouldShow: \(shouldShow), filterName: \(filterName)")
+        let shouldShow = isSelected && !isFolder && filterName != "Normale" && filterName != "Indietro"
         
         // Animazione più veloce e immediata
         withAnimation(.spring(response: 0.2, dampingFraction: 0.8, blendDuration: 0)) {
             if shouldShow {
                 yellowDotOpacity = 1.0
                 yellowDotScale = 1.2
-                print("🟡 Pallino giallo mostrato")
             } else {
                 yellowDotOpacity = 0.0
                 yellowDotScale = 0.1
-                print("🟡 Pallino giallo nascosto")
             }
         }
     }
