@@ -41,6 +41,7 @@ class PhotoEditViewController: UIViewController {
     
     // Timer di debouncing
     private var adjustmentTimer: Timer?
+    private var intensityTimer: Timer?
     
     // Immagine con filtro applicato
     private var filteredImage: UIImage?
@@ -76,6 +77,7 @@ class PhotoEditViewController: UIViewController {
     // Proprietà per il prerendering low-res
     private var lowResImage: UIImage?
     private var isDraggingAdjustmentSlider = false
+    private var isDraggingIntensitySlider = false
     
     // Add property for tracking low-quality preview mode
     private var isLowQualityPreviewMode = false
@@ -112,6 +114,11 @@ class PhotoEditViewController: UIViewController {
     
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+    
+    deinit {
+        adjustmentTimer?.invalidate()
+        intensityTimer?.invalidate()
     }
     
     convenience init(image: UIImage, identifier: String?) {
@@ -312,7 +319,7 @@ class PhotoEditViewController: UIViewController {
     // MARK: - UI Setup
     
     private func setupUI() {
-        view.backgroundColor = UIColor.black
+        view.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416
         setupScrollViewForZoom()
         setupButtons()
         setupEditModeButtons()
@@ -328,7 +335,7 @@ class PhotoEditViewController: UIViewController {
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.clipsToBounds = true
-        scrollView.backgroundColor = UIColor.black
+        scrollView.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416
         scrollView.zoomScale = minimumZoomScale
         scrollView.bouncesZoom = false
         scrollView.alwaysBounceVertical = false
@@ -383,7 +390,7 @@ class PhotoEditViewController: UIViewController {
             let topGuide = self.view.safeAreaInsets.top - 25
             let bottomGuide = self.view.bounds.height - 150
             let availableHeight = bottomGuide - topGuide
-            let verticalOffset: CGFloat = 0
+            let verticalOffset: CGFloat = -10
             let previewY = topGuide + (availableHeight - previewHeight) / 2 + verticalOffset
             let previewX = (self.view.bounds.width - previewWidth) / 2
 
@@ -770,12 +777,12 @@ class PhotoEditViewController: UIViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -65),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -75),
             hostingController.view.heightAnchor.constraint(equalToConstant: 100)
         ])
         
         print("✅ PhotoEditFiltersBarView creata e configurata")
-        print("📐 Frame atteso: bottom=-65, height=100")
+        print("📐 Frame atteso: bottom=-75, height=100")
         print("🎯 Filtro attualmente selezionato: \(selectedFilterIndex)")
     }
 
@@ -869,41 +876,70 @@ class PhotoEditViewController: UIViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -65),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -75),
             hostingController.view.heightAnchor.constraint(equalToConstant: 100)
         ])
     }
     
     private func prepareLowResImageForAdjustment() {
+        // Usa l'immagine filtrata se disponibile, altrimenti l'originale
         let base = self.filteredImage ?? self.originalImage
-        let targetSize = CGSize(width: 320, height: 320 * base.size.height / base.size.width)
+        let targetSize = CGSize(width: 720, height: 720 * base.size.height / base.size.width)
         if let resized = base.resized(to: targetSize) {
+            self.lowResImage = resized
+        }
+    }
+    
+    private func prepareLowResImageForIntensity() {
+        // Prepara immagine a bassa risoluzione per l'anteprima dell'intensità
+        let targetSize = CGSize(width: 720, height: 720 * originalImage.size.height / originalImage.size.width)
+        if let resized = originalImage.resized(to: targetSize) {
             self.lowResImage = resized
         }
     }
 
     private func applyFilterWithIntensity() {
-        adjustmentTimer?.invalidate()
-        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
-            guard let self = self else { return }
-
-            if self.selectedFilterIndex > 0, let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
+        // Annulla il timer precedente se esiste
+        intensityTimer?.invalidate()
+        
+        // Usa immagine a bassa risoluzione per anteprima immediata se stiamo trascinando
+        if isDraggingIntensitySlider {
+            applyFilterWithIntensityImmediate(lowQuality: true)
+            
+            // Applica la versione ad alta qualità dopo un breve delay
+            intensityTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
+                self?.applyFilterWithIntensityImmediate(lowQuality: false)
+            }
+        } else {
+            // Applica immediatamente ad alta qualità se non stiamo trascinando
+            applyFilterWithIntensityImmediate(lowQuality: false)
+        }
+    }
+    
+    private func applyFilterWithIntensityImmediate(lowQuality: Bool) {
+        // Scegli l'immagine base in base alla qualità richiesta
+        let baseImage: UIImage = lowQuality ? (lowResImage ?? originalImage) : originalImage
+        
+        if self.selectedFilterIndex > 0, let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
+            // Applica il filtro in background per non bloccare l'UI
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                guard let self = self else { return }
+                
                 if let blendedImage = self.filterManager.applyFilterWithIntensity(
                     named: filterName, 
-                    to: self.originalImage, 
+                    to: baseImage, 
                     intensity: self.filterIntensity
                 ) {
-                    self.currentImage = blendedImage
-                    self.imageView.image = blendedImage
-                    print("🎚️ [SLIDER] Filtro \(filterName) applicato con intensità: \(self.filterIntensity)")
-                } else {
-                    print("❌ [SLIDER] Errore durante l'applicazione del filtro con intensità")
+                    DispatchQueue.main.async {
+                        self.currentImage = blendedImage
+                        self.imageView.image = blendedImage
+                    }
                 }
-            } else {
-                self.currentImage = self.originalImage
-                self.imageView.image = self.originalImage
-                print("🎚️ [SLIDER] Normale - immagine originale mostrata")
             }
+        } else {
+            // Filtro normale (nessun filtro)
+            self.currentImage = self.originalImage
+            self.imageView.image = self.originalImage
         }
     }
 
@@ -1228,6 +1264,13 @@ extension PhotoEditViewController {
             },
             onBack: { [weak self] in
                 self?.hideIntensityScreen()
+            },
+            onDragChanged: { [weak self] isDragging in
+                guard let self = self else { return }
+                self.isDraggingIntensitySlider = isDragging
+                if isDragging {
+                    self.prepareLowResImageForIntensity()
+                }
             }
         )
         
@@ -1244,7 +1287,7 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -65),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -75),
             hostingController.view.heightAnchor.constraint(equalToConstant: 100)
         ])
         
@@ -1253,6 +1296,12 @@ extension PhotoEditViewController {
     
     private func hideIntensityScreen() {
         isShowingIntensityMode = false
+        isDraggingIntensitySlider = false
+        
+        // Assicurati di applicare il filtro ad alta qualità prima di uscire
+        if selectedFilterIndex > 0 {
+            applyFilterWithIntensityImmediate(lowQuality: false)
+        }
         
         // Rimuove la barra dell'intensità
         intensityViewHostingController?.view.removeFromSuperview()

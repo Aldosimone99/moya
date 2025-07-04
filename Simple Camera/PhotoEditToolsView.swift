@@ -257,7 +257,7 @@ struct PhotoEditToolsView: View {
                 .transition(.opacity)
             }
         }
-        .background(Color.black)
+        .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
     }
     
     private func handleToolTap(tool: Tool) {

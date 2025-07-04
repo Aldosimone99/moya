@@ -5,25 +5,29 @@ struct FilterIntensityBarView: View {
     let filterName: String
     let onIntensityChanged: (CGFloat) -> Void
     let onBack: () -> Void
+    let onDragChanged: ((Bool) -> Void)?
+    
+    init(intensity: Binding<CGFloat>, filterName: String, onIntensityChanged: @escaping (CGFloat) -> Void, onBack: @escaping () -> Void, onDragChanged: ((Bool) -> Void)? = nil) {
+        self._intensity = intensity
+        self.filterName = filterName
+        self.onIntensityChanged = onIntensityChanged
+        self.onBack = onBack
+        self.onDragChanged = onDragChanged
+    }
     
     var body: some View {
         VStack(spacing: 16) {
             // Header con pulsante indietro e titolo
             HStack {
                 Button(action: onBack) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 14, weight: .medium))
-                        Text("Indietro")
-                            .font(.system(size: 14, weight: .medium))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color.white.opacity(0.15))
-                    )
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(12)
+                        .background(
+                            Circle()
+                                .fill(Color.white.opacity(0.15))
+                        )
                 }
                 
                 Spacer()
@@ -33,22 +37,18 @@ struct FilterIntensityBarView: View {
                     .foregroundColor(.white)
                 
                 Spacer()
-                
-                // Valore percentuale
-                Text("\(Int(intensity * 100))%")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.yellow)
-                    .frame(width: 50)
             }
             .padding(.horizontal, 20)
             
             // Slider dell'intensità
             VStack(spacing: 8) {
-                Slider(value: $intensity, in: 0.0...1.0, step: 0.01)
-                    .accentColor(.yellow)
-                    .onChange(of: intensity) { newValue in
-                        onIntensityChanged(newValue)
-                    }
+                Slider(value: $intensity, in: 0.0...1.0, step: 0.01, onEditingChanged: { editing in
+                    onDragChanged?(editing)
+                })
+                .accentColor(.yellow)
+                .onChange(of: intensity) { newValue in
+                    onIntensityChanged(newValue)
+                }
                 
                 // Etichette min/max
                 HStack {
@@ -65,7 +65,7 @@ struct FilterIntensityBarView: View {
             }
             .padding(.horizontal, 20)
         }
-        .background(Color.black)
+        .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
         .frame(height: 100)
     }
 }
@@ -75,7 +75,8 @@ struct FilterIntensityBarView: View {
         intensity: .constant(0.75),
         filterName: "Kodak Portra 400",
         onIntensityChanged: { _ in },
-        onBack: { }
+        onBack: { },
+        onDragChanged: { _ in }
     )
-    .background(Color.black)
+    .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
 }

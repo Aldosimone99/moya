@@ -142,7 +142,7 @@ struct PhotoEditFiltersBarView: View {
             // Miniature filtri o cartelle in base al view mode
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 14) {
                         let barItems = getBarItems()
                         
                         ForEach(barItems.indices, id: \.self) { index in
@@ -151,11 +151,12 @@ struct PhotoEditFiltersBarView: View {
                             // Se siamo nella vista normale e questo è il primo elemento cartella, aggiungi il divisore
                             if currentView == .normal && item.isFolder && 
                                index > 0 && !barItems[index - 1].isFolder {
-                                // Divisore giallo verticale più grosso e alto
-                                Rectangle()
+                                // Divisore giallo verticale arrotondato alle estremità
+                                RoundedRectangle(cornerRadius: 3)
                                     .fill(Color.yellow)
-                                    .frame(width: 4, height: 80)
-                                    .padding(.horizontal, 12)
+                                    .frame(width: 6, height: 77)
+                                    .padding(.horizontal, 10)
+                                    .offset(y: -8)
                             }
                             
                             FilterThumbnailView(
@@ -202,7 +203,7 @@ struct PhotoEditFiltersBarView: View {
                 }
             }
         }
-        .background(Color.black)
+        .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
     }
 }
 
@@ -226,14 +227,14 @@ struct FilterThumbnailView: View {
                     // Cerchio con freccia indietro per il filtro "Normale" 
                     Circle()
                         .fill(Color.white.opacity(0.15))
-                        .frame(width: 60, height: 60)
+                        .frame(width: 64, height: 64)
                         .overlay(
                             Circle()
                                 .stroke(Color.white.opacity(0.3), lineWidth: 1)
                         )
                         .overlay(
                             Image(systemName: "arrow.uturn.backward")
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 17, weight: .medium))
                                 .foregroundColor(.white)
                         )
                         .scaleEffect(animationScale)
@@ -254,14 +255,14 @@ struct FilterThumbnailView: View {
                     // Cerchio con freccia sinistra per il bottone "Indietro"
                     Circle()
                         .fill(Color.white.opacity(0.15))
-                        .frame(width: 60, height: 60)
+                        .frame(width: 64, height: 64)
                         .overlay(
                             Circle()
                                 .stroke(Color.white.opacity(0.3), lineWidth: 1)
                         )
                         .overlay(
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 17, weight: .medium))
                                 .foregroundColor(.white)
                         )
                         .scaleEffect(animationScale)
@@ -271,8 +272,8 @@ struct FilterThumbnailView: View {
                     Image(thumbnailName)
                         .resizable()
                         .aspectRatio(1.2, contentMode: .fill)
-                        .frame(width: 85, height: 70)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .frame(width: 92, height: 77)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                         .scaleEffect(animationScale)
                         .offset(y: animationOffset)
                         .onAppear {
@@ -349,6 +350,6 @@ struct FilterThumbnailView: View {
         onIntensityChanged: { _ in },
         onDoubleTap: { }
     )
-    .background(Color.black)
+    .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
     .previewLayout(.sizeThatFits)
 }
