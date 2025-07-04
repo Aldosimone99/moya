@@ -140,57 +140,66 @@ struct PhotoEditFiltersBarView: View {
     var body: some View {
         VStack(spacing: 4) {
             // Miniature filtri o cartelle in base al view mode
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    let barItems = getBarItems()
-                    
-                    ForEach(barItems.indices, id: \.self) { index in
-                        let item = barItems[index]
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        let barItems = getBarItems()
                         
-                        // Se siamo nella vista normale e questo è il primo elemento cartella, aggiungi il divisore
-                        if currentView == .normal && item.isFolder && 
-                           index > 0 && !barItems[index - 1].isFolder {
-                            // Divisore giallo verticale più grosso e alto
-                            Rectangle()
-                                .fill(Color.yellow)
-                                .frame(width: 4, height: 80)
-                                .padding(.horizontal, 12)
-                        }
-                        
-                        FilterThumbnailView(
-                            filterName: item.displayName,
-                            thumbnailName: item.thumbnailName,
-                            isSelected: item.isFolder ? false : (selectedIndex == item.filterIndex),
-                            isFolder: item.isFolder,
-                            selectedIndex: selectedIndex,
-                            animationTrigger: animationTrigger
-                        )
-                        .id("\(item.id)_\(selectedIndex)_\(animationTrigger)") // ID con trigger per forzare l'animazione
-                        .onTapGesture {
-                            if item.isFolder {
-                                // Cambia vista per mostrare i filtri della cartella
-                                if let folderType = item.folderType {
-                                    currentView = folderType
-                                }
-                            } else if let filterIndex = item.filterIndex {
-                                // Seleziona il filtro con trigger esplicito
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                                    selectedIndex = filterIndex
-                                    animationTrigger += 1 // Incrementa il trigger per forzare l'animazione
-                                }
-                                onFilterSelected(filterIndex)
+                        ForEach(barItems.indices, id: \.self) { index in
+                            let item = barItems[index]
+                            
+                            // Se siamo nella vista normale e questo è il primo elemento cartella, aggiungi il divisore
+                            if currentView == .normal && item.isFolder && 
+                               index > 0 && !barItems[index - 1].isFolder {
+                                // Divisore giallo verticale più grosso e alto
+                                Rectangle()
+                                    .fill(Color.yellow)
+                                    .frame(width: 4, height: 80)
+                                    .padding(.horizontal, 12)
                             }
-                        }
-                        .onTapGesture(count: 2) {
-                            // Doppio tap: mostra schermata intensità solo per i filtri (non cartelle)
-                            if !item.isFolder, let filterIndex = item.filterIndex, filterIndex > 0 {
-                                onDoubleTap?()
+                            
+                            FilterThumbnailView(
+                                filterName: item.displayName,
+                                thumbnailName: item.thumbnailName,
+                                isSelected: item.isFolder ? false : (selectedIndex == item.filterIndex),
+                                isFolder: item.isFolder,
+                                selectedIndex: selectedIndex,
+                                animationTrigger: animationTrigger
+                            )
+                            .id("\(item.id)_\(selectedIndex)_\(animationTrigger)") // ID con trigger per forzare l'animazione
+                            .onTapGesture {
+                                if item.isFolder {
+                                    // Cambia vista per mostrare i filtri della cartella
+                                    if let folderType = item.folderType {
+                                        currentView = folderType
+                                        
+                                        // Scorri all'inizio della riga quando si cambia vista
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                            withAnimation(.easeInOut(duration: 0.3)) {
+                                                proxy.scrollTo(0, anchor: .leading)
+                                            }
+                                        }
+                                    }
+                                } else if let filterIndex = item.filterIndex {
+                                    // Seleziona il filtro con trigger esplicito
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                                        selectedIndex = filterIndex
+                                        animationTrigger += 1 // Incrementa il trigger per forzare l'animazione
+                                    }
+                                    onFilterSelected(filterIndex)
+                                }
+                            }
+                            .onTapGesture(count: 2) {
+                                // Doppio tap: mostra schermata intensità solo per i filtri (non cartelle)
+                                if !item.isFolder, let filterIndex = item.filterIndex, filterIndex > 0 {
+                                    onDoubleTap?()
+                                }
                             }
                         }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10) // Padding superiore per evitare che l'animazione venga tagliata
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 10) // Padding superiore per evitare che l'animazione venga tagliata
             }
         }
         .background(Color.black)
