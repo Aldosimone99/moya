@@ -215,7 +215,7 @@ class PhotoEditViewController: UIViewController {
             self.imageView.image = self.originalImage
         }
         
-        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 {
+        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 self.applyAdjustments()
             }
@@ -241,12 +241,14 @@ class PhotoEditViewController: UIViewController {
                 self.selectedFilterIndex = filterIndex
                 self.filterIntensity = intensity
                 
-                if let adjustments = adjustments {
-                    self.brightness = adjustments["brightness"] as? CGFloat ?? 0.0
-                    self.contrast = adjustments["contrast"] as? CGFloat ?? 1.0
-                    self.saturation = adjustments["saturation"] as? CGFloat ?? 1.0
-                    self.exposure = adjustments["exposure"] as? CGFloat ?? 0.0
-                }
+        if let adjustments = adjustments {
+            self.brightness = adjustments["brightness"] as? CGFloat ?? 0.0
+            self.contrast = adjustments["contrast"] as? CGFloat ?? 1.0
+            self.saturation = adjustments["saturation"] as? CGFloat ?? 1.0
+            self.exposure = adjustments["exposure"] as? CGFloat ?? 0.0
+            self.shadows = adjustments["shadows"] as? CGFloat ?? 0.0
+            self.highlights = adjustments["highlights"] as? CGFloat ?? 0.0
+        }
             }
         }
     }
@@ -318,6 +320,16 @@ class PhotoEditViewController: UIViewController {
             if let savedExposure = adjustments["exposure"] as? CGFloat {
                 self.exposure = savedExposure
                 print("📸 Esposizione caricata: \(savedExposure)")
+            }
+            
+            if let savedShadows = adjustments["shadows"] as? CGFloat {
+                self.shadows = savedShadows
+                print("🌑 Ombre caricate: \(savedShadows)")
+            }
+            
+            if let savedHighlights = adjustments["highlights"] as? CGFloat {
+                self.highlights = savedHighlights
+                print("☀️ Luci caricate: \(savedHighlights)")
             }
         }
     }
@@ -863,6 +875,15 @@ class PhotoEditViewController: UIViewController {
                     // NON salvare stato qui - viene gestito nel drag changed
                 }
             ),
+            highlights: Binding(
+                get: { self.highlights },
+                set: { [weak self] value in
+                    guard let self = self else { return }
+                    self.highlights = value
+                    self.applyAdjustments()
+                    // NON salvare stato qui - viene gestito nel drag changed
+                }
+            ),
             onBrightnessChanged: { [weak self] value in
                 guard let self = self else { return }
                 self.brightness = value
@@ -894,6 +915,13 @@ class PhotoEditViewController: UIViewController {
             onShadowsChanged: { [weak self] value in
                 guard let self = self else { return }
                 self.shadows = value
+                self.applyAdjustments()
+                
+                // NON salvare qui lo stato - sarà salvato nel drag changed
+            },
+            onHighlightsChanged: { [weak self] value in
+                guard let self = self else { return }
+                self.highlights = value
                 self.applyAdjustments()
                 
                 // NON salvare qui lo stato - sarà salvato nel drag changed
@@ -1062,7 +1090,7 @@ class PhotoEditViewController: UIViewController {
                 }
             }
             
-            if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 {
+            if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     self.applyAdjustments()
                 }
@@ -1103,7 +1131,7 @@ class PhotoEditViewController: UIViewController {
                                 }
                             }
                             
-                            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 {
+                            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                                     self.applyAdjustments()
                                 }
@@ -1222,6 +1250,12 @@ class PhotoEditViewController: UIViewController {
         }
         if exposure != 0.0 {
             adjustments["exposure"] = exposure
+        }
+        if shadows != 0.0 {
+            adjustments["shadows"] = shadows
+        }
+        if highlights != 0.0 {
+            adjustments["highlights"] = highlights
         }
         
         let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil
@@ -1673,8 +1707,24 @@ extension PhotoEditViewController {
             hostingController.rootView = AnyView(createFiltersBarView())
         }
         
-        // Per la barra degli strumenti, non ricrearla ma forza l'aggiornamento dei binding
-        // I binding automaticamente rifletteranno i nuovi valori
+        // Per la barra degli strumenti, ricreiamola per assicurare che i binding siano aggiornati
+        if currentEditMode == .tools && toolsBarHostingController != nil {
+            // Rimuovi la barra esistente
+            toolsBarHostingController?.view.removeFromSuperview()
+            toolsBarHostingController?.removeFromParent()
+            toolsBarHostingController = nil
+            
+            // Ricrea la barra con i nuovi valori
+            setupToolsBar()
+        }
+        
+        print("🔄 Stato applicato: i valori dei tools sono ora aggiornati")
+        print("   - Luminosità: \(brightness)")
+        print("   - Contrasto: \(contrast)")
+        print("   - Saturazione: \(saturation)")
+        print("   - Esposizione: \(exposure)")
+        print("   - Ombre: \(shadows)")
+        print("   - Luci: \(highlights)")
         
         isApplyingHistoryState = false
     }

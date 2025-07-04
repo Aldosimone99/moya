@@ -6,12 +6,14 @@ struct PhotoEditToolsView: View {
     @Binding var saturation: CGFloat
     @Binding var exposure: CGFloat
     @Binding var shadows: CGFloat
+    @Binding var highlights: CGFloat
 
     var onBrightnessChanged: ((CGFloat) -> Void)?
     var onContrastChanged: ((CGFloat) -> Void)?
     var onSaturationChanged: ((CGFloat) -> Void)?
     var onExposureChanged: ((CGFloat) -> Void)?
     var onShadowsChanged: ((CGFloat) -> Void)?
+    var onHighlightsChanged: ((CGFloat) -> Void)?
 
     var onAdjustmentDragChanged: ((Bool, Tool?) -> Void)? = nil
 
@@ -22,11 +24,13 @@ struct PhotoEditToolsView: View {
         saturation: Binding<CGFloat>,
         exposure: Binding<CGFloat>,
         shadows: Binding<CGFloat>,
+        highlights: Binding<CGFloat>,
         onBrightnessChanged: ((CGFloat) -> Void)? = nil,
         onContrastChanged: ((CGFloat) -> Void)? = nil,
         onSaturationChanged: ((CGFloat) -> Void)? = nil,
         onExposureChanged: ((CGFloat) -> Void)? = nil,
         onShadowsChanged: ((CGFloat) -> Void)? = nil,
+        onHighlightsChanged: ((CGFloat) -> Void)? = nil,
         onAdjustmentDragChanged: ((Bool, Tool?) -> Void)? = nil
     ) {
         self._brightness = brightness
@@ -34,11 +38,13 @@ struct PhotoEditToolsView: View {
         self._saturation = saturation
         self._exposure = exposure
         self._shadows = shadows
+        self._highlights = highlights
         self.onBrightnessChanged = onBrightnessChanged
         self.onContrastChanged = onContrastChanged
         self.onSaturationChanged = onSaturationChanged
         self.onExposureChanged = onExposureChanged
         self.onShadowsChanged = onShadowsChanged
+        self.onHighlightsChanged = onHighlightsChanged
         self.onAdjustmentDragChanged = onAdjustmentDragChanged
     }
 
@@ -56,6 +62,7 @@ struct PhotoEditToolsView: View {
         case saturation = "Saturazione"
         case exposure = "Esposizione"
         case shadows = "Ombre"
+        case highlights = "Luci"
 
         var icon: String {
             switch self {
@@ -63,6 +70,8 @@ struct PhotoEditToolsView: View {
             case .contrast: return "circle.lefthalf.filled"
             case .saturation: return "paintbrush"
             case .exposure: return "camera.aperture"
+            case .shadows: return "moon"
+            case .highlights: return "sun.max.fill"
             case .shadows: return "moon.stars"
             }
         }
@@ -287,6 +296,7 @@ struct PhotoEditToolsView: View {
         case .saturation: return saturation != 1.0
         case .exposure: return exposure != 0.0
         case .shadows: return shadows != 0.0
+        case .highlights: return highlights != 0.0
         }
     }
     
@@ -297,6 +307,7 @@ struct PhotoEditToolsView: View {
         case .saturation: return saturation
         case .exposure: return exposure
         case .shadows: return shadows
+        case .highlights: return highlights
         }
     }
     
@@ -307,6 +318,7 @@ struct PhotoEditToolsView: View {
         case .saturation: return (saturation - 0.7) / 0.6
         case .exposure: return (exposure + 0.5) / 1.0
         case .shadows: return shadows
+        case .highlights: return highlights
         }
     }
     
@@ -317,6 +329,7 @@ struct PhotoEditToolsView: View {
         case .saturation: return (normalized * 0.6) + 0.7
         case .exposure: return (normalized * 1.0) - 0.5
         case .shadows: return min(max(normalized, 0), 1)
+        case .highlights: return min(max(normalized, 0), 1)
         }
     }
 
@@ -337,6 +350,9 @@ struct PhotoEditToolsView: View {
         case .shadows:
             shadows = value
             onShadowsChanged?(value)
+        case .highlights:
+            highlights = value
+            onHighlightsChanged?(value)
         }
     }
     
@@ -353,6 +369,8 @@ struct PhotoEditToolsView: View {
             onExposureChanged?(exposure)
         case .shadows:
             onShadowsChanged?(shadows)
+        case .highlights:
+            onHighlightsChanged?(highlights)
         }
     }
 }
@@ -374,18 +392,20 @@ struct StatefulPreviewWrapper<Value, Content: View>: View {
 
 struct PhotoEditToolsView_Previews: PreviewProvider {
     static var previews: some View {
-        StatefulPreviewWrapper((0.0, 1.0, 1.0, 0.0, 0.0)) { binding in
+        StatefulPreviewWrapper((0.0, 1.0, 1.0, 0.0, 0.0, 0.0)) { binding in
             PhotoEditToolsView(
                 brightness: .constant(binding.wrappedValue.0),
                 contrast: .constant(binding.wrappedValue.1),
                 saturation: .constant(binding.wrappedValue.2),
                 exposure: .constant(binding.wrappedValue.3),
                 shadows: .constant(binding.wrappedValue.4),
+                highlights: .constant(binding.wrappedValue.5),
                 onBrightnessChanged: { _ in },
                 onContrastChanged: { _ in },
                 onSaturationChanged: { _ in },
                 onExposureChanged: { _ in },
                 onShadowsChanged: { _ in },
+                onHighlightsChanged: { _ in },
                 onAdjustmentDragChanged: { _, _ in }
             )
         }
