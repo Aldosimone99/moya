@@ -58,6 +58,8 @@ class PhotoEditViewController: UIViewController {
     
     // Proprietà per l'intensità del filtro
     private var filterIntensity: CGFloat = 1.0
+    private var filterGrain: CGFloat = 0.0
+    private var filterFade: CGFloat = 0.0
     private var isShowingIntensityMode = false
     
     // Proprietà per gli strumenti di editing
@@ -111,6 +113,8 @@ class PhotoEditViewController: UIViewController {
         let image: UIImage
         let filterIndex: Int
         let filterIntensity: CGFloat
+        let filterGrain: CGFloat
+        let filterFade: CGFloat
         let brightness: CGFloat
         let contrast: CGFloat
         let saturation: CGFloat
@@ -330,6 +334,16 @@ class PhotoEditViewController: UIViewController {
             if let savedHighlights = adjustments["highlights"] as? CGFloat {
                 self.highlights = savedHighlights
                 print("☀️ Luci caricate: \(savedHighlights)")
+            }
+            
+            if let savedGrain = adjustments["filterGrain"] as? CGFloat {
+                self.filterGrain = savedGrain
+                print("🌾 Grana caricata: \(savedGrain)")
+            }
+            
+            if let savedFade = adjustments["filterFade"] as? CGFloat {
+                self.filterFade = savedFade
+                print("🌫️ Fade caricato: \(savedFade)")
             }
         }
     }
@@ -1014,7 +1028,9 @@ class PhotoEditViewController: UIViewController {
                 if let blendedImage = self.filterManager.applyFilterWithIntensity(
                     named: filterName, 
                     to: baseImage, 
-                    intensity: self.filterIntensity
+                    intensity: self.filterIntensity,
+                    grain: self.filterGrain,
+                    fade: self.filterFade
                 ) {
                     DispatchQueue.main.async {
                         self.currentImage = blendedImage
@@ -1102,7 +1118,9 @@ class PhotoEditViewController: UIViewController {
                 let finalImage = self.filterManager.applyFilterWithIntensity(
                     named: filterName, 
                     to: self.originalImage, 
-                    intensity: self.filterIntensity
+                    intensity: self.filterIntensity,
+                    grain: self.filterGrain,
+                    fade: self.filterFade
                 )
                 
                 DispatchQueue.main.async { [weak self] in
@@ -1257,6 +1275,12 @@ class PhotoEditViewController: UIViewController {
         if highlights != 0.0 {
             adjustments["highlights"] = highlights
         }
+        if filterGrain != 0.0 {
+            adjustments["filterGrain"] = filterGrain
+        }
+        if filterFade != 0.0 {
+            adjustments["filterFade"] = filterFade
+        }
         
         let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil
         filterManager.saveFilterState(
@@ -1372,10 +1396,36 @@ extension PhotoEditViewController {
                     self.applyFilterWithIntensity()
                 }
             ),
+            grain: Binding(
+                get: { self.filterGrain },
+                set: { [weak self] newGrain in
+                    guard let self = self else { return }
+                    self.filterGrain = newGrain
+                    self.applyFilterWithIntensity()
+                }
+            ),
+            fade: Binding(
+                get: { self.filterFade },
+                set: { [weak self] newFade in
+                    guard let self = self else { return }
+                    self.filterFade = newFade
+                    self.applyFilterWithIntensity()
+                }
+            ),
             filterName: filterName,
             onIntensityChanged: { [weak self] intensity in
                 guard let self = self else { return }
                 self.filterIntensity = intensity
+                self.applyFilterWithIntensity()
+            },
+            onGrainChanged: { [weak self] grain in
+                guard let self = self else { return }
+                self.filterGrain = grain
+                self.applyFilterWithIntensity()
+            },
+            onFadeChanged: { [weak self] fade in
+                guard let self = self else { return }
+                self.filterFade = fade
                 self.applyFilterWithIntensity()
             },
             onBack: { [weak self] in
@@ -1413,12 +1463,15 @@ extension PhotoEditViewController {
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
         
+        // Porta la view in primo piano per coprire gli altri elementi
+        view.bringSubviewToFront(hostingController.view)
+        
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -75),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 200)
         ])
         
         print("✅ Barra intensità mostrata per: \(filterName)")
@@ -1593,6 +1646,8 @@ extension PhotoEditViewController {
             image: currentImage,
             filterIndex: selectedFilterIndex,
             filterIntensity: filterIntensity,
+            filterGrain: filterGrain,
+            filterFade: filterFade,
             brightness: brightness,
             contrast: contrast,
             saturation: saturation,
@@ -1663,6 +1718,7 @@ extension PhotoEditViewController {
         
         print("🔄 Applicando stato: \(state.description)")
         print("   - Filtro: \(state.filterIndex), Intensità: \(state.filterIntensity)")
+        print("   - Grana: \(state.filterGrain), Fade: \(state.filterFade)")
         print("   - Luminosità: \(state.brightness), Contrasto: \(state.contrast)")
         
         // Aggiorna l'immagine PRIMA di cambiare i valori per evitare doppia applicazione
@@ -1672,6 +1728,8 @@ extension PhotoEditViewController {
         // Aggiorna i valori dei filtri
         selectedFilterIndex = state.filterIndex
         filterIntensity = state.filterIntensity
+        filterGrain = state.filterGrain
+        filterFade = state.filterFade
         
         // Aggiorna i valori degli strumenti SENZA applicare regolazioni automatiche
         // perché l'immagine è già quella finale dallo stato salvato
@@ -1690,7 +1748,9 @@ extension PhotoEditViewController {
                 if let baseFiltered = filterManager.applyFilterWithIntensity(
                     named: filterName, 
                     to: originalImage, 
-                    intensity: filterIntensity
+                    intensity: filterIntensity,
+                    grain: filterGrain,
+                    fade: filterFade
                 ) {
                     filteredImage = baseFiltered
                 }

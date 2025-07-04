@@ -296,21 +296,35 @@ class FilterManager {
     
     // MARK: - Filter Blending
     
-    func applyFilterWithIntensity(named filterName: String, to image: UIImage, intensity: CGFloat) -> UIImage? {
-        // Se intensità è 0, ritorna l'originale
-        guard intensity > 0 else { return image }
+    func applyFilterWithIntensity(named filterName: String, to image: UIImage, intensity: CGFloat, grain: CGFloat = 0.0, fade: CGFloat = 0.0) -> UIImage? {
+        // Se intensità è 0, ritorna l'originale (ma può ancora avere grana/fade)
+        var workingImage = image
         
-        // Se intensità è 1, applica il filtro completamente
-        guard intensity < 1.0 else {
-            return applyFilter(named: filterName, to: image)
+        // Applica il filtro base se l'intensità è maggiore di 0
+        if intensity > 0 {
+            if intensity >= 1.0 {
+                // Applica il filtro completamente
+                workingImage = applyFilter(named: filterName, to: workingImage) ?? workingImage
+            } else {
+                // Applica il filtro e poi fai il blend con l'originale
+                guard let filteredImage = applyFilter(named: filterName, to: workingImage) else {
+                    return workingImage
+                }
+                workingImage = blendImages(original: workingImage, filtered: filteredImage, intensity: intensity) ?? workingImage
+            }
         }
         
-        // Applica il filtro e poi fai il blend con l'originale
-        guard let filteredImage = applyFilter(named: filterName, to: image) else {
-            return image
+        // Applica grana se richiesta
+        if grain > 0 {
+            workingImage = applyGrainEffect(to: workingImage, intensity: grain) ?? workingImage
         }
         
-        return blendImages(original: image, filtered: filteredImage, intensity: intensity)
+        // Applica fade se richiesto
+        if fade > 0 {
+            workingImage = applyFadeEffect(to: workingImage, intensity: fade) ?? workingImage
+        }
+        
+        return workingImage
     }
     
     private func blendImages(original: UIImage, filtered: UIImage, intensity: CGFloat) -> UIImage? {
@@ -339,6 +353,78 @@ class FilterManager {
         }
         
         return UIImage(cgImage: cgImage, scale: original.scale, orientation: original.imageOrientation)
+    }
+    
+    // MARK: - Grain and Fade Effects
+    
+    private func applyGrainEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
+        guard let ciImage = CIImage(image: image) else { return image }
+        
+        // Crea un filtro per la grana usando CINoiseReduction in reverse
+        let noiseFilter = CIFilter.noiseReduction()
+        noiseFilter.inputImage = ciImage
+        noiseFilter.noiseLevel = Float(intensity * 0.5) // Riduce il rumore per creare grana
+        noiseFilter.sharpness = Float(1.0 + intensity * 0.5) // Aumenta la nitidezza
+        
+        // Aggiungi anche un filtro di grana più realistico
+        let grainFilter = CIFilter.randomGenerator()
+        guard let grainImage = grainFilter.outputImage else { return image }
+        
+        // Scala la grana alla dimensione dell'immagine
+        let scaleFilter = CIFilter.lanczosScaleTransform()
+        scaleFilter.inputImage = grainImage
+        scaleFilter.scale = Float(max(image.size.width, image.size.height) / 512.0)
+        
+        guard let scaledGrain = scaleFilter.outputImage else { return image }
+        
+        // Miscela la grana con l'immagine originale
+        let blendFilter = CIFilter.overlayBlendMode()
+        blendFilter.inputImage = ciImage
+        blendFilter.backgroundImage = scaledGrain.cropped(to: ciImage.extent)
+        
+        guard let blendedImage = blendFilter.outputImage else { return image }
+        
+        // Controlla l'intensità della grana
+        let opacityFilter = CIFilter.colorMatrix()
+        opacityFilter.inputImage = blendedImage
+        opacityFilter.aVector = CIVector(x: 0, y: 0, z: 0, w: CGFloat(intensity * 0.3))
+        
+        guard let finalImage = opacityFilter.outputImage else { return image }
+        
+        let context = CIContext()
+        guard let cgImage = context.createCGImage(finalImage, from: finalImage.extent) else { return image }
+        
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+    }
+    
+    private func applyFadeEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
+        guard let ciImage = CIImage(image: image) else { return image }
+        
+        // Crea un effetto fade riducendo il contrasto e aumentando la luminosità
+        let brightnessFilter = CIFilter.colorControls()
+        brightnessFilter.inputImage = ciImage
+        brightnessFilter.brightness = Float(intensity * 0.3) // Aumenta la luminosità
+        brightnessFilter.contrast = Float(1.0 - intensity * 0.4) // Riduce il contrasto
+        brightnessFilter.saturation = Float(1.0 - intensity * 0.2) // Riduce leggermente la saturazione
+        
+        guard let adjustedImage = brightnessFilter.outputImage else { return image }
+        
+        // Aggiungi un leggero color wash per simulare l'effetto fade
+        let colorFilter = CIFilter.colorMatrix()
+        colorFilter.inputImage = adjustedImage
+        
+        // Matrice per un leggero tono caldo/vintage
+        let fadeIntensity = CGFloat(intensity * 0.15)
+        colorFilter.rVector = CIVector(x: 1.0 + fadeIntensity, y: fadeIntensity * 0.5, z: 0, w: 0)
+        colorFilter.gVector = CIVector(x: fadeIntensity * 0.3, y: 1.0, z: fadeIntensity * 0.2, w: 0)
+        colorFilter.bVector = CIVector(x: 0, y: fadeIntensity * 0.1, z: 1.0 - fadeIntensity * 0.1, w: 0)
+        
+        guard let fadedImage = colorFilter.outputImage else { return image }
+        
+        let context = CIContext()
+        guard let cgImage = context.createCGImage(fadedImage, from: fadedImage.extent) else { return image }
+        
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
     }
     
     // MARK: - Filter State Management
