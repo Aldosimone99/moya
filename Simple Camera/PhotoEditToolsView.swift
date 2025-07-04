@@ -13,7 +13,7 @@ struct PhotoEditToolsView: View {
     var onExposureChanged: ((CGFloat) -> Void)?
     var onShadowsChanged: ((CGFloat) -> Void)?
 
-    var onAdjustmentDragChanged: ((Bool) -> Void)? = nil
+    var onAdjustmentDragChanged: ((Bool, Tool?) -> Void)? = nil
 
     // Aggiungi l'inizializzatore esplicito
     init(
@@ -27,7 +27,7 @@ struct PhotoEditToolsView: View {
         onSaturationChanged: ((CGFloat) -> Void)? = nil,
         onExposureChanged: ((CGFloat) -> Void)? = nil,
         onShadowsChanged: ((CGFloat) -> Void)? = nil,
-        onAdjustmentDragChanged: ((Bool) -> Void)? = nil
+        onAdjustmentDragChanged: ((Bool, Tool?) -> Void)? = nil
     ) {
         self._brightness = brightness
         self._contrast = contrast
@@ -73,24 +73,31 @@ struct PhotoEditToolsView: View {
             if showSlider {
                 VStack(spacing: 0) {
                     HStack {
-                        // Bottone per salvare le modifiche
+                        // Bottone "Indietro" in alto a sinistra
                         Button(action: {
                             withAnimation(.easeInOut(duration: 0.3)) {
                                 showSlider = false
                             }
                         }) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 24))
-                                .foregroundColor(.white)
-                                .frame(width: 40, height: 40)
-                                .background(
-                                    Circle()
-                                        .fill(Color.black.opacity(0.6))
-                                        .overlay(
-                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
-                                        )
-                                )
-                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+                            HStack(spacing: 8) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white)
+                                Text("Indietro")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 20)
+                                    .fill(Color.black.opacity(0.7))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 20)
+                                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                    )
+                            )
+                            .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
                         }
                         .padding(.leading, 16)
                         
@@ -104,24 +111,10 @@ struct PhotoEditToolsView: View {
                         
                         Spacer()
                         
-                        // Bottone reset per rimuovere modifiche
-                        Button(action: {
-                            resetCurrentTool()
-                        }) {
-                            Image(systemName: "arrow.counterclockwise.circle.fill")
-                                .font(.system(size: 20))
-                                .foregroundColor(.white)
-                                .frame(width: 40, height: 40)
-                                .background(
-                                    Circle()
-                                        .fill(Color.black.opacity(0.6))
-                                        .overlay(
-                                            Circle().stroke(Color.white.opacity(0.3), lineWidth: 1)
-                                        )
-                                )
-                                .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
-                        }
-                        .padding(.trailing, 16)
+                        // Spazio vuoto a destra per bilanciare
+                        Color.clear
+                            .frame(width: 90, height: 40)
+                            .padding(.trailing, 16)
                     }
                     .padding(.top, 20)
                     
@@ -173,7 +166,7 @@ struct PhotoEditToolsView: View {
                                             if !isDragging {
                                                 isDragging = true
                                                 // NOTIFICA INIZIO DRAG
-                                                onAdjustmentDragChanged?(true)
+                                                onAdjustmentDragChanged?(true, selectedTool)
                                             }
                                             withAnimation(.linear(duration: 0.08)) {
                                                 localValue = newValue
@@ -192,7 +185,7 @@ struct PhotoEditToolsView: View {
                                             updateSelectedTool(with: denormalizeValue(newValue))
                                             callFinalCallback()
                                             // NOTIFICA FINE DRAG
-                                            onAdjustmentDragChanged?(false)
+                                            onAdjustmentDragChanged?(false, selectedTool)
                                         }
                                 )
                             }
@@ -362,31 +355,6 @@ struct PhotoEditToolsView: View {
             onShadowsChanged?(shadows)
         }
     }
-    
-    private func resetCurrentTool() {
-        // Reset del valore corrente ai valori di default
-        switch selectedTool {
-        case .brightness:
-            brightness = 0.0
-            onBrightnessChanged?(0.0)
-        case .contrast:
-            contrast = 1.0
-            onContrastChanged?(1.0)
-        case .saturation:
-            saturation = 1.0
-            onSaturationChanged?(1.0)
-        case .exposure:
-            exposure = 0.0
-            onExposureChanged?(0.0)
-        case .shadows:
-            shadows = 0.0
-            onShadowsChanged?(0.0)
-        }
-
-        // Reset dello stato di dragging e valore locale per aggiornare visivamente lo slider
-        isDragging = false
-        localValue = 0.0
-    }
 }
 
 // AGGIUNGI QUESTO PRIMA DEL PREVIEW PROVIDER (in fondo al file, ma fuori dalla struct principale)
@@ -418,7 +386,7 @@ struct PhotoEditToolsView_Previews: PreviewProvider {
                 onSaturationChanged: { _ in },
                 onExposureChanged: { _ in },
                 onShadowsChanged: { _ in },
-                onAdjustmentDragChanged: { _ in }
+                onAdjustmentDragChanged: { _, _ in }
             )
         }
         .previewLayout(.sizeThatFits)

@@ -94,6 +94,31 @@ class PhotoEditViewController: UIViewController {
     
     // Constraint di bottom dell'imageView
     private var imageViewBottomConstraint: NSLayoutConstraint!
+    
+    // Undo/Redo system
+    private var editHistory: [EditState] = []
+    private var currentHistoryIndex: Int = -1
+    private var undoRedoButton: UIView!
+    private var undoButton: UIButton!
+    private var redoButton: UIButton!
+    private var isApplyingHistoryState = false
+    
+    // Timer per il debouncing del salvataggio checkpoint
+    private var checkpointTimer: Timer?
+    
+    // Struttura per salvare lo stato delle modifiche
+    private struct EditState {
+        let image: UIImage
+        let filterIndex: Int
+        let filterIntensity: CGFloat
+        let brightness: CGFloat
+        let contrast: CGFloat
+        let saturation: CGFloat
+        let exposure: CGFloat
+        let shadows: CGFloat
+        let highlights: CGFloat
+        let description: String
+    }
 
     // MARK: - Initialization
 
@@ -119,6 +144,7 @@ class PhotoEditViewController: UIViewController {
     deinit {
         adjustmentTimer?.invalidate()
         intensityTimer?.invalidate()
+        checkpointTimer?.invalidate()
     }
     
     convenience init(image: UIImage, identifier: String?) {
@@ -322,7 +348,11 @@ class PhotoEditViewController: UIViewController {
         view.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416
         setupScrollViewForZoom()
         setupButtons()
+        setupUndoRedoButtons()
         setupEditModeButtons()
+        
+        // Salva lo stato iniziale
+        saveCurrentState(description: "Immagine originale")
     }
     
     private func setupScrollViewForZoom() {
@@ -794,6 +824,7 @@ class PhotoEditViewController: UIViewController {
                     guard let self = self else { return }
                     self.brightness = value
                     self.applyAdjustments()
+                    // NON salvare stato qui - viene gestito nel drag changed
                 }
             ),
             contrast: Binding(
@@ -802,6 +833,7 @@ class PhotoEditViewController: UIViewController {
                     guard let self = self else { return }
                     self.contrast = value
                     self.applyAdjustments()
+                    // NON salvare stato qui - viene gestito nel drag changed
                 }
             ),
             saturation: Binding(
@@ -810,6 +842,7 @@ class PhotoEditViewController: UIViewController {
                     guard let self = self else { return }
                     self.saturation = value
                     self.applyAdjustments()
+                    // NON salvare stato qui - viene gestito nel drag changed
                 }
             ),
             exposure: Binding(
@@ -818,6 +851,7 @@ class PhotoEditViewController: UIViewController {
                     guard let self = self else { return }
                     self.exposure = value
                     self.applyAdjustments()
+                    // NON salvare stato qui - viene gestito nel drag changed
                 }
             ),
             shadows: Binding(
@@ -826,38 +860,62 @@ class PhotoEditViewController: UIViewController {
                     guard let self = self else { return }
                     self.shadows = value
                     self.applyAdjustments()
+                    // NON salvare stato qui - viene gestito nel drag changed
                 }
             ),
             onBrightnessChanged: { [weak self] value in
                 guard let self = self else { return }
                 self.brightness = value
                 self.applyAdjustments()
+                
+                // NON salvare qui lo stato - sarà salvato nel drag changed
             },
             onContrastChanged: { [weak self] value in
                 guard let self = self else { return }
                 self.contrast = value
                 self.applyAdjustments()
+                
+                // NON salvare qui lo stato - sarà salvato nel drag changed
             },
             onSaturationChanged: { [weak self] value in
                 guard let self = self else { return }
                 self.saturation = value
                 self.applyAdjustments()
+                
+                // NON salvare qui lo stato - sarà salvato nel drag changed
             },
             onExposureChanged: { [weak self] value in
                 guard let self = self else { return }
                 self.exposure = value
                 self.applyAdjustments()
+                
+                // NON salvare qui lo stato - sarà salvato nel drag changed
             },
             onShadowsChanged: { [weak self] value in
                 guard let self = self else { return }
                 self.shadows = value
                 self.applyAdjustments()
+                
+                // NON salvare qui lo stato - sarà salvato nel drag changed
             },
-            onAdjustmentDragChanged: { [weak self] isDragging in
+            onAdjustmentDragChanged: { [weak self] isDragging, tool in
                 guard let self = self else { return }
+                let wasDragging = self.isDraggingAdjustmentSlider
                 self.isDraggingAdjustmentSlider = isDragging
+                
                 if isDragging {
                     self.prepareLowResImageForAdjustment()
+                    // Annulla il timer precedente
+                    self.checkpointTimer?.invalidate()
+                } else if wasDragging {
+                    // Salva un checkpoint dopo un breve delay per evitare salvataggi multipli
+                    self.checkpointTimer?.invalidate()
+                    self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+                        guard let self = self, !self.isApplyingHistoryState else { return }
+                        let toolName = tool?.rawValue ?? "Strumento"
+                        self.saveCurrentState(description: "\(toolName) modificata")
+                        print("📸 Checkpoint salvato: \(toolName) modificata")
+                    }
                 }
             }
         )
@@ -933,6 +991,8 @@ class PhotoEditViewController: UIViewController {
                     DispatchQueue.main.async {
                         self.currentImage = blendedImage
                         self.imageView.image = blendedImage
+                        
+                        // NON salvare stato qui - viene gestito nel drag changed
                     }
                 }
             }
@@ -992,6 +1052,16 @@ class PhotoEditViewController: UIViewController {
             generator.impactOccurred()
             isCurrentlyProcessing = false
             
+            // Salva lo stato dopo aver rimosso il filtro
+            if !self.isApplyingHistoryState {
+                self.checkpointTimer?.invalidate()
+                self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in
+                    guard let self = self, !self.isApplyingHistoryState else { return }
+                    self.saveCurrentState(description: "Filtro rimosso")
+                    print("📸 Checkpoint salvato: Filtro rimosso")
+                }
+            }
+            
             if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     self.applyAdjustments()
@@ -1022,6 +1092,16 @@ class PhotoEditViewController: UIViewController {
                                 self.scrollView.contentOffset = .zero
                             }
                             print("✅ Filtro \(filterName) applicato con intensità \(self.filterIntensity) - frame ripristinato: \(self.imageView.frame)")
+                            
+                            // Salva lo stato dopo aver applicato il filtro
+                            if !self.isApplyingHistoryState {
+                                self.checkpointTimer?.invalidate()
+                                self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in
+                                    guard let self = self, !self.isApplyingHistoryState else { return }
+                                    self.saveCurrentState(description: "Filtro \(filterName)")
+                                    print("📸 Checkpoint salvato: Filtro \(filterName)")
+                                }
+                            }
                             
                             if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -1113,6 +1193,8 @@ class PhotoEditViewController: UIViewController {
                 DispatchQueue.main.async {
                     self.currentImage = finalImage
                     self.imageView.image = finalImage
+                    
+                    // NON salvare stato qui - viene gestito nel drag changed dei tools
                     
                     if let _ = self.photoIdentifier, !self.isDraggingAdjustmentSlider {
                         self.saveCurrentEdits()
@@ -1267,9 +1349,23 @@ extension PhotoEditViewController {
             },
             onDragChanged: { [weak self] isDragging in
                 guard let self = self else { return }
+                let wasDragging = self.isDraggingIntensitySlider
                 self.isDraggingIntensitySlider = isDragging
+                
                 if isDragging {
                     self.prepareLowResImageForIntensity()
+                    // Annulla il timer precedente
+                    self.checkpointTimer?.invalidate()
+                } else if wasDragging {
+                    // Salva un checkpoint dopo un breve delay
+                    self.checkpointTimer?.invalidate()
+                    self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+                        guard let self = self, !self.isApplyingHistoryState else { return }
+                        if let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
+                            self.saveCurrentState(description: "Intensità \(filterName) modificata")
+                            print("📸 Checkpoint salvato: Intensità \(filterName) modificata")
+                        }
+                    }
                 }
             }
         )
@@ -1372,5 +1468,214 @@ extension PhotoEditViewController {
                 self.showIntensityScreen()
             }
         )
+    }
+}
+
+// MARK: - Undo/Redo Management
+
+extension PhotoEditViewController {
+    private func setupUndoRedoButtons() {
+        // Container pillola
+        undoRedoButton = UIView()
+        undoRedoButton.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        undoRedoButton.layer.cornerRadius = 22
+        undoRedoButton.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
+        undoRedoButton.layer.borderWidth = 1
+        undoRedoButton.layer.shadowColor = UIColor.black.cgColor
+        undoRedoButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        undoRedoButton.layer.shadowRadius = 8
+        undoRedoButton.layer.shadowOpacity = 0.3
+        undoRedoButton.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(undoRedoButton)
+        
+        // Bottone Undo
+        undoButton = UIButton(type: .system)
+        undoButton.setImage(UIImage(systemName: "arrow.uturn.backward")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        undoButton.tintColor = .white
+        undoButton.addTarget(self, action: #selector(undoButtonTapped), for: .touchUpInside)
+        undoButton.translatesAutoresizingMaskIntoConstraints = false
+        undoRedoButton.addSubview(undoButton)
+        
+        // Separatore
+        let separator = UIView()
+        separator.backgroundColor = UIColor.white.withAlphaComponent(0.3)
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        undoRedoButton.addSubview(separator)
+        
+        // Bottone Redo
+        redoButton = UIButton(type: .system)
+        redoButton.setImage(UIImage(systemName: "arrow.uturn.forward")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        redoButton.tintColor = .white
+        redoButton.addTarget(self, action: #selector(redoButtonTapped), for: .touchUpInside)
+        redoButton.translatesAutoresizingMaskIntoConstraints = false
+        undoRedoButton.addSubview(redoButton)
+        
+        // Constraints
+        NSLayoutConstraint.activate([
+            // Container pillola
+            undoRedoButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            undoRedoButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            undoRedoButton.widthAnchor.constraint(equalToConstant: 100),
+            undoRedoButton.heightAnchor.constraint(equalToConstant: 44),
+            
+            // Bottone Undo
+            undoButton.leadingAnchor.constraint(equalTo: undoRedoButton.leadingAnchor, constant: 8),
+            undoButton.centerYAnchor.constraint(equalTo: undoRedoButton.centerYAnchor),
+            undoButton.widthAnchor.constraint(equalToConstant: 36),
+            undoButton.heightAnchor.constraint(equalToConstant: 36),
+            
+            // Separatore
+            separator.centerXAnchor.constraint(equalTo: undoRedoButton.centerXAnchor),
+            separator.centerYAnchor.constraint(equalTo: undoRedoButton.centerYAnchor),
+            separator.widthAnchor.constraint(equalToConstant: 1),
+            separator.heightAnchor.constraint(equalToConstant: 24),
+            
+            // Bottone Redo
+            redoButton.trailingAnchor.constraint(equalTo: undoRedoButton.trailingAnchor, constant: -8),
+            redoButton.centerYAnchor.constraint(equalTo: undoRedoButton.centerYAnchor),
+            redoButton.widthAnchor.constraint(equalToConstant: 36),
+            redoButton.heightAnchor.constraint(equalToConstant: 36)
+        ])
+        
+        // Inizialmente entrambi i bottoni sono disabilitati
+        updateUndoRedoButtonsState()
+    }
+    
+    // MARK: - Undo/Redo System
+    
+    private func saveCurrentState(description: String) {
+        // Non salvare lo stato se stiamo applicando uno stato di undo/redo
+        guard !isApplyingHistoryState else { 
+            print("🚫 Salvataggio stato bloccato: applicando stato undo/redo")
+            return 
+        }
+        
+        // Rimuove tutti gli stati successivi se siamo nel mezzo dello storico
+        if currentHistoryIndex < editHistory.count - 1 {
+            editHistory.removeSubrange((currentHistoryIndex + 1)...)
+        }
+        
+        let currentState = EditState(
+            image: currentImage,
+            filterIndex: selectedFilterIndex,
+            filterIntensity: filterIntensity,
+            brightness: brightness,
+            contrast: contrast,
+            saturation: saturation,
+            exposure: exposure,
+            shadows: shadows,
+            highlights: highlights,
+            description: description
+        )
+        
+        editHistory.append(currentState)
+        currentHistoryIndex = editHistory.count - 1
+        
+        // Limita la cronologia a 20 stati per evitare problemi di memoria
+        if editHistory.count > 20 {
+            editHistory.removeFirst()
+            currentHistoryIndex = editHistory.count - 1
+        }
+        
+        updateUndoRedoButtonsState()
+        print("💾 Stato salvato: \(description) - Indice: \(currentHistoryIndex), Filtro: \(selectedFilterIndex), Luminosità: \(brightness)")
+    }
+    
+    private func updateUndoRedoButtonsState() {
+        let canUndo = currentHistoryIndex > 0
+        let canRedo = currentHistoryIndex < editHistory.count - 1
+        
+        undoButton.isEnabled = canUndo
+        redoButton.isEnabled = canRedo
+        
+        undoButton.tintColor = canUndo ? .white : .white.withAlphaComponent(0.3)
+        redoButton.tintColor = canRedo ? .white : .white.withAlphaComponent(0.3)
+        
+        print("🔄 Undo/Redo state - Undo: \(canUndo), Redo: \(canRedo), Index: \(currentHistoryIndex)/\(editHistory.count)")
+    }
+    
+    @objc private func undoButtonTapped() {
+        guard currentHistoryIndex > 0 else { return }
+        
+        currentHistoryIndex -= 1
+        let previousState = editHistory[currentHistoryIndex]
+        
+        // Applica lo stato precedente
+        applyEditState(previousState)
+        
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        print("⬅️ Undo applicato: \(previousState.description)")
+    }
+    
+    @objc private func redoButtonTapped() {
+        guard currentHistoryIndex < editHistory.count - 1 else { return }
+        
+        currentHistoryIndex += 1
+        let nextState = editHistory[currentHistoryIndex]
+        
+        // Applica lo stato successivo
+        applyEditState(nextState)
+        
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        print("➡️ Redo applicato: \(nextState.description)")
+    }
+    
+    private func applyEditState(_ state: EditState) {
+        isApplyingHistoryState = true
+        
+        print("🔄 Applicando stato: \(state.description)")
+        print("   - Filtro: \(state.filterIndex), Intensità: \(state.filterIntensity)")
+        print("   - Luminosità: \(state.brightness), Contrasto: \(state.contrast)")
+        
+        // Aggiorna l'immagine PRIMA di cambiare i valori per evitare doppia applicazione
+        currentImage = state.image
+        imageView.image = state.image
+        
+        // Aggiorna i valori dei filtri
+        selectedFilterIndex = state.filterIndex
+        filterIntensity = state.filterIntensity
+        
+        // Aggiorna i valori degli strumenti SENZA applicare regolazioni automatiche
+        // perché l'immagine è già quella finale dallo stato salvato
+        brightness = state.brightness
+        contrast = state.contrast
+        saturation = state.saturation
+        exposure = state.exposure
+        shadows = state.shadows
+        highlights = state.highlights
+        
+        // Aggiorna anche l'immagine filtrata se necessario
+        if selectedFilterIndex > 0 {
+            // L'immagine current è già quella finale con filtro + regolazioni applicati
+            // Quindi dobbiamo ricostruire la filteredImage dal filtro base
+            if let filterName = filterManager.filterName(at: selectedFilterIndex) {
+                if let baseFiltered = filterManager.applyFilterWithIntensity(
+                    named: filterName, 
+                    to: originalImage, 
+                    intensity: filterIntensity
+                ) {
+                    filteredImage = baseFiltered
+                }
+            }
+        } else {
+            filteredImage = nil
+        }
+        
+        // Aggiorna l'UI
+        updateUndoRedoButtonsState()
+        
+        // Aggiorna l'UI delle barre se necessario
+        if let hostingController = filtersBarHostingController {
+            hostingController.rootView = AnyView(createFiltersBarView())
+        }
+        
+        // Per la barra degli strumenti, non ricrearla ma forza l'aggiornamento dei binding
+        // I binding automaticamente rifletteranno i nuovi valori
+        
+        isApplyingHistoryState = false
     }
 }
