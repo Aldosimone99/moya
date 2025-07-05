@@ -1396,36 +1396,10 @@ extension PhotoEditViewController {
                     self.applyFilterWithIntensity()
                 }
             ),
-            grain: Binding(
-                get: { self.filterGrain },
-                set: { [weak self] newGrain in
-                    guard let self = self else { return }
-                    self.filterGrain = newGrain
-                    self.applyFilterWithIntensity()
-                }
-            ),
-            fade: Binding(
-                get: { self.filterFade },
-                set: { [weak self] newFade in
-                    guard let self = self else { return }
-                    self.filterFade = newFade
-                    self.applyFilterWithIntensity()
-                }
-            ),
             filterName: filterName,
             onIntensityChanged: { [weak self] intensity in
                 guard let self = self else { return }
                 self.filterIntensity = intensity
-                self.applyFilterWithIntensity()
-            },
-            onGrainChanged: { [weak self] grain in
-                guard let self = self else { return }
-                self.filterGrain = grain
-                self.applyFilterWithIntensity()
-            },
-            onFadeChanged: { [weak self] fade in
-                guard let self = self else { return }
-                self.filterFade = fade
                 self.applyFilterWithIntensity()
             },
             onBack: { [weak self] in
@@ -1470,8 +1444,8 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 200)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100), // Spostata all'altezza dei bottoni Filtri/Strumenti
+            hostingController.view.heightAnchor.constraint(equalToConstant: 100) // Stessa altezza della barra filtri
         ])
         
         print("✅ Barra intensità mostrata per: \(filterName)")
