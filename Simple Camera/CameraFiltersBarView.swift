@@ -27,6 +27,10 @@ struct CameraFiltersBarView: View {
         GeometryReader { geo in
             ScrollViewReader { proxy in
                 ZStack {
+                    // SFONDO NERO OLED per eliminare completamente le linee bianche
+                    Color.black
+                        .ignoresSafeArea(.all)
+                    
                     // —— Horizontal picker —— //
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 20) {
@@ -50,8 +54,10 @@ struct CameraFiltersBarView: View {
                             }
                         }
                         .padding(.horizontal, 40) // extra padding so first/last can center
+                        .background(Color.black) // NERO OLED esplicito per HStack
                     }
                     .frame(height: 100)
+                    .background(Color.black) // NERO OLED esplicito per ScrollView
                 }
                 .onAppear {
                     // Snap initial selection to center (after layout pass)
@@ -69,9 +75,9 @@ struct CameraFiltersBarView: View {
                 }
             }
         }
-        .frame(height: 100)
-        .background(Color.black)   // OLED black background
-        .cornerRadius(15)
+        .frame(height: 120) // Aumentato da 100 a 120
+        .background(Color.black)   // NERO OLED per eliminare linee bianche
+        .clipped() // AGGIUNTO: evita overflow e linee bianche
     }
 }
 

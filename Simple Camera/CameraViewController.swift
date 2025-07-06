@@ -300,7 +300,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // --- AGGIUNGI: Bottone per tornare alla home con stile MOYA ---
         let backButton = UIButton(type: .system)
         backButton.translatesAutoresizingMaskIntoConstraints = false
-        backButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        backButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
         backButton.layer.cornerRadius = 25
         backButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         backButton.layer.borderWidth = 1
@@ -319,7 +319,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // --- AGGIUNGI: Bottone flash con stile MOYA ---
         let flashButton = UIButton(type: .system)
         flashButton.translatesAutoresizingMaskIntoConstraints = false
-        flashButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        flashButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
         flashButton.layer.cornerRadius = 25
         flashButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         flashButton.layer.borderWidth = 1
@@ -351,10 +351,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         ])
 
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
-        let showFiltersButton = UIButton(type: .custom)
+        let showFiltersButton = UIButton(type: .system) // UNIFICATO: Stesso tipo di switchButton
         showFiltersButton.translatesAutoresizingMaskIntoConstraints = false
 
-        // NUOVO: Design circolare fisso con icona rullino
+        // RIPRISTINATO: Colore MOYA
         showFiltersButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         showFiltersButton.layer.cornerRadius = 35 // Bottone circolare di 70x70
         showFiltersButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
@@ -375,48 +375,53 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(showFiltersButton)
         self.showFiltersButton = showFiltersButton
 
-    // Bottone per scattare foto: tutto bianco, stile MOYA ma mantenendo il design circolare
+    // Bottone per scattare foto: stile MOYA ripristinato
     let buttonDiameter: CGFloat = 100   // enlarged from 80
     let buttonY = view.bounds.height - buttonDiameter - 40
     let buttonX = (view.bounds.width - buttonDiameter) / 2
     let captureButton = UIButton(type: .custom)
     captureButton.frame = CGRect(x: buttonX, y: buttonY, width: buttonDiameter, height: buttonDiameter)
+    // RIPRISTINATO: Colore MOYA
+    captureButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+    captureButton.layer.cornerRadius = buttonDiameter / 2
+    captureButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+    captureButton.layer.borderWidth = 1
+    
     // ———  Inner yellow ring  ———
-captureButton.backgroundColor = .clear   // trasparente
-let innerRing = CAShapeLayer()
-let innerRadius: CGFloat = buttonDiameter / 2 - 10         // margine interno
-let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
-let innerPath = UIBezierPath(arcCenter: center,
-                             radius: innerRadius,
-                             startAngle: 0,
-                             endAngle: .pi*2,
-                             clockwise: true)
-innerRing.path = innerPath.cgPath
-innerRing.strokeColor = UIColor.systemYellow.cgColor
-innerRing.fillColor = UIColor.clear.cgColor
-innerRing.lineWidth = 6
-captureButton.layer.addSublayer(innerRing)
+    let innerRing = CAShapeLayer()
+    let innerRadius: CGFloat = buttonDiameter / 2 - 10         // margine interno
+    let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
+    let innerPath = UIBezierPath(arcCenter: center,
+                                 radius: innerRadius,
+                                 startAngle: 0,
+                                 endAngle: .pi*2,
+                                 clockwise: true)
+    innerRing.path = innerPath.cgPath
+    innerRing.strokeColor = UIColor.systemYellow.cgColor
+    innerRing.fillColor = UIColor.clear.cgColor
+    innerRing.lineWidth = 6
+    captureButton.layer.addSublayer(innerRing)
 
-// ———  Outer dashed ring  ———
-let outerRing = CAShapeLayer()
-let outerRadius: CGFloat = innerRadius + 8
-let outerPath = UIBezierPath(arcCenter: center,
-                             radius: outerRadius,
-                             startAngle: 0,
-                             endAngle: .pi*2,
-                             clockwise: true)
-outerRing.path = outerPath.cgPath
-outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
-outerRing.fillColor = UIColor.clear.cgColor
-outerRing.lineWidth = 4
-outerRing.lineDashPattern = [2, 4]   // 2 pt dash, 4 pt gap
-captureButton.layer.addSublayer(outerRing)
+    // ———  Outer dashed ring  ———
+    let outerRing = CAShapeLayer()
+    let outerRadius: CGFloat = innerRadius + 8
+    let outerPath = UIBezierPath(arcCenter: center,
+                                 radius: outerRadius,
+                                 startAngle: 0,
+                                 endAngle: .pi*2,
+                                 clockwise: true)
+    outerRing.path = outerPath.cgPath
+    outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
+    outerRing.fillColor = UIColor.clear.cgColor
+    outerRing.lineWidth = 4
+    outerRing.lineDashPattern = [2, 4]   // 2 pt dash, 4 pt gap
+    captureButton.layer.addSublayer(outerRing)
 
-// Tocco visivo: ombra leggera
-captureButton.layer.shadowColor = UIColor.black.cgColor
-captureButton.layer.shadowOffset = CGSize(width: 0, height: 3)
-captureButton.layer.shadowRadius = 6
-captureButton.layer.shadowOpacity = 0.4
+    // UNIFORMATO: Stessa ombra degli altri bottoni
+    captureButton.layer.shadowColor = UIColor.black.cgColor
+    captureButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+    captureButton.layer.shadowRadius = 4
+    captureButton.layer.shadowOpacity = 0.25
 
         captureButton.addTarget(self, action: #selector(pressDown(_:)), for: .touchDown)
         captureButton.addTarget(self, action: #selector(pressUp(_:)), for: [.touchUpInside, .touchDragExit, .touchCancel])
@@ -439,7 +444,7 @@ captureButton.layer.shadowOpacity = 0.4
         // --- AGGIUNGI: Bottone switch camera con stile MOYA ---
         let switchButton = UIButton(type: .system)
         switchButton.translatesAutoresizingMaskIntoConstraints = false
-        switchButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        switchButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
         switchButton.layer.cornerRadius = 35 // AGGIORNATO: Usa stesso corner radius del bottone filtri
         switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         switchButton.layer.borderWidth = 1
@@ -546,6 +551,7 @@ let cameraFiltersBarView = FiltersBarView(
 
 let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView))
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.backgroundColor = UIColor.black // NERO OLED per eliminare linee bianche
         hostingController.view.isHidden = true
         view.addSubview(hostingController.view)
         NSLayoutConstraint.activate([
@@ -553,7 +559,7 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             // AGGIORNATO: sposta la barra più in basso per non sovrapporsi alla preview
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 180) // RIDOTTO: da 220 a 180 per meno spazio
+            hostingController.view.heightAnchor.constraint(equalToConstant: 200) // Aumentato da 180 a 200 per adattarsi alla barra più alta
         ])
         self.cameraFiltersBarHostingController = hostingController
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
@@ -686,7 +692,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         
         // Aggiorna aspetto del bottone filtri
         if let button = showFiltersButton {
-            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45) // RIPRISTINATO: colore MOYA
             button.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.5).cgColor
             button.tintColor = .systemYellow
         }
@@ -711,7 +717,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         
         // Ripristina aspetto del bottone filtri
         if let button = showFiltersButton {
-            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
             button.tintColor = .white
         }
@@ -1363,7 +1369,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 private func configureCircularButton(_ button: UIButton,
                                      iconName: String,
                                      selector: Selector) {
-    button.backgroundColor = .white
+    button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
     button.layer.cornerRadius = button.bounds.width / 2
     button.layer.shadowColor   = UIColor.black.cgColor
     button.layer.shadowOffset  = CGSize(width: 0, height: 3)
@@ -1374,7 +1380,7 @@ private func configureCircularButton(_ button: UIButton,
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 22,
             weight: .semibold))
     button.setImage(icon, for: .normal)
-    button.tintColor = .black
+    button.tintColor = .white // Cambiato da .black a .white per contrasto
     button.addTarget(self, action: selector, for: .touchUpInside)
 }
 
@@ -1732,13 +1738,15 @@ private func configureCircularButton(_ button: UIButton,
             updateCameraControlsVisibility(hide: true)
         }
         
-        // AGGIORNATO: Gestisci solo il colore del bottone, non più l'anteprima
+        // AGGIORNATO: Mantieni lo stesso colore per tutti i bottoni, cambia solo l'icona
         let isFilterBarHidden = hostingController.view.isHidden
         
         if let button = showFiltersButton {
+            // UNIFICATO: Stesso colore di background per tutti i bottoni
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // Stesso colore di switchCameraButton
+            button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+            
             if isFilterBarHidden {
-                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-                button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
                 button.tintColor = .white
                 
                 // Mostra la pillola zoom quando la barra filtri è nascosta
@@ -1749,9 +1757,7 @@ private func configureCircularButton(_ button: UIButton,
                     zoomContainerView?.isHidden = false
                 }
             } else {
-                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
-                button.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.5).cgColor
-                button.tintColor = .systemYellow
+                button.tintColor = .systemYellow // Solo l'icona cambia colore per indicare lo stato attivo
                 
                 // Nasconda la pillola zoom quando la barra filtri è visibile
                 for zoomButton in zoomButtons {
@@ -1835,11 +1841,15 @@ private func configureCircularButton(_ button: UIButton,
         )
         
         let container = UIView(frame: containerFrame)
-        container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.3)
+        container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
         container.layer.cornerRadius = containerHeight / 2
-       
         container.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         container.layer.borderWidth = 1
+        // AGGIUNTO: Stessa ombra degli altri bottoni
+        container.layer.shadowColor = UIColor.black.cgColor
+        container.layer.shadowOffset = CGSize(width: 0, height: 2)
+        container.layer.shadowRadius = 4
+        container.layer.shadowOpacity = 0.25
         view.addSubview(container)
         zoomContainerView = container
         
@@ -1848,6 +1858,7 @@ private func configureCircularButton(_ button: UIButton,
         for (index, zoom) in displayZooms.enumerated() {
             let isSelected = (zoom == availableZoomFactors[currentZoomIndex]) ||
                            (zoom == 1.0 && availableZoomFactors[currentZoomIndex] == 1.5)
+            // RIPRISTINATO: Dimensioni variabili - più grandi per i bottoni selezionati
             let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
             
             // Calcola Y per centrare il bottone nel contenitore
@@ -1856,8 +1867,8 @@ private func configureCircularButton(_ button: UIButton,
             let button = UIButton(type: .system)
             button.frame = CGRect(x: currentX + (maxButtonSize - buttonSize) / 2, y: buttonY, width: buttonSize, height: buttonSize)
             
-            // Stile circolare
-            button.backgroundColor = isSelected ? MOYAColors.uiElements.withAlphaComponent(0.45) : MOYAColors.uiElements.withAlphaComponent(0.25)
+            // Stile circolare - UNIFICATO: Stesso colore di base per tutti i bottoni
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
             button.layer.cornerRadius = buttonSize / 2
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
             button.layer.borderWidth = 1
@@ -1875,8 +1886,9 @@ private func configureCircularButton(_ button: UIButton,
             }
             
             button.setTitle(title, for: .normal)
+            // RIPRISTINATO: Dimensioni font variabili - più grandi per i bottoni selezionati
             button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
-            button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 16 : 15, weight: .semibold)
+            button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
             button.titleLabel?.textAlignment = .center
             
             // Aggiungi ombra per migliorare la visibilità
@@ -1972,6 +1984,7 @@ private func configureCircularButton(_ button: UIButton,
             
             let zoom = displayZooms[index]
             let isSelected = (zoom == currentZoom) || (zoom == 1.0 && currentZoom == 1.5)
+            // RIPRISTINATO: Dimensioni variabili - più grandi per i bottoni selezionati
             let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
             
             // CORRETTO: Prima rimuovi TUTTI i pallini da TUTTI i bottoni
@@ -1991,11 +2004,12 @@ private func configureCircularButton(_ button: UIButton,
             
             button.frame = CGRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
             
-            // Aggiorna stile
-            button.backgroundColor = isSelected ? MOYAColors.uiElements.withAlphaComponent(0.45) : MOYAColors.uiElements.withAlphaComponent(0.25)
+            // Aggiorna stile - UNIFICATO: Stesso colore di base per tutti i bottoni
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
             button.layer.cornerRadius = buttonSize / 2
             button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
-            button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 16 : 15, weight: .semibold)
+            // RIPRISTINATO: Dimensioni font variabili - più grandi per i bottoni selezionati
+            button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
             
             // Aggiorna il titolo per il bottone 1x/35mm E aggiungi pallini solo a questo bottone
             if zoom == 1.0 && availableZoomFactors.contains(1.5) {
@@ -2076,25 +2090,23 @@ private func configureCircularButton(_ button: UIButton,
         guard let button = flashButton else { return }
         var iconName: String
         var tintColor: UIColor
-        var backgroundColor: UIColor
+        
+        // UNIFICATO: Stesso colore di background per tutti i bottoni
+        let backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
 
         switch currentFlashMode {
         case .off:
             iconName = "bolt.slash.fill"
             tintColor = .white
-            backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         case .auto:
             iconName = "bolt.badge.a.fill"
             tintColor = .systemYellow
-            backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
         case .on:
             iconName = "bolt.fill"
             tintColor = .systemYellow
-            backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45)
         @unknown default:
             iconName = "bolt.fill"
             tintColor = .white
-            backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         }
 
         let flashIcon = UIImage(systemName: iconName)

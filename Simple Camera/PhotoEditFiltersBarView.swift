@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PhotoEditFiltersBarView: View {
     @Binding var selectedIndex: Int
@@ -226,7 +227,7 @@ struct FilterThumbnailView: View {
                 if filterName == "Normale" {
                     // Cerchio con freccia indietro per il filtro "Normale" 
                     Circle()
-                        .fill(Color.white.opacity(0.15))
+                        .fill(Color(MOYAColors.uiElements).opacity(0.25))
                         .frame(width: 64, height: 64)
                         .overlay(
                             Circle()
@@ -254,7 +255,7 @@ struct FilterThumbnailView: View {
                 } else if filterName == "Indietro" {
                     // Cerchio con freccia sinistra per il bottone "Indietro"
                     Circle()
-                        .fill(Color.white.opacity(0.15))
+                        .fill(Color(MOYAColors.uiElements).opacity(0.25))
                         .frame(width: 64, height: 64)
                         .overlay(
                             Circle()

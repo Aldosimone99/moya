@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct FilterIntensityBarView: View {
     @Binding var intensity: CGFloat
@@ -45,7 +46,7 @@ struct FilterIntensityBarView: View {
                                 .padding(8)
                                 .background(
                                     Circle()
-                                        .fill(Color.white.opacity(0.15))
+                                        .fill(Color(MOYAColors.uiElements).opacity(0.25))
                                 )
                         }
                         Spacer()
