@@ -26,29 +26,30 @@ struct FilterIntensityBarView: View {
             
             // Controllo intensità - stesso layout della barra filtri
             VStack(spacing: 4) {
-                HStack {
-                    Button(action: onBack) {
-                        Image(systemName: "chevron.left")
+                ZStack {
+                    // Scritta perfettamente centrata
+                    HStack {
+                        Spacer()
+                        Text("Intensità")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.white)
-                            .padding(8)
-                            .background(
-                                Circle()
-                                    .fill(Color.white.opacity(0.15))
-                            )
+                        Spacer()
                     }
                     
-                    Spacer()
-                    
-                    Text("Intensità")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.white)
-                    
-                    Spacer()
-                    
-                    Text("\(Int(localIntensity * 100))%")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.yellow)
+                    // Bottone back allineato a sinistra
+                    HStack {
+                        Button(action: onBack) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.white)
+                                .padding(8)
+                                .background(
+                                    Circle()
+                                        .fill(Color.white.opacity(0.15))
+                                )
+                        }
+                        Spacer()
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
@@ -86,6 +87,16 @@ struct FilterIntensityBarView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
+                
+                // Percentuale centrata sotto la barra
+                HStack {
+                    Spacer()
+                    Text("\(Int(localIntensity * 100))%")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.yellow)
+                    Spacer()
+                }
+                .padding(.top, 4)
                 
                 // Etichette min/max
                 HStack {
