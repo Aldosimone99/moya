@@ -7,12 +7,16 @@ struct FilterIntensityBarView: View {
     let onBack: () -> Void
     let onDragChanged: ((Bool) -> Void)?
     
+    @State private var localIntensity: CGFloat = 0.0
+    @State private var isDragging: Bool = false
+    
     init(intensity: Binding<CGFloat>, filterName: String, onIntensityChanged: @escaping (CGFloat) -> Void, onBack: @escaping () -> Void, onDragChanged: ((Bool) -> Void)? = nil) {
         self._intensity = intensity
         self.filterName = filterName
         self.onIntensityChanged = onIntensityChanged
         self.onBack = onBack
         self.onDragChanged = onDragChanged
+        self._localIntensity = State(initialValue: intensity.wrappedValue)
     }
     
     var body: some View {
@@ -42,20 +46,43 @@ struct FilterIntensityBarView: View {
                     
                     Spacer()
                     
-                    Text("\(Int(intensity * 100))%")
+                    Text("\(Int(localIntensity * 100))%")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.yellow)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
                 
-                // Slider
-                Slider(value: $intensity, in: 0.0...1.0, step: 0.01, onEditingChanged: { editing in
-                    onDragChanged?(editing)
-                })
+                // Slider senza applicazione filtro durante il movimento
+                Slider(
+                    value: $localIntensity,
+                    in: 0.0...1.0,
+                    step: 0.01,
+                    onEditingChanged: { editing in
+                        isDragging = editing
+                        onDragChanged?(editing)
+                        
+                        if !editing {
+                            // Solo quando finisce il drag - applica il filtro
+                            intensity = localIntensity
+                            onIntensityChanged(localIntensity)
+                        }
+                    }
+                )
                 .accentColor(.yellow)
+                .onChange(of: localIntensity) { newValue in
+                    // Aggiorna solo la percentuale visivamente, NO filtro
+                    if !isDragging {
+                        intensity = newValue
+                    }
+                }
+                .onAppear {
+                    localIntensity = intensity
+                }
                 .onChange(of: intensity) { newValue in
-                    onIntensityChanged(newValue)
+                    if !isDragging {
+                        localIntensity = newValue
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)

@@ -182,18 +182,18 @@ struct PhotoEditFiltersBarView: View {
                                         }
                                     }
                                 } else if let filterIndex = item.filterIndex {
-                                    // Seleziona il filtro con trigger esplicito
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                                        selectedIndex = filterIndex
-                                        animationTrigger += 1 // Incrementa il trigger per forzare l'animazione
+                                    // Controlla se il filtro è già selezionato
+                                    if selectedIndex == filterIndex && filterIndex > 0 {
+                                        // Filtro già selezionato - apri schermata intensità
+                                        onDoubleTap?()
+                                    } else {
+                                        // Seleziona il nuovo filtro
+                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                                            selectedIndex = filterIndex
+                                            animationTrigger += 1 // Incrementa il trigger per forzare l'animazione
+                                        }
+                                        onFilterSelected(filterIndex)
                                     }
-                                    onFilterSelected(filterIndex)
-                                }
-                            }
-                            .onTapGesture(count: 2) {
-                                // Doppio tap: mostra schermata intensità solo per i filtri (non cartelle)
-                                if !item.isFolder, let filterIndex = item.filterIndex, filterIndex > 0 {
-                                    onDoubleTap?()
                                 }
                             }
                         }
