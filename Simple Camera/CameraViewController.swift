@@ -154,7 +154,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // NUOVO: Proprietà per il controllo flash
     var flashButton: UIButton?
-    var currentFlashMode: AVCaptureDevice.FlashMode = .auto
+    var currentFlashMode: AVCaptureDevice.FlashMode = .off
 
     // NUOVO: Overlay per mostrare la foto scattata
     var photoPreviewOverlay: UIView?
@@ -1771,11 +1771,15 @@ private func configureCircularButton(_ button: UIButton,
                 button.tintColor = .white
                 
                 // Mostra la pillola zoom quando la barra filtri è nascosta (per entrambe le camere)
+                // Ricrea la pillola per assicurarsi che sia configurata correttamente per la camera attuale
                 if availableZoomFactors.count > 1 {
-                    for zoomButton in zoomButtons {
-                        zoomButton.isHidden = false
+                    let currentY = self.zoomContainerView?.frame.origin.y ?? (self.view.bounds.height - 200)
+                    self.createMainZoomButton(y: currentY + 10, height: 50)
+                    
+                    self.zoomContainerView?.isHidden = false
+                    for button in self.zoomButtons {
+                        button.isHidden = false
                     }
-                    zoomContainerView?.isHidden = false
                 }
             } else {
                 button.tintColor = .systemYellow // Solo l'icona cambia colore per indicare lo stato attivo
