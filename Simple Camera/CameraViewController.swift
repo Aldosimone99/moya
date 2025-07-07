@@ -722,13 +722,11 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             button.tintColor = .white
         }
         
-        // Mostra la pillola zoom quando la barra filtri è nascosta
-        if !isFrontCamera && availableZoomFactors.count > 1 {
-            for zoomButton in zoomButtons {
-                zoomButton.isHidden = false
-            }
-            zoomContainerView?.isHidden = false
+        // CORRETTO: Mostra sempre la pillola zoom quando la barra filtri è nascosta, sia in frontale che in posteriore
+        for zoomButton in zoomButtons {
+            zoomButton.isHidden = false
         }
+        zoomContainerView?.isHidden = false
     }
 
     @objc func dismissCamera() {
