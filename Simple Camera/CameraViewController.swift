@@ -1697,19 +1697,17 @@ private func configureCircularButton(_ button: UIButton,
             
             // NUOVO: Nascondi/mostra la pillola zoom in base alla camera
             DispatchQueue.main.async {
-                if self.isFrontCamera {
-                    // Nascondi la pillola zoom per la camera frontale
-                    self.zoomContainerView?.isHidden = true
+                // Salva la posizione Y attuale del contenitore se esiste
+                let currentY = self.zoomContainerView?.frame.origin.y ?? (self.view.bounds.height - 200)
+                
+                // Ricrea la pillola zoom per la nuova camera mantenendo la stessa posizione Y
+                self.createMainZoomButton(y: currentY + 10, height: 50) // +10 per compensare il containerPadding
+                
+                // Mostra la pillola zoom per entrambe le camere (solo se ci sono più zoom disponibili)
+                if self.availableZoomFactors.count > 1 {
+                    self.zoomContainerView?.isHidden = false
                     for button in self.zoomButtons {
-                        button.isHidden = true
-                    }
-                } else {
-                    // Mostra la pillola zoom per la camera posteriore (solo se ci sono più zoom disponibili)
-                    if self.availableZoomFactors.count > 1 {
-                        self.zoomContainerView?.isHidden = false
-                        for button in self.zoomButtons {
-                            button.isHidden = false
-                        }
+                        button.isHidden = false
                     }
                 }
             }
@@ -1772,8 +1770,8 @@ private func configureCircularButton(_ button: UIButton,
             if isFilterBarHidden {
                 button.tintColor = .white
                 
-                // Mostra la pillola zoom quando la barra filtri è nascosta
-                if !isFrontCamera && availableZoomFactors.count > 1 {
+                // Mostra la pillola zoom quando la barra filtri è nascosta (per entrambe le camere)
+                if availableZoomFactors.count > 1 {
                     for zoomButton in zoomButtons {
                         zoomButton.isHidden = false
                     }
@@ -1822,7 +1820,8 @@ private func configureCircularButton(_ button: UIButton,
                 if cameraTypes.contains(.builtInTelephotoCamera) { availableZooms.append(5.0) }
             }
         } else {
-            availableZooms = [1.0]
+            // Mostra la pillola anche per la camera frontale, solo con 1.0x e 1.5x
+            availableZooms = [1.0, 1.5]
         }
 
         // Se non ci sono almeno due livelli di zoom, non creare l'interfaccia
@@ -1840,8 +1839,10 @@ private func configureCircularButton(_ button: UIButton,
             currentZoomIndex = 0
         }
 
-        // Crea i bottoni solo per i zoom principali (escludendo 1.5x dal display principale)
-        let displayZooms = availableZooms.filter { $0 != 1.5 }
+        // Crea i bottoni solo per i zoom principali
+        // Per la camera frontale, mostra tutti i bottoni separatamente
+        // Per la camera posteriore, escludi 1.5x dal display principale (sarà nel toggle)
+        let displayZooms = isFrontCamera ? availableZooms : availableZooms.filter { $0 != 1.5 }
         
         // --- Crea il contenitore pill con spaziatura uniforme ---
         let containerPadding: CGFloat = 10
@@ -1896,9 +1897,10 @@ private func configureCircularButton(_ button: UIButton,
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
             button.layer.borderWidth = 1
             
-            // Gestione del titolo - se è 1x e abbiamo anche 1.5x, mostra il valore corrente
+            // Gestione del titolo
             var title: String
-            if zoom == 1.0 && availableZoomFactors.contains(1.5) {
+            if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
+                // Solo per la camera posteriore: usa il toggle 1x/35mm
                 if availableZoomFactors[currentZoomIndex] == 1.5 {
                     title = "35mm"
                 } else {
@@ -1920,14 +1922,14 @@ private func configureCircularButton(_ button: UIButton,
             button.layer.shadowRadius = 4
             button.layer.shadowOpacity = 0.25
             
-            // NUOVO: Aggiungi due pallini al bottone 1x se supporta il toggle 35mm
-            if zoom == 1.0 && availableZoomFactors.contains(1.5) {
+            // NUOVO: Aggiungi due pallini al bottone 1x solo per la camera posteriore
+            if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
                 addToggleDotsToButton(button: button, buttonSize: buttonSize)
             }
             
             // CORRETTO: Non usare più il tag, il bottone sarà identificato dalla sua posizione nell'array
-            // Gestione speciale per il bottone 1x - toggle tra 1x e 35mm
-            if zoom == 1.0 && availableZoomFactors.contains(1.5) {
+            // Gestione speciale per il bottone 1x della camera posteriore - toggle tra 1x e 35mm
+            if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
                 button.addTarget(self, action: #selector(handleToggleOneXTo35mm(_:)), for: .touchUpInside)
             } else {
                 button.addTarget(self, action: #selector(handleZoomButtonTap(_:)), for: .touchUpInside)
@@ -1992,7 +1994,9 @@ private func configureCircularButton(_ button: UIButton,
 
     // Nuovo metodo per aggiornare l'aspetto visivo di tutti i bottoni zoom
     private func updateAllZoomButtonsAppearance() {
-        let displayZooms = availableZoomFactors.filter { $0 != 1.5 }
+        // Per la camera frontale, mostra tutti i bottoni separatamente
+        // Per la camera posteriore, escludi 1.5x dal display principale (sarà nel toggle)
+        let displayZooms = isFrontCamera ? availableZoomFactors : availableZoomFactors.filter { $0 != 1.5 }
         let currentZoom = availableZoomFactors[currentZoomIndex]
         
         // CORRETTO: Usa le stesse dimensioni del metodo createMainZoomButton
@@ -2006,7 +2010,7 @@ private func configureCircularButton(_ button: UIButton,
             guard index < displayZooms.count else { continue }
             
             let zoom = displayZooms[index]
-            let isSelected = (zoom == currentZoom) || (zoom == 1.0 && currentZoom == 1.5)
+            let isSelected = (zoom == currentZoom) || (zoom == 1.0 && currentZoom == 1.5 && !isFrontCamera)
             // RIPRISTINATO: Dimensioni variabili - più grandi per i bottoni selezionati
             let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
             
@@ -2034,13 +2038,16 @@ private func configureCircularButton(_ button: UIButton,
             // RIPRISTINATO: Dimensioni font variabili - più grandi per i bottoni selezionati
             button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
             
-            // Aggiorna il titolo per il bottone 1x/35mm E aggiungi pallini solo a questo bottone
-            if zoom == 1.0 && availableZoomFactors.contains(1.5) {
+            // Aggiorna il titolo e aggiungi pallini solo per la camera posteriore
+            if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
                 let title = currentZoom == 1.5 ? "35mm" : "1×"
                 button.setTitle(title, for: .normal)
                 
-                // CORRETTO: Aggiungi pallini SOLO al bottone 1x
+                // CORRETTO: Aggiungi pallini SOLO al bottone 1x della camera posteriore
                 addToggleDotsToButton(button: button, buttonSize: buttonSize)
+            } else {
+                // Per la camera frontale o altri bottoni, usa il titolo normale
+                button.setTitle("\(zoom.clean)×", for: .normal)
             }
             
             print("📸 DEBUG: Aggiornato bottone \(zoom)x - selezionato: \(isSelected), frame: \(button.frame)")
@@ -2220,7 +2227,7 @@ private func configureCircularButton(_ button: UIButton,
             }
             
             // CORRETTO: Ripristina anche la visibilità della pillola zoom se necessaria
-            if !self.isFrontCamera && self.availableZoomFactors.count > 1 {
+            if self.availableZoomFactors.count > 1 {
                 // Mostra la pillola zoom solo se la barra filtri è nascosta
                 let isFilterBarVisible = !(self.cameraFiltersBarHostingController?.view.isHidden ?? true)
                 if !isFilterBarVisible {
@@ -2251,7 +2258,9 @@ private func configureCircularButton(_ button: UIButton,
 
     @objc private func handleZoomButtonTap(_ sender: UIButton) {
         // CORRETTO: Usa l'indice del bottone nell'array dei display zooms, non il tag
-        let displayZooms = availableZoomFactors.filter { $0 != 1.5 }
+        // Per la camera frontale, mostra tutti i bottoni separatamente
+        // Per la camera posteriore, escludi 1.5x dal display principale (sarà nel toggle)
+        let displayZooms = isFrontCamera ? availableZoomFactors : availableZoomFactors.filter { $0 != 1.5 }
         let buttonIndex = zoomButtons.firstIndex(of: sender) ?? 0
         
         guard buttonIndex < displayZooms.count else { return }
@@ -2328,16 +2337,23 @@ private func configureCircularButton(_ button: UIButton,
                     self.applyZoomFactor(0.5)
                 }
             case 1.0, 1.5:
-                // Assicurati di usare la camera wide principale
-                if let wideCamera = self.availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
-                    print("📸 DEBUG: Passando a camera wide per \(targetZoom)x")
-                    self.reconfigureSession(to: wideCamera)
+                // Per la camera frontale, usa solo lo zoom digitale
+                if self.isFrontCamera {
+                    print("📸 DEBUG: Camera frontale, usando zoom digitale \(targetZoom)x")
                     self.applyZoomFactor(targetZoom)
-                    print("✅ Passato a camera wide per \(targetZoom)x")
+                    print("✅ Usato zoom digitale \(targetZoom)x su camera frontale")
                 } else {
-                    print("📸 DEBUG: Camera wide non trovata, usando zoom digitale")
-                    self.applyZoomFactor(targetZoom)
-                    print("✅ Usato zoom digitale \(targetZoom)x")
+                    // Per la camera posteriore, assicurati di usare la camera wide principale
+                    if let wideCamera = self.availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
+                        print("📸 DEBUG: Passando a camera wide per \(targetZoom)x")
+                        self.reconfigureSession(to: wideCamera)
+                        self.applyZoomFactor(targetZoom)
+                        print("✅ Passato a camera wide per \(targetZoom)x")
+                    } else {
+                        print("📸 DEBUG: Camera wide non trovata, usando zoom digitale")
+                        self.applyZoomFactor(targetZoom)
+                        print("✅ Usato zoom digitale \(targetZoom)x")
+                    }
                 }
             case 5.0:
                 if let telephotoCamera = self.availableCameras.first(where: { $0.deviceType == .builtInTelephotoCamera }) {
