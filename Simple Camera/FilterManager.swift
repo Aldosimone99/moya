@@ -17,6 +17,7 @@ class FilterManager {
         "CineStill800T",
         "Ilford HP5",
         "Fuji Velvia",
+        "Warm Breeze",
         // Filtri expired da 1 a 17
         "Expired 1",
         "Expired 2",
@@ -132,6 +133,10 @@ class FilterManager {
                     result = autoreleasepool {
                         FujiVelviaFilter.shared.applyFujiVelvia(to: image)
                     }
+                case "Warm Breeze":
+                    result = autoreleasepool {
+                        WarmBreezeFilter.shared.apply(to: image)
+                    }
                 case "Cinematic 1":
                     result = autoreleasepool { Cinematic1Filter.shared.apply(to: image) }
                 case "Cinematic 2":
@@ -235,6 +240,8 @@ class FilterManager {
             return "Analog Mono HP5"
         case "Fuji Velvia":
             return "Analog Velvia 100"
+        case "Warm Breeze":
+            return "Warm Breeze"
         default:
             return filter
         }
@@ -260,6 +267,8 @@ class FilterManager {
             return "HP5"
         case "Fuji Velvia":
             return "Velvia"
+        case "Warm Breeze":
+            return "Warm Breeze"
         case let name where name.hasPrefix("Expired"):
             return name
         case let name where name.hasPrefix("Cinematic"):
