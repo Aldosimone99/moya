@@ -1215,16 +1215,33 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             print("❌ Errore catturando la foto: \(error)")
             return
         }
-        
+
         guard let photoData = photo.fileDataRepresentation(),
               let uiImage = UIImage(data: photoData) else {
             print("❌ Impossibile convertire i dati della foto")
             return
         }
-        
+
         var finalImage = uiImage
-        
-        // CORRETTO: Applica il filtro solo se l'indice è > 0 (non rimozione)
+
+        // Se la camera è frontale, applica flip orizzontale e ruota di 180° antiorario
+        if isFrontCamera {
+            if let cgImage = finalImage.cgImage {
+                let ciImage = CIImage(cgImage: cgImage)
+                // Flip orizzontale
+                let flipped = ciImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -ciImage.extent.width, y: 0))
+                // Rotazione di 180° antiorario (pi radianti)
+                let rotated = flipped.transformed(by: CGAffineTransform(rotationAngle: .pi))
+                if let rotatedCG = CIContext().createCGImage(rotated, from: rotated.extent) {
+                    finalImage = UIImage(cgImage: rotatedCG, scale: finalImage.scale, orientation: uiImage.imageOrientation)
+                }
+            }
+        }
+
+        // Se la camera è frontale, NON applicare nessun flip o rotazione: lascia l'immagine così com'è
+        // (La preview è già specchiata live, la foto deve essere salvata come acquisita)
+
+        // Applica il filtro solo se l'indice è > 0 (non rimozione)
         if isApplyingLUT && cameraSelectedFilterIndex > 0 {
             let actualFilterIndex = cameraSelectedFilterIndex - 1
             guard let filterName = cameraFilters[safe: actualFilterIndex] else {
@@ -1235,10 +1252,10 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 }
                 return
             }
-            
+
             print("🎞️ Applicando filtro \(filterName) alla foto catturata")
-            
-            guard let ciImage = CIImage(image: uiImage) else {
+
+            guard let ciImage = CIImage(image: finalImage) else {
                 print("❌ Impossibile convertire UIImage a CIImage")
                 capturedPhotoImage = finalImage
                 DispatchQueue.main.async {
@@ -1246,18 +1263,18 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 }
                 return
             }
-            
+
             let filteredCIImage = applyFilter(named: filterName, to: ciImage)
-            
+
             if let cgImage = ciContext.createCGImage(filteredCIImage, from: filteredCIImage.extent) {
-                finalImage = UIImage(cgImage: cgImage, scale: uiImage.scale, orientation: uiImage.imageOrientation)
+                finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
                 print("✅ Filtro \(filterName) applicato con successo alla foto")
             } else {
                 print("❌ Impossibile convertire CIImage filtrato a CGImage")
-                finalImage = uiImage
+                // Nessuna modifica a finalImage, semplicemente lascia l'immagine così com'è
             }
         }
-        
+
         capturedPhotoImage = finalImage
         DispatchQueue.main.async {
             self.showPhotoPreviewOverlay()
