@@ -1065,11 +1065,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 self.previewLayer?.isHidden = self.isApplyingLUT
             }
             
+            // Se la camera è frontale, applica SEMPRE il flip orizzontale per la preview (sia con che senza filtro)
             if isFrontCamera {
-                processedImage = processedImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1))
+                processedImage = processedImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -processedImage.extent.width, y: 0))
             }
-            
-            // CORRETTO: Applica filtro solo se l'indice è > 0 (non rimozione)
+
+            // Applica filtro solo se l'indice è > 0 (non rimozione)
             if isApplyingLUT && cameraSelectedFilterIndex > 0 {
                 let actualFilterIndex = cameraSelectedFilterIndex - 1
                 guard let filterName = cameraFilters[safe: actualFilterIndex] else {
@@ -1092,9 +1093,11 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
     private func applyFilter(named filterName: String, to ciImage: CIImage) -> CIImage {
         return autoreleasepool { () -> CIImage in
+            let inputImage = ciImage
+
             // CORRETTO: Converte CIImage a UIImage con maggiore robustezza
             let context = CIContext()
-            guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else {
+            guard let cgImage = context.createCGImage(inputImage, from: inputImage.extent) else {
                 print("❌ Impossibile creare CGImage da CIImage per filtro \(filterName)")
                 return ciImage
             }
@@ -1188,18 +1191,21 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             }
             
             print("✅ Filtro \(filterName) applicato con successo")
-            
+
+            var outputImage: CIImage?
             // CORRETTO: Prova prima ciImage, poi cgImage come fallback
             if let resultCIImage = filtered.ciImage {
                 // Blend manuale: output = original * (1 - intensity) + filtered * intensity
-                return createBlendedImage(original: ciImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
+                outputImage = createBlendedImage(original: inputImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
             } else if let resultCGImage = filtered.cgImage {
                 let resultCIImage = CIImage(cgImage: resultCGImage)
-                return createBlendedImage(original: ciImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
+                outputImage = createBlendedImage(original: inputImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
             } else {
                 print("⚠️ Filtro \(filterName) ha prodotto UIImage senza ciImage né cgImage")
-                return ciImage
+                return inputImage
             }
+
+            return outputImage ?? inputImage
         }
     }
 
