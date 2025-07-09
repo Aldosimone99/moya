@@ -39,9 +39,9 @@ struct PhotoEditFiltersBarView: View {
             // Filtri normali fino a Fuji Velvia + cartelle
             var items: [BarItem] = []
             
-            // Aggiungi i filtri normali fino a Golden Drift (index 11)
+            // Aggiungi i filtri normali fino a Cali Haze (index 12)
             for (index, filter) in filters.enumerated() {
-                if index <= 11 { // Da "Normale" a "Golden Drift"
+                if index <= 12 { // Da "Normale" a "Cali Haze"
                     items.append(BarItem(
                         id: filter,
                         displayName: filter,
