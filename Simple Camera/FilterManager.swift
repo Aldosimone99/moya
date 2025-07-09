@@ -4,7 +4,12 @@ import UIKit
 class FilterManager {
     static let shared = FilterManager()
     
-    private init() {}
+    private init() {
+        print("🔍 DEBUG FilterManager: Initializing with \(filters.count) filters")
+        print("📋 Filtri disponibili: \(filters)")
+        print("✅ Cinetal è presente: \(filters.contains("Cinetal"))")
+        print("✅ Analog Blue è presente: \(filters.contains("Analog Blue"))")
+    }
     
     // MARK: - Filter Data
     
@@ -18,6 +23,8 @@ class FilterManager {
         "Ilford HP5",
         "Fuji Velvia",
         "Warm Breeze",
+        "Cinetal",
+        "Analog Blue",
         // Filtri expired da 1 a 17
         "Expired 1",
         "Expired 2",
@@ -137,6 +144,14 @@ class FilterManager {
                     result = autoreleasepool {
                         WarmBreezeFilter.shared.apply(to: image)
                     }
+                case "Cinetal":
+                    result = autoreleasepool {
+                        CinetalFilter.shared.apply(to: image)
+                    }
+                case "Analog Blue":
+                    result = autoreleasepool {
+                        AnalogBlueFilter.shared.apply(to: image)
+                    }
                 case "Cinematic 1":
                     result = autoreleasepool { Cinematic1Filter.shared.apply(to: image) }
                 case "Cinematic 2":
@@ -242,6 +257,10 @@ class FilterManager {
             return "Analog Velvia 100"
         case "Warm Breeze":
             return "Warm Breeze"
+        case "Cinetal":
+            return "Cinetal"
+        case "Analog Blue":
+            return "Analog Blue"
         default:
             return filter
         }
@@ -269,6 +288,10 @@ class FilterManager {
             return "Velvia"
         case "Warm Breeze":
             return "Warm Breeze"
+        case "Cinetal":
+            return "Cinetal"
+        case "Analog Blue":
+            return "Analog Blue"
         case let name where name.hasPrefix("Expired"):
             return name
         case let name where name.hasPrefix("Cinematic"):
