@@ -20,6 +20,7 @@ struct PhotoEditFiltersBarView: View {
         case normal      // Mostra filtri normali + cartelle
         case cinematic   // Mostra solo filtri cinematici
         case expired     // Mostra solo filtri expired
+        case analogSunlight // Mostra solo filtri analog sunlight
     }
     
     // Struttura per rappresentare gli elementi della barra (filtri + cartelle)
@@ -34,14 +35,16 @@ struct PhotoEditFiltersBarView: View {
     
     // Ottiene gli elementi da mostrare nella barra in base al view mode
     private func getBarItems() -> [BarItem] {
+        print("🔍 DEBUG: getBarItems() chiamato con currentView: \(currentView)")
+        
         switch currentView {
         case .normal:
             // Filtri normali fino a Fuji Velvia + cartelle
             var items: [BarItem] = []
             
-            // Aggiungi i filtri normali fino a Neon Palm (index 13)
+            // Aggiungi i filtri normali fino a Fuji Velvia (index 7)
             for (index, filter) in filters.enumerated() {
-                if index <= 13 { // Da "Normale" a "Neon Palm"
+                if index <= 7 { // Da "Normale" a "Fuji Velvia"
                     items.append(BarItem(
                         id: filter,
                         displayName: filter,
@@ -54,6 +57,16 @@ struct PhotoEditFiltersBarView: View {
             }
             
             // Aggiungi le cartelle
+            print("🔍 DEBUG: Aggiungendo cartella analogSunlight")
+            items.append(BarItem(
+                id: "analogSunlightFolder",
+                displayName: "Analog Sunlight",
+                thumbnailName: "analogsunlight", // Usa l'asset analogsunlight come icona
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .analogSunlight
+            ))
+            
             items.append(BarItem(
                 id: "cinematicFolder",
                 displayName: "Cinematic",
@@ -135,6 +148,58 @@ struct PhotoEditFiltersBarView: View {
             })
             
             return items
+            
+        case .analogSunlight:
+            // Bottone "Indietro" + filtri analog sunlight
+            print("🔍 DEBUG: Creando vista analogSunlight")
+            var items: [BarItem] = []
+            
+            // Aggiungi bottone per tornare indietro
+            items.append(BarItem(
+                id: "backButton",
+                displayName: "Indietro",
+                thumbnailName: "arrow.left.circle.fill", // Usa un'icona di sistema
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .normal
+            ))
+            
+            // Aggiungi i filtri analog sunlight (da "Warm Breeze" a "Muted Teal")
+            let analogSunlightFilters = ["Warm Breeze", "Cinetal", "Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"]
+            items.append(contentsOf: filters.enumerated().compactMap { index, filter in
+                if analogSunlightFilters.contains(filter) {
+                    return BarItem(
+                        id: filter,
+                        displayName: filter,
+                        thumbnailName: filterThumbnailNames[index],
+                        filterIndex: index,
+                        isFolder: false,
+                        folderType: nil
+                    )
+                }
+                return nil
+            })
+            
+            return items
+        }
+    }
+    
+    // Funzione per verificare se il filtro selezionato appartiene a una cartella specifica
+    private func isFilterInFolder(_ folderType: ViewMode?) -> Bool {
+        guard let folderType = folderType, selectedIndex < filters.count else { return false }
+        
+        let selectedFilter = filters[selectedIndex]
+        
+        switch folderType {
+        case .cinematic:
+            return selectedFilter.hasPrefix("Cinematic")
+        case .expired:
+            return selectedFilter.hasPrefix("Expired")
+        case .analogSunlight:
+            let analogSunlightFilters = ["Warm Breeze", "Cinetal", "Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"]
+            return analogSunlightFilters.contains(selectedFilter)
+        case .normal:
+            return false
         }
     }
 
@@ -163,7 +228,7 @@ struct PhotoEditFiltersBarView: View {
                             FilterThumbnailView(
                                 filterName: item.displayName,
                                 thumbnailName: item.thumbnailName,
-                                isSelected: item.isFolder ? false : (selectedIndex == item.filterIndex),
+                                isSelected: item.isFolder ? isFilterInFolder(item.folderType) : (selectedIndex == item.filterIndex),
                                 isFolder: item.isFolder,
                                 selectedIndex: selectedIndex,
                                 animationTrigger: animationTrigger
@@ -328,7 +393,7 @@ struct FilterThumbnailView: View {
     }
     
     private func updateYellowDot() {
-        let shouldShow = isSelected && !isFolder && filterName != "Normale" && filterName != "Indietro"
+        let shouldShow = isSelected && filterName != "Normale" && filterName != "Indietro"
         
         // Animazione più veloce e immediata
         withAnimation(.spring(response: 0.2, dampingFraction: 0.8, blendDuration: 0)) {

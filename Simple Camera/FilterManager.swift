@@ -12,6 +12,7 @@ class FilterManager {
         print("✅ Golden Drift è presente: \(filters.contains("Golden Drift"))")
         print("✅ Cali Haze è presente: \(filters.contains("Cali Haze"))")
         print("✅ Neon Palm è presente: \(filters.contains("Neon Palm"))")
+        print("✅ Muted Teal è presente: \(filters.contains("Muted Teal"))")
     }
     
     // MARK: - Filter Data
@@ -31,6 +32,7 @@ class FilterManager {
         "Golden Drift",
         "Cali Haze",
         "Neon Palm",
+        "Muted Teal",
         // Filtri expired da 1 a 17
         "Expired 1",
         "Expired 2",
@@ -170,6 +172,10 @@ class FilterManager {
                     result = autoreleasepool {
                         NeonPalmFilter.shared.apply(to: image)
                     }
+                case "Muted Teal":
+                    result = autoreleasepool {
+                        MutedTealFilter.shared.apply(to: image)
+                    }
                 case "Cinematic 1":
                     result = autoreleasepool { Cinematic1Filter.shared.apply(to: image) }
                 case "Cinematic 2":
@@ -285,6 +291,8 @@ class FilterManager {
             return "Cali Haze"
         case "Neon Palm":
             return "Neon Palm"
+        case "Muted Teal":
+            return "Muted Teal"
         default:
             return filter
         }
@@ -322,6 +330,8 @@ class FilterManager {
             return "Cali Haze"
         case "Neon Palm":
             return "Neon Palm"
+        case "Muted Teal":
+            return "Muted Teal"
         case let name where name.hasPrefix("Expired"):
             return name
         case let name where name.hasPrefix("Cinematic"):
