@@ -293,10 +293,23 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
         
-        // Vincoli per posizionare l'etichetta in alto a sinistra
+        // Pulsante ingranaggio per le impostazioni
+        let settingsButton = UIButton(type: .system)
+        settingsButton.setImage(UIImage(systemName: "gearshape.fill"), for: .normal)
+        settingsButton.tintColor = MOYAColors.uiElements
+        settingsButton.translatesAutoresizingMaskIntoConstraints = false
+        settingsButton.addTarget(self, action: #selector(settingsButtonTapped), for: .touchUpInside)
+        view.addSubview(settingsButton)
+        
+        // Vincoli per posizionare l'etichetta in alto a sinistra e il pulsante impostazioni in alto a destra
         NSLayoutConstraint.activate([
             titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
-            titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20)
+            titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            
+            settingsButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            settingsButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            settingsButton.widthAnchor.constraint(equalToConstant: 32),
+            settingsButton.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
     
@@ -552,6 +565,12 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         cameraVC.delegate = self
         cameraVC.modalPresentationStyle = .fullScreen
         present(cameraVC, animated: true)
+    }
+    
+    @objc private func settingsButtonTapped() {
+        let settingsVC = SettingsViewController()
+        settingsVC.modalPresentationStyle = .fullScreen
+        present(settingsVC, animated: true)
     }
     
     // Metodo per aprire la galleria

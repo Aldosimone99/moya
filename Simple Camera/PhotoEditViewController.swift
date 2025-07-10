@@ -97,6 +97,9 @@ class PhotoEditViewController: UIViewController {
     // Constraint di bottom dell'imageView
     private var imageViewBottomConstraint: NSLayoutConstraint!
     
+    // Proprietà per tracciare se l'immagine è stata salvata
+    private var hasBeenSaved = false
+    
     // Undo/Redo system
     private var editHistory: [EditState] = []
     private var currentHistoryIndex: Int = -1
@@ -107,6 +110,9 @@ class PhotoEditViewController: UIViewController {
     
     // Timer per il debouncing del salvataggio checkpoint
     private var checkpointTimer: Timer?
+    
+    // Riferimento per l'alert controller corrente
+    private var currentAlertController: UIViewController?
     
     // Struttura per salvare lo stato delle modifiche
     private struct EditState {
@@ -594,7 +600,89 @@ class PhotoEditViewController: UIViewController {
             }
         }
         
-        dismiss(animated: true)
+        // Controlla se ci sono modifiche prima di uscire
+        if hasUnsavedChanges() {
+            showSaveChangesAlert()
+        } else {
+            dismiss(animated: true)
+        }
+    }
+    
+    // MARK: - Save Changes Alert
+    
+    private func hasUnsavedChanges() -> Bool {
+        // Se l'immagine è stata già salvata, non ci sono modifiche non salvate
+        if hasBeenSaved {
+            return false
+        }
+        
+        // Controlla se ci sono filtri applicati (qualsiasi filtro diverso da "Normale")
+        let hasFilterChanges = selectedFilterIndex > 0
+        
+        // Controlla se ci sono regolazioni degli strumenti (valori diversi da quelli predefiniti)
+        let hasToolAdjustments = brightness != 0.0 || 
+                                  contrast != 1.0 || 
+                                  saturation != 1.0 || 
+                                  exposure != 0.0 || 
+                                  shadows != 0.0 || 
+                                  highlights != 0.0
+        
+        // Controlla se l'intensità del filtro è stata modificata dal valore predefinito
+        let hasIntensityChanges = selectedFilterIndex > 0 && filterIntensity != 1.0
+        
+        // Controlla se ci sono modifiche nella cronologia (più di 1 stato = modifiche apportate)
+        let hasHistoryChanges = editHistory.count > 1
+        
+        let hasChanges = hasFilterChanges || hasToolAdjustments || hasIntensityChanges || hasHistoryChanges
+        
+        print("🔍 Controllo modifiche non salvate:")
+        print("   - Immagine già salvata: \(hasBeenSaved)")
+        print("   - Filtri applicati: \(hasFilterChanges) (indice: \(selectedFilterIndex))")
+        print("   - Regolazioni strumenti: \(hasToolAdjustments)")
+        print("   - Intensità modificata: \(hasIntensityChanges) (intensità: \(filterIntensity))")
+        print("   - Cronologia modifiche: \(hasHistoryChanges) (stati: \(editHistory.count))")
+        print("   - Risultato finale: \(hasChanges)")
+        
+        return hasChanges
+    }
+    
+    private func showSaveChangesAlert() {
+        let alertView = SaveChangesAlertView(
+            onSave: { [weak self] in
+                self?.saveInApp()
+            },
+            onDiscard: { [weak self] in
+                self?.dismissCurrentAlert {
+                    self?.dismiss(animated: true)
+                }
+            },
+            onCancel: { [weak self] in
+                self?.dismissCurrentAlert()
+            }
+        )
+        
+        let hostingController = UIHostingController(rootView: alertView)
+        hostingController.modalPresentationStyle = .overFullScreen
+        hostingController.modalTransitionStyle = .crossDissolve
+        hostingController.view.backgroundColor = UIColor.clear
+        
+        // Salva il riferimento per poterlo dismissare successivamente
+        self.currentAlertController = hostingController
+        
+        present(hostingController, animated: false) // Cambiato a false per usare l'animazione custom
+    }
+    
+    private func dismissCurrentAlert(completion: (() -> Void)? = nil) {
+        guard let alertController = currentAlertController else {
+            completion?()
+            return
+        }
+        
+        // Dismissal immediato senza animazione aggiuntiva
+        alertController.dismiss(animated: false) { [weak self] in
+            self?.currentAlertController = nil
+            completion?()
+        }
     }
     
     private func saveInApp() {
@@ -608,6 +696,9 @@ class PhotoEditViewController: UIViewController {
         }
         
         onImageEdited?(currentImage)
+        
+        // Imposta il flag per indicare che l'immagine è stata salvata
+        hasBeenSaved = true
         
         showToast(message: "Immagine salvata nell'app")
         
@@ -1609,6 +1700,12 @@ extension PhotoEditViewController {
         guard !isApplyingHistoryState else { 
             print("🚫 Salvataggio stato bloccato: applicando stato undo/redo")
             return 
+        }
+        
+        // Reset del flag di salvataggio quando vengono apportate nuove modifiche
+        // (eccetto per lo stato iniziale)
+        if !editHistory.isEmpty {
+            hasBeenSaved = false
         }
         
         // Rimuove tutti gli stati successivi se siamo nel mezzo dello storico
