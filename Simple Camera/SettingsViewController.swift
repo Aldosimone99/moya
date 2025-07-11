@@ -264,10 +264,14 @@ extension SettingsViewController {
     }
 
     private func changeLanguage() {
-        let vc = LanguageSelectionViewController()
-        let navVC = UINavigationController(rootViewController: vc)
-        navVC.modalPresentationStyle = .fullScreen
-        present(navVC, animated: true)
+        // Apri direttamente le impostazioni di iOS per l'app
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            if UIApplication.shared.canOpenURL(url) {
+                UIApplication.shared.open(url)
+            } else {
+                showAlert(title: "Impossibile aprire impostazioni", message: "Non è stato possibile aprire le impostazioni di sistema.")
+            }
+        }
     }
 
     private func setLanguage(_ code: String) {
