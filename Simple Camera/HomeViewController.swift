@@ -1032,63 +1032,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     private func preloadFiltersInBackground() {
         guard !filtersPreloaded else { return }
-        
         print("🚀 Avvio precaricamento filtri...")
-        
-        filtersPreloadingQueue.async { [weak self] in
-            guard let self = self else { return }
-            
-            // Precarica tutti i filtri disponibili
-            let startTime = CFAbsoluteTimeGetCurrent()
-            
-            var preloadedCount = 0
-            let totalFilters = 8
-            
-            // Precarica ogni filtro individualmente
-            if KodakGoldFilter.shared.isCUBEFileAvailable {
-                preloadedCount += 1
-                print("✅ Filtro KodakGold200 precaricato")
-            }
-            
-            if KodakPortra400Filter.shared.isCUBEFileAvailable {
-                preloadedCount += 1
-                print("✅ Filtro KodakPortra400 precaricato")
-            }
-            
-            if KodakPortra800Filter.shared.isCUBEFileAvailable {
-                preloadedCount += 1
-                print("✅ Filtro KodakPortra800 precaricato")
-            }
-            
-            if KodakEktarFilter.shared.isCUBEFileAvailable {
-                preloadedCount += 1
-                print("✅ Filtro KodakEktar precaricato")
-            }
-            
-            if IlfordHP5Filter.shared.isCUBEFileAvailable {
-                preloadedCount += 1
-                print("✅ Filtro Ilford HP5 precaricato")
-            }
-            
-            // RIMOSSA reference a LomoChrome92Filter
-            
-            if FujiVelviaFilter.shared.isCUBEFileAvailable {
-                preloadedCount += 1
-                print("✅ Filtro Fuji Velvia precaricato")
-            }
-            
-            if CineStill800TFilter.shared.isCUBEFileAvailable {
-                preloadedCount += 1
-                print("✅ Filtro CineStill800T precaricato")
-            }
-            
-            let endTime = CFAbsoluteTimeGetCurrent()
-            let timeElapsed = endTime - startTime
-            
-            print("🎯 Precaricamento completato: \(preloadedCount)/\(totalFilters) filtri in \(String(format: "%.2f", timeElapsed))s")
-            
+        FiltersPreloader.shared.preloadAllFilters { [weak self] in
             DispatchQueue.main.async {
-                self.filtersPreloaded = true
+                self?.filtersPreloaded = true
             }
         }
     }
