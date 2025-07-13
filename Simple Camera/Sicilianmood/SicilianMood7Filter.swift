@@ -15,28 +15,34 @@ class SicilianMood7Filter {
     
     private func checkCUBEFileAvailability() {
         guard let device = device else {
+            print("❌ Metal device not available, cannot load CUBE file")
             isCUBEFileAvailable = false
             return
         }
+        print("🔍 Cercando il file CUBE 'sicilianmood7.cube'...")
         let possibleNames = ["sicilianmood7", "SicilianMood7", "SICILIANMOOD7", "sicilian mood 7", "Sicilian Mood 7"]
         var foundPath: String? = nil
         for name in possibleNames {
             if let path = Bundle.main.path(forResource: name, ofType: "cube") {
                 foundPath = path
+                print("✅ File CUBE trovato con nome: \(name)")
                 break
             }
         }
         guard let path = foundPath else {
+            print("❌ sicilianmood7.cube file non trovato in bundle con nessuno dei nomi provati")
             isCUBEFileAvailable = false
             return
         }
         do {
             let cubeString = try String(contentsOfFile: path, encoding: .utf8)
             guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
+                print("❌ Failed to parse sicilianmood7 CUBE file")
                 isCUBEFileAvailable = false
                 return
             }
             guard let filter = CIFilter(name: "CIColorCube") else {
+                print("❌ SicilianMood7: CIColorCube filter not available")
                 isCUBEFileAvailable = false
                 return
             }
@@ -44,8 +50,15 @@ class SicilianMood7Filter {
             filter.setValue(cubeData, forKey: "inputCubeData")
             colorCube = filter
             cubeDimension = dimension
+            if let filter = colorCube {
+                print("📦 colorCube filter name: \(filter.name ?? "nil")")
+                print("   ‣ inputCubeDimension: \(filter.value(forKey: "inputCubeDimension") ?? "nil")")
+                print("   ‣ inputCubeData length: \((filter.value(forKey: "inputCubeData") as? Data)?.count ?? 0)")
+            }
+            print("✅ sicilianmood7.cube file loaded successfully with dimension \(dimension)")
             isCUBEFileAvailable = true
         } catch {
+            print("❌ Error loading sicilianmood7.cube file: \(error)")
             isCUBEFileAvailable = false
         }
     }
@@ -80,13 +93,143 @@ class SicilianMood7Filter {
     }
     
     func apply(to image: UIImage) -> UIImage? {
-        guard let ciImage = CIImage(image: image) else { return nil }
-        if !isCUBEFileAvailable { return image }
-        guard let filter = colorCube else { return image }
-        filter.setValue(ciImage, forKey: kCIInputImageKey)
-        guard let outputCIImage = filter.outputImage else { return image }
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(outputCIImage, from: outputCIImage.extent) else { return image }
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+        guard let ciImage = CIImage(image: image) else {
+            print("❌ Cannot apply SicilianMood7 filter, invalid input image")
+            return nil
+        }
+        if !isCUBEFileAvailable {
+            print("⚠️ CUBE file not available, returning original image")
+            return image
+        }
+        print("🎬 Applying SicilianMood7 filter from CUBE file...")
+        let processImage = ciImage
+        var dimensionsToTry: [Int] = []
+        if let dim = cubeDimension {
+            dimensionsToTry.append(dim)
+        }
+        dimensionsToTry.append(contentsOf: [32, 16, 8].filter { $0 != cubeDimension })
+        for dimension in dimensionsToTry {
+            if let result = applyWithCubeDimension(dimension, to: processImage, originalImage: image) {
+                if let ciResult = CIImage(image: result) {
+                    let withGrain = applyGrainToCIImage(ciResult, amount: 0.18)
+                    return renderFinalImage(from: withGrain, with: image)
+                }
+                return result
+            }
+        }
+        print("❌ All attempts to apply SicilianMood7 filter failed")
+        return nil
+    }
+
+    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
+        guard let noiseFilter = CIFilter(name: "CIRandomGenerator"),
+              let noiseImage = noiseFilter.outputImage else {
+            return image
+        }
+        let noiseScale = 1.2
+        let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
+        let croppedNoise = scaledNoise.cropped(to: image.extent)
+        guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
+            return image
+        }
+        grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
+        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
+        grayNoiseFilter.setValue(1.1, forKey: kCIInputContrastKey)
+        grayNoiseFilter.setValue(-0.02, forKey: kCIInputBrightnessKey)
+        guard let grayNoise = grayNoiseFilter.outputImage else {
+            return image
+        }
+        let grainAmount = max(0.0, min(0.5, CGFloat(amount)))
+        guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
+            return image
+        }
+        alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
+        alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
+        guard let alphaGrain = alphaFilter.outputImage else {
+            return image
+        }
+        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
+            return image
+        }
+        blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
+        blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
+        return blendFilter.outputImage ?? image
+    }
+
+    private func applyWithCubeDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
+        guard let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data,
+              cubeData.count > 0 else {
+            print("❌ Invalid CUBE data for dimension \(dimension)")
+            return nil
+        }
+        let expectedSize = dimension * dimension * dimension * 4 * MemoryLayout<Float>.size
+        if cubeData.count < expectedSize {
+            print("❌ CUBE data too small for dimension \(dimension): expected \(expectedSize), got \(cubeData.count)")
+            return nil
+        }
+        return autoreleasepool { () -> UIImage? in
+            guard let filter = CIFilter(name: "CIColorCube") else {
+                print("❌ Cannot create CIColorCube filter")
+                return nil
+            }
+            print("🔄 Trying SicilianMood7 filter with cube dimension: \(dimension)...")
+            filter.setValue(dimension, forKey: "inputCubeDimension")
+            filter.setValue(cubeData, forKey: "inputCubeData")
+            filter.setValue(ciImage, forKey: kCIInputImageKey)
+            guard filter.value(forKey: "inputCubeDimension") as? Int == dimension,
+                  filter.value(forKey: "inputCubeData") != nil,
+                  filter.value(forKey: kCIInputImageKey) != nil else {
+                print("❌ Filter configuration failed for dimension \(dimension)")
+                return nil
+            }
+            guard let outputCIImage = filter.outputImage else {
+                print("❌ Filter failed to produce output for dimension \(dimension)")
+                return nil
+            }
+            guard !outputCIImage.extent.isEmpty,
+                  outputCIImage.extent.width > 0,
+                  outputCIImage.extent.height > 0 else {
+                print("❌ Invalid output image extent for dimension \(dimension)")
+                return nil
+            }
+            return renderFinalImage(from: outputCIImage, with: originalImage)
+        }
+    }
+
+    private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
+        let renderingOptions: [CIContextOption: Any] = [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true,
+            .cacheIntermediates: false,
+            .allowLowPower: false
+        ]
+        let targetRect = ciImage.extent
+        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
+            print("✅ SicilianMood7 filter successfully applied (hardware rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        print("⚠️ Hardware rendering failed, trying software renderer...")
+        var softwareOptions = renderingOptions
+        softwareOptions[.useSoftwareRenderer] = true
+        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
+            print("✅ SicilianMood7 filter successfully applied (software rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        print("❌ Both hardware and software rendering failed")
+        return nil
+    }
+
+    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
+        let context = CIContext(options: options)
+        do {
+            return context.createCGImage(ciImage, from: rect)
+        } catch {
+            print("⚠️ Error creating CGImage: \(error)")
+            return nil
+        }
     }
 }
