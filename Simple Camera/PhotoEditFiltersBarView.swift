@@ -21,6 +21,7 @@ struct PhotoEditFiltersBarView: View {
         case cinematic   // Mostra solo filtri cinematici
         case expired     // Mostra solo filtri expired
         case analogSunlight // Mostra solo filtri analog sunlight
+        case sicilianMood // Mostra solo filtri Sicilian Mood
     }
     
     // Struttura per rappresentare gli elementi della barra (filtri + cartelle)
@@ -41,7 +42,6 @@ struct PhotoEditFiltersBarView: View {
         case .normal:
             // Filtri normali fino a Fuji Velvia + cartelle
             var items: [BarItem] = []
-            
             // Aggiungi i filtri normali fino a Fuji Velvia (index 7)
             for (index, filter) in filters.enumerated() {
                 if index <= 7 { // Da "Normale" a "Fuji Velvia"
@@ -55,38 +55,67 @@ struct PhotoEditFiltersBarView: View {
                     ))
                 }
             }
-            
             // Aggiungi le cartelle
-            print("🔍 DEBUG: Aggiungendo cartella analogSunlight")
             items.append(BarItem(
-                id: "analogSunlightFolder",
+                id: "sicilianMoodFolder",
+                displayName: "Sicilian Mood",
+                thumbnailName: "sicilianmood", // Usa l'asset personalizzato 'sicilianmood'
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .sicilianMood
+            ))
+            items.append(BarItem(
+                id: "analogsunlightFolder",
                 displayName: "Analog Sunlight",
-                thumbnailName: "analogsunlight", // Usa l'asset analogsunlight come icona
+                thumbnailName: "analogsunlight",
                 filterIndex: nil,
                 isFolder: true,
                 folderType: .analogSunlight
             ))
-            
             items.append(BarItem(
                 id: "cinematicFolder",
                 displayName: "Cinematic",
-                thumbnailName: "cinematic", // Usa l'asset cinematic come icona
+                thumbnailName: "cinematic",
                 filterIndex: nil,
                 isFolder: true,
                 folderType: .cinematic
             ))
-            
             items.append(BarItem(
                 id: "expiredFolder",
                 displayName: "Expired",
-                thumbnailName: "expired", // Usa l'asset expired come icona
+                thumbnailName: "expired",
                 filterIndex: nil,
                 isFolder: true,
                 folderType: .expired
             ))
-            
             return items
             
+        case .sicilianMood:
+            // Bottone "Indietro" + filtri Sicilian Mood
+            var items: [BarItem] = []
+            items.append(BarItem(
+                id: "backButton",
+                displayName: "Indietro",
+                thumbnailName: "arrow.left.circle.fill",
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .normal
+            ))
+            // Aggiungi tutti i filtri Sicilian Mood
+            items.append(contentsOf: filters.enumerated().compactMap { index, filter in
+                if filter.hasPrefix("Sicilian Mood") {
+                    return BarItem(
+                        id: filter,
+                        displayName: filter,
+                        thumbnailName: filterThumbnailNames[index],
+                        filterIndex: index,
+                        isFolder: false,
+                        folderType: nil
+                    )
+                }
+                return nil
+            })
+            return items
         case .cinematic:
             // Bottone "Indietro" + filtri cinematici
             var items: [BarItem] = []
@@ -191,6 +220,8 @@ struct PhotoEditFiltersBarView: View {
         let selectedFilter = filters[selectedIndex]
         
         switch folderType {
+        case .sicilianMood:
+            return selectedFilter.hasPrefix("Sicilian Mood")
         case .cinematic:
             return selectedFilter.hasPrefix("Cinematic")
         case .expired:

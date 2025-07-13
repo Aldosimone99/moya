@@ -33,7 +33,16 @@ class FilterManager {
         "Cali Haze",
         "Neon Palm",
         "Muted Teal",
-        // Filtri expired da 1 a 17
+        "Sicilian Mood 1",
+        "Sicilian Mood 2",
+        "Sicilian Mood 3",
+        "Sicilian Mood 4",
+        "Sicilian Mood 5",
+        "Sicilian Mood 6",
+        "Sicilian Mood 7",
+        "Sicilian Mood 8",
+        "Sicilian Mood 9",
+        "Sicilian Mood 10",
         "Expired 1",
         "Expired 2",
         "Expired 3",
@@ -53,7 +62,6 @@ class FilterManager {
         "Expired 17",
         "Expired BW",
         "Expired Sepia",
-        // Filtri cinematic
         "Cinematic 1",
         "Cinematic 2",
         "Cinematic 3",
@@ -82,6 +90,26 @@ class FilterManager {
                 return "expiredbw"
             case "Expired Sepia":
                 return "expiredsepia"
+            case "Sicilian Mood 1":
+                return "sicilianmood1"
+            case "Sicilian Mood 2":
+                return "sicilianmood2"
+            case "Sicilian Mood 3":
+                return "sicilianmood3"
+            case "Sicilian Mood 4":
+                return "sicilianmood4"
+            case "Sicilian Mood 5":
+                return "sicilianmood5"
+            case "Sicilian Mood 6":
+                return "sicilianmood6"
+            case "Sicilian Mood 7":
+                return "sicilianmood7"
+            case "Sicilian Mood 8":
+                return "sicilianmood8"
+            case "Sicilian Mood 9":
+                return "sicilianmood9"
+            case "Sicilian Mood 10":
+                return "sicilianmood10"
             default:
                 return filterName.replacingOccurrences(of: " ", with: "").lowercased()
             }
@@ -176,6 +204,26 @@ class FilterManager {
                     result = autoreleasepool {
                         MutedTealFilter.shared.apply(to: image)
                     }
+                case "Sicilian Mood 1" where SicilianMood1Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood1Filter.shared.apply(to: image) }
+                case "Sicilian Mood 2" where SicilianMood2Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood2Filter.shared.apply(to: image) }
+                case "Sicilian Mood 3" where SicilianMood3Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood3Filter.shared.apply(to: image) }
+                case "Sicilian Mood 4" where SicilianMood4Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood4Filter.shared.apply(to: image) }
+                case "Sicilian Mood 5" where SicilianMood5Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood5Filter.shared.apply(to: image) }
+                case "Sicilian Mood 6" where SicilianMood6Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood6Filter.shared.apply(to: image) }
+                case "Sicilian Mood 7" where SicilianMood7Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood7Filter.shared.apply(to: image) }
+                case "Sicilian Mood 8" where SicilianMood8Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood8Filter.shared.apply(to: image) }
+                case "Sicilian Mood 9" where SicilianMood9Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood9Filter.shared.apply(to: image) }
+                case "Sicilian Mood 10" where SicilianMood10Filter.shared.isCUBEFileAvailable:
+                    result = autoreleasepool { SicilianMood10Filter.shared.apply(to: image) }
                 case "Cinematic 1":
                     result = autoreleasepool { Cinematic1Filter.shared.apply(to: image) }
                 case "Cinematic 2":
@@ -371,7 +419,6 @@ class FilterManager {
     func applyFilterWithIntensity(named filterName: String, to image: UIImage, intensity: CGFloat, grain: CGFloat = 0.0, fade: CGFloat = 0.0) -> UIImage? {
         // Se intensità è 0, ritorna l'originale (ma può ancora avere grana/fade)
         var workingImage = image
-        
         // Applica il filtro base se l'intensità è maggiore di 0
         if intensity > 0 {
             if intensity >= 1.0 {
@@ -382,90 +429,55 @@ class FilterManager {
                 guard let filteredImage = applyFilter(named: filterName, to: workingImage) else {
                     return workingImage
                 }
-                workingImage = blendImages(original: workingImage, filtered: filteredImage, intensity: intensity) ?? workingImage
+                workingImage = blendImages(base: workingImage, overlay: filteredImage, alpha: intensity) ?? workingImage
             }
         }
-        
-        // Applica grana se richiesta
-        if grain > 0 {
+        // Applica la grana se richiesto
+        if grain > 0.0 {
             workingImage = applyGrainEffect(to: workingImage, intensity: grain) ?? workingImage
         }
-        
-        // Applica fade se richiesto
-        if fade > 0 {
+        // Applica il fade se richiesto
+        if fade > 0.0 {
             workingImage = applyFadeEffect(to: workingImage, intensity: fade) ?? workingImage
         }
-        
         return workingImage
     }
-    
-    private func blendImages(original: UIImage, filtered: UIImage, intensity: CGFloat) -> UIImage? {
-        guard let originalCIImage = CIImage(image: original),
-              let filteredCIImage = CIImage(image: filtered) else {
-            return filtered
-        }
-        
-        // Usa CIBlendWithMask per il blending controllato
-        let blendFilter = CIFilter(name: "CIBlendWithMask")
-        blendFilter?.setValue(filteredCIImage, forKey: kCIInputImageKey)
-        blendFilter?.setValue(originalCIImage, forKey: kCIInputBackgroundImageKey)
-        
-        // Crea una maschera uniforme basata sull'intensità
-        let maskImage = CIImage(color: CIColor(red: intensity, green: intensity, blue: intensity, alpha: 1.0))
-            .cropped(to: originalCIImage.extent)
-        blendFilter?.setValue(maskImage, forKey: kCIInputMaskImageKey)
-        
-        guard let outputImage = blendFilter?.outputImage else {
-            return filtered
-        }
-        
+
+    // ...existing code...
+    // Funzione di blending immagini
+    func blendImages(base: UIImage, overlay: UIImage, alpha: CGFloat) -> UIImage? {
+        guard let baseCI = CIImage(image: base), let overlayCI = CIImage(image: overlay) else { return base }
+        let filter = CIFilter(name: "CISourceOverCompositing")
+        filter?.setValue(overlayCI, forKey: kCIInputImageKey)
+        filter?.setValue(baseCI, forKey: kCIInputBackgroundImageKey)
+        guard let output = filter?.outputImage else { return base }
+        // Applica alpha
+        let alphaFilter = CIFilter(name: "CIColorMatrix")
+        alphaFilter?.setValue(output, forKey: kCIInputImageKey)
+        alphaFilter?.setValue(CIVector(x: 0, y: 0, z: 0, w: alpha), forKey: "inputAVector")
+        guard let alphaOutput = alphaFilter?.outputImage else { return base }
         let context = CIContext()
-        guard let cgImage = context.createCGImage(outputImage, from: originalCIImage.extent) else {
-            return filtered
-        }
-        
-        return UIImage(cgImage: cgImage, scale: original.scale, orientation: original.imageOrientation)
+        guard let cgImage = context.createCGImage(alphaOutput, from: alphaOutput.extent) else { return base }
+        return UIImage(cgImage: cgImage, scale: base.scale, orientation: base.imageOrientation)
     }
-    
-    // MARK: - Grain and Fade Effects
-    
-    private func applyGrainEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
+
+    // Funzione di grana
+    func applyGrainEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
         guard let ciImage = CIImage(image: image) else { return image }
-        
-        // Crea un filtro per la grana usando CINoiseReduction in reverse
-        let noiseFilter = CIFilter.noiseReduction()
-        noiseFilter.inputImage = ciImage
-        noiseFilter.noiseLevel = Float(intensity * 0.5) // Riduce il rumore per creare grana
-        noiseFilter.sharpness = Float(1.0 + intensity * 0.5) // Aumenta la nitidezza
-        
-        // Aggiungi anche un filtro di grana più realistico
-        let grainFilter = CIFilter.randomGenerator()
-        guard let grainImage = grainFilter.outputImage else { return image }
-        
-        // Scala la grana alla dimensione dell'immagine
-        let scaleFilter = CIFilter.lanczosScaleTransform()
-        scaleFilter.inputImage = grainImage
-        scaleFilter.scale = Float(max(image.size.width, image.size.height) / 512.0)
-        
-        guard let scaledGrain = scaleFilter.outputImage else { return image }
-        
-        // Miscela la grana con l'immagine originale
-        let blendFilter = CIFilter.overlayBlendMode()
-        blendFilter.inputImage = ciImage
-        blendFilter.backgroundImage = scaledGrain.cropped(to: ciImage.extent)
-        
-        guard let blendedImage = blendFilter.outputImage else { return image }
-        
-        // Controlla l'intensità della grana
-        let opacityFilter = CIFilter.colorMatrix()
-        opacityFilter.inputImage = blendedImage
-        opacityFilter.aVector = CIVector(x: 0, y: 0, z: 0, w: CGFloat(intensity * 0.3))
-        
-        guard let finalImage = opacityFilter.outputImage else { return image }
-        
+        let grainFilter = CIFilter(name: "CIRandomGenerator")
+        guard let grainImage = grainFilter?.outputImage else { return image }
+        let scale = max(image.size.width, image.size.height) / 512.0
+        let scaledGrain = grainImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale)).cropped(to: ciImage.extent)
+        let blendFilter = CIFilter(name: "CIOverlayBlendMode")
+        blendFilter?.setValue(ciImage, forKey: kCIInputImageKey)
+        blendFilter?.setValue(scaledGrain, forKey: kCIInputBackgroundImageKey)
+        guard let blendedImage = blendFilter?.outputImage else { return image }
+        let opacityFilter = CIFilter(name: "CIColorMatrix")
+        opacityFilter?.setValue(blendedImage, forKey: kCIInputImageKey)
+        opacityFilter?.setValue(CIVector(x: 0, y: 0, z: 0, w: CGFloat(intensity * 0.3)), forKey: "inputAVector")
+        guard let finalImage = opacityFilter?.outputImage else { return image }
         let context = CIContext()
         guard let cgImage = context.createCGImage(finalImage, from: finalImage.extent) else { return image }
-        
         return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
     }
     
