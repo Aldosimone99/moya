@@ -1023,10 +1023,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Implementazione semplificata: confrontare hash o dati dell'immagine con quelle salvate
         // In una implementazione reale, potrebbe usare i metadati o un algoritmo di confronto immagini
         let editedPhotos = UserDefaults.standard.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
-        
-        // Per ora restituiamo un esempio di identificatore
-        // Questo è un placeholder - in una implementazione reale dovresti usare
-        // un meccanismo per confrontare le immagini o i loro identificatori
+        // ...existing code...
+        // RIMOSSA reference a LomoChrome92Filter
         return nil // Per ora sempre nil (implementazione vera da completare)
     }
     
@@ -1072,10 +1070,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 print("✅ Filtro Ilford HP5 precaricato")
             }
             
-            if LomoChrome92Filter.shared.isCUBEFileAvailable {
-                preloadedCount += 1
-                print("✅ Filtro LomoChrome 92 precaricato")
-            }
+            // RIMOSSA reference a LomoChrome92Filter
             
             if FujiVelviaFilter.shared.isCUBEFileAvailable {
                 preloadedCount += 1
