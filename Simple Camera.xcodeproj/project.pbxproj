@@ -10,9 +10,17 @@
 		A569902E2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */; };
 		A56990302DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */; };
 		A56990322DCCBB0400459837 /* PlayfairDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */; };
+		A5A3D7562E25364900319A83 /* Shareconfiguration.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A5A3D74C2E25364900319A83 /* Shareconfiguration.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		A5A3D7542E25364900319A83 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A5FEF01E2DA81AA9003CD280 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A5A3D74B2E25364900319A83;
+			remoteInfo = Shareconfiguration;
+		};
 		A5FEF03D2DA81AAC003CD280 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A5FEF01E2DA81AA9003CD280 /* Project object */;
@@ -29,6 +37,20 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		A5A3D7342E243BEF00319A83 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A5A3D7562E25364900319A83 /* Shareconfiguration.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		A5698FE02DC639EB00459837 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Simple Camera.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -36,9 +58,17 @@
 		A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PlayfairDisplay-Bold.ttf"; sourceTree = "<group>"; };
 		A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PlayfairDisplay-Italic.ttf"; sourceTree = "<group>"; };
 		A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PlayfairDisplay-Regular.ttf"; sourceTree = "<group>"; };
+		A5A3D74C2E25364900319A83 /* Shareconfiguration.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Shareconfiguration.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A5A3D7622E25381800319A83 /* Exceptions for "Shareconfiguration" folder in "Shareconfiguration" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A5A3D74B2E25364900319A83 /* Shareconfiguration */;
+		};
 		A5FEF04E2DA81AAC003CD280 /* Exceptions for "Simple Camera" folder in "Simple Camera" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -49,6 +79,14 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		A5A3D74D2E25364900319A83 /* Shareconfiguration */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A5A3D7622E25381800319A83 /* Exceptions for "Shareconfiguration" folder in "Shareconfiguration" target */,
+			);
+			path = Shareconfiguration;
+			sourceTree = "<group>";
+		};
 		A5FEF0282DA81AA9003CD280 /* Simple Camera */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -70,6 +108,13 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A5A3D7492E25364900319A83 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A5FEF0232DA81AA9003CD280 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -106,12 +151,36 @@
 				A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */,
 				A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */,
 				A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */,
+				A5A3D74C2E25364900319A83 /* Shareconfiguration.appex */,
+				A5A3D74D2E25364900319A83 /* Shareconfiguration */,
 			);
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		A5A3D74B2E25364900319A83 /* Shareconfiguration */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5A3D7572E25364900319A83 /* Build configuration list for PBXNativeTarget "Shareconfiguration" */;
+			buildPhases = (
+				A5A3D7482E25364900319A83 /* Sources */,
+				A5A3D7492E25364900319A83 /* Frameworks */,
+				A5A3D74A2E25364900319A83 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A5A3D74D2E25364900319A83 /* Shareconfiguration */,
+			);
+			name = Shareconfiguration;
+			packageProductDependencies = (
+			);
+			productName = Shareconfiguration;
+			productReference = A5A3D74C2E25364900319A83 /* Shareconfiguration.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		A5FEF0252DA81AA9003CD280 /* Simple Camera */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A5FEF04F2DA81AAC003CD280 /* Build configuration list for PBXNativeTarget "Simple Camera" */;
@@ -119,10 +188,12 @@
 				A5FEF0222DA81AA9003CD280 /* Sources */,
 				A5FEF0232DA81AA9003CD280 /* Frameworks */,
 				A5FEF0242DA81AA9003CD280 /* Resources */,
+				A5A3D7342E243BEF00319A83 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A5A3D7552E25364900319A83 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A5FEF0282DA81AA9003CD280 /* Simple Camera */,
@@ -187,9 +258,12 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 1620;
+				LastSwiftUpdateCheck = 2600;
 				LastUpgradeCheck = 1620;
 				TargetAttributes = {
+					A5A3D74B2E25364900319A83 = {
+						CreatedOnToolsVersion = 26.0;
+					};
 					A5FEF0252DA81AA9003CD280 = {
 						CreatedOnToolsVersion = 16.2;
 					};
@@ -220,11 +294,19 @@
 				A5FEF0252DA81AA9003CD280 /* Simple Camera */,
 				A5FEF03B2DA81AAC003CD280 /* Simple CameraTests */,
 				A5FEF0452DA81AAC003CD280 /* Simple CameraUITests */,
+				A5A3D74B2E25364900319A83 /* Shareconfiguration */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		A5A3D74A2E25364900319A83 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A5FEF0242DA81AA9003CD280 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -252,6 +334,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A5A3D7482E25364900319A83 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A5FEF0222DA81AA9003CD280 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -276,6 +365,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		A5A3D7552E25364900319A83 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A5A3D74B2E25364900319A83 /* Shareconfiguration */;
+			targetProxy = A5A3D7542E25364900319A83 /* PBXContainerItemProxy */;
+		};
 		A5FEF03E2DA81AAC003CD280 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A5FEF0252DA81AA9003CD280 /* Simple Camera */;
@@ -289,6 +383,62 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		A5A3D7582E25364900319A83 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 698C4F7B3W;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Shareconfiguration/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Shareconfiguration;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aldosimone.moya.Shareconfiguration;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A5A3D7592E25364900319A83 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 698C4F7B3W;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Shareconfiguration/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Shareconfiguration;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aldosimone.moya.Shareconfiguration;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		A5FEF0502DA81AAC003CD280 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -549,6 +699,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		A5A3D7572E25364900319A83 /* Build configuration list for PBXNativeTarget "Shareconfiguration" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5A3D7582E25364900319A83 /* Debug */,
+				A5A3D7592E25364900319A83 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		A5FEF0212DA81AA9003CD280 /* Build configuration list for PBXProject "Simple Camera" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

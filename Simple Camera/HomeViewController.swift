@@ -262,12 +262,32 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         setupUI()
         setupTabBar()
         setupCollectionView()
-        
+
+        // Importa immagine condivisa tramite Share Extension
+        importSharedImageIfAvailable()
+
         // Aggiorna la visibilità delle viste in base al numero di immagini
         updateEmptyStateVisibility()
-        
-        // Avvia il precaricamento dei filtri in background
         preloadFiltersInBackground()
+    }
+
+    // Importa la foto condivisa tramite App Group
+    private func importSharedImageIfAvailable() {
+        let appGroupID = "com.aldosimone.moya" // Deve essere identico a quello usato nell'estensione!
+        if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
+            let fileURL = containerURL.appendingPathComponent("shared.jpg")
+            if FileManager.default.fileExists(atPath: fileURL.path),
+               let image = UIImage(contentsOfFile: fileURL.path) {
+                let imageItem = ImageItem(image: image)
+                selectedImages.insert(imageItem, at: 0)
+                saveImages()
+                collectionView.reloadData()
+                updateEmptyStateVisibility()
+                showToast(message: "Foto importata dalla condivisione!")
+                // Cancella il file dopo l'import
+                try? FileManager.default.removeItem(at: fileURL)
+            }
+        }
     }
     
     private func setupUI() {
@@ -1023,7 +1043,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Implementazione semplificata: confrontare hash o dati dell'immagine con quelle salvate
         // In una implementazione reale, potrebbe usare i metadati o un algoritmo di confronto immagini
         let editedPhotos = UserDefaults.standard.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
-        // ...existing code...
         // RIMOSSA reference a LomoChrome92Filter
         return nil // Per ora sempre nil (implementazione vera da completare)
     }
