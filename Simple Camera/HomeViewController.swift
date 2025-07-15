@@ -4,7 +4,7 @@ import Photos
 import PhotosUI
 
 // Colori della palette MOYA spostati a livello globale per l'accesso da tutte le strutture
-struct MOYAColors {
+public struct MOYAColors {
     static let background = UIColor(hex: "F4E2CF") // Beige chiaro
     static let uiElements = UIColor(hex: "7A5C50") // Marrone caldo
     static let buttons = UIColor(hex: "D7A7A0")    // Rosa polvere
@@ -38,7 +38,7 @@ fileprivate struct ProfileView: View {
 }
 
 // Aggiornato per includere solo Home, Camera e Gallery
-fileprivate enum TabbedItems: Int, CaseIterable {
+public enum TabbedItems: Int, CaseIterable {
     case camera = 0
     case home = 1   // Home è ora il tab centrale
     case gallery = 2
@@ -71,7 +71,7 @@ fileprivate enum TabbedItems: Int, CaseIterable {
     }
 }
 
-fileprivate struct TabBarView: View {
+public struct TabBarView: View {
     @Binding var selectedTab: Int
     @Environment(\.colorScheme) var colorScheme
     
@@ -89,15 +89,14 @@ fileprivate struct TabBarView: View {
         Color(MOYAColors.uiElements.withAlphaComponent(0.6))
     }
     
-    var body: some View {
+    public var body: some View {
         ZStack {
-            HStack {
-                ForEach(TabbedItems.allCases, id: \.self) { item in
+            HStack(spacing: 8) { // Spazio ancora più ridotto tra le icone
+                ForEach(TabbedItems.allCases, id: \ .self) { item in
                     Button {
                         selectedTab = item.rawValue
                         onTabChanged?(item.rawValue)
                     } label: {
-                        // Utilizzo un item diverso per il pulsante Home centrale
                         if item.isHomeButton {
                             homeButton(isActive: selectedTab == item.rawValue)
                         } else {
@@ -112,50 +111,51 @@ fileprivate struct TabBarView: View {
             }
             .padding(6)
         }
-        .frame(height: 75) // Aumentato l'altezza da 65 a 75
+        .frame(height: 75)
         .background(backgroundColor)
-        .cornerRadius(37.5) // Adattato il raggio alla nuova altezza
-        .padding(.horizontal, 60)
+        .cornerRadius(37.5)
+        .padding(.horizontal, 24) // Ridotto da 48 a 24
     }
     
     // Nuovo stile di pulsante per l'indicatore Home - senza testo
     private func homeButton(isActive: Bool) -> some View {
         VStack(spacing: 4) {
-            ZStack {
-                Circle()
-                    .foregroundColor(isActive ? activeColor : Color(MOYAColors.buttons))
-                    .frame(width: 56, height: 56)
-                
+            if isActive {
+                ZStack {
+                    Circle()
+                        .foregroundColor(activeColor)
+                        .frame(width: 56, height: 56)
+                    Image(systemName: "house.fill")
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .foregroundColor(Color.white)
+                        .frame(width: 24, height: 24)
+                }
+            } else {
                 Image(systemName: "house.fill")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .foregroundColor(isActive ? Color.white : Color(MOYAColors.background))
+                    .foregroundColor(inactiveColor)
                     .frame(width: 24, height: 24)
             }
-            
-            // Rimosso il testo "Home" sotto l'icona
         }
         .frame(maxWidth: .infinity)
     }
     
     private func customTabItem(systemName: String, title: String, isActive: Bool) -> some View {
-        HStack(spacing: 10) {
-            Spacer()
+        ZStack {
+            if isActive {
+                Circle()
+                    .fill(activeColor)
+                    .frame(width: 60, height: 60) // diametro ridotto, più proporzionato alla barra
+            }
             Image(systemName: systemName)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .foregroundColor(isActive ? activeColor : inactiveColor)
-                .frame(width: 24, height: 24) // Aumentato da 20 a 24 per uniformità
-            if isActive {
-                Text(title)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(isActive ? activeColor : inactiveColor)
-            }
-            Spacer()
+                .foregroundColor(isActive ? Color.white : inactiveColor)
+                .frame(width: 28, height: 28)
         }
-        .frame(maxWidth: isActive ? .infinity : 70, minHeight: 60) // Aumentato da 60 a 70
-        .background(isActive ? activeColor.opacity(0.2) : Color.clear)
-        .cornerRadius(30)
+        .frame(width: 60, height: 60)
     }
 }
 
@@ -358,10 +358,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Configurazione del layout
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            hostingController.view.widthAnchor.constraint(equalToConstant: 340), // larghezza uguale alla gallery
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 95) // Aumentato da 85 a 95
+            hostingController.view.heightAnchor.constraint(equalToConstant: 95)
         ])
     }
     
@@ -598,14 +598,23 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Metodo per aprire la galleria
     private func openGallery() {
-        // Usa PHPickerViewController che è più veloce e moderno
-        var configuration = PHPickerConfiguration()
-        configuration.filter = .images // Solo immagini
-        configuration.selectionLimit = 1 // Una sola immagine alla volta
-        
-        let picker = PHPickerViewController(configuration: configuration)
-        picker.delegate = self
-        present(picker, animated: true)
+        let galleryVC = GalleryViewController()
+        galleryVC.modalPresentationStyle = .fullScreen
+        galleryVC.onImagesImported = { [weak self] importedImages in
+            guard let self = self else { return }
+            for image in importedImages {
+                let imageItem = ImageItem(image: image)
+                self.selectedImages.insert(imageItem, at: 0)
+            }
+            self.saveImages()
+            self.updateEmptyStateVisibility()
+            self.collectionView.reloadData()
+            if !self.selectedImages.isEmpty {
+                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), at: .top, animated: true)
+            }
+            self.showToast(message: "Foto importate con successo!")
+        }
+        present(galleryVC, animated: true)
     }
     
     // Callback quando un'immagine è selezionata dalla galleria (PHPickerViewController)
