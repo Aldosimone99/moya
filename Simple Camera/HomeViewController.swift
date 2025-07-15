@@ -236,6 +236,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Modifichiamo l'array per usare la nuova struttura
     private var selectedImages = [ImageItem]()
+
+    // Cache delle thumbnail
+    private var thumbnailCache = NSCache<NSString, UIImage>()
     
     // Chiave per UserDefaults
     private let userDefaultsKey = "selectedImagesData"
@@ -728,13 +731,44 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "ImageCell", for: indexPath) as? ImageCell else {
             return UICollectionViewCell()
         }
-        
-        // Configura la cella con l'immagine (se disponibile)
-        if let image = selectedImages[indexPath.item].image {
-            cell.configure(with: image)
+
+        let imageItem = selectedImages[indexPath.item]
+        let cacheKey = imageItem.imagePath as NSString
+
+        // Se la thumbnail è già in cache, usala subito
+        if let thumbnail = thumbnailCache.object(forKey: cacheKey) {
+            cell.configure(with: thumbnail)
+        } else {
+            // Carica la thumbnail in background
+            cell.configure(with: nil) // Mostra placeholder
+            DispatchQueue.global(qos: .userInitiated).async { [weak self, weak cell] in
+                guard let self = self else { return }
+                if let image = imageItem.image {
+                    let thumbnail = self.resizeImage(image: image, targetSize: CGSize(width: 400, height: 400))
+                    self.thumbnailCache.setObject(thumbnail, forKey: cacheKey)
+                    DispatchQueue.main.async {
+                        // Aggiorna la cella solo se è ancora visibile
+                        if let visibleCell = collectionView.cellForItem(at: indexPath) as? ImageCell {
+                            visibleCell.configure(with: thumbnail)
+                        }
+                    }
+                }
+            }
         }
-        
+
         return cell
+    }
+    // Funzione per ridimensionare l'immagine (thumbnail)
+    private func resizeImage(image: UIImage, targetSize: CGSize) -> UIImage {
+        let size = image.size
+        let widthRatio  = targetSize.width  / size.width
+        let heightRatio = targetSize.height / size.height
+        let scaleFactor = min(widthRatio, heightRatio)
+        let newSize = CGSize(width: size.width * scaleFactor, height: size.height * scaleFactor)
+        let renderer = UIGraphicsImageRenderer(size: newSize)
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: newSize))
+        }
     }
     
     // MARK: - UICollectionViewDelegateFlowLayout
@@ -1198,8 +1232,8 @@ class ImageCell: UICollectionViewCell {
         ])
     }
     
-    // Configura la cella con l'immagine
-    func configure(with image: UIImage) {
+    // Configura la cella con l'immagine (ora opzionale)
+    func configure(with image: UIImage?) {
         imageView.image = image
     }
     
