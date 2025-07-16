@@ -1262,6 +1262,34 @@ class ImageCell: UICollectionViewCell {
         }
     }
     
+    func showLoadingEffect() {
+        imageView.alpha = 0.5
+        imageView.image = UIImage(systemName: "photo") // Placeholder icona
+        let shimmer = CAGradientLayer()
+        shimmer.colors = [UIColor.clear.cgColor, UIColor.white.withAlphaComponent(0.3).cgColor, UIColor.clear.cgColor]
+        shimmer.locations = [0, 0.5, 1]
+        shimmer.startPoint = CGPoint(x: 0, y: 0.5)
+        shimmer.endPoint = CGPoint(x: 1, y: 0.5)
+        shimmer.frame = imageView.bounds
+        shimmer.name = "shimmerLayer"
+        imageView.layer.addSublayer(shimmer)
+        let animation = CABasicAnimation(keyPath: "locations")
+        animation.fromValue = [0, 0.5, 1]
+        animation.toValue = [1, 1, 1]
+        animation.duration = 0.8
+        animation.repeatCount = .infinity
+        shimmer.add(animation, forKey: "shimmer")
+    }
+
+    func hideLoadingEffect() {
+        imageView.alpha = 1.0
+        if let layers = imageView.layer.sublayers {
+            for layer in layers where layer.name == "shimmerLayer" {
+                layer.removeFromSuperlayer()
+            }
+        }
+    }
+    
     override func prepareForReuse() {
         super.prepareForReuse()
         imageView.image = nil

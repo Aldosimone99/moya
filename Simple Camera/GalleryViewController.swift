@@ -107,8 +107,8 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
     private func setupCollectionView() {
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .vertical
-        layout.minimumLineSpacing = 12
-        layout.minimumInteritemSpacing = 8
+        layout.minimumLineSpacing = 14
+        layout.minimumInteritemSpacing = 10
         layout.sectionInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.delegate = self
@@ -117,13 +117,24 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.register(ImageCell.self, forCellWithReuseIdentifier: "ImageCell")
         collectionView.contentInsetAdjustmentBehavior = .always
-        collectionView.showsVerticalScrollIndicator = false
+        collectionView.showsVerticalScrollIndicator = true
+        if #available(iOS 13.0, *) {
+            collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+            DispatchQueue.main.async {
+                for subview in self.collectionView.subviews {
+                    let className = String(describing: type(of: subview))
+                    if className.contains("Indicator") || className.contains("ScrollIndicator") {
+                        subview.backgroundColor = MOYAColors.buttons
+                    }
+                }
+            }
+        }
         view.addSubview(collectionView)
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            collectionView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20)
+            collectionView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110)
         ])
 
         // Aggiungi gesture long press
@@ -156,8 +167,8 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
     // MARK: - UICollectionViewDelegateFlowLayout
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         let availableWidth = collectionView.bounds.width
-        let spacing: CGFloat = 8
-        let itemsPerRow: CGFloat = 4
+        let spacing: CGFloat = 10
+        let itemsPerRow: CGFloat = 3
         let totalSpacing = spacing * (itemsPerRow - 1)
         let itemWidth = (availableWidth - totalSpacing) / itemsPerRow
         return CGSize(width: itemWidth, height: itemWidth)
@@ -243,5 +254,4 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         onImagesImported?(imagesToImport)
         dismiss(animated: true)
     }
-    // ... puoi aggiungere funzioni di selezione, condivisione, ecc. in stile MOYA ...
 }
