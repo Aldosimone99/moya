@@ -125,6 +125,11 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
                     let className = String(describing: type(of: subview))
                     if className.contains("Indicator") || className.contains("ScrollIndicator") {
                         subview.backgroundColor = MOYAColors.buttons
+                        subview.layer.cornerRadius = 0 // Non arrotondata
+                        subview.layer.masksToBounds = true
+                        var frame = subview.frame
+                        frame.size.width = 24 // Molto più grande
+                        subview.frame = frame
                     }
                 }
             }
@@ -155,7 +160,8 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         let manager = PHImageManager.default()
         let options = PHImageRequestOptions()
         options.isSynchronous = false
-        options.deliveryMode = .highQualityFormat
+        options.deliveryMode = .highQualityFormat // Mostra solo immagini di alta qualità
+        options.resizeMode = .exact // Evita variazioni visibili
         let cellSize = self.collectionView(collectionView, layout: collectionView.collectionViewLayout, sizeForItemAt: indexPath)
         manager.requestImage(for: asset, targetSize: CGSize(width: cellSize.width * UIScreen.main.scale, height: cellSize.height * UIScreen.main.scale), contentMode: .aspectFill, options: options) { image, _ in
             cell.configure(with: image)
