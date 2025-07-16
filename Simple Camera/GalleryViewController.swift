@@ -8,6 +8,7 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
     private var collectionView: UICollectionView!
     private var selectedAssets: Set<PHAsset> = []
     var onImagesImported: (([UIImage]) -> Void)?
+    private var importButton: UIButton!
     
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -32,14 +33,19 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
 
-        let importButton = UIButton(type: .system)
-        importButton.setTitle("Importa", for: .normal)
-        importButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        importButton = UIButton(type: .system)
+        // Rimuovo il testo e aggiungo l'icona +
+        importButton.setTitle(nil, for: .normal)
+        let plusConfig = UIImage.SymbolConfiguration(pointSize: 22, weight: .bold)
+        let plusImage = UIImage(systemName: "plus", withConfiguration: plusConfig)
+        importButton.setImage(plusImage, for: .normal)
+        importButton.tintColor = MOYAColors.uiElements
         importButton.backgroundColor = MOYAColors.buttons
-        importButton.setTitleColor(MOYAColors.uiElements, for: .normal)
-        importButton.layer.cornerRadius = 10
+        importButton.layer.cornerRadius = 22
+        importButton.clipsToBounds = true
         importButton.translatesAutoresizingMaskIntoConstraints = false
         importButton.addTarget(self, action: #selector(importSelectedImages), for: .touchUpInside)
+        importButton.isHidden = true // Nascondi all'avvio
         view.addSubview(importButton)
 
         NSLayoutConstraint.activate([
@@ -47,8 +53,8 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             importButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             importButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            importButton.heightAnchor.constraint(equalToConstant: 28),
-            importButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 80)
+            importButton.heightAnchor.constraint(equalToConstant: 44),
+            importButton.widthAnchor.constraint(equalTo: importButton.heightAnchor)
         ])
     }
     
@@ -172,10 +178,11 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
     
     // MARK: - UICollectionViewDelegateFlowLayout
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let availableWidth = collectionView.bounds.width
+        let leftRightPadding: CGFloat = 20 + 20 // padding a sinistra e destra della collectionView
         let spacing: CGFloat = 10
-        let itemsPerRow: CGFloat = 3
+        let itemsPerRow: CGFloat = 3 // 3 foto per riga
         let totalSpacing = spacing * (itemsPerRow - 1)
+        let availableWidth = collectionView.bounds.width - leftRightPadding
         let itemWidth = (availableWidth - totalSpacing) / itemsPerRow
         return CGSize(width: itemWidth, height: itemWidth)
     }
@@ -241,6 +248,7 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
             selectedAssets.insert(asset)
         }
         collectionView.reloadItems(at: [indexPath])
+        updateImportButtonVisibility()
     }
 
     @objc private func importSelectedImages() {
@@ -259,5 +267,11 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         }
         onImagesImported?(imagesToImport)
         dismiss(animated: true)
+        selectedAssets.removeAll()
+        updateImportButtonVisibility()
+    }
+
+    private func updateImportButtonVisibility() {
+        importButton.isHidden = selectedAssets.isEmpty
     }
 }
