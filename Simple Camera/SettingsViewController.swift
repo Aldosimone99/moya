@@ -17,6 +17,8 @@ struct SettingsItem {
 }
 
 class SettingsViewController: UIViewController, UITableViewDelegate, UITableViewDataSource {
+    private var customTabBarController: UIHostingController<TabBarView>?
+    private var selectedTab = 1 // Home tab di default
     
     private var sections: [SettingsSection] = []
     private var tableView: UITableView!
@@ -35,7 +37,8 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             SettingsSection(title: "Gestione Dati", items: [
                 SettingsItem(title: "Pulizia Cache", icon: "trash.circle", action: { [weak self] in self?.clearCache() })
             ]),
-            SettingsSection(title: "Feedback e Supporto", items: [
+            SettingsSection(title: "Social e Supporto", items: [
+                SettingsItem(title: "Instagram", icon: "camera", action: { [weak self] in self?.openInstagram() }),
                 SettingsItem(title: "Invia Feedback", icon: "message.circle", action: { [weak self] in self?.sendFeedback() })
             ]),
             SettingsSection(title: "Personalizzazione", items: [
@@ -83,9 +86,18 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
         tableView.register(SettingsCell.self, forCellReuseIdentifier: "SettingsCell")
         view.addSubview(tableView)
 
-        // Bottone Instagram
-        let instagramButton = createInstagramButton()
-        view.addSubview(instagramButton)
+        // --- TabBarView in basso (configurazione standard, solo selectedTab e closure) ---
+        let tabBarView = TabBarView(selectedTab: .constant(selectedTab)) { [weak self] newTab in
+            self?.tabSelected(index: newTab)
+        }
+        let hostingController = UIHostingController(rootView: tabBarView)
+        customTabBarController = hostingController
+        hostingController.view.backgroundColor = UIColor.clear
+        hostingController.view.isOpaque = false
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
 
         NSLayoutConstraint.activate([
             // Titolo
@@ -108,14 +120,22 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             tableView.topAnchor.constraint(equalTo: premiumBanner.bottomAnchor, constant: 20),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            tableView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -90),
+            tableView.bottomAnchor.constraint(equalTo: hostingController.view.topAnchor, constant: -15),
 
-            // Bottone Instagram
-            instagramButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            instagramButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
-            instagramButton.widthAnchor.constraint(equalToConstant: 60),
-            instagramButton.heightAnchor.constraint(equalToConstant: 60)
+            // TabBarView in basso
+            hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            hostingController.view.widthAnchor.constraint(equalToConstant: 340),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 95)
         ])
+    }
+
+    // Gestione tab selezionato (opzionale: chiudi settings se selezioni Home o altro)
+    private func tabSelected(index: Int) {
+        // Esempio: chiudi le impostazioni se selezioni un altro tab
+        if index != 1 {
+            dismiss(animated: true)
+        }
     }
     
     @objc private func closeButtonTapped() {
@@ -202,11 +222,21 @@ class SettingsCell: UITableViewCell {
     }
 
     func configure(with item: SettingsItem) {
-        var iconName = item.icon
-        if item.title == "Lingua" {
-            iconName = "globe"
+        if item.title == "Instagram" {
+            if let img = UIImage(named: "instagram")?.withRenderingMode(.alwaysTemplate) {
+                iconImageView.image = img
+                iconImageView.tintColor = MOYAColors.uiElements
+            } else {
+                iconImageView.image = nil
+            }
+        } else {
+            var iconName = item.icon
+            if item.title == "Lingua" {
+                iconName = "globe"
+            }
+            iconImageView.image = UIImage(systemName: iconName)
+            iconImageView.tintColor = MOYAColors.uiElements
         }
-        iconImageView.image = UIImage(systemName: iconName)
         titleLabel.text = item.title
     }
 }
@@ -302,12 +332,15 @@ extension SettingsViewController {
         bannerContainer.layer.insertSublayer(gradientLayer, at: 0)
         bannerContainer.layer.addSublayer(gradientLayer)
 
-        let contentStack = UIStackView()
-        contentStack.axis = .horizontal
-        contentStack.alignment = .center
-        contentStack.spacing = 12
-        contentStack.translatesAutoresizingMaskIntoConstraints = false
-        bannerContainer.addSubview(contentStack)
+
+
+        // Stack verticale per contenuto premium (senza bottone)
+        let verticalStack = UIStackView()
+        verticalStack.axis = .vertical
+        verticalStack.alignment = .fill
+        verticalStack.spacing = 10
+        verticalStack.translatesAutoresizingMaskIntoConstraints = false
+        bannerContainer.addSubview(verticalStack)
 
         let premiumIcon = UIImageView()
         premiumIcon.image = UIImage(systemName: "crown.fill")
@@ -315,24 +348,28 @@ extension SettingsViewController {
         premiumIcon.contentMode = .scaleAspectFit
         premiumIcon.translatesAutoresizingMaskIntoConstraints = false
 
-        let textContainer = UIStackView()
-        textContainer.axis = .vertical
-        textContainer.alignment = .leading
-        textContainer.spacing = 2
 
         let titleLabel = UILabel()
         titleLabel.text = "Passa a Premium"
         titleLabel.font = UIFont.systemFont(ofSize: 20, weight: .bold)
         titleLabel.textColor = .white
+        titleLabel.textAlignment = .center
+        titleLabel.numberOfLines = 0
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let subtitleLabel = UILabel()
         subtitleLabel.text = "Niente più pubblicità, funzioni esclusive"
         subtitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
         subtitleLabel.textColor = .white.withAlphaComponent(0.9)
+        subtitleLabel.textAlignment = .center
+        subtitleLabel.numberOfLines = 0
+        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        textContainer.addArrangedSubview(titleLabel)
-        textContainer.addArrangedSubview(subtitleLabel)
+        verticalStack.addArrangedSubview(premiumIcon)
+        verticalStack.addArrangedSubview(titleLabel)
+        verticalStack.addArrangedSubview(subtitleLabel)
 
+        // Bottone "Scopri" centrato in basso
         let ctaButton = UIButton(type: .system)
         ctaButton.setTitle("Scopri", for: .normal)
         ctaButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
@@ -341,20 +378,24 @@ extension SettingsViewController {
         ctaButton.layer.cornerRadius = 12
         ctaButton.translatesAutoresizingMaskIntoConstraints = false
         ctaButton.addTarget(self, action: #selector(premiumButtonTapped), for: .touchUpInside)
-
-        contentStack.addArrangedSubview(premiumIcon)
-        contentStack.addArrangedSubview(textContainer)
-        contentStack.addArrangedSubview(ctaButton)
+        bannerContainer.addSubview(ctaButton)
 
         NSLayoutConstraint.activate([
-            contentStack.topAnchor.constraint(equalTo: bannerContainer.topAnchor, constant: 24),
-            contentStack.bottomAnchor.constraint(equalTo: bannerContainer.bottomAnchor, constant: -24),
-            contentStack.leadingAnchor.constraint(equalTo: bannerContainer.leadingAnchor, constant: 28),
-            contentStack.trailingAnchor.constraint(equalTo: bannerContainer.trailingAnchor, constant: -28),
+            verticalStack.topAnchor.constraint(equalTo: bannerContainer.topAnchor, constant: 18),
+            verticalStack.leadingAnchor.constraint(equalTo: bannerContainer.leadingAnchor, constant: 28),
+            verticalStack.trailingAnchor.constraint(equalTo: bannerContainer.trailingAnchor, constant: -28),
             premiumIcon.widthAnchor.constraint(equalToConstant: 36),
             premiumIcon.heightAnchor.constraint(equalToConstant: 36),
+
+            titleLabel.widthAnchor.constraint(equalTo: verticalStack.widthAnchor),
+            subtitleLabel.widthAnchor.constraint(equalTo: verticalStack.widthAnchor),
+
+            ctaButton.bottomAnchor.constraint(equalTo: bannerContainer.bottomAnchor, constant: -18),
+            ctaButton.centerXAnchor.constraint(equalTo: bannerContainer.centerXAnchor),
             ctaButton.widthAnchor.constraint(equalToConstant: 90),
-            ctaButton.heightAnchor.constraint(equalToConstant: 40)
+            ctaButton.heightAnchor.constraint(equalToConstant: 40),
+
+            verticalStack.bottomAnchor.constraint(lessThanOrEqualTo: ctaButton.topAnchor, constant: -10)
         ])
 
         DispatchQueue.main.async {
@@ -373,37 +414,7 @@ extension SettingsViewController {
         showAlert(title: "Premium", message: "Funzionalità Premium in arrivo!")
     }
 
-    private func createInstagramButton() -> UIButton {
-        let button = UIButton(type: .system)
-        button.backgroundColor = .clear
-        button.layer.cornerRadius = 30
-        button.layer.shadowColor = UIColor.black.cgColor
-        button.layer.shadowOffset = CGSize(width: 0, height: 2)
-        button.layer.shadowOpacity = 0.3
-        button.layer.shadowRadius = 4
-
-        if let instagramIcon = UIImage(named: "instagram") {
-            let targetSize = CGSize(width: 48, height: 48)
-            let renderer = UIGraphicsImageRenderer(size: targetSize)
-            let resizedIcon = renderer.image { context in
-                instagramIcon.draw(in: CGRect(origin: .zero, size: targetSize))
-            }
-            button.setImage(resizedIcon.withRenderingMode(.alwaysTemplate), for: .normal)
-        }
-
-        button.tintColor = MOYAColors.uiElements
-        button.imageView?.contentMode = .center
-        button.imageEdgeInsets = UIEdgeInsets.zero
-
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.addTarget(self, action: #selector(instagramButtonTapped), for: .touchUpInside)
-
-        return button
-    }
-
-    @objc private func instagramButtonTapped() {
-        openInstagram()
-    }
+    // Rimosso il bottone Instagram, ora è nella sezione Social e Supporto
 
     override var shouldAutorotate: Bool {
         return false
