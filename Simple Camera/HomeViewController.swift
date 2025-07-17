@@ -927,47 +927,43 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     // Azioni per la barra delle azioni
     private func editSelectedImage() {
         guard let index = selectedImageIndex, let image = selectedImages[index].image else { return }
-        
-        // IMPORTANTE: Salva l'indice in una variabile locale per evitare problemi di cancellazione
+
+        // Salva l'indice in una variabile locale per evitare problemi di cancellazione
         let editingIndex = index
         let imagePath = selectedImages[index].imagePath
-        
+
         // Estrai l'identificatore univoco dalla stringa del percorso (rimuovendo l'estensione .jpg)
         let identifier = imagePath.replacingOccurrences(of: ".jpg", with: "")
         print("🔑 Aprendo editor per foto con ID: \(identifier)")
-        
+
         // Crea un controller per l'editing delle foto con l'identificatore corretto
         let editVC = PhotoEditViewController(image: image, identifier: identifier)
-        
+
         // Configura il callback per quando l'immagine viene modificata
         editVC.onImageEdited = { [weak self] editedImage in
             guard let self = self else { return }
-            
-            // Usa l'indice salvato localmente invece di selectedImageIndex
-            // che potrebbe essere già stato resettato a nil
+
             let originalPath = self.selectedImages[editingIndex].imagePath
-            
-            // Salva direttamente l'immagine sul disco senza creare un nuovo ImageItem
+
+            // Salva direttamente l'immagine modificata sul disco
             if self.saveImageToDisk(editedImage, at: originalPath) {
+                // Aggiorna la cache della thumbnail (se presente)
+                let cacheKey = originalPath as NSString
+                self.thumbnailCache.removeObject(forKey: cacheKey)
+
                 // Crea un nuovo ImageItem con l'immagine modificata e lo stesso path
                 let newImageItem = ImageItem(image: editedImage, savePath: originalPath)
-                
-                // Sostituisci l'immagine nell'array
                 self.selectedImages[editingIndex] = newImageItem
-                
-                // Forza il salvataggio immediato in UserDefaults
                 self.saveImages()
-                
-                // Log di debug per confermare il salvataggio
+
                 print("✅ Immagine modificata salvata con successo al path: \(originalPath)")
-                
-                // Aggiorna la visualizzazione
+
+                // Aggiorna la visualizzazione della cella modificata
                 DispatchQueue.main.async {
                     self.collectionView.reloadItems(at: [IndexPath(item: editingIndex, section: 0)])
                 }
             } else {
                 print("❌ Errore nel salvare l'immagine modificata")
-                // Mostra un errore all'utente
                 let alert = UIAlertController(
                     title: "Errore di salvataggio",
                     message: "Non è stato possibile salvare l'immagine modificata.",
@@ -979,7 +975,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 }
             }
         }
-        
+
         // Presenta il controller di modifica a schermo intero
         editVC.modalPresentationStyle = .fullScreen
         present(editVC, animated: true)
