@@ -273,9 +273,9 @@ extension SettingsViewController {
         if MFMailComposeViewController.canSendMail() {
             let mailComposer = MFMailComposeViewController()
             mailComposer.mailComposeDelegate = self
-            mailComposer.setToRecipients(["feedback@moka.studio"])
+            mailComposer.setToRecipients(["aldosimone@live.com"])
             mailComposer.setSubject("Feedback Simple Camera")
-            mailComposer.setMessageBody("Ciao team Moka,\n\n", isHTML: false)
+            mailComposer.setMessageBody("Ciao Aldo,\n\n", isHTML: false)
             present(mailComposer, animated: true)
         } else {
             showAlert(title: "Email non configurata", message: "Configura un account email nelle Impostazioni per inviare feedback.")
