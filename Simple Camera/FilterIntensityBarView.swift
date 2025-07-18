@@ -56,36 +56,39 @@ struct FilterIntensityBarView: View {
                 .padding(.top, 10)
                 
                 // Slider senza applicazione filtro durante il movimento
-                Slider(
-                    value: $localIntensity,
-                    in: 0.0...1.0,
-                    step: 0.01,
-                    onEditingChanged: { editing in
-                        isDragging = editing
-                        onDragChanged?(editing)
-                        
-                        if !editing {
-                            // Solo quando finisce il drag - applica il filtro
-                            intensity = localIntensity
-                            onIntensityChanged(localIntensity)
+                // Schema di linee verticali interattive
+                GeometryReader { geometry in
+                    let barCount = 20
+                    let barWidth = geometry.size.width / CGFloat(barCount) * 0.6
+                    let spacing = (geometry.size.width - (CGFloat(barCount) * barWidth)) / CGFloat(barCount - 1)
+                    let selectedBar = Int(localIntensity * CGFloat(barCount - 1))
+                    HStack(alignment: .bottom, spacing: spacing) {
+                        ForEach(0..<barCount, id: \ .self) { i in
+                            Rectangle()
+                                .fill(i <= selectedBar ? Color.yellow : Color.white.opacity(0.2))
+                                .frame(width: barWidth, height: i <= selectedBar ? 32 : 20)
+                                .cornerRadius(2)
                         }
                     }
-                )
-                .accentColor(.yellow)
-                .onChange(of: localIntensity) { newValue in
-                    // Aggiorna solo la percentuale visivamente, NO filtro
-                    if !isDragging {
-                        intensity = newValue
-                    }
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                isDragging = true
+                                onDragChanged?(true)
+                                let x = min(max(0, value.location.x), geometry.size.width)
+                                let newIntensity = x / geometry.size.width
+                                localIntensity = newIntensity
+                                intensity = newIntensity
+                                onIntensityChanged(newIntensity)
+                            }
+                            .onEnded { _ in
+                                isDragging = false
+                                onDragChanged?(false)
+                            }
+                    )
                 }
-                .onAppear {
-                    localIntensity = intensity
-                }
-                .onChange(of: intensity) { newValue in
-                    if !isDragging {
-                        localIntensity = newValue
-                    }
-                }
+                .frame(height: 40)
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 
