@@ -869,6 +869,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             onEdit: { [weak self] in self?.editSelectedImage() },
             onShare: { [weak self] in self?.shareSelectedImage() },
             onDelete: { [weak self] in self?.deleteSelectedImage() },
+            onSave: { [weak self] in self?.saveSelectedImageToGallery() },
             onCancel: { [weak self] in self?.cancelSelection() }
         )
         
@@ -1035,6 +1036,21 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Nascondi la barra delle azioni e mostra la tab bar normale
         hideActionBar()
+    }
+
+    // Salva l'immagine selezionata nel rullino foto
+    private func saveSelectedImageToGallery() {
+        guard let index = selectedImageIndex, let image = selectedImages[index].image else { return }
+        UIImageWriteToSavedPhotosAlbum(image, self, #selector(image(_:didFinishSavingWithError:contextInfo:)), nil)
+    }
+
+    // Callback per il salvataggio
+    @objc private func image(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
+        if let error = error {
+            showToast(message: "Errore nel salvataggio: \(error.localizedDescription)")
+        } else {
+            showToast(message: "Immagine salvata nella galleria!")
+        }
     }
     
     // Implementazione del metodo del delegato CameraViewControllerDelegate
@@ -1297,18 +1313,19 @@ fileprivate struct ActionBarView: View {
     var onEdit: () -> Void
     var onShare: () -> Void
     var onDelete: () -> Void
+    var onSave: () -> Void
     var onCancel: () -> Void
-    
+
     var body: some View {
         ZStack {
             HStack {
-                // Pulsante Annulla - posizionato a sinistra con padding
+                // Pulsante Annulla
                 Button(action: onCancel) {
                     VStack(spacing: 6) {
                         Image(systemName: "xmark.circle")
                             .resizable()
                             .aspectRatio(contentMode: .fit)
-                            .frame(width: 28, height: 28) // Ingrandito
+                            .frame(width: 28, height: 28)
                         Text("Annulla")
                             .font(.system(size: 12, weight: .medium))
                     }
@@ -1316,44 +1333,54 @@ fileprivate struct ActionBarView: View {
                 }
                 .padding(.leading, 10)
                 .frame(width: 70)
-                
+
                 Spacer()
-                
-                // Contenitore centrale per i pulsanti di azione
-                HStack(spacing: 30) { // Aumentato spacing
-                    // Pulsante Modifica
+
+                // Pulsanti centrali
+                HStack(spacing: 30) {
+                    // Modifica
                     Button(action: onEdit) {
                         VStack(spacing: 6) {
                             Image(systemName: "pencil")
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
-                                .frame(width: 26, height: 26) // Ingrandito
+                                .frame(width: 26, height: 26)
                             Text("Modifica")
                                 .font(.system(size: 12, weight: .medium))
                         }
                         .foregroundColor(Color(MOYAColors.uiElements))
                     }
-                    
-                    // Pulsante Condividi
+                    // Condividi
                     Button(action: onShare) {
                         VStack(spacing: 6) {
                             Image(systemName: "square.and.arrow.up")
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
-                                .frame(width: 26, height: 26) // Ingrandito
+                                .frame(width: 26, height: 26)
                             Text("Condividi")
                                 .font(.system(size: 12, weight: .medium))
                         }
                         .foregroundColor(Color(MOYAColors.uiElements))
                     }
-                    
-                    // Pulsante Elimina
+                    // Salva
+                    Button(action: onSave) {
+                        VStack(spacing: 6) {
+                            Image(systemName: "tray.and.arrow.down")
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 26, height: 26)
+                            Text("Salva")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundColor(Color(MOYAColors.uiElements))
+                    }
+                    // Elimina
                     Button(action: onDelete) {
                         VStack(spacing: 6) {
                             Image(systemName: "trash")
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
-                                .frame(width: 26, height: 26) // Ingrandito
+                                .frame(width: 26, height: 26)
                             Text("Elimina")
                                 .font(.system(size: 12, weight: .medium))
                         }
@@ -1361,7 +1388,6 @@ fileprivate struct ActionBarView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                
                 Spacer()
             }
             .padding(.vertical, 10)

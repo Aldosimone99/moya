@@ -17,7 +17,7 @@ struct SettingsItem {
 }
 
 class SettingsViewController: UIViewController, UITableViewDelegate, UITableViewDataSource {
-    private var customTabBarController: UIHostingController<TabBarView>?
+    private var customTabBarController: UIHostingController<AnyView>?
     private var selectedTab = 1 // Home tab di default
     
     private var sections: [SettingsSection] = []
@@ -86,11 +86,12 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
         tableView.register(SettingsCell.self, forCellReuseIdentifier: "SettingsCell")
         view.addSubview(tableView)
 
-        // --- TabBarView in basso (configurazione standard, solo selectedTab e closure) ---
-        let tabBarView = TabBarView(selectedTab: .constant(selectedTab)) { [weak self] newTab in
-            self?.tabSelected(index: newTab)
-        }
-        let hostingController = UIHostingController(rootView: tabBarView)
+        // --- TabBarView personalizzata: solo la casa ---
+        let tabBarView = TabBarViewSettings(
+            selectedTab: Binding(get: { self.selectedTab }, set: { self.selectedTab = $0 }),
+            onTabSelected: { [weak self] newTab in self?.tabSelected(index: newTab) }
+        )
+        let hostingController = UIHostingController(rootView: AnyView(tabBarView))
         customTabBarController = hostingController
         hostingController.view.backgroundColor = UIColor.clear
         hostingController.view.isOpaque = false
@@ -101,7 +102,7 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
 
         NSLayoutConstraint.activate([
             // Titolo
-            titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
+            titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
 
             // Pulsante chiusura
@@ -111,22 +112,22 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             closeButton.heightAnchor.constraint(equalToConstant: 32),
 
             // Premium Banner
-            premiumBanner.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 20),
+            premiumBanner.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18),
             premiumBanner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             premiumBanner.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             premiumBanner.heightAnchor.constraint(equalToConstant: 120),
 
             // TableView
-            tableView.topAnchor.constraint(equalTo: premiumBanner.bottomAnchor, constant: 20),
+            tableView.topAnchor.constraint(equalTo: premiumBanner.bottomAnchor, constant: 12),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            tableView.bottomAnchor.constraint(equalTo: hostingController.view.topAnchor, constant: -15),
+            tableView.bottomAnchor.constraint(equalTo: hostingController.view.topAnchor, constant: 8),
 
             // TabBarView in basso
             hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             hostingController.view.widthAnchor.constraint(equalToConstant: 340),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 95)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 12),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 120)
         ])
     }
 
@@ -334,11 +335,12 @@ extension SettingsViewController {
 
 
 
+
         // Stack verticale per contenuto premium (senza bottone)
         let verticalStack = UIStackView()
         verticalStack.axis = .vertical
         verticalStack.alignment = .fill
-        verticalStack.spacing = 10
+        verticalStack.spacing = 4
         verticalStack.translatesAutoresizingMaskIntoConstraints = false
         bannerContainer.addSubview(verticalStack)
 
@@ -347,7 +349,6 @@ extension SettingsViewController {
         premiumIcon.tintColor = .white
         premiumIcon.contentMode = .scaleAspectFit
         premiumIcon.translatesAutoresizingMaskIntoConstraints = false
-
 
         let titleLabel = UILabel()
         titleLabel.text = "Passa a Premium"
@@ -365,7 +366,18 @@ extension SettingsViewController {
         subtitleLabel.numberOfLines = 0
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
 
+        let promoLabel = UILabel()
+        promoLabel.text = "Sblocca tutte le funzionalità, rimuovi la pubblicità e supporta lo sviluppo dell'app passando a Simple Camera Premium!"
+        promoLabel.font = UIFont.systemFont(ofSize: 18, weight: .bold)
+        promoLabel.textColor = UIColor.white
+        promoLabel.textAlignment = .center
+        promoLabel.numberOfLines = 3
+        promoLabel.minimumScaleFactor = 0.8
+        promoLabel.adjustsFontSizeToFitWidth = true
+        promoLabel.translatesAutoresizingMaskIntoConstraints = false
+
         verticalStack.addArrangedSubview(premiumIcon)
+        verticalStack.addArrangedSubview(promoLabel)
         verticalStack.addArrangedSubview(titleLabel)
         verticalStack.addArrangedSubview(subtitleLabel)
 
@@ -381,21 +393,22 @@ extension SettingsViewController {
         bannerContainer.addSubview(ctaButton)
 
         NSLayoutConstraint.activate([
-            verticalStack.topAnchor.constraint(equalTo: bannerContainer.topAnchor, constant: 18),
-            verticalStack.leadingAnchor.constraint(equalTo: bannerContainer.leadingAnchor, constant: 28),
-            verticalStack.trailingAnchor.constraint(equalTo: bannerContainer.trailingAnchor, constant: -28),
+            verticalStack.topAnchor.constraint(equalTo: bannerContainer.topAnchor, constant: 10),
+            verticalStack.leadingAnchor.constraint(equalTo: bannerContainer.leadingAnchor, constant: 18),
+            verticalStack.trailingAnchor.constraint(equalTo: bannerContainer.trailingAnchor, constant: -18),
             premiumIcon.widthAnchor.constraint(equalToConstant: 36),
             premiumIcon.heightAnchor.constraint(equalToConstant: 36),
 
             titleLabel.widthAnchor.constraint(equalTo: verticalStack.widthAnchor),
             subtitleLabel.widthAnchor.constraint(equalTo: verticalStack.widthAnchor),
+            promoLabel.widthAnchor.constraint(equalTo: verticalStack.widthAnchor),
 
             ctaButton.bottomAnchor.constraint(equalTo: bannerContainer.bottomAnchor, constant: -18),
             ctaButton.centerXAnchor.constraint(equalTo: bannerContainer.centerXAnchor),
             ctaButton.widthAnchor.constraint(equalToConstant: 90),
             ctaButton.heightAnchor.constraint(equalToConstant: 40),
 
-            verticalStack.bottomAnchor.constraint(lessThanOrEqualTo: ctaButton.topAnchor, constant: -10)
+            verticalStack.bottomAnchor.constraint(lessThanOrEqualTo: ctaButton.topAnchor, constant: -6)
         ])
 
         DispatchQueue.main.async {
@@ -433,6 +446,41 @@ extension SettingsViewController: MFMailComposeViewControllerDelegate {
         default:
             break
         }
+    }
+}
+
+// MARK: - TabBarViewSettings: solo la casa
+struct TabBarViewSettings: View {
+    @Binding var selectedTab: Int
+    var onTabSelected: (Int) -> Void
+
+    var body: some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                Button(action: {
+                    selectedTab = 1
+                    onTabSelected(1)
+                }) {
+                    ZStack {
+                        Circle()
+                            .fill(Color(MOYAColors.uiElements))
+                            .frame(width: 60, height: 60)
+                            .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 2)
+                        Image(systemName: "house.fill")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 28, height: 28)
+                            .foregroundColor(Color(MOYAColors.texture))
+                    }
+                }
+                Spacer()
+            }
+            Spacer().frame(height: 12)
+        }
+        .frame(height: 120)
+        .background(Color.clear)
     }
 }
 
