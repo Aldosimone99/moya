@@ -443,21 +443,19 @@ class FilterManager {
         return workingImage
     }
 
-    // ...existing code...
     // Funzione di blending immagini
     func blendImages(base: UIImage, overlay: UIImage, alpha: CGFloat) -> UIImage? {
         guard let baseCI = CIImage(image: base), let overlayCI = CIImage(image: overlay) else { return base }
-        let filter = CIFilter(name: "CISourceOverCompositing")
-        filter?.setValue(overlayCI, forKey: kCIInputImageKey)
-        filter?.setValue(baseCI, forKey: kCIInputBackgroundImageKey)
-        guard let output = filter?.outputImage else { return base }
-        // Applica alpha
-        let alphaFilter = CIFilter(name: "CIColorMatrix")
-        alphaFilter?.setValue(output, forKey: kCIInputImageKey)
-        alphaFilter?.setValue(CIVector(x: 0, y: 0, z: 0, w: alpha), forKey: "inputAVector")
-        guard let alphaOutput = alphaFilter?.outputImage else { return base }
+        // Crea una maschera bianca con opacità alpha
+        let maskColor = CIColor(red: 1, green: 1, blue: 1, alpha: alpha)
+        let maskImage = CIImage(color: maskColor).cropped(to: baseCI.extent)
+        guard let blendFilter = CIFilter(name: "CIBlendWithAlphaMask") else { return base }
+        blendFilter.setValue(overlayCI, forKey: kCIInputImageKey)
+        blendFilter.setValue(baseCI, forKey: kCIInputBackgroundImageKey)
+        blendFilter.setValue(maskImage, forKey: kCIInputMaskImageKey)
+        guard let blendedOutput = blendFilter.outputImage else { return base }
         let context = CIContext()
-        guard let cgImage = context.createCGImage(alphaOutput, from: alphaOutput.extent) else { return base }
+        guard let cgImage = context.createCGImage(blendedOutput, from: blendedOutput.extent) else { return base }
         return UIImage(cgImage: cgImage, scale: base.scale, orientation: base.imageOrientation)
     }
 
@@ -483,31 +481,17 @@ class FilterManager {
     
     private func applyFadeEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
         guard let ciImage = CIImage(image: image) else { return image }
-        
-        // Crea un effetto fade riducendo il contrasto e aumentando la luminosità
-        let brightnessFilter = CIFilter.colorControls()
-        brightnessFilter.inputImage = ciImage
-        brightnessFilter.brightness = Float(intensity * 0.3) // Aumenta la luminosità
-        brightnessFilter.contrast = Float(1.0 - intensity * 0.4) // Riduce il contrasto
-        brightnessFilter.saturation = Float(1.0 - intensity * 0.2) // Riduce leggermente la saturazione
-        
-        guard let adjustedImage = brightnessFilter.outputImage else { return image }
-        
-        // Aggiungi un leggero color wash per simulare l'effetto fade
+        // Applica solo il fade, non toccare luminosità/contrasto/saturazione
         let colorFilter = CIFilter.colorMatrix()
-        colorFilter.inputImage = adjustedImage
-        
+        colorFilter.inputImage = ciImage
         // Matrice per un leggero tono caldo/vintage
         let fadeIntensity = CGFloat(intensity * 0.15)
         colorFilter.rVector = CIVector(x: 1.0 + fadeIntensity, y: fadeIntensity * 0.5, z: 0, w: 0)
         colorFilter.gVector = CIVector(x: fadeIntensity * 0.3, y: 1.0, z: fadeIntensity * 0.2, w: 0)
         colorFilter.bVector = CIVector(x: 0, y: fadeIntensity * 0.1, z: 1.0 - fadeIntensity * 0.1, w: 0)
-        
         guard let fadedImage = colorFilter.outputImage else { return image }
-        
         let context = CIContext()
         guard let cgImage = context.createCGImage(fadedImage, from: fadedImage.extent) else { return image }
-        
         return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
     }
     

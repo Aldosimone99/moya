@@ -247,7 +247,7 @@ class IlfordHP5Filter {
         let filter = CIFilter(name: "CIColorControls")!
         filter.setValue(image, forKey: kCIInputImageKey)
         filter.setValue(factor, forKey: kCIInputContrastKey) // Valore < 1 riduce il contrasto
-        filter.setValue(1.05, forKey: kCIInputBrightnessKey) // Aumenta leggermente la luminosità
+        // Non modificare la luminosità
         return filter.outputImage ?? image
     }
     
