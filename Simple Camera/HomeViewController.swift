@@ -1049,7 +1049,39 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         if let error = error {
             showToast(message: "Errore nel salvataggio: \(error.localizedDescription)")
         } else {
-            showToast(message: "Immagine salvata nella galleria!")
+            showSuccessPopup()
+        }
+    }
+
+    // Mostra un popup centrale con checkmark per conferma salvataggio
+    private func showSuccessPopup() {
+        let popupSize: CGFloat = 120
+        let popupView = UIView(frame: CGRect(x: 0, y: 0, width: popupSize, height: popupSize))
+        popupView.backgroundColor = MOYAColors.buttons
+        popupView.layer.cornerRadius = popupSize / 2
+        popupView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        popupView.alpha = 0.0
+        popupView.clipsToBounds = true
+
+        // Icona checkmark
+        let checkmark = UIImageView(image: UIImage(systemName: "checkmark"))
+        checkmark.tintColor = UIColor.white
+        checkmark.contentMode = .scaleAspectFit
+        checkmark.frame = CGRect(x: 0, y: 0, width: 60, height: 60)
+        checkmark.center = CGPoint(x: popupSize/2, y: popupSize/2)
+        popupView.addSubview(checkmark)
+
+        view.addSubview(popupView)
+
+        // Animazione di apparizione
+        UIView.animate(withDuration: 0.3, animations: {
+            popupView.alpha = 1.0
+        }) { _ in
+            UIView.animate(withDuration: 0.3, delay: 1.2, options: .curveEaseIn, animations: {
+                popupView.alpha = 0.0
+            }, completion: { _ in
+                popupView.removeFromSuperview()
+            })
         }
     }
     
