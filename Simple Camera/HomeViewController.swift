@@ -1139,7 +1139,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private func preloadFiltersInBackground() {
         guard !filtersPreloaded else { return }
         print("🚀 Avvio precaricamento filtri...")
-        FiltersPreloader.shared.preloadAllFilters { [weak self] in
+        FiltersPreloader.shared.preloadAllFiltersConcurrent { [weak self] in
             DispatchQueue.main.async {
                 self?.filtersPreloaded = true
             }
