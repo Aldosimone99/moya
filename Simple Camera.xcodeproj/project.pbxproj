@@ -218,11 +218,15 @@
 				};
 			};
 			buildConfigurationList = A5FEF0212DA81AA9003CD280 /* Build configuration list for PBXProject "Simple Camera" */;
-			developmentRegion = en;
+			developmentRegion = it;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				en,
 				Base,
+				it,
+				fr,
+				es,
+				"en-GB",
+				en,
 			);
 			mainGroup = A5FEF01D2DA81AA9003CD280;
 			minimizedProjectReferenceProxies = 1;
@@ -316,7 +320,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = moya;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Abbiamo bisogno della fotocamera per scattare foto";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Abbiamo bisogno di accedere alla libreria per salvare le foto";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Abbiamo bisogno di accedere alla libreria per caricare le foto";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
@@ -349,7 +353,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = moya;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Abbiamo bisogno della fotocamera per scattare foto";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Abbiamo bisogno di accedere alla libreria per salvare le foto";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Abbiamo bisogno di accedere alla libreria per caricare le foto";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
@@ -374,6 +378,7 @@
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -437,6 +442,7 @@
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
