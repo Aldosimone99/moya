@@ -139,7 +139,7 @@ struct FiltersBarView: View {
                             .foregroundColor(.white)
                             .frame(width: 70, height: 70)
                             .background(Circle().fill(Color.black.opacity(0.6)))
-                        Text("Rimuovi")
+                        Text("Rimuovi".loc)
                             .font(.caption)
                             .foregroundColor(.white)
                     }

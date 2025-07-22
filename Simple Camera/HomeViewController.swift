@@ -286,7 +286,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 saveImages()
                 collectionView.reloadData()
                 updateEmptyStateVisibility()
-                showToast(message: "Foto importata dalla condivisione!")
+                showToast(message: "Foto importata dalla condivisione!".loc)
                 // Cancella il file dopo l'import
                 try? FileManager.default.removeItem(at: fileURL)
             }
@@ -299,7 +299,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Aggiungi etichetta "Home" in alto a sinistra con Playfair Display
         let titleLabel = UILabel()
-        titleLabel.text = "Home"
+        titleLabel.text = "Home".loc
         
         // Tentiamo di usare Playfair Display se disponibile, altrimenti ricadiamo su un font serif
         if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 36) {
@@ -412,7 +412,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Titolo principale
         let titleLabel = UILabel()
-        titleLabel.text = "Inizia a catturare i tuoi ricordi"
+        titleLabel.text = "Inizia a catturare i tuoi ricordi".loc
         
         // Applica il font Playfair Display per uno stile MOYA elegante
         if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 28) {
@@ -432,7 +432,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Sottotitolo
         let subtitleLabel = UILabel()
-        subtitleLabel.text = "Scatta una nuova foto o importane una dalla galleria"
+        subtitleLabel.text = "Scatta una nuova foto o importane una dalla galleria".loc
         subtitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
         subtitleLabel.textColor = MOYAColors.uiElements.withAlphaComponent(0.7)
         subtitleLabel.textAlignment = .center
@@ -443,14 +443,14 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Freccia verso la fotocamera (sinistra)
         let cameraArrow = createArrowView(
             direction: .downToLeft,
-            text: "Scatta una foto"
+            text: "Scatta una foto".loc
         )
         emptyStateView?.addSubview(cameraArrow)
         
         // Freccia verso la galleria (destra)
         let galleryArrow = createArrowView(
             direction: .downToRight,
-            text: "Importa dalla\ngalleria"
+            text: "Importa dalla galleria".loc
         )
         emptyStateView?.addSubview(galleryArrow)
         
@@ -612,7 +612,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             if !self.selectedImages.isEmpty {
                 self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), at: .top, animated: true)
             }
-            self.showToast(message: "Foto importate con successo!")
+            // Messaggio di conferma rimosso
         }
         present(galleryVC, animated: true)
     }
@@ -995,13 +995,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Chiedi conferma prima di eliminare
         let alert = UIAlertController(
-            title: "Elimina immagine",
-            message: "Sei sicuro di voler eliminare questa immagine?",
+            title: "Elimina immagine".loc,
+            message: "Sei sicuro di voler eliminare questa immagine?".loc,
             preferredStyle: .alert
         )
         
-        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Elimina", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: "Annulla".loc, style: .cancel))
+        alert.addAction(UIAlertAction(title: "Elimina".loc, style: .destructive) { [weak self] _ in
             guard let self = self else { return }
             
             // Rimuovi l'immagine dall'array

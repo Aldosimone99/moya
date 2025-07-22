@@ -37,11 +37,11 @@ struct SaveChangesAlertView: View {
                     }
                     
                     VStack(spacing: 8) {
-                        Text("Salvare le modifiche?")
+                        Text("Salvare le modifiche?".loc)
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundColor(.white)
-                        
-                        Text("Hai apportato delle modifiche alla foto.\nVuoi salvarle prima di uscire?")
+
+                        Text("Hai apportato delle modifiche alla foto.\nVuoi salvarle prima di uscire?".loc)
                             .font(.system(size: 14, weight: .regular))
                             .foregroundColor(.white.opacity(0.8))
                             .multilineTextAlignment(.center)
@@ -62,7 +62,7 @@ struct SaveChangesAlertView: View {
                         HStack {
                             Image(systemName: "square.and.arrow.down")
                                 .font(.system(size: 16, weight: .medium))
-                            Text("Salva modifiche")
+                            Text("Salva modifiche".loc)
                                 .font(.system(size: 16, weight: .semibold))
                         }
                         .foregroundColor(.black)
@@ -87,7 +87,7 @@ struct SaveChangesAlertView: View {
                             HStack {
                                 Image(systemName: "trash")
                                     .font(.system(size: 16, weight: .medium))
-                                Text("Scarta")
+                                Text("Scarta".loc)
                                     .font(.system(size: 16, weight: .medium))
                             }
                             .foregroundColor(.red)
@@ -112,7 +112,7 @@ struct SaveChangesAlertView: View {
                                 onCancel()
                             }
                         }) {
-                            Text("Annulla")
+                            Text("Annulla".loc)
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)

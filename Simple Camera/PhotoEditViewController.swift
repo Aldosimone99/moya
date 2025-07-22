@@ -495,11 +495,11 @@ class PhotoEditViewController: UIViewController {
         applyButton = UIButton(type: .system)
         
         if #available(iOS 14.0, *) {
-            let saveAction = UIAction(title: "Salva", image: UIImage(systemName: "square.and.arrow.down")) { _ in
+            let saveAction = UIAction(title: "Salva".loc, image: UIImage(systemName: "square.and.arrow.down")) { _ in
                 self.saveInApp()
             }
             
-            let shareAction = UIAction(title: "Condividi", image: UIImage(systemName: "square.and.arrow.up")) { _ in
+            let shareAction = UIAction(title: "Condividi".loc, image: UIImage(systemName: "square.and.arrow.up")) { _ in
                 self.shareImage()
             }
             
@@ -536,8 +536,8 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func setupEditModeButtons() {
-        let filtersButton = createEditModeButton(title: "Filtri", image: "camera.filters", mode: .filters)
-        let toolsButton = createEditModeButton(title: "Strumenti", image: "slider.horizontal.3", mode: .tools)
+        let filtersButton = createEditModeButton(title: "Filtri".loc, image: "camera.filters", mode: .filters)
+        let toolsButton = createEditModeButton(title: "Strumenti".loc, image: "slider.horizontal.3", mode: .tools)
         
         modeButtons = [filtersButton, toolsButton]
         
@@ -662,8 +662,8 @@ class PhotoEditViewController: UIViewController {
         )
         
         let hostingController = UIHostingController(rootView: alertView)
-        hostingController.modalPresentationStyle = .overFullScreen
-        hostingController.modalTransitionStyle = .crossDissolve
+        hostingController.modalPresentationStyle = UIModalPresentationStyle.overFullScreen
+        hostingController.modalTransitionStyle = UIModalTransitionStyle.crossDissolve
         hostingController.view.backgroundColor = UIColor.clear
         
         // Salva il riferimento per poterlo dismissare successivamente
@@ -700,7 +700,7 @@ class PhotoEditViewController: UIViewController {
         // Imposta il flag per indicare che l'immagine è stata salvata
         hasBeenSaved = true
         
-        showToast(message: "Immagine salvata nell'app")
+        showToast(message: "Immagine salvata nell'app".loc)
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             self.dismiss(animated: true)
@@ -739,7 +739,7 @@ class PhotoEditViewController: UIViewController {
             if completed {
                 let generator = UINotificationFeedbackGenerator()
                 generator.notificationOccurred(.success)
-                self?.showToast(message: "Immagine condivisa")
+                self?.showToast(message: "Immagine condivisa".loc)
             }
         }
         
@@ -761,17 +761,17 @@ class PhotoEditViewController: UIViewController {
             }
         }
         
-        let saveAction = UIAlertAction(title: "Salva", style: .default) { _ in
+        let saveAction = UIAlertAction(title: "Salva".loc, style: .default) { _ in
             self.saveInApp()
         }
         saveAction.setValue(UIImage(systemName: "square.and.arrow.down"), forKey: "image")
         
-        let shareAction = UIAlertAction(title: "Condividi", style: .default) { _ in
+        let shareAction = UIAlertAction(title: "Condividi".loc, style: .default) { _ in
             self.shareImage()
         }
         shareAction.setValue(UIImage(systemName: "square.and.arrow.up"), forKey: "image")
         
-        let cancelAction = UIAlertAction(title: "Annulla", style: .cancel)
+        let cancelAction = UIAlertAction(title: "Annulla".loc, style: .cancel)
         
         alertController.addAction(saveAction)
         alertController.addAction(shareAction)
@@ -1145,7 +1145,7 @@ class PhotoEditViewController: UIViewController {
         }
         
         guard let _ = originalImage.cgImage else {
-            print("❌ Immagine originale non valida, impossibile applicare filtro")
+            print("❌ " + "Immagine originale non valida, impossibile applicare filtro".loc)
             return
         }
         
@@ -1162,7 +1162,7 @@ class PhotoEditViewController: UIViewController {
         let filters = self.filters
         
         guard index < filters.count else {
-            print("❌ Indice filtro non valido: \(index)")
+            print("❌ " + "Indice filtro non valido: ".loc + "\(index)")
             isCurrentlyProcessing = false
             return
         }
@@ -1255,7 +1255,7 @@ class PhotoEditViewController: UIViewController {
                                 self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
                                 self.scrollView.contentOffset = .zero
                             }
-                            self.showToast(message: "Filtro \(filterName) non disponibile")
+                            self.showToast(message: String(format: "Filtro %@ non disponibile".loc, filterName))
                             print("⚠️ Filtro fallito - frame ripristinato e zoom resetato: \(self.imageView.frame)")
                         }
                         
@@ -1286,7 +1286,7 @@ class PhotoEditViewController: UIViewController {
         }
 
         guard let ciImage = CIImage(image: baseImage) else {
-            print("❌ Impossibile creare CIImage per le regolazioni")
+            print("❌ " + "Impossibile creare CIImage per le regolazioni".loc)
             return
         }
 

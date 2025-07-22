@@ -31,7 +31,7 @@ struct FilterIntensityBarView: View {
                     // Scritta perfettamente centrata
                     HStack {
                         Spacer()
-                        Text("Intensità")
+                        Text("Intensità".loc)
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.white)
                         Spacer()

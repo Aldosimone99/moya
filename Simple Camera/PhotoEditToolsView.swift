@@ -64,6 +64,10 @@ struct PhotoEditToolsView: View {
         case shadows = "Ombre"
         case highlights = "Luci"
 
+        var localized: String {
+            return self.rawValue.loc
+        }
+
         var icon: String {
             switch self {
             case .brightness: return "sun.max"
@@ -72,7 +76,6 @@ struct PhotoEditToolsView: View {
             case .exposure: return "camera.aperture"
             case .shadows: return "moon"
             case .highlights: return "sun.max.fill"
-            case .shadows: return "moon.stars"
             }
         }
     }
@@ -92,9 +95,9 @@ struct PhotoEditToolsView: View {
                                 Image(systemName: "chevron.left")
                                     .font(.system(size: 14, weight: .medium))
                                     .foregroundColor(.white)
-                                Text("Indietro")
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(.white)
+                        Text("Indietro".loc)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.white)
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
@@ -113,7 +116,7 @@ struct PhotoEditToolsView: View {
                         Spacer()
                         
                         // Nome dello strumento centrato
-                        Text(selectedTool.rawValue)
+                        Text(selectedTool.localized)
                             .font(.headline)
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
@@ -245,7 +248,7 @@ struct PhotoEditToolsView: View {
                                         )
                                         .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
                                     
-                                    Text(tool.rawValue)
+                                    Text(tool.localized)
                                         .font(.caption)
                                         .foregroundColor(.white)
                                 }

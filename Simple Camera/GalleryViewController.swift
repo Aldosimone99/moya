@@ -21,7 +21,7 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
 
     private func setupTitleLabelAndImportButton() {
         let titleLabel = UILabel()
-        titleLabel.text = "Galleria"
+        titleLabel.text = "Galleria".loc
         if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 36) {
             titleLabel.font = playfairFont
         } else if let playfairFont = UIFont(name: "Playfair Display-Bold", size: 36) {
@@ -88,8 +88,8 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
                 self.loadPhotoAssets()
             } else {
                 DispatchQueue.main.async {
-                    let alert = UIAlertController(title: "Permesso negato", message: "Consenti l'accesso alle foto per importare immagini.", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "OK", style: .default))
+                    let alert = UIAlertController(title: "Permesso negato".loc, message: "Consenti l'accesso alle foto per importare immagini.".loc, preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
                     self.present(alert, animated: true)
                 }
             }

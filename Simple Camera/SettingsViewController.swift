@@ -1,13 +1,15 @@
+
 import UIKit
 import SwiftUI
-import StoreKit
-import MessageUI
 
 // MARK: - Modello per la TableView
 struct SettingsSection {
     let title: String
     let items: [SettingsItem]
 }
+
+import StoreKit
+import MessageUI
 
 // Struttura per gli elementi delle impostazioni
 struct SettingsItem {
@@ -31,18 +33,18 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
     
     private func setupSections() {
         sections = [
-            SettingsSection(title: "Acquisti In-App", items: [
-                SettingsItem(title: "Ripristina Acquisti", icon: "purchased.circle", action: { [weak self] in self?.restorePurchases() })
+            SettingsSection(title: "Acquisti In-App".loc, items: [
+                SettingsItem(title: "Ripristina Acquisti".loc, icon: "purchased.circle", action: { [weak self] in self?.restorePurchases() })
             ]),
-            SettingsSection(title: "Gestione Dati", items: [
-                SettingsItem(title: "Pulizia Cache", icon: "trash.circle", action: { [weak self] in self?.clearCache() })
+            SettingsSection(title: "Gestione Dati".loc, items: [
+                SettingsItem(title: "Pulizia Cache".loc, icon: "trash.circle", action: { [weak self] in self?.clearCache() })
             ]),
-            SettingsSection(title: "Social e Supporto", items: [
-                SettingsItem(title: "Instagram", icon: "camera", action: { [weak self] in self?.openInstagram() }),
-                SettingsItem(title: "Invia Feedback", icon: "message.circle", action: { [weak self] in self?.sendFeedback() })
+            SettingsSection(title: "Social e Supporto".loc, items: [
+                SettingsItem(title: "Instagram".loc, icon: "camera", action: { [weak self] in self?.openInstagram() }),
+                SettingsItem(title: "Invia Feedback".loc, icon: "message.circle", action: { [weak self] in self?.sendFeedback() })
             ]),
-            SettingsSection(title: "Personalizzazione", items: [
-                SettingsItem(title: "Lingua", icon: "globe.circle", action: { [weak self] in self?.changeLanguage() })
+            SettingsSection(title: "Personalizzazione".loc, items: [
+                SettingsItem(title: "Lingua".loc, icon: "globe.circle", action: { [weak self] in self?.changeLanguage() })
             ])
         ]
     }
@@ -52,7 +54,7 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
 
         // Titolo principale
         let titleLabel = UILabel()
-        titleLabel.text = "Impostazioni"
+        titleLabel.text = "Impostazioni".loc
         if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 36) {
             titleLabel.font = playfairFont
         } else if let playfairFont = UIFont(name: "Playfair Display-Bold", size: 36) {
@@ -223,7 +225,7 @@ class SettingsCell: UITableViewCell {
     }
 
     func configure(with item: SettingsItem) {
-        if item.title == "Instagram" {
+        if item.title == "Instagram".loc {
             if let img = UIImage(named: "instagram")?.withRenderingMode(.alwaysTemplate) {
                 iconImageView.image = img
                 iconImageView.tintColor = MOYAColors.uiElements
@@ -232,7 +234,7 @@ class SettingsCell: UITableViewCell {
             }
         } else {
             var iconName = item.icon
-            if item.title == "Lingua" {
+            if item.title == "Lingua".loc {
                 iconName = "globe"
             }
             iconImageView.image = UIImage(systemName: iconName)
@@ -246,18 +248,18 @@ class SettingsCell: UITableViewCell {
 extension SettingsViewController {
     private func restorePurchases() {
         SKPaymentQueue.default().restoreCompletedTransactions()
-        showAlert(title: "Ripristino Acquisti", message: "Ripristino degli acquisti in corso...")
+        showAlert(title: "Ripristino Acquisti".loc, message: "Ripristino degli acquisti in corso...".loc)
     }
 
     private func clearCache() {
         let alert = UIAlertController(
-            title: "Pulizia Cache",
-            message: "Sei sicuro di voler eliminare tutti i dati temporanei?",
+            title: "Pulizia Cache".loc,
+            message: "Sei sicuro di voler eliminare tutti i dati temporanei?".loc,
             preferredStyle: .alert
         )
 
-        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Elimina", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: "Annulla".loc, style: .cancel))
+        alert.addAction(UIAlertAction(title: "Elimina".loc, style: .destructive) { [weak self] _ in
             self?.performCacheCleanup()
         })
 
@@ -267,7 +269,7 @@ extension SettingsViewController {
     private func performCacheCleanup() {
         let cacheSize = URLCache.shared.currentDiskUsage
         URLCache.shared.removeAllCachedResponses()
-        showAlert(title: "Cache Pulita", message: "Sono stati liberati \(ByteCountFormatter.string(fromByteCount: Int64(cacheSize), countStyle: .file))")
+        showAlert(title: "Cache Pulita".loc, message: "Sono stati liberati ".loc + "\(ByteCountFormatter.string(fromByteCount: Int64(cacheSize), countStyle: .file))")
     }
 
     private func sendFeedback() {
@@ -279,7 +281,7 @@ extension SettingsViewController {
             mailComposer.setMessageBody("Ciao Aldo,\n\n", isHTML: false)
             present(mailComposer, animated: true)
         } else {
-            showAlert(title: "Email non configurata", message: "Configura un account email nelle Impostazioni per inviare feedback.")
+            showAlert(title: "Email non configurata".loc, message: "Configura un account email nelle Impostazioni per inviare feedback.".loc)
         }
     }
 
@@ -300,7 +302,7 @@ extension SettingsViewController {
             if UIApplication.shared.canOpenURL(url) {
                 UIApplication.shared.open(url)
             } else {
-                showAlert(title: "Impossibile aprire impostazioni", message: "Non è stato possibile aprire le impostazioni di sistema.")
+                showAlert(title: "Impossibile aprire impostazioni".loc, message: "Non è stato possibile aprire le impostazioni di sistema.".loc)
             }
         }
     }
@@ -308,12 +310,12 @@ extension SettingsViewController {
     private func setLanguage(_ code: String) {
         UserDefaults.standard.set([code], forKey: "AppleLanguages")
         UserDefaults.standard.synchronize()
-        showAlert(title: "Lingua Cambiata", message: "Riavvia l'app per applicare la nuova lingua.")
+        showAlert(title: "Lingua Cambiata".loc, message: "Riavvia l'app per applicare la nuova lingua.".loc)
     }
 
     private func showAlert(title: String, message: String) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
         present(alert, animated: true)
     }
 
@@ -424,7 +426,7 @@ extension SettingsViewController {
     }
 
     @objc private func premiumButtonTapped() {
-        showAlert(title: "Premium", message: "Funzionalità Premium in arrivo!")
+        showAlert(title: "Premium".loc, message: "Funzionalità Premium in arrivo!".loc)
     }
 
     // Rimosso il bottone Instagram, ora è nella sezione Social e Supporto
@@ -440,9 +442,9 @@ extension SettingsViewController: MFMailComposeViewControllerDelegate {
         controller.dismiss(animated: true)
         switch result {
         case .sent:
-            showAlert(title: "Feedback Inviato", message: "Grazie per il tuo feedback!")
+            showAlert(title: "Feedback Inviato".loc, message: "Grazie per il tuo feedback!".loc)
         case .failed:
-            showAlert(title: "Errore", message: "Impossibile inviare il feedback. Riprova più tardi.")
+            showAlert(title: "Errore".loc, message: "Impossibile inviare il feedback. Riprova più tardi.".loc)
         default:
             break
         }
