@@ -226,6 +226,10 @@
 				en,
 				fr,
 				es,
+				ru,
+				"zh-HK",
+				de,
+				"zh-Hans",
 			);
 			mainGroup = A5FEF01D2DA81AA9003CD280;
 			minimizedProjectReferenceProxies = 1;

@@ -114,7 +114,7 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             premiumBanner.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18),
             premiumBanner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             premiumBanner.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            premiumBanner.heightAnchor.constraint(equalToConstant: 120),
+            premiumBanner.heightAnchor.constraint(equalToConstant: 170),
 
             // TableView
             tableView.topAnchor.constraint(equalTo: premiumBanner.bottomAnchor, constant: 12),
@@ -318,7 +318,9 @@ extension SettingsViewController {
     private func createPremiumBanner() -> UIView {
         let bannerContainer = UIView()
         bannerContainer.translatesAutoresizingMaskIntoConstraints = false
+        bannerContainer.backgroundColor = .clear
 
+        // Gradient background
         let gradientLayer = CAGradientLayer()
         gradientLayer.colors = [
             MOYAColors.buttons.cgColor,
@@ -326,59 +328,44 @@ extension SettingsViewController {
         ]
         gradientLayer.startPoint = CGPoint(x: 0, y: 0)
         gradientLayer.endPoint = CGPoint(x: 1, y: 0)
-        gradientLayer.cornerRadius = 15
+        gradientLayer.cornerRadius = 18
         bannerContainer.layer.insertSublayer(gradientLayer, at: 0)
-        bannerContainer.layer.addSublayer(gradientLayer)
+
+        // Contenuto
+        let contentView = UIView()
+        contentView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.backgroundColor = .clear
+        bannerContainer.addSubview(contentView)
 
 
 
-
-        // Stack verticale per contenuto premium (senza bottone)
-        let verticalStack = UIStackView()
-        verticalStack.axis = .vertical
-        verticalStack.alignment = .fill
-        verticalStack.spacing = 4
-        verticalStack.translatesAutoresizingMaskIntoConstraints = false
-        bannerContainer.addSubview(verticalStack)
-
-        let premiumIcon = UIImageView()
-        premiumIcon.image = UIImage(systemName: "crown.fill")
-        premiumIcon.tintColor = .white
-        premiumIcon.contentMode = .scaleAspectFit
-        premiumIcon.translatesAutoresizingMaskIntoConstraints = false
-
-        let titleLabel = UILabel()
-        titleLabel.text = "Passa a Premium"
-        titleLabel.font = UIFont.systemFont(ofSize: 20, weight: .bold)
-        titleLabel.textColor = .white
-        titleLabel.textAlignment = .center
-        titleLabel.numberOfLines = 0
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        let subtitleLabel = UILabel()
-        subtitleLabel.text = "Niente più pubblicità, funzioni esclusive"
-        subtitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        subtitleLabel.textColor = .white.withAlphaComponent(0.9)
-        subtitleLabel.textAlignment = .center
-        subtitleLabel.numberOfLines = 0
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-
+        // Scritta motivazionale ben visibile e centrata
         let promoLabel = UILabel()
-        promoLabel.text = "Sblocca tutte le funzionalità, rimuovi la pubblicità e supporta lo sviluppo dell'app passando a Simple Camera Premium!"
-        promoLabel.font = UIFont.systemFont(ofSize: 18, weight: .bold)
-        promoLabel.textColor = UIColor.white
+        promoLabel.text = "✨ Vivi l’esperienza MOYA senza limiti: passa a Premium, elimina le pubblicità e supporta la fotografia autentica. Solo 10€/anno!"
+        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 16) {
+            promoLabel.font = playfairFont
+        } else if let playfairFont = UIFont(name: "Playfair Display-Bold", size: 16) {
+            promoLabel.font = playfairFont
+        } else {
+            promoLabel.font = UIFont.systemFont(ofSize: 16, weight: .bold)
+        }
+        promoLabel.textColor = MOYAColors.uiElements
         promoLabel.textAlignment = .center
-        promoLabel.numberOfLines = 3
-        promoLabel.minimumScaleFactor = 0.8
+        promoLabel.numberOfLines = 0
+        promoLabel.minimumScaleFactor = 0.7
         promoLabel.adjustsFontSizeToFitWidth = true
         promoLabel.translatesAutoresizingMaskIntoConstraints = false
+        // Sfondo elegante MOYA
+        let promoBg = UIView()
+        promoBg.backgroundColor = MOYAColors.background.withAlphaComponent(0.85)
+        promoBg.layer.cornerRadius = 18
+        promoBg.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.18).cgColor
+        promoBg.layer.borderWidth = 1.2
+        promoBg.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(promoBg)
+        contentView.addSubview(promoLabel)
 
-        verticalStack.addArrangedSubview(premiumIcon)
-        verticalStack.addArrangedSubview(promoLabel)
-        verticalStack.addArrangedSubview(titleLabel)
-        verticalStack.addArrangedSubview(subtitleLabel)
-
-        // Bottone "Scopri" centrato in basso
+        // Bottone "Scopri"
         let ctaButton = UIButton(type: .system)
         ctaButton.setTitle("Scopri", for: .normal)
         ctaButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
@@ -387,31 +374,37 @@ extension SettingsViewController {
         ctaButton.layer.cornerRadius = 12
         ctaButton.translatesAutoresizingMaskIntoConstraints = false
         ctaButton.addTarget(self, action: #selector(premiumButtonTapped), for: .touchUpInside)
-        bannerContainer.addSubview(ctaButton)
+        contentView.addSubview(ctaButton)
 
+        // Layout senza icona, testo centrato verticalmente
         NSLayoutConstraint.activate([
-            verticalStack.topAnchor.constraint(equalTo: bannerContainer.topAnchor, constant: 10),
-            verticalStack.leadingAnchor.constraint(equalTo: bannerContainer.leadingAnchor, constant: 18),
-            verticalStack.trailingAnchor.constraint(equalTo: bannerContainer.trailingAnchor, constant: -18),
-            premiumIcon.widthAnchor.constraint(equalToConstant: 36),
-            premiumIcon.heightAnchor.constraint(equalToConstant: 36),
+            contentView.topAnchor.constraint(equalTo: bannerContainer.topAnchor, constant: 0),
+            contentView.leadingAnchor.constraint(equalTo: bannerContainer.leadingAnchor, constant: 0),
+            contentView.trailingAnchor.constraint(equalTo: bannerContainer.trailingAnchor, constant: 0),
+            contentView.bottomAnchor.constraint(equalTo: bannerContainer.bottomAnchor, constant: 0),
 
-            titleLabel.widthAnchor.constraint(equalTo: verticalStack.widthAnchor),
-            subtitleLabel.widthAnchor.constraint(equalTo: verticalStack.widthAnchor),
-            promoLabel.widthAnchor.constraint(equalTo: verticalStack.widthAnchor),
+            promoBg.centerYAnchor.constraint(equalTo: contentView.centerYAnchor, constant: -6),
+            promoBg.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 4),
+            promoBg.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4),
+            promoBg.heightAnchor.constraint(greaterThanOrEqualToConstant: 70),
 
-            ctaButton.bottomAnchor.constraint(equalTo: bannerContainer.bottomAnchor, constant: -18),
-            ctaButton.centerXAnchor.constraint(equalTo: bannerContainer.centerXAnchor),
-            ctaButton.widthAnchor.constraint(equalToConstant: 90),
-            ctaButton.heightAnchor.constraint(equalToConstant: 40),
+            promoLabel.centerYAnchor.constraint(equalTo: promoBg.centerYAnchor),
+            promoLabel.leadingAnchor.constraint(equalTo: promoBg.leadingAnchor, constant: 18),
+            promoLabel.trailingAnchor.constraint(equalTo: promoBg.trailingAnchor, constant: -18),
 
-            verticalStack.bottomAnchor.constraint(lessThanOrEqualTo: ctaButton.topAnchor, constant: -6)
+            ctaButton.topAnchor.constraint(greaterThanOrEqualTo: promoBg.bottomAnchor, constant: 12),
+            ctaButton.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+            ctaButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -18),
+            ctaButton.widthAnchor.constraint(equalToConstant: 110),
+            ctaButton.heightAnchor.constraint(equalToConstant: 44)
         ])
 
         DispatchQueue.main.async {
             gradientLayer.frame = bannerContainer.bounds
         }
 
+        bannerContainer.layer.cornerRadius = 18
+        bannerContainer.layer.masksToBounds = true
         bannerContainer.layer.shadowColor = UIColor.black.cgColor
         bannerContainer.layer.shadowOffset = CGSize(width: 0, height: 2)
         bannerContainer.layer.shadowRadius = 6
