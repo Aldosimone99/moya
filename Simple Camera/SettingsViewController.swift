@@ -19,6 +19,13 @@ struct SettingsItem {
 }
 
 class SettingsViewController: UIViewController, UITableViewDelegate, UITableViewDataSource {
+    // Rende leggibili le intestazioni delle sezioni su sfondo chiaro
+    func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+        if let header = view as? UITableViewHeaderFooterView {
+            header.textLabel?.textColor = MOYAColors.uiElements
+            header.textLabel?.font = UIFont.systemFont(ofSize: 15, weight: .bold)
+        }
+    }
     private var customTabBarController: UIHostingController<AnyView>?
     private var selectedTab = 1 // Home tab di default
     
@@ -66,13 +73,7 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
 
-        // Pulsante di chiusura
-        let closeButton = UIButton(type: .system)
-        closeButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
-        closeButton.tintColor = MOYAColors.uiElements
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
-        closeButton.addTarget(self, action: #selector(closeButtonTapped), for: .touchUpInside)
-        view.addSubview(closeButton)
+
 
         // Banner Premium
         let premiumBanner = createPremiumBanner()
@@ -107,11 +108,7 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
 
-            // Pulsante chiusura
-            closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            closeButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            closeButton.widthAnchor.constraint(equalToConstant: 32),
-            closeButton.heightAnchor.constraint(equalToConstant: 32),
+
 
             // Premium Banner
             premiumBanner.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18),
@@ -135,15 +132,13 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
 
     // Gestione tab selezionato (opzionale: chiudi settings se selezioni Home o altro)
     private func tabSelected(index: Int) {
-        // Esempio: chiudi le impostazioni se selezioni un altro tab
-        if index != 1 {
+        // Chiudi sempre le impostazioni se viene premuto il tab Home
+        if index == 1 {
             dismiss(animated: true)
         }
     }
     
-    @objc private func closeButtonTapped() {
-        dismiss(animated: true)
-    }
+
     // MARK: - UITableView Delegate & DataSource
     func numberOfSections(in tableView: UITableView) -> Int {
         return sections.count
