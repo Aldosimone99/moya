@@ -1,3 +1,8 @@
+    // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
+    private var isMaxDevice: Bool {
+        // iPhone Max hanno larghezza schermo ≥ 430pt in portrait
+        return UIScreen.main.bounds.width >= 430
+    }
 import UIKit
 import AVFoundation
 import CoreImage
@@ -376,7 +381,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         self.showFiltersButton = showFiltersButton
 
     // Bottone per scattare foto: stile MOYA ripristinato
-    let buttonDiameter: CGFloat = 100   // enlarged from 80
+    // Usa dimensioni diverse per dispositivi non Max
+    let buttonDiameter: CGFloat = isMaxDevice ? 100 : 80
     let buttonY = view.bounds.height - buttonDiameter - 40
     let buttonX = (view.bounds.width - buttonDiameter) / 2
     let captureButton = UIButton(type: .custom)
@@ -389,7 +395,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // ———  Inner yellow ring  ———
     let innerRing = CAShapeLayer()
-    let innerRadius: CGFloat = buttonDiameter / 2 - 10         // margine interno
+    let innerRadius: CGFloat = buttonDiameter / 2 - (isMaxDevice ? 10 : 8)
     let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
     let innerPath = UIBezierPath(arcCenter: center,
                                  radius: innerRadius,
@@ -399,12 +405,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     innerRing.path = innerPath.cgPath
     innerRing.strokeColor = UIColor.systemYellow.cgColor
     innerRing.fillColor = UIColor.clear.cgColor
-    innerRing.lineWidth = 6
+    innerRing.lineWidth = isMaxDevice ? 6 : 4
     captureButton.layer.addSublayer(innerRing)
 
     // ———  Outer dashed ring  ———
     let outerRing = CAShapeLayer()
-    let outerRadius: CGFloat = innerRadius + 8
+    let outerRadius: CGFloat = innerRadius + (isMaxDevice ? 8 : 6)
     let outerPath = UIBezierPath(arcCenter: center,
                                  radius: outerRadius,
                                  startAngle: 0,
@@ -413,7 +419,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     outerRing.path = outerPath.cgPath
     outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
     outerRing.fillColor = UIColor.clear.cgColor
-    outerRing.lineWidth = 4
+    outerRing.lineWidth = isMaxDevice ? 4 : 3
     outerRing.lineDashPattern = [2, 4]   // 2 pt dash, 4 pt gap
     captureButton.layer.addSublayer(outerRing)
 
@@ -434,21 +440,23 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
         // SPOSTO QUI: Posiziona il bottone filtri DOPO aver creato il bottone di scatto
         // MODIFICATO: Posiziona a sinistra del bottone di scatto con Auto Layout
+        let sideButtonSize: CGFloat = isMaxDevice ? 70 : 56
+        let sideButtonSpacing: CGFloat = isMaxDevice ? -30 : -18
         NSLayoutConstraint.activate([
-            showFiltersButton.widthAnchor.constraint(equalToConstant: 70),
-            showFiltersButton.heightAnchor.constraint(equalToConstant: 70),
+            showFiltersButton.widthAnchor.constraint(equalToConstant: sideButtonSize),
+            showFiltersButton.heightAnchor.constraint(equalToConstant: sideButtonSize),
             showFiltersButton.centerYAnchor.constraint(equalTo: captureButton.centerYAnchor),
-            showFiltersButton.trailingAnchor.constraint(equalTo: captureButton.leadingAnchor, constant: -30)
+            showFiltersButton.trailingAnchor.constraint(equalTo: captureButton.leadingAnchor, constant: sideButtonSpacing)
         ])
 
         // --- AGGIUNGI: Bottone switch camera con stile MOYA ---
         let switchButton = UIButton(type: .system)
         switchButton.translatesAutoresizingMaskIntoConstraints = false
-        switchButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
-        switchButton.layer.cornerRadius = 35 // AGGIORNATO: Usa stesso corner radius del bottone filtri
+        switchButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        switchButton.layer.cornerRadius = sideButtonSize / 2
         switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         switchButton.layer.borderWidth = 1
-        let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold))
+        let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: isMaxDevice ? 20 : 16, weight: .semibold))
         switchButton.setImage(switchIcon, for: .normal)
         switchButton.tintColor = .white
         // Aggiungi ombra per migliorare la visibilità
@@ -460,12 +468,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(switchButton)
         self.switchCameraButton = switchButton
 
-        // MODIFICATO: Posiziona a destra del bottone di scatto con Auto Layout, stesso allineamento del bottone filtri
+        // Posiziona a destra del bottone di scatto con Auto Layout, stesso allineamento del bottone filtri
         NSLayoutConstraint.activate([
-            switchButton.widthAnchor.constraint(equalToConstant: 70), // AGGIORNATO: Stesse dimensioni del bottone filtri
-            switchButton.heightAnchor.constraint(equalToConstant: 70), // AGGIORNATO: Stesse dimensioni del bottone filtri
-            switchButton.centerYAnchor.constraint(equalTo: captureButton.centerYAnchor), // AGGIORNATO: Allineato al bottone di scatto
-            switchButton.leadingAnchor.constraint(equalTo: captureButton.trailingAnchor, constant: 30) // AGGIORNATO: A destra del bottone di scatto
+            switchButton.widthAnchor.constraint(equalToConstant: sideButtonSize),
+            switchButton.heightAnchor.constraint(equalToConstant: sideButtonSize),
+            switchButton.centerYAnchor.constraint(equalTo: captureButton.centerYAnchor),
+            switchButton.leadingAnchor.constraint(equalTo: captureButton.trailingAnchor, constant: abs(sideButtonSpacing))
         ])
 
         // Porta in primo piano nel caso venga coperto da altre subview
