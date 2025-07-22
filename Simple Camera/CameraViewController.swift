@@ -68,6 +68,11 @@ extension UIImage {
 }
 
 class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
+    private var isMaxDevice: Bool {
+        // iPhone Max hanno larghezza schermo ≥ 430pt in portrait
+        return UIScreen.main.bounds.width >= 430
+    }
     // MARK: - Orientation Lock
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         return .portrait
@@ -360,8 +365,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         showFiltersButton.translatesAutoresizingMaskIntoConstraints = false
 
         // RIPRISTINATO: Colore MOYA
+        let sideButtonSize: CGFloat = isMaxDevice ? 70 : 56
         showFiltersButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        showFiltersButton.layer.cornerRadius = 35 // Bottone circolare di 70x70
+        // Rendi il bottone perfettamente rotondo in base alla dimensione
+        showFiltersButton.layer.cornerRadius = sideButtonSize / 2
         showFiltersButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         showFiltersButton.layer.borderWidth = 1
 
@@ -440,7 +447,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
         // SPOSTO QUI: Posiziona il bottone filtri DOPO aver creato il bottone di scatto
         // MODIFICATO: Posiziona a sinistra del bottone di scatto con Auto Layout
-        let sideButtonSize: CGFloat = isMaxDevice ? 70 : 56
         let sideButtonSpacing: CGFloat = isMaxDevice ? -30 : -18
         NSLayoutConstraint.activate([
             showFiltersButton.widthAnchor.constraint(equalToConstant: sideButtonSize),
@@ -485,8 +491,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let previewAspect: CGFloat = 3.0 / 4.0   // width / height
         let previewWidth  = view.bounds.width * 0.9   // 90 % larghezza schermo
         let previewHeight = previewWidth / previewAspect
-        // AGGIORNATO: Posiziona più in basso, ridotto il margine dal bottone flash
-        let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + 150 // Aumentato da 70 a 120 per abbassare la preview
+        // AGGIORNATO: Posiziona la preview leggermente più in alto nei modelli non Max
+        let previewYOffset: CGFloat = isMaxDevice ? 150 : 120 // Più in alto nei non Max
+        let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
         let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
                                   y: previewY,
                                   width: previewWidth,
@@ -495,13 +502,15 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         previewLayer?.frame = cameraView.bounds
 
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
-        let zoomButtonsHeight: CGFloat = 50
-        let zoomButtonsSpacing: CGFloat = 20
-        // AGGIORNATO: Posiziona la pillola zoom sotto la preview invece che sopra il bottone di scatto
-        let zoomButtonsY = cameraView.frame.maxY + 20 // 20pt sotto la preview
-        
+        // Calcola dimensioni proporzionate per la pillola zoom
+        let screenHeight = UIScreen.main.bounds.height
+        let previewW = cameraView.frame.width
+        let zoomButtonsWidth: CGFloat = previewW * 0.6
+        let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+        let zoomButtonsY = cameraView.frame.maxY + 32
+
         // Creare il bottone di zoom singolo con stile MOYA
-        createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
+        createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
 
 let cameraFiltersBarView = FiltersBarView(
     filters: cameraFilters,
@@ -918,13 +927,14 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             let previewAspect: CGFloat = 3.0 / 4.0   // width / height
             let previewWidth  = view.bounds.width * 0.9   // 90 % larghezza schermo
             let previewHeight = previewWidth / previewAspect
-            // AGGIORNATO: Posiziona più in basso, ridotto il margine dal bottone flash
-            let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + 120 // Aumentato da 70 a 120 per abbassare la preview
+            // Posiziona la preview leggermente più in alto nei modelli non Max
+            let previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // Più in alto nei non Max
+            let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
             let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
                                       y: previewY,
                                       width: previewWidth,
                                       height: previewHeight)
-            
+
             cameraView = UIImageView(frame: previewFrame)
             cameraView.contentMode = .scaleAspectFill
             cameraView.isUserInteractionEnabled = true   // necessario per ricevere tap/pan per focus & esposizione
@@ -967,21 +977,23 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             print("⚠️ Error setting up camera: \(error)")
         }
 
-        // Aggiorna l'layout del bottone di zoom
-        DispatchQueue.main.async {
-            // Aggiorna il bottone di zoom in base alle camere disponibili
-            let zoomButtonsHeight: CGFloat = 50
-            let captureButtonHeight: CGFloat = 100
-            let zoomButtonsY = self.view.bounds.height - captureButtonHeight - 45 - zoomButtonsHeight - 30
+            // Aggiorna l'layout del bottone di zoom
+            DispatchQueue.main.async {
+                // Aggiorna il bottone di zoom in base alle camere disponibili
+                let screenHeight = UIScreen.main.bounds.height
+                let previewW = self.cameraView.frame.width
+                let zoomButtonsWidth: CGFloat = previewW * 0.6
+                let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+                let zoomButtonsY = self.cameraView.frame.maxY + 32
 
-            if self.availableZoomFactors.count > 1 {
-                self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight)
-            } else {
-                // Rimuovi eventuali bottoni se non più necessari
-                for btn in self.zoomButtons { btn.removeFromSuperview() }
-                self.zoomButtons.removeAll()
+                if self.availableZoomFactors.count > 1 {
+                    self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
+                } else {
+                    // Rimuovi eventuali bottoni se non più necessari
+                    for btn in self.zoomButtons { btn.removeFromSuperview() }
+                    self.zoomButtons.removeAll()
+                }
             }
-        }
     }
 
     /// Ri‑configura la `captureSession` sostituendo l'input video con quello della fotocamera corrente (`isFrontCamera`)
@@ -1314,9 +1326,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         }()
 
         // ImageView anteprima
+        // Abbassa la preview di più su dispositivi non max
+        let isMax = self.isMaxDevice
+        let previewYOffset: CGFloat = isMax ? -60 : -50
         let imageView = UIImageView(frame: CGRect(
             x: (view.bounds.width  - targetSize.w) / 2,
-            y: (view.bounds.height - targetSize.h) / 2 - 60,
+            y: (view.bounds.height - targetSize.h) / 2 + previewYOffset,
             width:  targetSize.w,
             height: targetSize.h
         ))
@@ -1707,7 +1722,9 @@ private func configureCircularButton(_ button: UIButton,
                 let currentY = self.zoomContainerView?.frame.origin.y ?? (self.view.bounds.height - 200)
                 
                 // Ricrea la pillola zoom per la nuova camera mantenendo la stessa posizione Y
-                self.createMainZoomButton(y: currentY + 10, height: 50) // +10 per compensare il containerPadding
+                let zoomButtonsHeight: CGFloat = self.isMaxDevice ? 50 : 36
+                let zoomButtonsWidth: CGFloat = self.view.bounds.width * 0.62 // proporzionale alla larghezza schermo
+                self.createMainZoomButton(y: currentY + 10, height: zoomButtonsHeight, width: zoomButtonsWidth) // +10 per compensare il containerPadding
                 
                 // Mostra la pillola zoom per entrambe le camere (solo se ci sono più zoom disponibili)
                 if self.availableZoomFactors.count > 1 {
@@ -1779,8 +1796,10 @@ private func configureCircularButton(_ button: UIButton,
                 // Mostra la pillola zoom quando la barra filtri è nascosta (per entrambe le camere)
                 // Ricrea la pillola per assicurarsi che sia configurata correttamente per la camera attuale
                 if availableZoomFactors.count > 1 {
+                    let zoomButtonsHeight: CGFloat = self.isMaxDevice ? 50 : 36
                     let currentY = self.zoomContainerView?.frame.origin.y ?? (self.view.bounds.height - 200)
-                    self.createMainZoomButton(y: currentY + 10, height: 50)
+                    let zoomButtonsWidth: CGFloat = self.view.bounds.width * 0.62 // proporzionale alla larghezza schermo
+                    self.createMainZoomButton(y: currentY + 10, height: zoomButtonsHeight, width: zoomButtonsWidth)
                     
                     self.zoomContainerView?.isHidden = false
                     for button in self.zoomButtons {
@@ -1800,7 +1819,7 @@ private func configureCircularButton(_ button: UIButton,
     }
 
     // --- CREA: Container per i bottoni di zoom con stile MOYA ---
-    private func createMainZoomButton(y: CGFloat, height: CGFloat) {
+    private func createMainZoomButton(y: CGFloat, height: CGFloat, width: CGFloat) {
         // Rimuovi eventuali bottoni esistenti
         for button in zoomButtons {
             button.removeFromSuperview()
@@ -1853,27 +1872,28 @@ private func configureCircularButton(_ button: UIButton,
         // Per la camera frontale, mostra tutti i bottoni separatamente
         // Per la camera posteriore, escludi 1.5x dal display principale (sarà nel toggle)
         let displayZooms = isFrontCamera ? availableZooms : availableZooms.filter { $0 != 1.5 }
-        
+
         // --- Crea il contenitore pill con spaziatura uniforme ---
-        let containerPadding: CGFloat = 10
-        let baseButtonSize: CGFloat = height
-        let selectedButtonSize: CGFloat = height + 8
-        let spacing: CGFloat = 15
+        // Dimensioni pillola e bottoni: più piccola solo su dispositivi non max
+        let isMax = self.isMaxDevice
+        let containerPadding: CGFloat = isMax ? 10 : 6
+        let baseButtonSize: CGFloat = isMax ? height : height * 0.82
+        let selectedButtonSize: CGFloat = height
+        let spacing: CGFloat = isMax ? 15 : 10
         let containerHeight = selectedButtonSize + containerPadding * 2
-        
-        // CORRETTO: Calcola larghezza totale in modo uniforme
-        let maxButtonSize = selectedButtonSize // Usa sempre la dimensione massima per il calcolo
-        let totalButtonsWidth = CGFloat(displayZooms.count) * maxButtonSize
-        let totalSpacingWidth = CGFloat(displayZooms.count - 1) * spacing
-        let containerWidth = totalButtonsWidth + totalSpacingWidth + containerPadding * 2
-        
+
+        // Calcola la larghezza minima necessaria per contenere tutti i bottoni e la spaziatura
+        let buttonsCount = displayZooms.count
+        let minContainerWidth = CGFloat(buttonsCount) * selectedButtonSize + CGFloat(buttonsCount - 1) * spacing + containerPadding * 2
+        // Usa il massimo tra la larghezza passata e quella minima calcolata
+        let containerWidth = max(width, minContainerWidth)
         let containerFrame = CGRect(
             x: (view.bounds.width - containerWidth) / 2,
             y: y - containerPadding,
-                       width: containerWidth,
+            width: containerWidth,
             height: containerHeight
         )
-        
+
         let container = UIView(frame: containerFrame)
         container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
         container.layer.cornerRadius = containerHeight / 2
@@ -1894,12 +1914,12 @@ private func configureCircularButton(_ button: UIButton,
                            (zoom == 1.0 && availableZoomFactors[currentZoomIndex] == 1.5)
             // RIPRISTINATO: Dimensioni variabili - più grandi per i bottoni selezionati
             let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
-            
+
             // Calcola Y per centrare il bottone nel contenitore
             let buttonY = containerPadding + (containerHeight - containerPadding * 2 - buttonSize) / 2
-            
+
             let button = UIButton(type: .system)
-            button.frame = CGRect(x: currentX + (maxButtonSize - buttonSize) / 2, y: buttonY, width: buttonSize, height: buttonSize)
+            button.frame = CGRect(x: currentX + (selectedButtonSize - buttonSize) / 2, y: buttonY, width: buttonSize, height: buttonSize)
             
             // Stile circolare - UNIFICATO: Stesso colore di base per tutti i bottoni
             button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
@@ -1948,8 +1968,8 @@ private func configureCircularButton(_ button: UIButton,
             container.addSubview(button)
             zoomButtons.append(button)
             
-            // CORRETTO: Avanza di maxButtonSize + spacing per mantenere spaziatura uniforme
-            currentX += maxButtonSize + spacing
+            // CORRETTO: Avanza di selectedButtonSize + spacing per mantenere spaziatura uniforme
+            currentX += selectedButtonSize + spacing
         }
         
         // Mantieni il riferimento al bottone principale per compatibilità
