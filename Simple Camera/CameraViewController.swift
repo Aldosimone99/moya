@@ -68,6 +68,51 @@ extension UIImage {
 }
 
 class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    /// Aggiorna l'UI della pillola zoom (centralizzato)
+    func updateZoomButtonsLayout(force: Bool = false) {
+        DispatchQueue.main.async {
+            let screenHeight = UIScreen.main.bounds.height
+            let previewW = self.cameraView.frame.width
+            let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+            let zoomButtonsY = self.calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+            for btn in self.zoomButtons { btn.removeFromSuperview() }
+            self.zoomButtons.removeAll()
+            self.zoomContainerView?.removeFromSuperview()
+            self.zoomContainerView = nil
+            if self.availableZoomFactors.count > 1 {
+                var zoomButtonsWidth: CGFloat = previewW * 0.6
+                if self.isFrontCamera, let leftButton = self.showFiltersButton, let rightButton = self.switchCameraButton {
+                    let leftFrame = leftButton.superview?.convert(leftButton.frame, to: self.view) ?? leftButton.frame
+                    let rightFrame = rightButton.superview?.convert(rightButton.frame, to: self.view) ?? rightButton.frame
+                    let leftEdge = leftFrame.minX
+                    let rightEdge = rightFrame.maxX
+                    let sideButtonW = leftFrame.width
+                    zoomButtonsWidth = max(60, sideButtonW * 1.5)
+                    let centerX = (leftEdge + rightEdge) / 2
+                    self.zoomPillCenterX = centerX
+                    print("🔍 DEBUG: Pillola frontale, larghezza = \(zoomButtonsWidth), centerX = \(centerX)")
+                }
+                self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
+                if self.isFrontCamera, let centerX = self.zoomPillCenterX, let zoomContainerView = self.zoomContainerView {
+                    zoomContainerView.center.x = centerX
+                    self.zoomPillCenterX = nil
+                }
+            }
+        }
+    }
+    // Per centrare la pillola della frontale tra i due side button
+    private var zoomPillCenterX: CGFloat? = nil
+    // Funzione per calcolare la posizione Y della pillola zoom in modo coerente
+    private func calculateZoomButtonsY(zoomButtonsHeight: CGFloat) -> CGFloat {
+        if isMaxDevice {
+            return cameraView.frame.maxY + 32
+        } else {
+            let previewBottom = cameraView.frame.maxY
+            let captureTop = captureButton?.frame.minY ?? 0
+            // Sposta la pillola poco più in alto (0.55 invece di 2/3)
+            return previewBottom + (captureTop - previewBottom) * 0.55 - (zoomButtonsHeight / 2)
+        }
+    }
     // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
     private var isMaxDevice: Bool {
         // iPhone Max hanno larghezza schermo ≥ 430pt in portrait
@@ -492,7 +537,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let previewWidth  = view.bounds.width * 0.9   // 90 % larghezza schermo
         let previewHeight = previewWidth / previewAspect
         // AGGIORNATO: Posiziona la preview leggermente più in alto nei modelli non Max
-        let previewYOffset: CGFloat = isMaxDevice ? 150 : 120 // Più in alto nei non Max
+        let previewYOffset: CGFloat = isMaxDevice ? 150 : 140 // Più in basso nei non Max
         let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
         let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
                                   y: previewY,
@@ -507,9 +552,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let previewW = cameraView.frame.width
         let zoomButtonsWidth: CGFloat = previewW * 0.6
         let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
-        let zoomButtonsY = cameraView.frame.maxY + 32
-
-        // Creare il bottone di zoom singolo con stile MOYA
+        let zoomButtonsY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
         createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
 
 let cameraFiltersBarView = FiltersBarView(
@@ -977,23 +1020,8 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             print("⚠️ Error setting up camera: \(error)")
         }
 
-            // Aggiorna l'layout del bottone di zoom
-            DispatchQueue.main.async {
-                // Aggiorna il bottone di zoom in base alle camere disponibili
-                let screenHeight = UIScreen.main.bounds.height
-                let previewW = self.cameraView.frame.width
-                let zoomButtonsWidth: CGFloat = previewW * 0.6
-                let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
-                let zoomButtonsY = self.cameraView.frame.maxY + 32
-
-                if self.availableZoomFactors.count > 1 {
-                    self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
-                } else {
-                    // Rimuovi eventuali bottoni se non più necessari
-                    for btn in self.zoomButtons { btn.removeFromSuperview() }
-                    self.zoomButtons.removeAll()
-                }
-            }
+            // Aggiorna l'UI della pillola zoom
+            self.updateZoomButtonsLayout()
     }
 
     /// Ri‑configura la `captureSession` sostituendo l'input video con quello della fotocamera corrente (`isFrontCamera`)
@@ -1716,23 +1744,10 @@ private func configureCircularButton(_ button: UIButton,
             self.isFrontCamera.toggle()
             self.reconfigureSessionForCurrentCamera()
             
-            // NUOVO: Nascondi/mostra la pillola zoom in base alla camera
+            // NUOVO: Aggiorna la pillola zoom con la logica centralizzata
             DispatchQueue.main.async {
-                // Salva la posizione Y attuale del contenitore se esiste
-                let currentY = self.zoomContainerView?.frame.origin.y ?? (self.view.bounds.height - 200)
-                
-                // Ricrea la pillola zoom per la nuova camera mantenendo la stessa posizione Y
-                let zoomButtonsHeight: CGFloat = self.isMaxDevice ? 50 : 36
-                let zoomButtonsWidth: CGFloat = self.view.bounds.width * 0.62 // proporzionale alla larghezza schermo
-                self.createMainZoomButton(y: currentY + 10, height: zoomButtonsHeight, width: zoomButtonsWidth) // +10 per compensare il containerPadding
-                
-                // Mostra la pillola zoom per entrambe le camere (solo se ci sono più zoom disponibili)
-                if self.availableZoomFactors.count > 1 {
-                    self.zoomContainerView?.isHidden = false
-                    for button in self.zoomButtons {
-                        button.isHidden = false
-                    }
-                }
+                print("🔄 DEBUG: Cambio camera, isFrontCamera = \(self.isFrontCamera)")
+                self.updateZoomButtonsLayout(force: true)
             }
             
             // Aspetta un attimo, poi ri‑mostra la preview con la nuova camera
