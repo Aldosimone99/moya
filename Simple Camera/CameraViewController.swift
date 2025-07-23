@@ -614,12 +614,14 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         hostingController.view.backgroundColor = UIColor.black // NERO OLED per eliminare linee bianche
         hostingController.view.isHidden = true
         view.addSubview(hostingController.view)
+        let barHeightFilterBar: CGFloat = isMaxDevice ? 200 : 80
+        let filterBarBottom: CGFloat = isMaxDevice ? -10 : -40
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            // AGGIORNATO: sposta la barra più in basso per non sovrapporsi alla preview
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 200) // Aumentato da 180 a 200 per adattarsi alla barra più alta
+            // Sposta la barra filtri più in alto nei non Max
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: filterBarBottom),
+            hostingController.view.heightAnchor.constraint(equalToConstant: barHeightFilterBar)
         ])
         self.cameraFiltersBarHostingController = hostingController
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri

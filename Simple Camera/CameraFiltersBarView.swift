@@ -1,3 +1,21 @@
+// Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
+extension UIDevice {
+    static var isMaxDevice: Bool {
+        let maxModels = ["iPhone14,3", "iPhone14,4", "iPhone15,2", "iPhone15,3", "iPhone16,2", "iPhone16,3"]
+        let model = UIDevice.current.modelIdentifier
+        return maxModels.contains(where: { model.contains($0) })
+    }
+    // Recupera l'identificatore del modello (es: iPhone15,3)
+    var modelIdentifier: String {
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        return withUnsafePointer(to: &systemInfo.machine) {
+            $0.withMemoryRebound(to: CChar.self, capacity: 1) {
+                String(validatingUTF8: $0) ?? ""
+            }
+        }
+    }
+}
 import SwiftUI
 import UIKit
 
@@ -24,23 +42,36 @@ struct CameraFiltersBarView: View {
     }
 
     var body: some View {
+        // Forza dimensioni minime su tutti i device per test visivo
+        // Dimensioni compatte solo su dispositivi non Max
+        let isMax = UIDevice.isMaxDevice
+    let imageW: CGFloat = isMax ? 54 : 6
+    let imageH: CGFloat = isMax ? 30 : 2
+    let itemW: CGFloat = isMax ? 44 : 4
+    let fontSize: CGFloat = isMax ? 12 : 1.5
+    let dotSize: CGFloat = isMax ? 4 : 0.3
+    let barH: CGFloat = isMax ? 32 : 2
+    let spacing: CGFloat = isMax ? 8 : 0.05
+    let padding: CGFloat = isMax ? 8 : 0.05
+    let frameH: CGFloat = isMax ? 28 : 2
         GeometryReader { geo in
             ScrollViewReader { proxy in
                 ZStack {
-                    // SFONDO NERO OLED per eliminare completamente le linee bianche
-                    Color.black
-                        .ignoresSafeArea(.all)
-                    
-                    // —— Horizontal picker —— //
+                    Color.black.ignoresSafeArea(.all)
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 20) {
+                        HStack(spacing: spacing) {
                             ForEach(0..<filters.count, id: \.self) { index in
                                 CameraFilterItemView(
                                     name: abbreviations[filters[index]] ?? filters[index],
                                     imageName: filterThumbnailNames[filters[index]] ?? "placeholder",
-                                    isSelected: localSelectedIndex == index
+                                    isSelected: localSelectedIndex == index,
+                                    imageWidth: imageW,
+                                    imageHeight: imageH,
+                                    itemWidth: itemW,
+                                    fontSize: fontSize,
+                                    dotSize: dotSize
                                 )
-                                .id(index) // <‑‑ for scrollTo
+                                .id(index)
                                 .onTapGesture {
                                     withAnimation(.easeInOut(duration: 0.25)) {
                                         localSelectedIndex = index
@@ -53,14 +84,13 @@ struct CameraFiltersBarView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 40) // extra padding so first/last can center
-                        .background(Color.black) // NERO OLED esplicito per HStack
+                        .padding(.horizontal, 1)
+                        .background(Color.black)
                     }
-                    .frame(height: 100)
-                    .background(Color.black) // NERO OLED esplicito per ScrollView
+                    .frame(height: 12)
+                    .background(Color.black)
                 }
                 .onAppear {
-                    // Snap initial selection to center (after layout pass)
                     DispatchQueue.main.async {
                         proxy.scrollTo(localSelectedIndex, anchor: .center)
                     }
@@ -75,9 +105,9 @@ struct CameraFiltersBarView: View {
                 }
             }
         }
-        .frame(height: 120) // Aumentato da 100 a 120
-        .background(Color.black)   // NERO OLED per eliminare linee bianche
-        .clipped() // AGGIUNTO: evita overflow e linee bianche
+        .frame(height: barH)
+        .background(Color.black)
+        .clipped()
     }
 }
 
@@ -86,6 +116,11 @@ struct CameraFilterItemView: View {
     let name: String
     let imageName: String
     let isSelected: Bool
+    var imageWidth: CGFloat = 100
+    var imageHeight: CGFloat = 68
+    var itemWidth: CGFloat = 95
+    var fontSize: CGFloat = 13
+    var dotSize: CGFloat = 6
 
     var body: some View {
         VStack(spacing: 4) {
@@ -94,7 +129,7 @@ struct CameraFilterItemView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 100, height: 68) // CAMBIATO: da 105x68 a 100x68
+                .frame(width: imageWidth, height: imageHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
@@ -103,15 +138,15 @@ struct CameraFilterItemView: View {
                 .opacity(isSelected ? 1.0 : 0.35)
 
             Text(name)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: fontSize, weight: .medium))
                 .foregroundColor(isSelected ? Color(MOYAColors.uiElements) : Color.white)
                 .fixedSize(horizontal: true, vertical: false)
 
             Circle()
                 .fill(Color(MOYAColors.uiElements))
-                .frame(width: 6, height: 6)
+                .frame(width: dotSize, height: dotSize)
                 .opacity(isSelected ? 1 : 0)
         }
-        .frame(width: 95) // CAMBIATO: da 105 a 100
+        .frame(width: itemWidth)
     }
 }
