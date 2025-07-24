@@ -863,58 +863,78 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
         // --- Determina i fattori di zoom disponibili basati sulle lenti fisiche ---
         availableZoomFactors = []
-        
         if isFrontCamera {
             // La fotocamera frontale ha generalmente solo 1x
             availableZoomFactors = [1.0]
             currentZoomIndex = 0
         } else {
             // Per la fotocamera posteriore
-            availableZoomFactors = []
-            
-            if isVirtualBackCamera {
-                // Virtual‑camera (triple/dual‑wide) – simuliamo le tre ottiche classiche
-                availableZoomFactors = [0.5, 1.0, 5.0]
-                print("📱 Virtual back camera rilevata → zoom logici 0.5×, 1×, 5×")
-            } else {
-                // CORRETTO: Categorizza le fotocamere fisiche disponibili
-                var hasUltraWide = false
-                var hasWide = false
-                var hasTelephoto = false
-                
-                for camera in availableCameras {
-                    switch camera.deviceType {
-                    case .builtInUltraWideCamera:
-                        hasUltraWide = true
-                        print("📱 Camera Ultra-Wide trovata")
-                    case .builtInWideAngleCamera:
-                        hasWide = true
-                        print("📱 Camera Wide trovata")
-                    case .builtInTelephotoCamera:
-                        hasTelephoto = true
-                        print("📱 Camera Telephoto trovata")
-                    default:
-                        break
-                    }
-                }
-                
-                // Costruisci l'array di zoom in ordine con 1.0 come primo
-                availableZoomFactors = [1.0]
-                if hasUltraWide { 
-                    availableZoomFactors.insert(0.5, at: 0)
-                    print("📱 Aggiunto zoom 0.5x per ultra-wide")
-                }
-                if hasTelephoto { 
-                    availableZoomFactors.append(5.0)
-                    print("📱 Aggiunto zoom 5x per telephoto")
-                }
-                // 1.5× simulazione 35 mm se supportato
-                if hasWide && backCamera.activeFormat.videoMaxZoomFactor >= 1.5 {
-                    availableZoomFactors.insert(1.5, at: hasUltraWide ? 2 : 1)
-                    print("📱 Aggiunto zoom 1.5x per 35mm")
+            var hasUltraWide = false
+            var hasWide = false
+            var hasTelephoto = false
+            var telephotoMaxZoom: CGFloat = 0.0
+            var dualWide = false
+            var dualCamera = false
+            var tripleCamera = false
+            for camera in availableCameras {
+                switch camera.deviceType {
+                case .builtInTripleCamera:
+                    tripleCamera = true
+                case .builtInDualWideCamera:
+                    dualWide = true
+                case .builtInDualCamera:
+                    dualCamera = true
+                case .builtInUltraWideCamera:
+                    hasUltraWide = true
+                case .builtInWideAngleCamera:
+                    hasWide = true
+                case .builtInTelephotoCamera:
+                    hasTelephoto = true
+                    telephotoMaxZoom = max(telephotoMaxZoom, camera.activeFormat.videoMaxZoomFactor)
+                default:
+                    break
                 }
             }
-            
+            // Triple camera: 0.5x, 1x, 5x
+            if tripleCamera {
+                availableZoomFactors = [0.5, 1.0, 5.0]
+                print("📱 Triple camera: pillola 0.5x, 1x, 5x")
+            }
+            // Dual wide camera: 0.5x, 1x
+            else if dualWide {
+                availableZoomFactors = [0.5, 1.0]
+                print("📱 Dual wide camera: pillola 0.5x, 1x")
+            }
+            // Dual camera: 1x, 2x (o 1x, 5x se la tele è 5x)
+            else if dualCamera {
+                if telephotoMaxZoom >= 4.5 {
+                    availableZoomFactors = [1.0, 5.0]
+                    print("📱 Dual camera: pillola 1x, 5x")
+                } else {
+                    availableZoomFactors = [1.0, 2.0]
+                    print("📱 Dual camera: pillola 1x, 2x")
+                }
+            }
+            // Solo wide + telephoto: 1x, 2x/5x
+            else if hasWide && hasTelephoto {
+                if telephotoMaxZoom >= 4.5 {
+                    availableZoomFactors = [1.0, 5.0]
+                    print("📱 Wide + telephoto: pillola 1x, 5x")
+                } else {
+                    availableZoomFactors = [1.0, 2.0]
+                    print("📱 Wide + telephoto: pillola 1x, 2x")
+                }
+            }
+            // Solo wide: 1x
+            else if hasWide {
+                availableZoomFactors = [1.0]
+                print("📱 Solo wide: pillola 1x")
+            }
+            // UltraWide + Wide: 0.5x, 1x
+            else if hasUltraWide && hasWide {
+                availableZoomFactors = [0.5, 1.0]
+                print("📱 UltraWide + Wide: pillola 0.5x, 1x")
+            }
             // DEBUG
             print("📱 Fattori zoom finali: \(availableZoomFactors)")
             currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
