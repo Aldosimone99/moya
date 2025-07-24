@@ -534,10 +534,15 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // --- RICOLLOCA LA PREVIEW CREATA DA setupCamera() ---
         // MODIFICATO: Mantieni rapporto 4:3, posizionato nella parte superiore dello schermo
         let previewAspect: CGFloat = 3.0 / 4.0   // width / height
-        let previewWidth  = view.bounds.width * 0.9   // 90 % larghezza schermo
+        let screenHeightLocal = UIScreen.main.bounds.height
+        var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
+        var previewYOffset: CGFloat = isMaxDevice ? 150 : 140 // default offset
+        // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
+        if screenHeightLocal <= 667 {
+            previewWidth = view.bounds.width * 0.78 // più stretta
+            previewYOffset = 100 // molto più in basso
+        }
         let previewHeight = previewWidth / previewAspect
-        // AGGIORNATO: Posiziona la preview leggermente più in alto nei modelli non Max
-        let previewYOffset: CGFloat = isMaxDevice ? 150 : 140 // Più in basso nei non Max
         let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
         let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
                                   y: previewY,
@@ -614,8 +619,15 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         hostingController.view.backgroundColor = UIColor.black // NERO OLED per eliminare linee bianche
         hostingController.view.isHidden = true
         view.addSubview(hostingController.view)
-        let barHeightFilterBar: CGFloat = isMaxDevice ? 200 : 80
-        let filterBarBottom: CGFloat = isMaxDevice ? -10 : -40
+        var barHeightFilterBar: CGFloat
+        var filterBarBottom: CGFloat
+        if screenHeightLocal <= 667 {
+            barHeightFilterBar = 40 // più basso per SE/8/7/6s
+            filterBarBottom = -70   // ancora più in alto
+        } else {
+            barHeightFilterBar = isMaxDevice ? 200 : 80
+            filterBarBottom = isMaxDevice ? -10 : -40
+        }
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -855,6 +867,63 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
         guard !availableCameras.isEmpty else {
             print("⚠️ No camera available at position: \(position)")
+            // Fallback: crea una cameraView vuota per evitare crash nel simulatore
+            let previewAspect: CGFloat = 3.0 / 4.0   // width / height
+            let screenHeightLocal = UIScreen.main.bounds.height
+            var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
+            var previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // default offset
+            // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
+            if screenHeightLocal <= 667 {
+                previewWidth = view.bounds.width * 0.78 // più stretta
+                previewYOffset = 150 // ancora più in basso
+            }
+            let previewHeight = previewWidth / previewAspect
+            let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
+            let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
+                                      y: previewY,
+                                      width: previewWidth,
+                                      height: previewHeight)
+            cameraView = UIImageView(frame: previewFrame)
+            cameraView.contentMode = .scaleAspectFill
+            cameraView.isUserInteractionEnabled = true
+            cameraView.transform = .identity
+            cameraView.layer.cornerRadius = 20
+            cameraView.layer.masksToBounds = true
+            cameraView.layer.borderWidth = 2
+            cameraView.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
+            view.addSubview(cameraView)
+            view.sendSubviewToBack(cameraView)
+
+            // Fallback: simula le lenti in base al modello simulato
+            // Usa UIDevice.current.model, UIDevice.current.name, oppure dimensioni schermo per dedurre il modello
+            let screenWidth = UIScreen.main.bounds.width
+            // Esempio: iPhone 14 Pro Max (simulatore) ha screenHeight ~932, screenWidth ~430 (pt)
+            // Puoi aggiungere altri modelli se vuoi
+            if screenHeightLocal >= 926 { // iPhone 14/15 Pro Max
+                availableZoomFactors = [0.5, 1.0, 5.0]
+                print("📱 Simulatore: pillola 0.5x, 1x, 5x (Pro Max)")
+            } else if screenHeightLocal >= 844 { // iPhone 14/15 Pro
+                availableZoomFactors = [0.5, 1.0, 3.0]
+                print("📱 Simulatore: pillola 0.5x, 1x, 3x (Pro)")
+            } else if screenHeightLocal >= 812 { // iPhone 11/12/13/14
+                availableZoomFactors = [0.5, 1.0]
+                print("📱 Simulatore: pillola 0.5x, 1x (Dual Wide)")
+            } else if screenHeightLocal >= 736 { // iPhone 8 Plus
+                availableZoomFactors = [1.0, 2.0]
+                print("📱 Simulatore: pillola 1x, 2x (Wide + Tele)")
+            } else {
+                availableZoomFactors = [1.0]
+                print("📱 Simulatore: pillola 1x (Solo Wide)")
+            }
+            currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
+            let previewW = cameraView.frame.width
+            let zoomButtonsWidth: CGFloat = previewW * 0.6
+            let zoomButtonsHeight: CGFloat = max(40, min(screenHeightLocal * 0.08, 60))
+            let zoomButtonsY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+            createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
+            // Forza la visibilità della pillola zoom nel simulatore
+            zoomContainerView?.isHidden = false
+            for zoomButton in zoomButtons { zoomButton.isHidden = false }
             return
         }
         
@@ -990,10 +1059,15 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             
             // Calcola frame 4:3 con "letterbox" laterale (bordi neri)
             let previewAspect: CGFloat = 3.0 / 4.0   // width / height
-            let previewWidth  = view.bounds.width * 0.9   // 90 % larghezza schermo
+            let screenHeightLocal = UIScreen.main.bounds.height
+            var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
+            var previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // default offset
+            // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
+            if screenHeightLocal <= 667 {
+                previewWidth = view.bounds.width * 0.78 // più stretta
+                previewYOffset = 100 // molto più in basso
+            }
             let previewHeight = previewWidth / previewAspect
-            // Posiziona la preview leggermente più in alto nei modelli non Max
-            let previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // Più in alto nei non Max
             let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
             let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
                                       y: previewY,
