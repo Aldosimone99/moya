@@ -93,7 +93,7 @@ struct FiltersBarView: View {
     // AGGIUNGI: proprietà per l'immagine da filtrare e callback per immagine filtrata
     var inputImage: UIImage?
     var onFilteredImage: ((UIImage?) -> Void)?
-
+    
     var body: some View {
         ZStack {
             VStack(spacing: 12) {
@@ -195,195 +195,207 @@ struct FiltersBarView: View {
         print("🔍 DEBUG handleFilterTap: selectedIndex impostato a = \(selectedIndex)")
         onFilterSelected?(index)
     }
-
+    
     func buildFiltersScrollView() -> some View {
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 18) {
-                // Filtri
+        return ScrollViewReader { scrollProxy in
+            ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
-                    // Bottone per rimuovere filtro
-                    Button(action: {
-                        selectedIndex = 0
-                        internalSelectedIndex = 0
-                        filterIntensity = 1.0
-                        onFilteredImage?(inputImage)
-                        onFilterSelected?(0)
-                    }) {
-                        VStack {
-                            Image(systemName: "arrow.uturn.backward.circle.fill")
-                                .font(.system(size: 28))
-                                .frame(width: 70, height: 70)
-                                .background(Circle().fill(Color.black.opacity(0.6)))
-                            Text("Rimuovi".loc)
-                                .font(.caption)
-                                .foregroundColor(.white)
-                        }
-                    }
-                    .frame(width:105, height:105)
-
-                    // Se siamo in una cartella, mostra il bottone indietro
-                    if currentView != .normal {
-                        Button(action: {
-                            currentView = .normal
-                        }) {
-                            VStack {
-                                Image(systemName: "arrow.left.circle.fill")
-                                    .font(.system(size: 28))
-                                    .foregroundColor(.white)
-                                    .frame(width: 70, height: 70)
-                                    .background(Circle().fill(Color.black.opacity(0.6)))
-                                Text("Indietro")
-                                    .font(.caption)
-                                    .foregroundColor(.white)
-                            }
-                        }
-                        .frame(width:105, height:105)
-                    }
-
-                    // Mostra i filtri della vista corrente
-                    ForEach(Array(currentFilters.enumerated()), id: \ .offset) { index, item in
-                        let uiIndex = index + 1
-                        Button(action: {
-                            selectedIndex = uiIndex
-                            internalSelectedIndex = uiIndex
-                            handleFilterTap(index: uiIndex)
-                        }) {
-                            VStack(spacing: 0) {
-                                Image(item.thumbnail)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 95, height: 75)
-                                    .cornerRadius(8)
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
-                                Circle()
-                                    .fill(internalSelectedIndex == uiIndex ? Color.yellow : Color.clear)
-                                    .frame(width: 12, height: 12)
-                                    .padding(.top, 8)
-                            }
-                            .frame(width: 105, height: 120)
-                        }
-                    }
-                }
-
-                // Divider giallo verticale
-                if currentView == .normal {
-                    Rectangle()
-                        .fill(Color.yellow)
-                        .frame(width: 3, height: 90)
-                        .cornerRadius(1.5)
-                        .padding(.vertical, 15)
-                }
-
-                // Cartelle
-                if currentView == .normal {
+                    // Filtri
                     HStack(spacing: 18) {
-                        ForEach(folders, id: \ .id) { folder in
+                        // Bottone per rimuovere filtro (solo in vista normale)
+                        if currentView == .normal {
                             Button(action: {
-                                currentView = folder.viewMode
+                                selectedIndex = 0
+                                internalSelectedIndex = 0
+                                filterIntensity = 1.0
+                                onFilteredImage?(inputImage)
+                                onFilterSelected?(0)
                             }) {
-                                Image(folder.thumbnailName)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 95, height: 75)
-                                    .cornerRadius(8)
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
+                                ZStack {
+                                    Circle()
+                                        .fill(Color(MOYAColors.uiElements).opacity(0.25))
+                                        .frame(width: 70, height: 70)
+                                    Image(systemName: "arrow.uturn.backward.circle.fill")
+                                        .font(.system(size: 28))
+                                        .foregroundColor(.white)
+                                }
                             }
-                            .frame(width: 105, height: 120)
+                            .frame(width:105, height:105)
+                            .padding(.bottom, 16)
+                        }
+                        
+                        // Bottone indietro stile MOYA (solo in cartella)
+                        if currentView != .normal {
+                            Button(action: {
+                                currentView = .normal
+                            }) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color(MOYAColors.uiElements).opacity(0.25))
+                                        .frame(width: 70, height: 70)
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 22, weight: .bold))
+                                        .foregroundColor(.white)
+                                }
+                            }
+                            .frame(width:105, height:105)
+                            .padding(.bottom, 16)
+                        }
+                        
+                        // Mostra i filtri della vista corrente
+                        ForEach(Array(currentFilters.enumerated()), id: \ .offset) { index, item in
+                            let uiIndex = index + 1
+                            Button(action: {
+                                selectedIndex = uiIndex
+                                internalSelectedIndex = uiIndex
+                                handleFilterTap(index: uiIndex)
+                            }) {
+                                VStack(spacing: 0) {
+                                    Image(item.thumbnail)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 95, height: 75)
+                                        .cornerRadius(8)
+                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
+                                    Circle()
+                                        .fill(internalSelectedIndex == uiIndex ? Color.yellow : Color.clear)
+                                        .frame(width: 12, height: 12)
+                                        .padding(.top, 8)
+                                }
+                                .frame(width: 105, height: 120)
+                            }
+                            .id(uiIndex)
+                        }
+                    }
+                    
+                    // Divider giallo verticale
+                    if currentView == .normal {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.yellow)
+                            .frame(width: 10, height: 90)
+                            .padding(.vertical, 15)
+                    }
+                    
+                    // Cartelle
+                    if currentView == .normal {
+                        HStack(spacing: 18) {
+                            ForEach(folders, id: \ .id) { folder in
+                                Button(action: {
+                                    currentView = folder.viewMode
+                                    internalSelectedIndex = 1
+                                    selectedIndex = 1
+                                    withAnimation {
+                                        scrollProxy.scrollTo(1, anchor: .center)
+                                    }
+                                }) {
+                                    VStack(spacing: 0) {
+                                        Image(folder.thumbnailName)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 95, height: 75)
+                                            .cornerRadius(8)
+                                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
+                                        // Spazio per allineamento verticale con il cerchio dei filtri
+                                        Spacer().frame(height: 20)
+                                    }
+                                    .frame(width: 105, height: 120)
+                                }
+                            }
                         }
                     }
                 }
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
+            .frame(height: 120)
+            .background(Color.black)
         }
-        .frame(height: 120)
-        .background(Color.black)
+        
+        func friendlyFilterName(for filter: String) -> String {
+            switch filter {
+            case "Kodak Ektar":
+                return "Analog Ektar"
+            case "KodakGold200":
+                return "Analog Gold 200"
+            case "KodakPortra400":
+                return "Analog Portra 400"
+            case "KodakPortra800":
+                return "Analog Portra 800"
+            case "CineStill800T":
+                return "Analog Cine 800T"
+            case "Ilford HP5":
+                return "Analog Mono HP5"
+            case "Fuji Velvia":
+                return "Analog Velvia 100"
+            default:
+                return filter
+            }
+        }
     }
     
-    func friendlyFilterName(for filter: String) -> String {
-        switch filter {
-        case "Kodak Ektar":
-            return "Analog Ektar"
-        case "KodakGold200":
-            return "Analog Gold 200"
-        case "KodakPortra400":
-            return "Analog Portra 400"
-        case "KodakPortra800":
-            return "Analog Portra 800"
-        case "CineStill800T":
-            return "Analog Cine 800T"
-        case "Ilford HP5":
-            return "Analog Mono HP5"
-        case "Fuji Velvia":
-            return "Analog Velvia 100"
-        default:
-            return filter
-        }
-    }
-}
-
 #if DEBUG
-struct FiltersBarView_Previews: PreviewProvider {
-    @State static var selectedIndex: Int = 0
-    @State static var filterIntensity: CGFloat = 1.0
-
-    static var previews: some View {
-        let manager = FilterManager.shared
-        let normalFilters = manager.normalFilters.map { $0.name }
-        let cinematicFilters = manager.cinematicFilters.map { $0.name }
-        let expiredFilters = manager.filters.filter { $0.hasPrefix("Expired") }
-        let sicilianFilters = manager.filters.filter { $0.hasPrefix("Sicilian Mood") }
-
-        VStack(spacing: 32) {
-            Text("Filtri Normali")
-                .font(.headline)
-                .foregroundColor(.white)
-            FiltersBarView(
-                filters: normalFilters,
-                filterThumbnailNames: normalFilters.compactMap { manager.thumbnailName(for: $0) },
-                selectedIndex: $selectedIndex,
-                filterIntensity: $filterIntensity
-            )
+    struct FiltersBarView_Previews: PreviewProvider {
+        @State static var selectedIndex: Int = 0
+        @State static var filterIntensity: CGFloat = 1.0
+        
+        static var previews: some View {
+            let manager = FilterManager.shared
+            let normalFilters = manager.normalFilters.map { $0.name }
+            let cinematicFilters = manager.cinematicFilters.map { $0.name }
+            let expiredFilters = manager.filters.filter { $0.hasPrefix("Expired") }
+            let sicilianFilters = manager.filters.filter { $0.hasPrefix("Sicilian Mood") }
+            
+            VStack(spacing: 32) {
+                Text("Filtri Normali")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                FiltersBarView(
+                    filters: normalFilters,
+                    filterThumbnailNames: normalFilters.compactMap { manager.thumbnailName(for: $0) },
+                    selectedIndex: $selectedIndex,
+                    filterIntensity: $filterIntensity
+                )
+                .background(Color.black)
+                .previewLayout(.sizeThatFits)
+                
+                Text("Filtri Cinematic")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                FiltersBarView(
+                    filters: cinematicFilters,
+                    filterThumbnailNames: cinematicFilters.compactMap { manager.thumbnailName(for: $0) },
+                    selectedIndex: $selectedIndex,
+                    filterIntensity: $filterIntensity
+                )
+                .background(Color.black)
+                .previewLayout(.sizeThatFits)
+                
+                Text("Filtri Expired")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                FiltersBarView(
+                    filters: expiredFilters,
+                    filterThumbnailNames: expiredFilters.compactMap { manager.thumbnailName(for: $0) },
+                    selectedIndex: $selectedIndex,
+                    filterIntensity: $filterIntensity
+                )
+                .background(Color.black)
+                .previewLayout(.sizeThatFits)
+                
+                Text("Filtri Sicilian Mood")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                FiltersBarView(
+                    filters: sicilianFilters,
+                    filterThumbnailNames: sicilianFilters.compactMap { manager.thumbnailName(for: $0) },
+                    selectedIndex: $selectedIndex,
+                    filterIntensity: $filterIntensity
+                )
+                .background(Color.black)
+                .previewLayout(.sizeThatFits)
+            }
             .background(Color.black)
-            .previewLayout(.sizeThatFits)
-
-            Text("Filtri Cinematic")
-                .font(.headline)
-                .foregroundColor(.white)
-            FiltersBarView(
-                filters: cinematicFilters,
-                filterThumbnailNames: cinematicFilters.compactMap { manager.thumbnailName(for: $0) },
-                selectedIndex: $selectedIndex,
-                filterIntensity: $filterIntensity
-            )
-            .background(Color.black)
-            .previewLayout(.sizeThatFits)
-
-            Text("Filtri Expired")
-                .font(.headline)
-                .foregroundColor(.white)
-            FiltersBarView(
-                filters: expiredFilters,
-                filterThumbnailNames: expiredFilters.compactMap { manager.thumbnailName(for: $0) },
-                selectedIndex: $selectedIndex,
-                filterIntensity: $filterIntensity
-            )
-            .background(Color.black)
-            .previewLayout(.sizeThatFits)
-
-            Text("Filtri Sicilian Mood")
-                .font(.headline)
-                .foregroundColor(.white)
-            FiltersBarView(
-                filters: sicilianFilters,
-                filterThumbnailNames: sicilianFilters.compactMap { manager.thumbnailName(for: $0) },
-                selectedIndex: $selectedIndex,
-                filterIntensity: $filterIntensity
-            )
-            .background(Color.black)
-            .previewLayout(.sizeThatFits)
         }
-        .background(Color.black)
     }
-}
 #endif
-
+    
+}
