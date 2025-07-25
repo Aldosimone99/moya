@@ -372,7 +372,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         layout.minimumLineSpacing = 20 // Aumentato lo spazio verticale tra le righe
         layout.minimumInteritemSpacing = 15 // Spazio tra le celle in una stessa riga
         layout.sectionInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0) // Aggiunto padding verticale
-        
+
         // Inizializza la collezione
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.delegate = self
@@ -383,7 +383,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         collectionView.contentInsetAdjustmentBehavior = .always // Assicura che il contenuto rispetti i safe area
         collectionView.showsVerticalScrollIndicator = false // Nasconde la barra di scorrimento verticale
         view.addSubview(collectionView)
-        
+
+        // Aggiungi gesture long press per preview 3D Touch
+        let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPressOnPhoto(_:)))
+        collectionView.addGestureRecognizer(longPressGesture)
+
         // Aggiungi contraints per posizionare la collezione
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80),
@@ -391,9 +395,93 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             collectionView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110) // Aumentato da -100 a -110
         ])
-        
+
         // Configura la vista per quando non ci sono immagini
         setupEmptyStateView()
+    }
+    // MARK: - Preview 3D Touch (long press)
+    private var previewOverlay: UIView?
+
+    @objc private func handleLongPressOnPhoto(_ gesture: UILongPressGestureRecognizer) {
+        let point = gesture.location(in: collectionView)
+        guard let indexPath = collectionView.indexPathForItem(at: point) else { return }
+        let imageItem = selectedImages[indexPath.item]
+        guard let image = imageItem.image else { return }
+
+        if gesture.state == .began {
+            showPreviewOverlay(with: image)
+        } else if gesture.state == .ended || gesture.state == .cancelled {
+            hidePreviewOverlay()
+        }
+    }
+
+    private func showPreviewOverlay(with image: UIImage) {
+        let overlay = UIView(frame: view.bounds)
+        overlay.isUserInteractionEnabled = true
+
+        // Effetto blur
+        let blurEffect = UIBlurEffect(style: .systemMaterialDark)
+        let blurView = UIVisualEffectView(effect: blurEffect)
+        blurView.frame = overlay.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.addSubview(blurView)
+
+        // Sfondo nero trasparente sopra il blur per minore contrasto (meno intenso)
+        let dimView = UIView(frame: overlay.bounds)
+        dimView.backgroundColor = UIColor.black.withAlphaComponent(0.18)
+        dimView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.addSubview(dimView)
+
+        let imageView = UIImageView(image: image)
+        imageView.contentMode = .scaleAspectFit
+        imageView.layer.cornerRadius = 38
+        imageView.clipsToBounds = true
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(imageView)
+
+        // Leggera ombra per profondità
+        imageView.layer.shadowColor = UIColor.black.cgColor
+        imageView.layer.shadowOffset = CGSize(width: 0, height: 6)
+        imageView.layer.shadowRadius = 18
+        imageView.layer.shadowOpacity = 0.18
+
+        view.addSubview(overlay)
+        previewOverlay = overlay
+
+        NSLayoutConstraint.activate([
+            imageView.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            imageView.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
+            imageView.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.85),
+            imageView.heightAnchor.constraint(lessThanOrEqualTo: overlay.heightAnchor, multiplier: 0.85)
+        ])
+
+        // Effetto haptico
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+
+        // Animazione popup ancora più smooth
+        imageView.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+        overlay.alpha = 0.0
+        UIView.animate(withDuration: 0.44, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.45, options: [.curveEaseOut], animations: {
+            imageView.transform = .identity
+            overlay.alpha = 1.0
+        }, completion: { _ in
+            imageView.layoutIfNeeded()
+        })
+
+        // Chiudi overlay con tap
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
+        overlay.addGestureRecognizer(tapGesture)
+    }
+
+    @objc private func hidePreviewOverlay() {
+        guard let overlay = previewOverlay else { return }
+        UIView.animate(withDuration: 0.22, animations: {
+            overlay.alpha = 0.0
+        }) { _ in
+            overlay.removeFromSuperview()
+            self.previewOverlay = nil
+        }
     }
     
     // Nuovo metodo per configurare la vista vuota con le frecce
