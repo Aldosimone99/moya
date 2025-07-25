@@ -1,8 +1,84 @@
+// ...existing code...
+// enum ViewMode e @State sono ora dichiarati solo dentro la struct FiltersBarView
 import SwiftUI
 import UIKit
 import CoreImage
 
 struct FiltersBarView: View {
+    // --- DICHIARAZIONI AGGIUNTIVE ---
+    enum ViewMode {
+        case normal
+        case cinematic
+        case expired
+        case analogSunlight
+        case sicilianMood
+    }
+    @State private var currentView: ViewMode = .normal
+    struct FolderItem {
+        let id: String
+        let displayName: String
+        let thumbnailName: String
+        let viewMode: ViewMode
+    }
+    let folders: [FolderItem] = [
+        FolderItem(id: "sicilianMoodFolder", displayName: "Sicilian Mood", thumbnailName: "sicilianmood", viewMode: .sicilianMood),
+        FolderItem(id: "analogsunlightFolder", displayName: "Analog Sunlight", thumbnailName: "analogsunlight", viewMode: .analogSunlight),
+        FolderItem(id: "cinematicFolder", displayName: "Cinematic", thumbnailName: "cinematic", viewMode: .cinematic),
+        FolderItem(id: "expiredFolder", displayName: "Expired", thumbnailName: "expired", viewMode: .expired)
+    ]
+    var manager: FilterManager { FilterManager.shared }
+    var allFilters: [String] { manager.filters }
+    var allThumbnails: [String] { manager.filterThumbnailNames }
+    var currentFilters: [(name: String, thumbnail: String)] {
+        switch currentView {
+        case .normal:
+            // Rimuovi il filtro che precede Ektar100
+            let filtered = allFilters.enumerated().compactMap { idx, name in
+                if idx <= 7 {
+                    return (name, allThumbnails[idx])
+                }
+                return nil
+            }
+            // Cerca l'indice di Ektar100 e rimuovi quello precedente
+            if let ektarIndex = filtered.firstIndex(where: { $0.0.contains("Ektar") }) {
+                if ektarIndex > 0 {
+                    var result = filtered
+                    result.remove(at: ektarIndex - 1)
+                    return result
+                }
+            }
+            return filtered
+        case .sicilianMood:
+            return allFilters.enumerated().compactMap { idx, name in
+                if name.hasPrefix("Sicilian Mood") {
+                    return (name, allThumbnails[idx])
+                }
+                return nil
+            }
+        case .cinematic:
+            return allFilters.enumerated().compactMap { idx, name in
+                if name.hasPrefix("Cinematic") {
+                    return (name, allThumbnails[idx])
+                }
+                return nil
+            }
+        case .expired:
+            return allFilters.enumerated().compactMap { idx, name in
+                if name.hasPrefix("Expired") {
+                    return (name, allThumbnails[idx])
+                }
+                return nil
+            }
+        case .analogSunlight:
+            let analogSunlightFilters = ["Warm Breeze", "Cinetal", "Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"]
+            return allFilters.enumerated().compactMap { idx, name in
+                if analogSunlightFilters.contains(name) {
+                    return (name, allThumbnails[idx])
+                }
+                return nil
+            }
+        }
+    }
     let filters: [String]
     let filterThumbnailNames: [String]
     @Binding var selectedIndex: Int
@@ -79,7 +155,6 @@ struct FiltersBarView: View {
                             )
                             .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
                     }
-                    
                     Spacer()
                 }
                 .padding(.top, 4)
@@ -96,7 +171,7 @@ struct FiltersBarView: View {
         }
     }
     
-    private func handleFilterTap(index: Int) {
+    func handleFilterTap(index: Int) {
         print("🔍 DEBUG handleFilterTap: index = \(index)")
         
         selectedIndex = index
@@ -121,82 +196,110 @@ struct FiltersBarView: View {
         onFilterSelected?(index)
     }
 
-    private func buildFiltersScrollView() -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                // Bottone per rimuovere filtro
-                Button(action: {
-                    selectedIndex = 0
-                    internalSelectedIndex = 0  // Aggiorna anche lo stato interno
-                    filterIntensity = 1.0
-                    // AGGIUNGI: ripristina immagine originale
-                    onFilteredImage?(inputImage)
-                    onFilterSelected?(0)
-                }) {
-                    VStack {
-                        Image(systemName: "arrow.uturn.backward.circle.fill")
-                            .font(.system(size: 28))
-                            .foregroundColor(.white)
-                            .frame(width: 70, height: 70)
-                            .background(Circle().fill(Color.black.opacity(0.6)))
-                        Text("Rimuovi".loc)
-                            .font(.caption)
-                            .foregroundColor(.white)
-                    }
-                }
-                .frame(width:105, height:105)
-
-                // FILTRI
-                ForEach(Array(filters.enumerated()), id: \.offset) { index, name in
+    func buildFiltersScrollView() -> some View {
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 18) {
+                // Filtri
+                HStack(spacing: 18) {
+                    // Bottone per rimuovere filtro
                     Button(action: {
-                        let uiIndex = index + 1            // 1-based index
-                        print("🟡 DEBUG Button action: index=\(index), uiIndex=\(uiIndex), selectedIndex prima=\(selectedIndex)")
-                        
-                        selectedIndex = uiIndex
-                        internalSelectedIndex = uiIndex  // Aggiorna anche lo stato interno
-                        print("🟡 DEBUG Button action: selectedIndex dopo=\(selectedIndex), internalSelectedIndex=\(internalSelectedIndex)")
-                        
-                        // AGGIUNGI: gestisci selezione Cinematic 1
-                        handleFilterTap(index: uiIndex)
+                        selectedIndex = 0
+                        internalSelectedIndex = 0
+                        filterIntensity = 1.0
+                        onFilteredImage?(inputImage)
+                        onFilterSelected?(0)
                     }) {
-                        VStack(spacing: 0) {
-                            // AGGIUNGI: usa l'icona "cinematic1" se il filtro è Cinematic 1
-                            if name == "Cinematic 1" {
-                                Image("cinematic1")
+                        VStack {
+                            Image(systemName: "arrow.uturn.backward.circle.fill")
+                                .font(.system(size: 28))
+                                .frame(width: 70, height: 70)
+                                .background(Circle().fill(Color.black.opacity(0.6)))
+                            Text("Rimuovi".loc)
+                                .font(.caption)
+                                .foregroundColor(.white)
+                        }
+                    }
+                    .frame(width:105, height:105)
+
+                    // Se siamo in una cartella, mostra il bottone indietro
+                    if currentView != .normal {
+                        Button(action: {
+                            currentView = .normal
+                        }) {
+                            VStack {
+                                Image(systemName: "arrow.left.circle.fill")
+                                    .font(.system(size: 28))
+                                    .foregroundColor(.white)
+                                    .frame(width: 70, height: 70)
+                                    .background(Circle().fill(Color.black.opacity(0.6)))
+                                Text("Indietro")
+                                    .font(.caption)
+                                    .foregroundColor(.white)
+                            }
+                        }
+                        .frame(width:105, height:105)
+                    }
+
+                    // Mostra i filtri della vista corrente
+                    ForEach(Array(currentFilters.enumerated()), id: \ .offset) { index, item in
+                        let uiIndex = index + 1
+                        Button(action: {
+                            selectedIndex = uiIndex
+                            internalSelectedIndex = uiIndex
+                            handleFilterTap(index: uiIndex)
+                        }) {
+                            VStack(spacing: 0) {
+                                Image(item.thumbnail)
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 95, height: 75)
                                     .cornerRadius(8)
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
-                            } else {
-                                Image(filterThumbnailNames[index])
+                                Circle()
+                                    .fill(internalSelectedIndex == uiIndex ? Color.yellow : Color.clear)
+                                    .frame(width: 12, height: 12)
+                                    .padding(.top, 8)
+                            }
+                            .frame(width: 105, height: 120)
+                        }
+                    }
+                }
+
+                // Divider giallo verticale
+                if currentView == .normal {
+                    Rectangle()
+                        .fill(Color.yellow)
+                        .frame(width: 3, height: 90)
+                        .cornerRadius(1.5)
+                        .padding(.vertical, 15)
+                }
+
+                // Cartelle
+                if currentView == .normal {
+                    HStack(spacing: 18) {
+                        ForEach(folders, id: \ .id) { folder in
+                            Button(action: {
+                                currentView = folder.viewMode
+                            }) {
+                                Image(folder.thumbnailName)
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 95, height: 75)
                                     .cornerRadius(8)
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
                             }
-                            
-                            // Pallino giallo per indicare selezione
-                            Circle()
-                                .fill(internalSelectedIndex == index + 1 ? Color.yellow : Color.clear)
-                                .frame(width: 12, height: 12)
-                                .padding(.top, 8)
-                                .onAppear {
-                                    print("🔴 DEBUG Pallino filtro \(index): internalSelectedIndex=\(internalSelectedIndex), dovrebbe essere giallo? \(internalSelectedIndex == index + 1)")
-                                }
+                            .frame(width: 105, height: 120)
                         }
-                        .frame(width: 105, height: 120)
                     }
                 }
             }
             .padding(.horizontal, 16)
         }
-        .frame(height: 80) // RIDOTTO DRASTICAMENTE: da 120 a 80 per alzare molto i filtri
+        .frame(height: 120)
         .background(Color.black)
     }
     
-    private func friendlyFilterName(for filter: String) -> String {
+    func friendlyFilterName(for filter: String) -> String {
         switch filter {
         case "Kodak Ektar":
             return "Analog Ektar"
@@ -224,32 +327,62 @@ struct FiltersBarView_Previews: PreviewProvider {
     @State static var filterIntensity: CGFloat = 1.0
 
     static var previews: some View {
-        FiltersBarView(
-            filters: [
-                "Kodak Ektar",
-                "KodakGold200",
-                "KodakPortra400",
-                "KodakPortra800",
-                "CineStill800T",
-                "Ilford HP5",
-                "Fuji Velvia",
-                "Cinematic 1" // AGGIUNTO: Cinematic 1
-            ],
-            filterThumbnailNames: [
-                "kodakektar",
-                "kodakgold200",
-                "kodakportra400",
-                "kodakportra800",
-                "cinestill800t",
-                "ilfordhp5",
-                "fujivelvia",
-                "cinematic1" // AGGIUNTO: Cinematic 1 thumbnail
-            ],
-            selectedIndex: $selectedIndex,
-            filterIntensity: $filterIntensity
-        )
+        let manager = FilterManager.shared
+        let normalFilters = manager.normalFilters.map { $0.name }
+        let cinematicFilters = manager.cinematicFilters.map { $0.name }
+        let expiredFilters = manager.filters.filter { $0.hasPrefix("Expired") }
+        let sicilianFilters = manager.filters.filter { $0.hasPrefix("Sicilian Mood") }
+
+        VStack(spacing: 32) {
+            Text("Filtri Normali")
+                .font(.headline)
+                .foregroundColor(.white)
+            FiltersBarView(
+                filters: normalFilters,
+                filterThumbnailNames: normalFilters.compactMap { manager.thumbnailName(for: $0) },
+                selectedIndex: $selectedIndex,
+                filterIntensity: $filterIntensity
+            )
+            .background(Color.black)
+            .previewLayout(.sizeThatFits)
+
+            Text("Filtri Cinematic")
+                .font(.headline)
+                .foregroundColor(.white)
+            FiltersBarView(
+                filters: cinematicFilters,
+                filterThumbnailNames: cinematicFilters.compactMap { manager.thumbnailName(for: $0) },
+                selectedIndex: $selectedIndex,
+                filterIntensity: $filterIntensity
+            )
+            .background(Color.black)
+            .previewLayout(.sizeThatFits)
+
+            Text("Filtri Expired")
+                .font(.headline)
+                .foregroundColor(.white)
+            FiltersBarView(
+                filters: expiredFilters,
+                filterThumbnailNames: expiredFilters.compactMap { manager.thumbnailName(for: $0) },
+                selectedIndex: $selectedIndex,
+                filterIntensity: $filterIntensity
+            )
+            .background(Color.black)
+            .previewLayout(.sizeThatFits)
+
+            Text("Filtri Sicilian Mood")
+                .font(.headline)
+                .foregroundColor(.white)
+            FiltersBarView(
+                filters: sicilianFilters,
+                filterThumbnailNames: sicilianFilters.compactMap { manager.thumbnailName(for: $0) },
+                selectedIndex: $selectedIndex,
+                filterIntensity: $filterIntensity
+            )
+            .background(Color.black)
+            .previewLayout(.sizeThatFits)
+        }
         .background(Color.black)
-        .previewLayout(.sizeThatFits)
     }
 }
 #endif
