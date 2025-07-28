@@ -18,72 +18,118 @@ class CaliHazeFilter {
     // MARK: - CUBE File Loading
     
     private func checkCUBEFileAvailability() {
-        guard let device = device else {
-            print("❌ Metal device not available, cannot load CUBE file")
+        guard device != nil else {
             isCUBEFileAvailable = false
             return
         }
-        
-        print("🔍 Cercando il file CUBE 'calihaze.cube'...")
         let possibleNames = ["calihaze", "CaliHaze", "CALIHAZE", "Cali Haze", "cali haze", "CALI HAZE"]
-        var foundPath: String? = nil
-        
-        // Cerca prima nella cartella FilmFilters
+        var datPath: String? = nil
+        var cubePath: String? = nil
         for name in possibleNames {
-            if let path = Bundle.main.path(forResource: name, ofType: "cube", inDirectory: "FilmFilters") {
-                foundPath = path
-                print("✅ File CUBE trovato in FilmFilters con nome: \(name)")
+            if let path = Bundle.main.path(forResource: name, ofType: "dat", inDirectory: "FilmFilters") {
+                datPath = path
                 break
             }
         }
-        
-        // Se non trovato, cerca nella root del bundle
-        if foundPath == nil {
+        if datPath == nil {
             for name in possibleNames {
-                if let path = Bundle.main.path(forResource: name, ofType: "cube") {
-                    foundPath = path
-                    print("✅ File CUBE trovato in root con nome: \(name)")
+                if let path = Bundle.main.path(forResource: name, ofType: "dat") {
+                    datPath = path
                     break
                 }
             }
         }
-        
-        guard let path = foundPath else {
-            print("❌ calihaze.cube file non trovato in bundle con nessuno dei nomi provati")
-            isCUBEFileAvailable = false
-            return
+        if datPath == nil {
+            for name in possibleNames {
+                if let path = Bundle.main.path(forResource: name, ofType: "cube", inDirectory: "FilmFilters") {
+                    cubePath = path
+                    break
+                }
+            }
         }
-        
-        do {
-            let cubeString = try String(contentsOfFile: path, encoding: .utf8)
-            guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
-                print("❌ Failed to parse Cali Haze CUBE file")
+        if datPath == nil && cubePath == nil {
+            for name in possibleNames {
+                if let path = Bundle.main.path(forResource: name, ofType: "cube") {
+                    cubePath = path
+                    break
+                }
+            }
+        }
+        if let datPath {
+            do {
+                let raw = try Data(contentsOf: URL(fileURLWithPath: datPath))
+                let headerSize = MemoryLayout<UInt32>.size
+                guard raw.count > headerSize else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                let dim = Int(raw.withUnsafeBytes { $0.load(as: UInt32.self) }.littleEndian)
+                guard (2...128).contains(dim) else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                let payload = raw.dropFirst(headerSize)
+                let floatCount = payload.count / MemoryLayout<Float>.size
+                let vox = Int64(dim) * Int64(dim) * Int64(dim)
+                let expRGB  = Int(vox * 3)
+                let expRGBA = Int(vox * 4)
+                var cubeData: Data
+                if floatCount == expRGBA {
+                    cubeData = payload
+                } else if floatCount == expRGB {
+                    var rgba = [Float]()
+                    rgba.reserveCapacity(expRGBA)
+                    payload.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) in
+                        let src = ptr.bindMemory(to: Float.self)
+                        for i in stride(from: 0, to: src.count, by: 3) {
+                            rgba.append(src[i])
+                            rgba.append(src[i+1])
+                            rgba.append(src[i+2])
+                            rgba.append(1.0)
+                        }
+                    }
+                    cubeData = Data(bytes: rgba, count: rgba.count * MemoryLayout<Float>.size)
+                } else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                guard let f = CIFilter(name: "CIColorCube") else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                f.setValue(dim, forKey: "inputCubeDimension")
+                f.setValue(cubeData, forKey: "inputCubeData")
+                colorCube = f
+                cubeDimension = dim
+                isCUBEFileAvailable = true
+                return
+            } catch {
+                isCUBEFileAvailable = false
+            }
+        }
+        if let cubePath {
+            do {
+                let cubeString = try String(contentsOfFile: cubePath, encoding: .utf8)
+                guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                guard let filter = CIFilter(name: "CIColorCube") else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                filter.setValue(dimension, forKey: "inputCubeDimension")
+                filter.setValue(cubeData, forKey: "inputCubeData")
+                colorCube = filter
+                cubeDimension = dimension
+                isCUBEFileAvailable = true
+                return
+            } catch {
                 isCUBEFileAvailable = false
                 return
             }
-            
-            guard let filter = CIFilter(name: "CIColorCube") else {
-                print("❌ Cali Haze: CIColorCube filter not available")
-                isCUBEFileAvailable = false
-                return
-            }
-            filter.setValue(dimension, forKey: "inputCubeDimension")
-            filter.setValue(cubeData, forKey: "inputCubeData")
-            colorCube = filter
-            cubeDimension = dimension // salva la dimensione effettiva
-            
-            if let filter = colorCube {
-                print("📦 colorCube filter name: \(filter.name ?? "nil")")
-                print("   ‣ inputCubeDimension: \(filter.value(forKey: "inputCubeDimension") ?? "nil")")
-                print("   ‣ inputCubeData length: \((filter.value(forKey: "inputCubeData") as? Data)?.count ?? 0)")
-            }
-            
-            print("✅ calihaze.cube file loaded successfully with dimension \(dimension)")
-            isCUBEFileAvailable = true
-        } catch {
-            print("❌ Error loading calihaze.cube file: \(error)")
-            isCUBEFileAvailable = false
         }
+        isCUBEFileAvailable = false
     }
     
     private func parseCubeFile(_ content: String) -> (Int, Data)? {
