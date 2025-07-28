@@ -236,7 +236,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // SOSTITUITO: FiltersBar specifico per CameraViewController
     private var cameraFiltersBarHostingController: UIHostingController<AnyView>?
-    private var cameraSelectedFilterIndex = 0
+    private var cameraSelectedFilterName: String? = nil
     private var cameraFilterIntensity: CGFloat = 1.0
     
     // NUOVO: Filtri specifici per camera (senza "Normale" e "LomoChrome 92")
@@ -564,16 +564,8 @@ let cameraFiltersBarView = FiltersBarView(
     filters: cameraFilters,
     filterThumbnailNames: cameraFilters.map { cameraFilterThumbnailNames[$0] ?? "placeholder" },
     selectedIndex: Binding(
-        get: { [weak self] in
-            guard let self = self else { return 0 }
-            print("🔍 DEBUG Binding GET: selectedIndex = \(self.cameraSelectedFilterIndex)")
-            return self.cameraSelectedFilterIndex
-        },
-        set: { [weak self] newIndex in
-            guard let self = self else { return }
-            print("🔍 DEBUG Binding SET: selectedIndex = \(newIndex)")
-            self.cameraSelectedFilterIndex = newIndex
-        }
+        get: { 0 },
+        set: { _ in }
     ),
     filterIntensity: Binding(
         get: { [weak self] in
@@ -583,21 +575,18 @@ let cameraFiltersBarView = FiltersBarView(
         set: { [weak self] newIntensity in
             guard let self = self else { return }
             let safeIntensity = max(0.0, min(newIntensity, 1.0))
-            print("🔍 DEBUG: filterIntensity cambiato a: \(safeIntensity)")
             self.cameraFilterIntensity = safeIntensity
         }
     ),
-    onFilterSelected: { [weak self] idx in
+    onFilterSelected: { [weak self] (index, filterName) in
         guard let self = self else { return }
-        print("🔍 DEBUG: onFilterSelected chiamato con indice: \(idx)")
-        self.handleCameraFilterSelected(idx)
+        self.handleCameraFilterSelected(index, filterName)
     },
     onIntensityChanged: { [weak self] newIntensity in
         guard let self = self else { return }
         let safeIntensity = max(0.0, min(newIntensity, 1.0))
-        print("🔍 DEBUG: onIntensityChanged chiamato con: \(safeIntensity)")
         self.cameraFilterIntensity = safeIntensity
-        self.isApplyingLUT = (self.cameraSelectedFilterIndex > 0)
+        self.isApplyingLUT = (self.cameraSelectedFilterName != nil)
     },
     onCloseSlider: { [weak self] in
         guard let self = self else { return }
@@ -645,32 +634,15 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         }
     }
 
-func handleCameraFilterSelected(_ index: Int) {
-    print("🔍 DEBUG: handleCameraFilterSelected chiamato con indice: \(index)")
-    print("🔍 DEBUG: cameraFilters.count = \(cameraFilters.count)")
-    
-    // Indice 0 significa rimozione filtro (nessun filtro)
-    if index == 0 {
-        print("Filtro camera rimosso")
-        cameraSelectedFilterIndex = 0
+func handleCameraFilterSelected(_ index: Int, _ filterName: String?) {
+    // Se il nome filtro è nil o vuoto, rimuovi il filtro
+    guard let filterName = filterName, !filterName.isEmpty else {
+        cameraSelectedFilterName = nil
         isApplyingLUT = false
         return
     }
-    
-    // CORRETTO: L'indice arriva da FiltersBarView già come 1-based (1, 2, 3...)
-    // Quindi sottrai 1 per ottenere l'indice nell'array cameraFilters (0, 1, 2...)
-    let actualFilterIndex = index - 1
-    
-    // Verifica che l'indice sia valido
-    guard actualFilterIndex >= 0 && actualFilterIndex < cameraFilters.count else {
-        print("❌ Indice filtro non valido: \(index) -> \(actualFilterIndex), max consentito: \(cameraFilters.count - 1)")
-        return
-    }
-    
-    let filterName = cameraFilters[actualFilterIndex]
-    print("✅ Filtro camera selezionato: \(filterName) (indice UI: \(index), indice array: \(actualFilterIndex))")
-    
-    cameraSelectedFilterIndex = index // Mantieni l'indice UI originale
+    // Applica sempre il nome filtro selezionato, anche se non è nei filtri base
+    cameraSelectedFilterName = filterName
     isApplyingLUT = true
 }
 
@@ -758,10 +730,13 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
         // Dopo che la barra è visibile, forza snap al filtro selezionato
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            if let collectionView = hostingController.view.subviews.first(where: { $0 is UICollectionView }) as? UICollectionView {
-                let indexPath = IndexPath(item: self.cameraSelectedFilterIndex, section: 0)
-                collectionView.scrollToItem(at: indexPath, at: .centeredHorizontally, animated: true)
-            }
+            // Se serve scrollare la collectionView su un filtro, aggiorna qui la logica usando il nome filtro
+
+            // Esempio: puoi calcolare l'indice dal nome se necessario
+            // if let filterName = self.cameraSelectedFilterName, let idx = cameraFilters.firstIndex(of: filterName) {
+            //     let indexPath = IndexPath(item: idx, section: 0)
+            //     collectionView.scrollToItem(at: indexPath, at: .centeredHorizontally, animated: true)
+            // }
         }
         
         // Aggiorna aspetto del bottone filtri
@@ -1212,13 +1187,8 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 processedImage = processedImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -processedImage.extent.width, y: 0))
             }
 
-            // Applica filtro solo se l'indice è > 0 (non rimozione)
-            if isApplyingLUT && cameraSelectedFilterIndex > 0 {
-                let actualFilterIndex = cameraSelectedFilterIndex - 1
-                guard let filterName = cameraFilters[safe: actualFilterIndex] else {
-                    print("❌ Indice filtro non valido: \(cameraSelectedFilterIndex) -> \(actualFilterIndex)")
-                    return
-                }
+            // Applica filtro solo se il nome filtro è valido
+            if isApplyingLUT, let filterName = cameraSelectedFilterName, !filterName.isEmpty {
                 processedImage = applyFilter(named: filterName, to: processedImage)
             }
             
@@ -1234,121 +1204,20 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     }
 
     private func applyFilter(named filterName: String, to ciImage: CIImage) -> CIImage {
-        return autoreleasepool { () -> CIImage in
-            let inputImage = ciImage
-
-            // CORRETTO: Converte CIImage a UIImage con maggiore robustezza
-            let context = CIContext()
-            guard let cgImage = context.createCGImage(inputImage, from: inputImage.extent) else {
-                print("❌ Impossibile creare CGImage da CIImage per filtro \(filterName)")
-                return ciImage
-            }
-            
-            let tempUIImage = UIImage(cgImage: cgImage)
-            print("🔍 DEBUG: Creata UIImage temporanea per filtro \(filterName) - dimensioni: \(tempUIImage.size)")
-
-            // Inizializza sempre la variabile
-            var filteredUIImage: UIImage? = nil
-
-            switch filterName {
-            case "Kodak Ektar":
-                print("🎞️ DEBUG: Applicando filtro Kodak Ektar")
-                if KodakEktarFilter.shared.isCUBEFileAvailable {
-                    filteredUIImage = autoreleasepool {
-                        return KodakEktarFilter.shared.applyKodakEktar(to: tempUIImage)
-                    }
-                } else {
-                    print("⚠️ Filtro Kodak Ektar non disponibile")
-                    filteredUIImage = nil
-                }
-            case "KodakGold200":
-                print("🎞️ DEBUG: Applicando filtro KodakGold200")
-                if KodakGoldFilter.shared.isCUBEFileAvailable {
-                    filteredUIImage = autoreleasepool {
-                        return KodakGoldFilter.shared.applyKodakGold(to: tempUIImage)
-                    }
-                } else {
-                    print("⚠️ Filtro KodakGold200 non disponibile")
-                    filteredUIImage = nil
-                }
-            case "KodakPortra400":
-                print("🎞️ DEBUG: Applicando filtro KodakPortra400")
-                if KodakPortra400Filter.shared.isCUBEFileAvailable {
-                    filteredUIImage = autoreleasepool {
-                        return KodakPortra400Filter.shared.applyKodakPortra400(to: tempUIImage)
-                    }
-                } else {
-                    print("⚠️ Filtro KodakPortra400 non disponibile")
-                    filteredUIImage = nil
-                }
-            case "KodakPortra800":
-                print("🎞️ DEBUG: Applicando filtro KodakPortra800")
-                if KodakPortra800Filter.shared.isCUBEFileAvailable {
-                    filteredUIImage = autoreleasepool {
-                        return KodakPortra800Filter.shared.applyKodakPortra800(to: tempUIImage)
-                    }
-                } else {
-                    print("⚠️ Filtro KodakPortra800 non disponibile")
-                    filteredUIImage = nil
-                }
-            case "CineStill800T":
-                print("🎞️ DEBUG: Applicando filtro CineStill800T")
-                if CineStill800TFilter.shared.isCUBEFileAvailable {
-                    filteredUIImage = autoreleasepool {
-                        return CineStill800TFilter.shared.applyCineStill800T(to: tempUIImage)
-                    }
-                } else {
-                    print("⚠️ Filtro CineStill800T non disponibile")
-                    filteredUIImage = nil
-                }
-            case "Ilford HP5":
-                print("🎞️ DEBUG: Applicando filtro Ilford HP5")
-                if IlfordHP5Filter.shared.isCUBEFileAvailable {
-                    filteredUIImage = autoreleasepool {
-                        return IlfordHP5Filter.shared.applyIlfordHP5(to: tempUIImage)
-                    }
-                } else {
-                    print("⚠️ Filtro Ilford HP5 non disponibile")
-                    filteredUIImage = nil
-                }
-            case "Fuji Velvia":
-                print("🎞️ DEBUG: Applicando filtro Fuji Velvia")
-                if FujiVelviaFilter.shared.isCUBEFileAvailable {
-                    filteredUIImage = autoreleasepool {
-                        return FujiVelviaFilter.shared.applyFujiVelvia(to: tempUIImage)
-                    }
-                } else {
-                    print("⚠️ Filtro Fuji Velvia non disponibile")
-                    filteredUIImage = nil
-                }
-            default:
-                print("⚠️ DEBUG: Filtro sconosciuto: \(filterName)")
-                filteredUIImage = nil
-            }
-            
-            // CORRETTO: Gestione migliorata del risultato filtrato con safe access
-            guard let filtered = filteredUIImage else {
-                print("⚠️ Filtro \(filterName) non ha prodotto risultato valido, usando immagine originale")
-                return ciImage
-            }
-            
-            print("✅ Filtro \(filterName) applicato con successo")
-
-            var outputImage: CIImage?
-            // CORRETTO: Prova prima ciImage, poi cgImage come fallback
-            if let resultCIImage = filtered.ciImage {
-                // Blend manuale: output = original * (1 - intensity) + filtered * intensity
-                outputImage = createBlendedImage(original: inputImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
-            } else if let resultCGImage = filtered.cgImage {
-                let resultCIImage = CIImage(cgImage: resultCGImage)
-                outputImage = createBlendedImage(original: inputImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
-            } else {
-                print("⚠️ Filtro \(filterName) ha prodotto UIImage senza ciImage né cgImage")
-                return inputImage
-            }
-
-            return outputImage ?? inputImage
+        // Usa FilterManager.shared per applicare qualsiasi filtro, anche quelli delle cartelle
+        let context = CIContext()
+        guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else {
+            print("❌ Impossibile creare CGImage da CIImage per filtro \(filterName)")
+            return ciImage
         }
+        let tempUIImage = UIImage(cgImage: cgImage)
+        guard let filteredUIImage = FilterManager.shared.applyFilter(named: filterName, to: tempUIImage) else {
+            return ciImage
+        }
+        // Blend manuale: output = original * (1 - intensity) + filtered * intensity
+        let resultCIImage = filteredUIImage.ciImage ?? CIImage(cgImage: filteredUIImage.cgImage!)
+        let outputImage = createBlendedImage(original: ciImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
+        return outputImage
     }
 
     // MARK: - Capture photo
@@ -1383,37 +1252,18 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         // Se la camera è frontale, NON applicare nessun flip o rotazione: lascia l'immagine così com'è
         // (La preview è già specchiata live, la foto deve essere salvata come acquisita)
 
-        // Applica il filtro solo se l'indice è > 0 (non rimozione)
-        if isApplyingLUT && cameraSelectedFilterIndex > 0 {
-            let actualFilterIndex = cameraSelectedFilterIndex - 1
-            guard let filterName = cameraFilters[safe: actualFilterIndex] else {
-                print("❌ Indice filtro non valido per foto: \(cameraSelectedFilterIndex) -> \(actualFilterIndex)")
-                capturedPhotoImage = finalImage
-                DispatchQueue.main.async {
-                    self.showPhotoPreviewOverlay()
-                }
-                return
-            }
-
-            print("🎞️ Applicando filtro \(filterName) alla foto catturata")
-
+        // Applica il filtro solo se il nome filtro è valido
+        if isApplyingLUT, let filterName = cameraSelectedFilterName, !filterName.isEmpty {
             guard let ciImage = CIImage(image: finalImage) else {
-                print("❌ Impossibile convertire UIImage a CIImage")
                 capturedPhotoImage = finalImage
                 DispatchQueue.main.async {
                     self.showPhotoPreviewOverlay()
                 }
                 return
             }
-
             let filteredCIImage = applyFilter(named: filterName, to: ciImage)
-
             if let cgImage = ciContext.createCGImage(filteredCIImage, from: filteredCIImage.extent) {
                 finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
-                print("✅ Filtro \(filterName) applicato con successo alla foto")
-            } else {
-                print("❌ Impossibile convertire CIImage filtrato a CGImage")
-                // Nessuna modifica a finalImage, semplicemente lascia l'immagine così com'è
             }
         }
 

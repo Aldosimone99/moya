@@ -395,8 +395,9 @@ class FilterManager {
         return filters.contains(filterName)
     }
     
+    /// Deprecated: non usare più l'indice globale per applicare filtri, solo per compatibilità con salvataggio stato
     func filterIndex(for filterName: String) -> Int? {
-        return filters.firstIndex(of: filterName)
+        return filters.firstIndex(where: { $0 == filterName })
     }
     
     func filterName(at index: Int) -> String? {
@@ -405,8 +406,10 @@ class FilterManager {
     }
     
     func thumbnailName(for filterName: String) -> String {
-        let index = filterIndex(for: filterName) ?? 0
-        return filterThumbnailNames[index]
+        if let index = filterIndex(for: filterName), index < filterThumbnailNames.count {
+            return filterThumbnailNames[index]
+        }
+        return "normale"
     }
     
     func thumbnailName(at index: Int) -> String {

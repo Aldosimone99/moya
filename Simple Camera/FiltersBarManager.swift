@@ -5,7 +5,7 @@ func createFiltersBarView(
     filterThumbnailNames: [String],
     selectedIndex: Binding<Int>,
     filterIntensity: Binding<CGFloat>,
-    onFilterSelected: ((Int) -> Void)? = nil,
+    onFilterSelected: ((Int, String?) -> Void)? = nil,
     onIntensityChanged: ((CGFloat) -> Void)? = nil,
     onCloseFilters: (() -> Void)? = nil
 ) -> some View {
