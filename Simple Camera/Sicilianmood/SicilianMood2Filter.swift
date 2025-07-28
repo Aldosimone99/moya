@@ -14,53 +14,119 @@ class SicilianMood2Filter {
     private var cubeDimension: Int?
     
     private func checkCUBEFileAvailability() {
-        guard let device = device else {
-            print("❌ Metal device not available, cannot load CUBE file")
+        guard device != nil else {
+            print("❌ [SicilianMood2Filter] Metal device non disponibile")
             isCUBEFileAvailable = false
             return
         }
-        print("🔍 Cercando il file CUBE 'sicilianmood2.cube'...")
         let possibleNames = ["sicilianmood2", "SicilianMood2", "SICILIANMOOD2", "sicilian mood 2", "Sicilian Mood 2"]
-        var foundPath: String? = nil
-        for name in possibleNames {
-            if let path = Bundle.main.path(forResource: name, ofType: "cube") {
-                foundPath = path
-                print("✅ File CUBE trovato con nome: \(name)")
+        var datPath: String? = nil
+        var cubePath: String? = nil
+        // 1) Preferisci .dat (binario, non compresso)
+        for n in possibleNames {
+            if let p = Bundle.main.path(forResource: n, ofType: "dat") {
+                datPath = p
                 break
             }
         }
-        guard let path = foundPath else {
-            print("❌ sicilianmood2.cube file non trovato in bundle con nessuno dei nomi provati")
-            isCUBEFileAvailable = false
-            return
+        // 2) Fallback .cube solo se non hai trovato .dat
+        if datPath == nil {
+            for n in possibleNames {
+                if let p = Bundle.main.path(forResource: n, ofType: "cube") {
+                    cubePath = p
+                    break
+                }
+            }
         }
-        do {
-            let cubeString = try String(contentsOfFile: path, encoding: .utf8)
-            guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
-                print("❌ Failed to parse sicilianmood2 CUBE file")
+        // --- Caricamento DAT ---
+        if let datPath {
+            print("[SicilianMood2Filter] Carico DAT: \(datPath)")
+            do {
+                let raw = try Data(contentsOf: URL(fileURLWithPath: datPath))
+                let headerSize = MemoryLayout<UInt32>.size
+                guard raw.count > headerSize else {
+                    throw NSError(domain: "LUT", code: -10, userInfo: [NSLocalizedDescriptionKey: "DAT troppo piccolo"])
+                }
+                let dim = Int(raw.withUnsafeBytes { $0.load(as: UInt32.self) }.littleEndian)
+                guard (2...128).contains(dim) else {
+                    let firstBytes = raw.prefix(8).map { String(format: "%02X", $0) }.joined(separator: " ")
+                    print("❌ [SicilianMood2Filter] Header bytes: \(firstBytes)")
+                    throw NSError(domain: "LUT", code: -15, userInfo: [NSLocalizedDescriptionKey: "Dimensione LUT non valida (\(dim))"])
+                }
+                let payload = raw.dropFirst(headerSize)
+                let floatCount = payload.count / MemoryLayout<Float>.size
+                let vox = Int64(dim) * Int64(dim) * Int64(dim)
+                let expRGB  = Int(vox * 3)
+                let expRGBA = Int(vox * 4)
+                print("[SicilianMood2Filter] dim=\(dim) floatCount=\(floatCount) expRGB=\(expRGB) expRGBA=\(expRGBA)")
+                var cubeData: Data
+                if floatCount == expRGBA {
+                    cubeData = payload
+                } else if floatCount == expRGB {
+                    // RGB -> RGBA
+                    var rgba = [Float]()
+                    rgba.reserveCapacity(expRGBA)
+                    payload.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) in
+                        let src = ptr.bindMemory(to: Float.self)
+                        for i in stride(from: 0, to: src.count, by: 3) {
+                            rgba.append(src[i])
+                            rgba.append(src[i+1])
+                            rgba.append(src[i+2])
+                            rgba.append(1.0)
+                        }
+                    }
+                    cubeData = Data(bytes: rgba, count: rgba.count * MemoryLayout<Float>.size)
+                } else {
+                    throw NSError(domain: "LUT", code: -11, userInfo: [NSLocalizedDescriptionKey: "FloatCount non valido (\(floatCount))"])
+                }
+                guard let f = CIFilter(name: "CIColorCube") else {
+                    print("❌ [SicilianMood2Filter] CIColorCube non disponibile")
+                    isCUBEFileAvailable = false
+                    return
+                }
+                f.setValue(dim, forKey: "inputCubeDimension")
+                f.setValue(cubeData, forKey: "inputCubeData")
+                colorCube = f
+                cubeDimension = dim
+                isCUBEFileAvailable = true
+                print("✅ [SicilianMood2Filter] DAT caricato dim=\(dim)")
+                return
+            } catch {
+                print("❌ [SicilianMood2Filter] Errore DAT: \(error)")
+                isCUBEFileAvailable = false
+                // Continua con il fallback .cube
+            }
+        }
+        // --- Fallback .cube ---
+        if let cubePath {
+            print("[SicilianMood2Filter] Carico CUBE: \(cubePath)")
+            do {
+                let txt = try String(contentsOfFile: cubePath, encoding: .utf8)
+                guard let (dimension, cubeData) = parseCubeFile(txt) else {
+                    print("❌ [SicilianMood2Filter] parseCubeFile fallita")
+                    isCUBEFileAvailable = false
+                    return
+                }
+                guard let f = CIFilter(name: "CIColorCube") else {
+                    print("❌ [SicilianMood2Filter] CIColorCube non disponibile")
+                    isCUBEFileAvailable = false
+                    return
+                }
+                f.setValue(dimension, forKey: "inputCubeDimension")
+                f.setValue(cubeData, forKey: "inputCubeData")
+                colorCube = f
+                cubeDimension = dimension
+                isCUBEFileAvailable = true
+                print("✅ [SicilianMood2Filter] CUBE caricato dim=\(dimension)")
+                return
+            } catch {
+                print("❌ [SicilianMood2Filter] Errore CUBE: \(error)")
                 isCUBEFileAvailable = false
                 return
             }
-            guard let filter = CIFilter(name: "CIColorCube") else {
-                print("❌ SicilianMood2: CIColorCube filter not available")
-                isCUBEFileAvailable = false
-                return
-            }
-            filter.setValue(dimension, forKey: "inputCubeDimension")
-            filter.setValue(cubeData, forKey: "inputCubeData")
-            colorCube = filter
-            cubeDimension = dimension
-            if let filter = colorCube {
-                print("📦 colorCube filter name: \(filter.name ?? "nil")")
-                print("   ‣ inputCubeDimension: \(filter.value(forKey: "inputCubeDimension") ?? "nil")")
-                print("   ‣ inputCubeData length: \((filter.value(forKey: "inputCubeData") as? Data)?.count ?? 0)")
-            }
-            print("✅ sicilianmood2.cube file loaded successfully with dimension \(dimension)")
-            isCUBEFileAvailable = true
-        } catch {
-            print("❌ Error loading sicilianmood2.cube file: \(error)")
-            isCUBEFileAvailable = false
         }
+        print("❌ [SicilianMood2Filter] Nessun file LUT trovato")
+        isCUBEFileAvailable = false
     }
     
     private func parseCubeFile(_ content: String) -> (Int, Data)? {

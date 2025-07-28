@@ -14,53 +14,102 @@ class SicilianMood8Filter {
     private var cubeDimension: Int?
     
     private func checkCUBEFileAvailability() {
-        guard let device = device else {
-            print("❌ Metal device not available, cannot load CUBE file")
+        guard device != nil else {
             isCUBEFileAvailable = false
             return
         }
-        print("🔍 Cercando il file CUBE 'sicilianmood8.cube'...")
         let possibleNames = ["sicilianmood8", "SicilianMood8", "SICILIANMOOD8", "sicilian mood 8", "Sicilian Mood 8"]
-        var foundPath: String? = nil
-        for name in possibleNames {
-            if let path = Bundle.main.path(forResource: name, ofType: "cube") {
-                foundPath = path
-                print("✅ File CUBE trovato con nome: \(name)")
+        var datPath: String? = nil
+        var cubePath: String? = nil
+        for n in possibleNames {
+            if let p = Bundle.main.path(forResource: n, ofType: "dat") {
+                datPath = p
                 break
             }
         }
-        guard let path = foundPath else {
-            print("❌ sicilianmood8.cube file non trovato in bundle con nessuno dei nomi provati")
-            isCUBEFileAvailable = false
-            return
+        if datPath == nil {
+            for n in possibleNames {
+                if let p = Bundle.main.path(forResource: n, ofType: "cube") {
+                    cubePath = p
+                    break
+                }
+            }
         }
-        do {
-            let cubeString = try String(contentsOfFile: path, encoding: .utf8)
-            guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
-                print("❌ Failed to parse sicilianmood8 CUBE file")
+        if let datPath {
+            do {
+                let raw = try Data(contentsOf: URL(fileURLWithPath: datPath))
+                let headerSize = MemoryLayout<UInt32>.size
+                guard raw.count > headerSize else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                let dim = Int(raw.withUnsafeBytes { $0.load(as: UInt32.self) }.littleEndian)
+                guard (2...128).contains(dim) else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                let payload = raw.dropFirst(headerSize)
+                let floatCount = payload.count / MemoryLayout<Float>.size
+                let vox = Int64(dim) * Int64(dim) * Int64(dim)
+                let expRGB  = Int(vox * 3)
+                let expRGBA = Int(vox * 4)
+                var cubeData: Data
+                if floatCount == expRGBA {
+                    cubeData = payload
+                } else if floatCount == expRGB {
+                    var rgba = [Float]()
+                    rgba.reserveCapacity(expRGBA)
+                    payload.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) in
+                        let src = ptr.bindMemory(to: Float.self)
+                        for i in stride(from: 0, to: src.count, by: 3) {
+                            rgba.append(src[i])
+                            rgba.append(src[i+1])
+                            rgba.append(src[i+2])
+                            rgba.append(1.0)
+                        }
+                    }
+                    cubeData = Data(bytes: rgba, count: rgba.count * MemoryLayout<Float>.size)
+                } else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                guard let f = CIFilter(name: "CIColorCube") else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                f.setValue(dim, forKey: "inputCubeDimension")
+                f.setValue(cubeData, forKey: "inputCubeData")
+                colorCube = f
+                cubeDimension = dim
+                isCUBEFileAvailable = true
+                return
+            } catch {
+                isCUBEFileAvailable = false
+            }
+        }
+        if let cubePath {
+            do {
+                let txt = try String(contentsOfFile: cubePath, encoding: .utf8)
+                guard let (dimension, cubeData) = parseCubeFile(txt) else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                guard let f = CIFilter(name: "CIColorCube") else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                f.setValue(dimension, forKey: "inputCubeDimension")
+                f.setValue(cubeData, forKey: "inputCubeData")
+                colorCube = f
+                cubeDimension = dimension
+                isCUBEFileAvailable = true
+                return
+            } catch {
                 isCUBEFileAvailable = false
                 return
             }
-            guard let filter = CIFilter(name: "CIColorCube") else {
-                print("❌ SicilianMood8: CIColorCube filter not available")
-                isCUBEFileAvailable = false
-                return
-            }
-            filter.setValue(dimension, forKey: "inputCubeDimension")
-            filter.setValue(cubeData, forKey: "inputCubeData")
-            colorCube = filter
-            cubeDimension = dimension
-            if let filter = colorCube {
-                print("📦 colorCube filter name: \(filter.name ?? "nil")")
-                print("   ‣ inputCubeDimension: \(filter.value(forKey: "inputCubeDimension") ?? "nil")")
-                print("   ‣ inputCubeData length: \((filter.value(forKey: "inputCubeData") as? Data)?.count ?? 0)")
-            }
-            print("✅ sicilianmood8.cube file loaded successfully with dimension \(dimension)")
-            isCUBEFileAvailable = true
-        } catch {
-            print("❌ Error loading sicilianmood8.cube file: \(error)")
-            isCUBEFileAvailable = false
         }
+        isCUBEFileAvailable = false
     }
     
     private func parseCubeFile(_ content: String) -> (Int, Data)? {
