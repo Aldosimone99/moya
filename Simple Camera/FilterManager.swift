@@ -166,7 +166,7 @@ class FilterManager {
                     }
                 case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
                     result = autoreleasepool {
-                        CineStill800TFilter.shared.applyCineStill800T(to: image)
+                        CineStill800TFilter.shared.apply(to: image)
                     }
                 case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
                     result = autoreleasepool {

@@ -421,7 +421,7 @@ class MonoChromeFilter {
         case "Kodak Ektar":
             return KodakEktarFilter.shared.applyKodakEktar(to: image)
         case "CineStill800T":
-            return CineStill800TFilter.shared.applyCineStill800T(to: image)
+            return CineStill800TFilter.shared.apply(to: image)
         case "Ilford HP5":
             return IlfordHP5Filter.shared.applyIlfordHP5(to: image)
         case "Fuji Velvia":

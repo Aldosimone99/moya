@@ -265,8 +265,13 @@ struct FiltersBarView: View {
                             .frame(height: 120)
                             .background(Color.black)
                         }
-                        // Cartelle: mostrate una sola volta dopo i filtri
+                        // Divider verticale giallo tra filtri e cartelle (solo in vista normale)
                         if currentView == .normal {
+                            Rectangle()
+                                .fill(Color.yellow)
+                                .frame(width: 3, height: 90)
+                                .cornerRadius(2)
+                                .padding(.horizontal, 4)
                             HStack(spacing: 18) {
                                 ForEach(folders, id: \ .id) { folder in
                                     let isSelected: Bool = {
