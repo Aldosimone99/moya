@@ -2,45 +2,22 @@ import UIKit
 import Photos
 import SwiftUI
 
-// MARK: - Section Header
-final class GallerySectionHeader: UICollectionReusableView {
-    static let reuseId = "GallerySectionHeader"
-    
-    private let titleLabel: UILabel = {
-        let label = UILabel()
-        label.font = UIFont.preferredFont(forTextStyle: .headline)
-        label.textColor = MOYAColors.uiElements
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
-    }()
-    
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        addSubview(titleLabel)
-        NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            titleLabel.topAnchor.constraint(equalTo: topAnchor),
-            titleLabel.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    func configure(text: String) {
-        titleLabel.text = text
-    }
-}
 
-class GalleryViewController: UIViewController, UICollectionViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+class GalleryViewController: UIViewController,
+                              UICollectionViewDelegate,
+                              UICollectionViewDataSource,
+                              UICollectionViewDelegateFlowLayout,
+                              UICollectionViewDataSourcePrefetching {
     private var customTabBarController: UIHostingController<TabBarView>?
     private var assets: [PHAsset] = []
     private var collectionView: UICollectionView!
     private var selectedAssets: Set<PHAsset> = []
     var onImagesImported: (([UIImage]) -> Void)?
     private var importButton: UIButton!
+    
+    private let cachingManager = PHCachingImageManager()
+    private let lowResThumbnailSize = CGSize(width: 150, height: 150)
+
     
     // MARK: - Compositional Layout
     private func createCompositionalLayout() -> UICollectionViewCompositionalLayout {
@@ -54,14 +31,6 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         let section = NSCollectionLayoutSection(group: group)
         section.interGroupSpacing = 8
         section.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0)
-        let headerSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1.0),
-                                                heightDimension: .estimated(44))
-        let header = NSCollectionLayoutBoundarySupplementaryItem(
-            layoutSize: headerSize,
-            elementKind: UICollectionView.elementKindSectionHeader,
-            alignment: .top
-        )
-        section.boundarySupplementaryItems = [header]
         return UICollectionViewCompositionalLayout(section: section)
     }
     
@@ -156,14 +125,14 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         let fetchResult = PHAsset.fetchAssets(with: .image, options: fetchOptions)
         var assets: [PHAsset] = []
-        fetchResult.enumerateObjects { asset, _, _ in
-            assets.append(asset)
-        }
+        fetchResult.enumerateObjects { asset, _, _ in assets.append(asset) }
         self.assets = assets
         DispatchQueue.main.async {
             self.collectionView.reloadData()
         }
     }
+
+    // fetchAlbums and loadPhotoAssets(for:) removed
     
     private func setupCollectionView() {
         let layout = createCompositionalLayout()
@@ -173,11 +142,10 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         collectionView.backgroundColor = .clear
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.register(ImageCell.self, forCellWithReuseIdentifier: "ImageCell")
-        collectionView.register(GallerySectionHeader.self,
-                                forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
-                                withReuseIdentifier: GallerySectionHeader.reuseId)
         collectionView.contentInsetAdjustmentBehavior = .always
         collectionView.showsVerticalScrollIndicator = true
+        collectionView.isPrefetchingEnabled = true
+        collectionView.prefetchDataSource = self
         if #available(iOS 13.0, *) {
             collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
             DispatchQueue.main.async {
@@ -212,20 +180,6 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         return 1
     }
 
-    func collectionView(_ collectionView: UICollectionView,
-                        viewForSupplementaryElementOfKind kind: String,
-                        at indexPath: IndexPath) -> UICollectionReusableView {
-        guard kind == UICollectionView.elementKindSectionHeader else {
-            return UICollectionReusableView()
-        }
-        let header = collectionView.dequeueReusableSupplementaryView(
-            ofKind: kind,
-            withReuseIdentifier: GallerySectionHeader.reuseId,
-            for: indexPath
-        ) as! GallerySectionHeader
-        header.configure(text: "Tutte le foto".loc)
-        return header
-    }
 
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         return assets.count
@@ -236,6 +190,8 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
             return UICollectionViewCell()
         }
         let asset = assets[indexPath.item]
+        // Clear any existing image while loading new one
+        cell.configure(with: nil)
         // Remove previous selection overlay if present
         cell.contentView.subviews.filter { $0.tag == 99 }.forEach { $0.removeFromSuperview() }
 
@@ -254,13 +210,13 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         options.isSynchronous = false
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .exact
-        let size = self.collectionView(collectionView, layout: collectionView.collectionViewLayout, sizeForItemAt: indexPath)
+        let cellSize = self.collectionView(collectionView, layout: collectionView.collectionViewLayout, sizeForItemAt: indexPath)
         manager.requestImage(for: asset,
-                             targetSize: CGSize(width: size.width * UIScreen.main.scale,
-                                                height: size.height * UIScreen.main.scale),
+                             targetSize: CGSize(width: cellSize.width * UIScreen.main.scale,
+                                                height: cellSize.height * UIScreen.main.scale),
                              contentMode: .aspectFill,
                              options: options) { image, _ in
-            if let image = image {
+            DispatchQueue.main.async {
                 cell.configure(with: image)
             }
         }
@@ -270,6 +226,7 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
 
         return cell
     }
+    // headerTapped removed
     
     // MARK: - UICollectionViewDelegateFlowLayout
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
@@ -388,5 +345,21 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
 
     private func updateImportButtonVisibility() {
         importButton.isHidden = selectedAssets.isEmpty
+    }
+    // MARK: - UICollectionViewDataSourcePrefetching
+    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+        let assetsToCache = indexPaths.compactMap { $0.item < assets.count ? assets[$0.item] : nil }
+        cachingManager.startCachingImages(for: assetsToCache,
+                                          targetSize: lowResThumbnailSize,
+                                          contentMode: .aspectFill,
+                                          options: nil)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
+        let assetsToCancel = indexPaths.compactMap { $0.item < assets.count ? assets[$0.item] : nil }
+        cachingManager.stopCachingImages(for: assetsToCancel,
+                                         targetSize: lowResThumbnailSize,
+                                         contentMode: .aspectFill,
+                                         options: nil)
     }
 }

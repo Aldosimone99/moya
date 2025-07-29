@@ -281,8 +281,8 @@ extension SettingsViewController {
     }
 
     private func openInstagram() {
-        let instagramURL = URL(string: "instagram://user?username=moka.studio")!
-        let webURL = URL(string: "https://instagram.com/moka.studio")!
+        let instagramURL = URL(string: "instagram://user?username=moya.film")!
+        let webURL = URL(string: "https://instagram.com/moya.film")!
 
         if UIApplication.shared.canOpenURL(instagramURL) {
             UIApplication.shared.open(instagramURL)
