@@ -409,69 +409,70 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         guard let image = imageItem.image else { return }
 
         if gesture.state == .began {
-            showPreviewOverlay(with: image)
+            // Determine the cell's frame in view coordinates
+            if let attributes = collectionView.layoutAttributesForItem(at: indexPath) {
+                let cellFrameInCollection = attributes.frame
+                let originFrame = collectionView.convert(cellFrameInCollection, to: view)
+                showPreviewOverlay(with: image, from: originFrame)
+            } else {
+                showPreviewOverlay(with: image, from: .zero)
+            }
         } else if gesture.state == .ended || gesture.state == .cancelled {
             hidePreviewOverlay()
         }
     }
 
-    private func showPreviewOverlay(with image: UIImage) {
+    private func showPreviewOverlay(with image: UIImage, from originFrame: CGRect) {
+        // Remove any existing overlay
+        previewOverlay?.removeFromSuperview()
+
+        // Create full-screen overlay with blur and dim
         let overlay = UIView(frame: view.bounds)
         overlay.isUserInteractionEnabled = true
 
-        // Effetto blur
-        let blurEffect = UIBlurEffect(style: .systemMaterialDark)
-        let blurView = UIVisualEffectView(effect: blurEffect)
+        let blur = UIBlurEffect(style: .systemMaterialDark)
+        let blurView = UIVisualEffectView(effect: blur)
         blurView.frame = overlay.bounds
         blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         overlay.addSubview(blurView)
 
-        // Sfondo nero trasparente sopra il blur per minore contrasto (meno intenso)
         let dimView = UIView(frame: overlay.bounds)
         dimView.backgroundColor = UIColor.black.withAlphaComponent(0.18)
         dimView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         overlay.addSubview(dimView)
 
+        // Image view starting at the tapped cell's frame
         let imageView = UIImageView(image: image)
         imageView.contentMode = .scaleAspectFit
-        imageView.layer.cornerRadius = 38
+        imageView.layer.cornerRadius = 18
         imageView.clipsToBounds = true
-        imageView.translatesAutoresizingMaskIntoConstraints = false
+        imageView.frame = originFrame
         overlay.addSubview(imageView)
-
-        // Leggera ombra per profondità
-        imageView.layer.shadowColor = UIColor.black.cgColor
-        imageView.layer.shadowOffset = CGSize(width: 0, height: 6)
-        imageView.layer.shadowRadius = 18
-        imageView.layer.shadowOpacity = 0.18
 
         view.addSubview(overlay)
         previewOverlay = overlay
 
-        NSLayoutConstraint.activate([
-            imageView.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
-            imageView.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
-            imageView.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.85),
-            imageView.heightAnchor.constraint(lessThanOrEqualTo: overlay.heightAnchor, multiplier: 0.85)
-        ])
+        // Close gestures
+        let tap = UITapGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
+        overlay.addGestureRecognizer(tap)
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
+        swipe.direction = .down
+        overlay.addGestureRecognizer(swipe)
 
-        // Effetto haptico
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-
-        // Animazione popup ancora più smooth
-        imageView.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
-        overlay.alpha = 0.0
-        UIView.animate(withDuration: 0.44, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.45, options: [.curveEaseOut], animations: {
-            imageView.transform = .identity
-            overlay.alpha = 1.0
-        }, completion: { _ in
-            imageView.layoutIfNeeded()
-        })
-
-        // Chiudi overlay con tap
-        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
-        overlay.addGestureRecognizer(tapGesture)
+        // Animate zoom
+        let maxWidth = view.bounds.width * 0.85
+        let aspectRatio = image.size.height / image.size.width
+        let targetSize = CGSize(width: maxWidth, height: maxWidth * aspectRatio)
+        let targetOrigin = CGPoint(x: (view.bounds.width - targetSize.width) / 2,
+                                   y: (view.bounds.height - targetSize.height) / 2)
+        UIView.animate(withDuration: 0.4,
+                       delay: 0,
+                       usingSpringWithDamping: 0.8,
+                       initialSpringVelocity: 0,
+                       options: [],
+                       animations: {
+            imageView.frame = CGRect(origin: targetOrigin, size: targetSize)
+        }, completion: nil)
     }
 
     @objc private func hidePreviewOverlay() {
