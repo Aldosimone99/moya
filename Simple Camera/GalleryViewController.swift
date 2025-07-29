@@ -2,6 +2,38 @@ import UIKit
 import Photos
 import SwiftUI
 
+// MARK: - Section Header
+final class GallerySectionHeader: UICollectionReusableView {
+    static let reuseId = "GallerySectionHeader"
+    
+    private let titleLabel: UILabel = {
+        let label = UILabel()
+        label.font = UIFont.preferredFont(forTextStyle: .headline)
+        label.textColor = MOYAColors.uiElements
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+    
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addSubview(titleLabel)
+        NSLayoutConstraint.activate([
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            titleLabel.topAnchor.constraint(equalTo: topAnchor),
+            titleLabel.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    func configure(text: String) {
+        titleLabel.text = text
+    }
+}
+
 class GalleryViewController: UIViewController, UICollectionViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
     private var customTabBarController: UIHostingController<TabBarView>?
     private var assets: [PHAsset] = []
@@ -9,6 +41,29 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
     private var selectedAssets: Set<PHAsset> = []
     var onImagesImported: (([UIImage]) -> Void)?
     private var importButton: UIButton!
+    
+    // MARK: - Compositional Layout
+    private func createCompositionalLayout() -> UICollectionViewCompositionalLayout {
+        let itemSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1.0/3.0),
+                                              heightDimension: .fractionalWidth(1.0/3.0))
+        let item = NSCollectionLayoutItem(layoutSize: itemSize)
+        let groupSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1.0),
+                                               heightDimension: .fractionalWidth(1.0/3.0))
+        let group = NSCollectionLayoutGroup.horizontal(layoutSize: groupSize, subitems: [item])
+        group.interItemSpacing = .fixed(10)
+        let section = NSCollectionLayoutSection(group: group)
+        section.interGroupSpacing = 8
+        section.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0)
+        let headerSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1.0),
+                                                heightDimension: .estimated(44))
+        let header = NSCollectionLayoutBoundarySupplementaryItem(
+            layoutSize: headerSize,
+            elementKind: UICollectionView.elementKindSectionHeader,
+            alignment: .top
+        )
+        section.boundarySupplementaryItems = [header]
+        return UICollectionViewCompositionalLayout(section: section)
+    }
     
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -111,17 +166,16 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
     }
     
     private func setupCollectionView() {
-        let layout = UICollectionViewFlowLayout()
-        layout.scrollDirection = .vertical
-        layout.minimumLineSpacing = 14
-        layout.minimumInteritemSpacing = 10
-        layout.sectionInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
+        let layout = createCompositionalLayout()
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.delegate = self
         collectionView.dataSource = self
         collectionView.backgroundColor = .clear
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.register(ImageCell.self, forCellWithReuseIdentifier: "ImageCell")
+        collectionView.register(GallerySectionHeader.self,
+                                forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
+                                withReuseIdentifier: GallerySectionHeader.reuseId)
         collectionView.contentInsetAdjustmentBehavior = .always
         collectionView.showsVerticalScrollIndicator = true
         if #available(iOS 13.0, *) {
@@ -154,6 +208,25 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
     }
     
     // MARK: - UICollectionViewDataSource
+    func numberOfSections(in collectionView: UICollectionView) -> Int {
+        return 1
+    }
+
+    func collectionView(_ collectionView: UICollectionView,
+                        viewForSupplementaryElementOfKind kind: String,
+                        at indexPath: IndexPath) -> UICollectionReusableView {
+        guard kind == UICollectionView.elementKindSectionHeader else {
+            return UICollectionReusableView()
+        }
+        let header = collectionView.dequeueReusableSupplementaryView(
+            ofKind: kind,
+            withReuseIdentifier: GallerySectionHeader.reuseId,
+            for: indexPath
+        ) as! GallerySectionHeader
+        header.configure(text: "Tutte le foto".loc)
+        return header
+    }
+
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         return assets.count
     }
@@ -163,16 +236,38 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
             return UICollectionViewCell()
         }
         let asset = assets[indexPath.item]
+        // Remove previous selection overlay if present
+        cell.contentView.subviews.filter { $0.tag == 99 }.forEach { $0.removeFromSuperview() }
+
+        // Rounded corners & shadow
+        cell.contentView.layer.cornerRadius = 8
+        cell.contentView.layer.masksToBounds = true
+        cell.layer.shadowColor = UIColor.black.cgColor
+        cell.layer.shadowOpacity = 0.15
+        cell.layer.shadowRadius = 4
+        cell.layer.shadowOffset = .zero
+        cell.layer.masksToBounds = false
+
+        // Load image
         let manager = PHImageManager.default()
         let options = PHImageRequestOptions()
         options.isSynchronous = false
-        options.deliveryMode = .highQualityFormat // Mostra solo immagini di alta qualità
-        options.resizeMode = .exact // Evita variazioni visibili
-        let cellSize = self.collectionView(collectionView, layout: collectionView.collectionViewLayout, sizeForItemAt: indexPath)
-        manager.requestImage(for: asset, targetSize: CGSize(width: cellSize.width * UIScreen.main.scale, height: cellSize.height * UIScreen.main.scale), contentMode: .aspectFill, options: options) { image, _ in
-            cell.configure(with: image)
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = .exact
+        let size = self.collectionView(collectionView, layout: collectionView.collectionViewLayout, sizeForItemAt: indexPath)
+        manager.requestImage(for: asset,
+                             targetSize: CGSize(width: size.width * UIScreen.main.scale,
+                                                height: size.height * UIScreen.main.scale),
+                             contentMode: .aspectFill,
+                             options: options) { image, _ in
+            if let image = image {
+                cell.configure(with: image)
+            }
         }
+
+        // Reflect selection state
         cell.setSelected(selectedAssets.contains(asset))
+
         return cell
     }
     
@@ -200,38 +295,58 @@ class GalleryViewController: UIViewController, UICollectionViewDelegate, UIColle
         manager.requestImage(for: asset, targetSize: CGSize(width: 900, height: 900), contentMode: .aspectFit, options: options) { [weak self] image, _ in
             guard let self = self, let image = image else { return }
             if gesture.state == .began {
-                self.showPreviewOverlay(with: image)
+                // Determine the cell's frame in view coordinates
+                let attributes = collectionView.layoutAttributesForItem(at: indexPath)
+                let cellFrameInCollection = attributes?.frame ?? .zero
+                let originFrame = collectionView.convert(cellFrameInCollection, to: view)
+                self.showPreviewOverlay(with: image, from: originFrame)
             } else if gesture.state == .ended || gesture.state == .cancelled {
                 self.hidePreviewOverlay()
             }
         }
     }
 
-    private func showPreviewOverlay(with image: UIImage) {
+    private func showPreviewOverlay(with image: UIImage, from originFrame: CGRect) {
+        // Remove any existing overlay
+        previewOverlay?.removeFromSuperview()
+
+        // Dimmed background overlay
         let overlay = UIView(frame: view.bounds)
         overlay.backgroundColor = UIColor.black.withAlphaComponent(0.8)
         overlay.isUserInteractionEnabled = true
 
+        // Image view starting at the tapped cell's frame
         let imageView = UIImageView(image: image)
         imageView.contentMode = .scaleAspectFit
         imageView.layer.cornerRadius = 18
         imageView.clipsToBounds = true
-        imageView.translatesAutoresizingMaskIntoConstraints = false
+        imageView.frame = originFrame
         overlay.addSubview(imageView)
 
         view.addSubview(overlay)
         previewOverlay = overlay
 
-        NSLayoutConstraint.activate([
-            imageView.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
-            imageView.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
-            imageView.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.85),
-            imageView.heightAnchor.constraint(lessThanOrEqualTo: overlay.heightAnchor, multiplier: 0.85)
-        ])
-
-        // Chiudi overlay con tap
+        // Add gestures to close
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
         overlay.addGestureRecognizer(tapGesture)
+        let swipeDown = UISwipeGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
+        swipeDown.direction = .down
+        overlay.addGestureRecognizer(swipeDown)
+
+        // Animate zoom
+        let maxWidth = view.bounds.width * 0.85
+        let aspectRatio = image.size.height / image.size.width
+        let targetSize = CGSize(width: maxWidth, height: maxWidth * aspectRatio)
+        let targetOrigin = CGPoint(x: (view.bounds.width - targetSize.width) / 2,
+                                   y: (view.bounds.height - targetSize.height) / 2)
+        UIView.animate(withDuration: 0.4,
+                       delay: 0,
+                       usingSpringWithDamping: 0.8,
+                       initialSpringVelocity: 0,
+                       options: [],
+                       animations: {
+            imageView.frame = CGRect(origin: targetOrigin, size: targetSize)
+        }, completion: nil)
     }
 
     @objc private func hidePreviewOverlay() {
