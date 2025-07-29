@@ -212,23 +212,23 @@ class PhotoEditViewController: UIViewController {
     
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        
+
         // Assicurati che la UI dei filtri sia sincronizzata
         if filtersBarHostingController != nil {
             updateUIForCurrentMode()
         }
-        
-        if selectedFilterIndex > 0 {
-            applyFilterOnStartup(selectedFilterIndex)
+
+        // Se ci sono filtri o regolazioni applicate, mostra direttamente l'immagine modificata
+        let hasFilter = selectedFilterIndex > 0
+        let hasAdjustments = brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0
+
+        if hasFilter || hasAdjustments {
+            // Mostra subito l'immagine modificata
+            self.imageView.image = self.currentImage
         } else {
+            // Nessuna modifica: mostra l'originale
             self.currentImage = self.originalImage
             self.imageView.image = self.originalImage
-        }
-        
-        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                self.applyAdjustments()
-            }
         }
     }
     
@@ -294,13 +294,16 @@ class PhotoEditViewController: UIViewController {
         }
 
         let (filterIndex, intensity, adjustments) = filterManager.loadFilterState(identifier: identifier)
-        
+
+        var hasFilter = false
+        var hasAdjustments = false
+
         if filterIndex > 0 {
             self.selectedFilterIndex = filterIndex
             self.filterIntensity = intensity
-            
             self.filteredImage = nil
-            
+            hasFilter = true
+
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 self.updateFilterSelection(filterIndex)
                 if let filterName = self.filterManager.filterName(at: filterIndex) {
@@ -308,49 +311,118 @@ class PhotoEditViewController: UIViewController {
                 }
             }
         }
-        
+
         if let adjustments = adjustments {
             print("🔧 Regolazioni trovate nei dati salvati")
-            
+
             if let savedBrightness = adjustments["brightness"] as? CGFloat {
                 self.brightness = savedBrightness
                 print("☀️ Luminosità caricata: \(savedBrightness)")
             }
-            
+
             if let savedContrast = adjustments["contrast"] as? CGFloat {
                 self.contrast = savedContrast
                 print("🔄 Contrasto caricato: \(savedContrast)")
             }
-            
+
             if let savedSaturation = adjustments["saturation"] as? CGFloat {
                 self.saturation = savedSaturation
                 print("🎨 Saturazione caricata: \(savedSaturation)")
             }
-            
+
             if let savedExposure = adjustments["exposure"] as? CGFloat {
                 self.exposure = savedExposure
                 print("📸 Esposizione caricata: \(savedExposure)")
             }
-            
+
             if let savedShadows = adjustments["shadows"] as? CGFloat {
                 self.shadows = savedShadows
                 print("🌑 Ombre caricate: \(savedShadows)")
             }
-            
+
             if let savedHighlights = adjustments["highlights"] as? CGFloat {
                 self.highlights = savedHighlights
                 print("☀️ Luci caricate: \(savedHighlights)")
             }
-            
+
             if let savedGrain = adjustments["filterGrain"] as? CGFloat {
                 self.filterGrain = savedGrain
                 print("🌾 Grana caricata: \(savedGrain)")
             }
-            
+
             if let savedFade = adjustments["filterFade"] as? CGFloat {
                 self.filterFade = savedFade
                 print("🌫️ Fade caricato: \(savedFade)")
             }
+
+            hasAdjustments = true
+        }
+
+        // Applica subito filtri e regolazioni se presenti (sincrono, prima della UI)
+        if hasFilter || hasAdjustments {
+            if hasFilter, let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
+                // Applica filtro con intensità e aggiorna filteredImage/currentImage
+                if let filtered = self.filterManager.applyFilterWithIntensity(
+                    named: filterName,
+                    to: self.originalImage,
+                    intensity: self.filterIntensity,
+                    grain: self.filterGrain,
+                    fade: self.filterFade
+                ) {
+                    self.filteredImage = filtered
+                    self.currentImage = filtered
+                } else {
+                    self.filteredImage = nil
+                    self.currentImage = self.originalImage
+                }
+            } else {
+                self.filteredImage = nil
+                self.currentImage = self.originalImage
+            }
+
+            // Se ci sono regolazioni, applicale sopra il filtro (sincrono)
+            if hasAdjustments {
+                // Applica regolazioni direttamente su currentImage
+                let baseImage = self.filteredImage ?? self.originalImage
+                if let ciImage = CIImage(image: baseImage) {
+                    var adjustedImage = ciImage
+                    if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 {
+                        let colorControlsFilter = CIFilter(name: "CIColorControls")
+                        colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+                        colorControlsFilter?.setValue(self.brightness, forKey: kCIInputBrightnessKey)
+                        colorControlsFilter?.setValue(self.contrast, forKey: kCIInputContrastKey)
+                        colorControlsFilter?.setValue(self.saturation, forKey: kCIInputSaturationKey)
+                        if let output = colorControlsFilter?.outputImage {
+                            adjustedImage = output
+                        }
+                    }
+                    if self.exposure != 0.0 {
+                        let exposureFilter = CIFilter(name: "CIExposureAdjust")
+                        exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+                        exposureFilter?.setValue(self.exposure, forKey: kCIInputEVKey)
+                        if let output = exposureFilter?.outputImage {
+                            adjustedImage = output
+                        }
+                    }
+                    if self.shadows != 0.0 || self.highlights != 0.0 {
+                        if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
+                            highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
+                            highlightShadowFilter.setValue(self.shadows, forKey: "inputShadowAmount")
+                            highlightShadowFilter.setValue(self.highlights, forKey: "inputHighlightAmount")
+                            if let output = highlightShadowFilter.outputImage {
+                                adjustedImage = output
+                            }
+                        }
+                    }
+                    if let cgImage = self.ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
+                        let finalImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
+                        self.currentImage = finalImage
+                    }
+                }
+            }
+        } else {
+            // Nessun filtro/regolazione: mostra originale
+            self.currentImage = self.originalImage
         }
     }
     
@@ -406,6 +478,8 @@ class PhotoEditViewController: UIViewController {
         view.addSubview(scrollView)
         
         imageView = UIImageView(image: currentImage)
+        // Aggiorna subito l'immagine, così non c'è flash blu
+        imageView.image = currentImage
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
         imageView.isUserInteractionEnabled = true
