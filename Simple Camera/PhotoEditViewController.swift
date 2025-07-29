@@ -1089,9 +1089,9 @@ class PhotoEditViewController: UIViewController {
                     // Annulla il timer precedente
                     self.checkpointTimer?.invalidate()
                 } else if wasDragging {
-                    // Salva un checkpoint dopo un breve delay per evitare salvataggi multipli
+                    // Salva un checkpoint dopo un delay molto breve per evitare salvataggi multipli
                     self.checkpointTimer?.invalidate()
-                    self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+                    self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: false) { [weak self] _ in
                         guard let self = self, !self.isApplyingHistoryState else { return }
                         let toolName = tool?.rawValue ?? "Strumento"
                         self.saveCurrentState(description: "\(toolName) modificata")
@@ -1144,9 +1144,8 @@ class PhotoEditViewController: UIViewController {
         // Usa immagine a bassa risoluzione per anteprima immediata se stiamo trascinando
         if isDraggingIntensitySlider {
             applyFilterWithIntensityImmediate(lowQuality: true)
-            
-            // Applica la versione ad alta qualità dopo un breve delay
-            intensityTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
+            // Applica la versione ad alta qualità dopo un delay molto breve
+            intensityTimer = Timer.scheduledTimer(withTimeInterval: 0.025, repeats: false) { [weak self] _ in
                 self?.applyFilterWithIntensityImmediate(lowQuality: false)
             }
         } else {
@@ -1238,7 +1237,7 @@ class PhotoEditViewController: UIViewController {
             // Salva lo stato dopo aver rimosso il filtro
             if !self.isApplyingHistoryState {
                 self.checkpointTimer?.invalidate()
-                self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in
+                self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: false) { [weak self] _ in
                     guard let self = self, !self.isApplyingHistoryState else { return }
                     self.saveCurrentState(description: "Filtro rimosso")
                     print("📸 Checkpoint salvato: Filtro rimosso")
@@ -1281,7 +1280,7 @@ class PhotoEditViewController: UIViewController {
                             // Salva lo stato dopo aver applicato il filtro
                             if !self.isApplyingHistoryState {
                                 self.checkpointTimer?.invalidate()
-                                self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in
+                                self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: false) { [weak self] _ in
                                     guard let self = self, !self.isApplyingHistoryState else { return }
                                     self.saveCurrentState(description: "Filtro \(filterName)")
                                     print("📸 Checkpoint salvato: Filtro \(filterName)")
@@ -1318,7 +1317,7 @@ class PhotoEditViewController: UIViewController {
 
     private func applyAdjustments() {
         adjustmentTimer?.invalidate()
-        let debounce: TimeInterval = isDraggingAdjustmentSlider ? 0.01 : 0.02
+        let debounce: TimeInterval = isDraggingAdjustmentSlider ? 0.005 : 0.01
         adjustmentTimer = Timer.scheduledTimer(withTimeInterval: debounce, repeats: false) { [weak self] _ in
             guard let self = self else { return }
             self.performAdjustments()

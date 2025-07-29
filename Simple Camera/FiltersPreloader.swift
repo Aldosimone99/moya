@@ -3,10 +3,16 @@ import Foundation
 /// Gestisce il precaricamento di tutti i filtri disponibili nell'app.
 class FiltersPreloader {
     static let shared = FiltersPreloader()
-    private init() {}
+    private init() {
+        // Precarica tutti i filtri LUT all'avvio per massima reattività
+        preloadAllFiltersConcurrent {
+            print("✅ Precaricamento filtri LUT completato all'avvio")
+        }
+    }
 
-    // Cache semplice per i file CUBE
+    // Cache thread-safe semplice per i file CUBE/DAT
     private var cubeCache: [String: Data] = [:]
+    private let cacheQueue = DispatchQueue(label: "com.simplecamera.cubecache", attributes: .concurrent)
 
     // Filtri "hot" da precaricare subito (puoi personalizzare la lista)
     private let hotFilters: [String] = [
@@ -106,30 +112,62 @@ class FiltersPreloader {
         }
     }
 
-    /// Carica un filtro su richiesta (lazy), con caching
+    /// Carica un filtro su richiesta (lazy), con caching reale del file .dat/.cube
     func loadFilterIfNeeded(name: String, completion: @escaping (Bool) -> Void) {
         guard let filterTuple = filterList.first(where: { $0.0 == name }) else {
             completion(false)
             return
         }
+        // Controlla se già in cache
+        cacheQueue.sync {
+            if self.cubeCache[name] != nil {
+                DispatchQueue.main.async {
+                    completion(true)
+                }
+                return
+            }
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             let isAvailable = filterTuple.1()
-            // Simulazione caching: se il filtro ha un file CUBE associato, lo "carica" in cache
+            var loaded = false
             if isAvailable {
-                // Qui dovresti caricare il file CUBE vero e proprio, esempio:
-                // let cubeData = try? Data(contentsOf: url)
-                // self.cubeCache[name] = cubeData
-                // Per ora simulo con un Data vuoto
-                self.cubeCache[name] = Data()
-                print("🔄 Filtro lazy \(name) caricato e cachato")
+                if let url = self.urlForFilterData(name: name),
+                   let cubeData = try? Data(contentsOf: url) {
+                    self.cacheQueue.async(flags: .barrier) {
+                        self.cubeCache[name] = cubeData
+                    }
+                    print("🔄 Filtro lazy \(name) caricato e cachato (", cubeData.count, " bytes)")
+                    loaded = true
+                }
             }
             DispatchQueue.main.async {
-                completion(isAvailable)
+                completion(isAvailable && loaded)
             }
         }
     }
 
-    /// Precarica tutti i filtri LUT disponibili in parallelo (se vuoi precaricare tutto)
+
+    /// Restituisce l'URL del file .dat o .cube associato al filtro (se esiste)
+    private func urlForFilterData(name: String) -> URL? {
+        // Cerca prima .dat, poi .cube
+        let possibleExtensions = ["dat", "cube"]
+        let bundle = Bundle.main
+        for ext in possibleExtensions {
+            if let url = bundle.url(forResource: name, withExtension: ext) {
+                return url
+            }
+        }
+        // Prova anche con nomi senza spazi
+        let nameNoSpace = name.replacingOccurrences(of: " ", with: "")
+        for ext in possibleExtensions {
+            if let url = bundle.url(forResource: nameNoSpace, withExtension: ext) {
+                return url
+            }
+        }
+        return nil
+    }
+
+    /// Precarica tutti i filtri LUT disponibili in parallelo (come prima, senza LRU e senza log dettagliato errori)
     func preloadAllFiltersConcurrent(completion: (() -> Void)? = nil) {
         let group = DispatchGroup()
         let startTime = CFAbsoluteTimeGetCurrent()
@@ -137,9 +175,12 @@ class FiltersPreloader {
         for (name, isAvailable) in filterList {
             group.enter()
             DispatchQueue.global(qos: .utility).async {
-                if isAvailable() {
+                if isAvailable(), let url = self.urlForFilterData(name: name), let cubeData = try? Data(contentsOf: url) {
+                    self.cacheQueue.async(flags: .barrier) {
+                        self.cubeCache[name] = cubeData
+                    }
                     preloadedCount += 1
-                    print("✅ Filtro \(name) precaricato (all)")
+                    print("✅ Filtro \(name) precaricato (all, \(cubeData.count) bytes)")
                 }
                 group.leave()
             }
