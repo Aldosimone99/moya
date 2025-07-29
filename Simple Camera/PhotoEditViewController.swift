@@ -493,23 +493,8 @@ class PhotoEditViewController: UIViewController {
         view.addSubview(cancelButton)
         
         applyButton = UIButton(type: .system)
-        
-        if #available(iOS 14.0, *) {
-            let saveAction = UIAction(title: "Salva".loc, image: UIImage(systemName: "square.and.arrow.down")) { _ in
-                self.saveInApp()
-            }
-            
-            let shareAction = UIAction(title: "Condividi".loc, image: UIImage(systemName: "square.and.arrow.up")) { _ in
-                self.shareImage()
-            }
-            
-            applyButton.menu = UIMenu(title: "", children: [saveAction, shareAction])
-            applyButton.showsMenuAsPrimaryAction = true
-        } else {
-            applyButton.addTarget(self, action: #selector(showLegacyMenu), for: .touchUpInside)
-        }
-        
-        applyButton.setImage(UIImage(systemName: "square.and.arrow.up")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        // Stile uguale agli altri bottoni, icona più piccola
+        applyButton.setImage(UIImage(systemName: "square.and.arrow.down")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
         applyButton.tintColor = .white
         applyButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         applyButton.layer.cornerRadius = 25
@@ -520,6 +505,7 @@ class PhotoEditViewController: UIViewController {
         applyButton.layer.shadowRadius = 4
         applyButton.layer.shadowOpacity = 0.25
         applyButton.translatesAutoresizingMaskIntoConstraints = false
+        applyButton.addTarget(self, action: #selector(saveButtonTapped), for: .touchUpInside)
         view.addSubview(applyButton)
         
         NSLayoutConstraint.activate([
@@ -688,23 +674,65 @@ class PhotoEditViewController: UIViewController {
     private func saveInApp() {
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
-        
+
         saveCurrentEdits()
-        
+
         if let identifier = photoIdentifier {
             saveOriginalImageToDisk(identifier: identifier)
         }
-        
+
         onImageEdited?(currentImage)
-        
+
         // Imposta il flag per indicare che l'immagine è stata salvata
         hasBeenSaved = true
-        
-        showToast(message: "Immagine salvata nell'app".loc)
-        
+
+        showSuccessPopup()
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             self.dismiss(animated: true)
         }
+    }
+    // Mostra un popup centrale con cerchio e checkmark per conferma salvataggio
+    private func showSuccessPopup() {
+        let popupSize: CGFloat = 110
+        let popupView = UIView(frame: CGRect(x: 0, y: 0, width: popupSize, height: popupSize))
+        popupView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.92)
+        popupView.layer.cornerRadius = popupSize / 2
+        popupView.layer.shadowColor = MOYAColors.uiElements.cgColor
+        popupView.layer.shadowOffset = CGSize(width: 0, height: 4)
+        popupView.layer.shadowRadius = 12
+        popupView.layer.shadowOpacity = 0.18
+        popupView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        popupView.alpha = 0.0
+        popupView.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+
+        // Checkmark
+        let checkmark = UIImageView(image: UIImage(systemName: "checkmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 38, weight: .bold)))
+        checkmark.tintColor = MOYAColors.uiElements
+        checkmark.contentMode = .scaleAspectFit
+        checkmark.translatesAutoresizingMaskIntoConstraints = false
+        popupView.addSubview(checkmark)
+
+        NSLayoutConstraint.activate([
+            checkmark.centerXAnchor.constraint(equalTo: popupView.centerXAnchor),
+            checkmark.centerYAnchor.constraint(equalTo: popupView.centerYAnchor),
+            checkmark.widthAnchor.constraint(equalToConstant: 44),
+            checkmark.heightAnchor.constraint(equalToConstant: 44)
+        ])
+
+        view.addSubview(popupView)
+        popupView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+
+        UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.45, options: [.curveEaseOut], animations: {
+            popupView.alpha = 1.0
+            popupView.transform = .identity
+        }, completion: { _ in
+            UIView.animate(withDuration: 0.22, delay: 0.7, options: [], animations: {
+                popupView.alpha = 0.0
+            }, completion: { _ in
+                popupView.removeFromSuperview()
+            })
+        })
     }
     
     private func saveOriginalImageToDisk(identifier: String) {
@@ -724,67 +752,12 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    private func shareImage() {
-        let imageToShare = currentImage
-        
-        let activityViewController = UIActivityViewController(activityItems: [imageToShare], applicationActivities: nil)
-        
-        if let popover = activityViewController.popoverPresentationController {
-            popover.sourceView = applyButton
-            popover.sourceRect = applyButton.bounds
-            popover.permittedArrowDirections = [.up, .down]
-        }
-        
-        activityViewController.completionWithItemsHandler = { [weak self] activityType, completed, items, error in
-            if completed {
-                let generator = UINotificationFeedbackGenerator()
-                generator.notificationOccurred(.success)
-                self?.showToast(message: "Immagine condivisa".loc)
-            }
-        }
-        
-        present(activityViewController, animated: true)
-    }
+    // Rimosso il metodo shareImage: ora non è più presente il tasto di condivisione
     
-    @objc private func showLegacyMenu() {
-        let alertController = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        
-        alertController.view.tintColor = .white
-        alertController.overrideUserInterfaceStyle = .dark
-        
-        DispatchQueue.main.async {
-            if let bgView = alertController.view.subviews.first?.subviews.first?.subviews.first {
-                bgView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.95)
-                bgView.layer.cornerRadius = 16
-                bgView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
-                bgView.layer.borderWidth = 1
-            }
-        }
-        
-        let saveAction = UIAlertAction(title: "Salva".loc, style: .default) { _ in
-            self.saveInApp()
-        }
-        saveAction.setValue(UIImage(systemName: "square.and.arrow.down"), forKey: "image")
-        
-        let shareAction = UIAlertAction(title: "Condividi".loc, style: .default) { _ in
-            self.shareImage()
-        }
-        shareAction.setValue(UIImage(systemName: "square.and.arrow.up"), forKey: "image")
-        
-        let cancelAction = UIAlertAction(title: "Annulla".loc, style: .cancel)
-        
-        alertController.addAction(saveAction)
-        alertController.addAction(shareAction)
-        alertController.addAction(cancelAction)
-        
-        if let popover = alertController.popoverPresentationController {
-            popover.sourceView = applyButton
-            popover.sourceRect = applyButton.bounds
-            popover.permittedArrowDirections = [.up, .down]
-            popover.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.95)
-        }
-        
-        present(alertController, animated: true)
+    // Rimosso il menu legacy e la condivisione: ora solo salvataggio
+
+    @objc private func saveButtonTapped() {
+        saveInApp()
     }
     
     @objc private func editModeButtonTapped(_ sender: UIButton) {
