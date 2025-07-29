@@ -636,6 +636,9 @@ class PhotoEditViewController: UIViewController {
         let alertView = SaveChangesAlertView(
             onSave: { [weak self] in
                 self?.saveInApp()
+                self?.dismissCurrentAlert {
+                    self?.dismiss(animated: true)
+                }
             },
             onDiscard: { [weak self] in
                 self?.dismissCurrentAlert {
@@ -688,9 +691,7 @@ class PhotoEditViewController: UIViewController {
 
         showSuccessPopup()
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            self.dismiss(animated: true)
-        }
+        // Non chiudere più automaticamente l'editor dopo il salvataggio
     }
     // Mostra un popup centrale con cerchio e checkmark per conferma salvataggio
     private func showSuccessPopup() {
