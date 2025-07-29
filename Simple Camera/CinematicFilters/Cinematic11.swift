@@ -14,40 +14,118 @@ class Cinematic11Filter {
     private var cubeDimension: Int?
     
     private func checkCUBEFileAvailability() {
-        guard let device = device else {
+        guard device != nil else {
             isCUBEFileAvailable = false
             return
         }
-        let possibleNames = ["cinematic 11", "cinematic11", "CINEMATIC 11", "Cinematic11"]
-        var foundPath: String? = nil
+        let possibleNames = ["cinematic 11", "cinematic11", "CINEMATIC 11", "Cinematic11"];
+        var datPath: String? = nil
+        var cubePath: String? = nil
         for name in possibleNames {
-            if let path = Bundle.main.path(forResource: name, ofType: "cube") {
-                foundPath = path
+            if let path = Bundle.main.path(forResource: name, ofType: "dat", inDirectory: "CinematicFilters") {
+                datPath = path
                 break
             }
         }
-        guard let path = foundPath else {
-            isCUBEFileAvailable = false
-            return
+        if datPath == nil {
+            for name in possibleNames {
+                if let path = Bundle.main.path(forResource: name, ofType: "dat") {
+                    datPath = path
+                    break
+                }
+            }
         }
-        do {
-            let cubeString = try String(contentsOfFile: path, encoding: .utf8)
-            guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
+        if datPath == nil {
+            for name in possibleNames {
+                if let path = Bundle.main.path(forResource: name, ofType: "cube", inDirectory: "CinematicFilters") {
+                    cubePath = path
+                    break
+                }
+            }
+        }
+        if datPath == nil && cubePath == nil {
+            for name in possibleNames {
+                if let path = Bundle.main.path(forResource: name, ofType: "cube") {
+                    cubePath = path
+                    break
+                }
+            }
+        }
+        if let datPath {
+            do {
+                let raw = try Data(contentsOf: URL(fileURLWithPath: datPath))
+                let headerSize = MemoryLayout<UInt32>.size
+                guard raw.count > headerSize else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                let dim = Int(raw.withUnsafeBytes { $0.load(as: UInt32.self) }.littleEndian)
+                guard (2...128).contains(dim) else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                let payload = raw.dropFirst(headerSize)
+                let floatCount = payload.count / MemoryLayout<Float>.size
+                let vox = Int64(dim) * Int64(dim) * Int64(dim)
+                let expRGB  = Int(vox * 3)
+                let expRGBA = Int(vox * 4)
+                var cubeData: Data
+                if floatCount == expRGBA {
+                    cubeData = payload
+                } else if floatCount == expRGB {
+                    var rgba = [Float]()
+                    rgba.reserveCapacity(expRGBA)
+                    payload.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) in
+                        let src = ptr.bindMemory(to: Float.self)
+                        for i in stride(from: 0, to: src.count, by: 3) {
+                            rgba.append(src[i])
+                            rgba.append(src[i+1])
+                            rgba.append(src[i+2])
+                            rgba.append(1.0)
+                        }
+                    }
+                    cubeData = Data(bytes: rgba, count: rgba.count * MemoryLayout<Float>.size)
+                } else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                guard let f = CIFilter(name: "CIColorCube") else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                f.setValue(dim, forKey: "inputCubeDimension")
+                f.setValue(cubeData, forKey: "inputCubeData")
+                colorCube = f
+                cubeDimension = dim
+                isCUBEFileAvailable = true
+                return
+            } catch {
+                isCUBEFileAvailable = false
+            }
+        }
+        if let cubePath {
+            do {
+                let cubeString = try String(contentsOfFile: cubePath, encoding: .utf8)
+                guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                guard let filter = CIFilter(name: "CIColorCube") else {
+                    isCUBEFileAvailable = false
+                    return
+                }
+                filter.setValue(dimension, forKey: "inputCubeDimension")
+                filter.setValue(cubeData, forKey: "inputCubeData")
+                colorCube = filter
+                cubeDimension = dimension
+                isCUBEFileAvailable = true
+                return
+            } catch {
                 isCUBEFileAvailable = false
                 return
             }
-            guard let filter = CIFilter(name: "CIColorCube") else {
-                isCUBEFileAvailable = false
-                return
-            }
-            filter.setValue(dimension, forKey: "inputCubeDimension")
-            filter.setValue(cubeData, forKey: "inputCubeData")
-            colorCube = filter
-            cubeDimension = dimension
-            isCUBEFileAvailable = true
-        } catch {
-            isCUBEFileAvailable = false
         }
+        isCUBEFileAvailable = false
     }
     
     private func parseCubeFile(_ content: String) -> (Int, Data)? {
