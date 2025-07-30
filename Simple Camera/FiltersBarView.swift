@@ -89,6 +89,7 @@ struct FiltersBarView: View {
     var onCloseFilters: (() -> Void)?
     
     @State private var internalSelectedIndex: Int = 0
+    @State private var selectedFolder: ViewMode? = nil
     
     // AGGIUNGI: proprietà per l'immagine da filtrare e callback per immagine filtrata
     var inputImage: UIImage?
@@ -169,8 +170,10 @@ struct FiltersBarView: View {
         if currentView == .normal {
             selectedIndex = index
             internalSelectedIndex = index
+            selectedFolder = nil
         } else {
             internalSelectedIndex = index
+            selectedFolder = currentView
             selectedIndex = 0
         }
         onFilterSelected?(index, selectedName)
@@ -198,6 +201,7 @@ struct FiltersBarView: View {
                         Button(action: {
                             selectedIndex = 0
                             internalSelectedIndex = 0
+                            selectedFolder = nil
                             filterIntensity = 1.0
                             onFilteredImage?(inputImage)
                             onFilterSelected?(0, nil)
@@ -270,8 +274,8 @@ struct FiltersBarView: View {
                         }
                         .frame(height: 120)
                         .padding(.horizontal, 4)
-                        ForEach(folders, id: \ .id) { folder in
-                            let isSelected: Bool = (currentView == folder.viewMode)
+                        ForEach(folders, id: \.id) { folder in
+                            let isSelected = (selectedFolder == folder.viewMode)
                             Button(action: {
                                 currentView = folder.viewMode
                                 internalSelectedIndex = 0
