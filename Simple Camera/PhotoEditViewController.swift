@@ -602,7 +602,11 @@ class PhotoEditViewController: UIViewController {
         modeButtons = [filtersButton, toolsButton]
         
         view.addSubview(filtersButton)
+        // Nascondi il pulsante filtri
+        filtersButton.isHidden = true
         view.addSubview(toolsButton)
+        // Nascondi il pulsante strumenti
+        toolsButton.isHidden = true
         
         NSLayoutConstraint.activate([
             filtersButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
@@ -972,7 +976,7 @@ class PhotoEditViewController: UIViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -75),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
             hostingController.view.heightAnchor.constraint(equalToConstant: 100)
         ])
         
@@ -1106,6 +1110,8 @@ class PhotoEditViewController: UIViewController {
         
         // Sfondo trasparente per il hosting controller
         hostingController.view.backgroundColor = UIColor.clear
+        // Start hidden (will remain out of view until explicitly shown)
+        hostingController.view.isHidden = true
         
         addChild(hostingController)
         view.addSubview(hostingController.view)
@@ -1428,6 +1434,16 @@ class PhotoEditViewController: UIViewController {
             adjustments: adjustments.isEmpty ? nil : adjustments
         )
     }
+    // MARK: - Tools Bar Visibility
+    /// Hides the photo edit tools bar view.
+    func hideToolsBar() {
+        toolsBarHostingController?.view.isHidden = true
+    }
+
+    /// Shows the photo edit tools bar view.
+    func showToolsBar() {
+        toolsBarHostingController?.view.isHidden = false
+    }
 }
 
 // MARK: - UIScrollViewDelegate
@@ -1582,7 +1598,7 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100), // Spostata all'altezza dei bottoni Filtri/Strumenti
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16), // Allineata come la filtersbar
             hostingController.view.heightAnchor.constraint(equalToConstant: 100) // Stessa altezza della barra filtri
         ])
         

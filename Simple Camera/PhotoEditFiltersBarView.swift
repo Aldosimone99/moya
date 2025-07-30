@@ -296,11 +296,11 @@ struct PhotoEditFiltersBarView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 10) // Padding superiore per evitare che l'animazione venga tagliata
+                    .padding(.top, 8) // Padding superiore per evitare taglio icone
                 }
             }
         }
-        .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
+        .background(Color(red: 0.08, green: 0.08, blue: 0.09))
     }
 }
 
