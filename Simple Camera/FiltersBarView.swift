@@ -101,7 +101,7 @@ struct FiltersBarView: View {
                 buildFiltersScrollView()
                 
                 // OVERLAY: Barra intensità sempre visibile quando c'è un filtro selezionato
-                if (currentView == .normal && selectedIndex > 0) || (currentView != .normal && internalSelectedIndex > 0) {
+                if internalSelectedIndex > 0 {
                     VStack(spacing: 8) {
                         // Barra slider per intensità
                         VStack {
@@ -217,6 +217,7 @@ struct FiltersBarView: View {
                         // Bottone indietro stile MOYA
                         Button(action: {
                             currentView = .normal
+                            internalSelectedIndex = 0
                         }) {
                             ZStack {
                                 Circle()
@@ -231,16 +232,15 @@ struct FiltersBarView: View {
                     }
                     ForEach(Array(currentFilters.enumerated()), id: \ .offset) { index, item in
                         let uiIndex = index + 1
-                        let isSelected: Bool = {
-                            if currentView != .normal {
-                                return internalSelectedIndex == uiIndex
-                            } else {
-                                return selectedIndex == uiIndex
-                            }
-                        }()
+                        let isSelected = internalSelectedIndex == uiIndex
                         Button(action: {
-                            internalSelectedIndex = uiIndex
-                            selectedIndex = (currentView == .normal) ? uiIndex : 0
+                            if currentView == .normal {
+                                selectedIndex = uiIndex
+                                internalSelectedIndex = uiIndex
+                            } else {
+                                internalSelectedIndex = uiIndex
+                                selectedIndex = 0
+                            }
                             handleFilterTap(index: uiIndex)
                         }) {
                             VStack(spacing: 0) {
@@ -271,36 +271,7 @@ struct FiltersBarView: View {
                         .frame(height: 120)
                         .padding(.horizontal, 4)
                         ForEach(folders, id: \ .id) { folder in
-                            let isSelected: Bool = {
-                                guard selectedIndex > 0 else { return false }
-                                let selectedFilterName: String? = {
-                                    let filtered = allFilters.enumerated().compactMap { idx, name in
-                                        if idx <= 7 { return name } else { return nil }
-                                    }
-                                    if let ektarIndex = filtered.firstIndex(where: { $0.contains("Ektar") }), ektarIndex > 0 {
-                                        var result = filtered
-                                        result.remove(at: ektarIndex - 1)
-                                        return result[safe: selectedIndex-1]
-                                    }
-                                    return filtered[safe: selectedIndex-1]
-                                }()
-                                guard let filterName = selectedFilterName else { return false }
-                                let folderFilters: [String] = {
-                                    switch folder.viewMode {
-                                    case .sicilianMood:
-                                        return allFilters.filter { $0.hasPrefix("Sicilian Mood") }
-                                    case .cinematic:
-                                        return allFilters.filter { $0.hasPrefix("Cinematic") }
-                                    case .expired:
-                                        return allFilters.filter { $0.hasPrefix("Expired") }
-                                    case .analogSunlight:
-                                        return ["Warm Breeze", "Cinetal", "Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"]
-                                    default:
-                                        return []
-                                    }
-                                }()
-                                return folderFilters.contains(filterName)
-                            }()
+                            let isSelected: Bool = (currentView == folder.viewMode)
                             Button(action: {
                                 currentView = folder.viewMode
                                 internalSelectedIndex = 0
