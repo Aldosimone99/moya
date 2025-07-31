@@ -5,6 +5,8 @@ import UIKit
 import CoreImage
 
 struct FiltersBarView: View {
+    // Device check
+    private var isMax: Bool { UIDevice.isMaxDevice }
     // --- DICHIARAZIONI AGGIUNTIVE ---
     enum ViewMode {
         case normal
@@ -159,6 +161,7 @@ struct FiltersBarView: View {
                 .padding(.top, 4)
             }
         }
+        .offset(y: isMax ? -20 : -20)
         .background(Color.black)
         // ...nessun log di debug...
     }
@@ -192,7 +195,7 @@ struct FiltersBarView: View {
         }
         return ScrollViewReader { scrollProxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .bottom, spacing: 10) {
+                HStack(alignment: .bottom, spacing: 12) {
                     // Filtri e cartelle in un unico HStack
                     // --- FILTRI ---
                     if currentView == .normal {
@@ -214,8 +217,8 @@ struct FiltersBarView: View {
                                     .foregroundColor(.white)
                             }
                         }
-                        .frame(width: 105, height: 120, alignment: .bottom)
-                        .offset(y: -37)
+                        .frame(width: 85, height: 95, alignment: .bottom)
+                        .offset(y: -18)
                     }
                     if currentView != .normal {
                         // Bottone indietro stile MOYA
@@ -251,16 +254,19 @@ struct FiltersBarView: View {
                                 Image(item.thumbnail)
                                     .resizable()
                                     .scaledToFit()
-                                    .frame(width: 95, height: 75)
+                                    .frame(width: 85, height: 65)
                                     .cornerRadius(8)
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
-                                Circle()
-                                    .fill(isSelected ? Color.yellow : Color.clear)
-                                    .frame(width: 12, height: 12)
-                                    .padding(.top, 8)
+                                Rectangle()
+                                    .fill(Color.yellow)
+                                    .frame(width: 40, height: 4)
+                                    .cornerRadius(1.5)
+                                    .opacity(isSelected ? 1 : 0)
+                                    .padding(.top, 10)
                             }
                         }
-                        .frame(width: 105, height: 120)
+                        .padding(.top, 12)
+                        .frame(width: 85, height: 95)
                         .background(Color.black)
                     }
                     // --- DIVIDER E CARTELLE ---
@@ -288,15 +294,18 @@ struct FiltersBarView: View {
                                     Image(folder.thumbnailName)
                                         .resizable()
                                         .scaledToFit()
-                                        .frame(width: 95, height: 75)
+                                        .frame(width: 85, height: 65)
                                         .cornerRadius(8)
                                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
-                                    Circle()
-                                        .fill(isSelected ? Color.yellow : Color.clear)
-                                        .frame(width: 12, height: 12)
-                                        .padding(.top, 8)
+                                    Rectangle()
+                                        .fill(Color.yellow)
+                                        .frame(width: 40, height: 4)
+                                        .cornerRadius(1.5)
+                                        .opacity(isSelected ? 1 : 0)
+                                        .padding(.top, 10)
                                 }
-                                .frame(width: 105, height: 120)
+                                .padding(.top, 12)
+                                .frame(width: 85, height: 95)
                             }
                         }
                     }
