@@ -1590,10 +1590,14 @@ extension PhotoEditViewController {
         addChild(hostingController)
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
-        
+
+        // Forza l'interazione abilitata
+        hostingController.view.isUserInteractionEnabled = true
+        view.isUserInteractionEnabled = true
+
         // Porta la view in primo piano per coprire gli altri elementi
         view.bringSubviewToFront(hostingController.view)
-        
+
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -1601,7 +1605,7 @@ extension PhotoEditViewController {
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16), // Allineata come la filtersbar
             hostingController.view.heightAnchor.constraint(equalToConstant: 100) // Stessa altezza della barra filtri
         ])
-        
+
         print("✅ Barra intensità mostrata per: \(filterName)")
     }
     
@@ -1619,10 +1623,8 @@ extension PhotoEditViewController {
         intensityViewHostingController?.removeFromParent()
         intensityViewHostingController = nil
         
-        // Mostra di nuovo la barra dei filtri se siamo in modalità filtri
-        if currentEditMode == .filters {
-            filtersBarHostingController?.view.isHidden = false
-        }
+        // Mostra sempre la barra dei filtri quando si esce dalla barra intensità
+        filtersBarHostingController?.view.isHidden = false
         
         print("✅ Barra intensità nascosta - tornato ai filtri")
     }

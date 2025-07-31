@@ -47,21 +47,21 @@ struct FilterIntensityBarView: View {
                                 Spacer()
                             }
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 4)
+                        .padding(.horizontal, 16)
+                        .offset(y: -8)
                         
                         // Slider senza applicazione filtro durante il movimento
                         // Schema di linee verticali interattive
                         GeometryReader { geometry in
                             let barCount = 20
-                            let barWidth = geometry.size.width / CGFloat(barCount) * 0.6
+                            let barWidth = geometry.size.width / CGFloat(barCount) * 0.8
                             let spacing = (geometry.size.width - (CGFloat(barCount) * barWidth)) / CGFloat(barCount - 1)
                             let selectedBar = Int(localIntensity * CGFloat(barCount - 1))
                             HStack(alignment: .bottom, spacing: spacing) {
                                 ForEach(0..<barCount, id: \ .self) { i in
                                     Rectangle()
                                         .fill(i <= selectedBar ? Color.yellow : Color.white.opacity(0.2))
-                                        .frame(width: barWidth, height: i <= selectedBar ? 32 : 20)
+                                        .frame(width: barWidth, height: i <= selectedBar ? 40 : 24)
                                         .cornerRadius(2)
                                 }
                             }
@@ -83,9 +83,8 @@ struct FilterIntensityBarView: View {
                                     }
                             )
                         }
-                        .frame(height: 28)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 4)
+                        .frame(height: 50)
+                        .padding(.top, 2)
                         
                         // Percentuale centrata sotto la barra
                         HStack {
@@ -109,11 +108,11 @@ struct FilterIntensityBarView: View {
                                 .font(.system(size: 12))
                                 .foregroundColor(.white.opacity(0.7))
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 16)
                         .padding(.bottom, 4)
                     }
-            .padding(.horizontal, 20)
-            .frame(height: 100)
+            .padding(.horizontal, 16)
+            .frame(height: 120)
             .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
     }
 }
