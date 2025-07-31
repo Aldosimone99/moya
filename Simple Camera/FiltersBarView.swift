@@ -156,6 +156,9 @@ struct FiltersBarView: View {
                             )
                             .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
                     }
+                    .frame(width: 80, height: 80)
+                    .contentShape(Rectangle())
+                    .offset(y: -18)
                     Spacer()
                 }
                 .padding(.top, 4)
@@ -236,7 +239,7 @@ struct FiltersBarView: View {
                                     .foregroundColor(.white)
                             }
                         }
-                        .frame(width:105, height:120)
+                        .frame(width: 105, height: 120)
                         .contentShape(Rectangle())
                     }
                     ForEach(Array(currentFilters.enumerated()), id: \ .offset) { index, item in
