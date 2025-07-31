@@ -108,6 +108,10 @@ class PhotoEditViewController: UIViewController {
     private var redoButton: UIButton!
     private var isApplyingHistoryState = false
 
+    // Haptic feedback generators
+    private let selectionFeedback = UISelectionFeedbackGenerator()
+    private let notificationFeedback = UINotificationFeedbackGenerator()
+
     
     // Tracks whether the UI chrome is hidden
     private var controlsAreHidden: Bool = false
@@ -1248,6 +1252,7 @@ class PhotoEditViewController: UIViewController {
         isCurrentlyProcessing = true
         
         selectedFilterIndex = index
+        // selectionFeedback.prepare() -- removed feedback prepare
         
         let filters = self.filters
         
@@ -1273,8 +1278,7 @@ class PhotoEditViewController: UIViewController {
             self.imageView.frame = currentFrame
             print("✅ Frame ripristinato dopo filtro normale: \(self.imageView.frame)")
             
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
+            // selectionFeedback.selectionChanged() -- removed feedback here
             isCurrentlyProcessing = false
             
             // Salva lo stato dopo aver rimosso il filtro
@@ -1312,14 +1316,14 @@ class PhotoEditViewController: UIViewController {
                             self.filteredImage = result
                             self.currentImage = result
                             self.imageView.image = result
-                            
+
                             self.imageView.frame = currentFrame
                             if self.scrollView.zoomScale != self.minimumZoomScale {
                                 self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
                                 self.scrollView.contentOffset = .zero
                             }
                             print("✅ Filtro \(filterName) applicato con intensità \(self.filterIntensity) - frame ripristinato: \(self.imageView.frame)")
-                            
+
                             // Salva lo stato dopo aver applicato il filtro
                             if !self.isApplyingHistoryState {
                                 self.checkpointTimer?.invalidate()
@@ -1329,28 +1333,27 @@ class PhotoEditViewController: UIViewController {
                                     print("📸 Checkpoint salvato: Filtro \(filterName)")
                                 }
                             }
-                            
+
                             if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                                     self.applyAdjustments()
                                 }
                             }
+                            // self.notificationFeedback.notificationOccurred(.success) -- removed feedback here
                         } else {
                             self.currentImage = self.originalImage
                             self.imageView.image = self.originalImage
                             self.filteredImage = nil
-                            
+
                             self.imageView.frame = currentFrame
                             if self.scrollView.zoomScale != self.minimumZoomScale {
                                 self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
                                 self.scrollView.contentOffset = .zero
                             }
                             self.showToast(message: String(format: "Filtro %@ non disponibile".loc, filterName))
+                            // self.notificationFeedback.notificationOccurred(.error) -- removed feedback here
                             print("⚠️ Filtro fallito - frame ripristinato e zoom resetato: \(self.imageView.frame)")
                         }
-                        
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
                         self.isCurrentlyProcessing = false
                     }
                 }
@@ -1669,22 +1672,17 @@ extension PhotoEditViewController {
     private func createFiltersBarView() -> PhotoEditFiltersBarView {
         return PhotoEditFiltersBarView(
             selectedIndex: Binding(
-                get: { 
-                    return self.selectedFilterIndex 
+                get: {
+                    return self.selectedFilterIndex
                 },
                 set: { [weak self] newIndex in
                     guard let self = self else { return }
                     self.selectedFilterIndex = newIndex
-                    self.applyFilter(at: newIndex)
-                    
-                    // Aggiungi feedback visivo
-                    let generator = UIImpactFeedbackGenerator(style: .light)
-                    generator.impactOccurred()
                 }
             ),
             filterIntensity: Binding(
-                get: { 
-                    return self.filterIntensity 
+                get: {
+                    return self.filterIntensity
                 },
                 set: { [weak self] newIntensity in
                     guard let self = self else { return }
@@ -1695,21 +1693,18 @@ extension PhotoEditViewController {
             onFilterSelected: { [weak self] index in
                 guard let self = self else { return }
                 print("🎯 PhotoEditFiltersBarView - onFilterSelected: \(index)")
-                
+
                 // Forza l'aggiornamento dell'UI prima di applicare il filtro
                 DispatchQueue.main.async {
+                    self.selectionFeedback.selectionChanged()
                     self.selectedFilterIndex = index
-                    
+
                     // Forza il refresh della barra dei filtri per triggare l'animazione
                     if let hostingController = self.filtersBarHostingController {
                         hostingController.rootView = AnyView(self.createFiltersBarView())
                     }
-                    
+
                     self.applyFilter(at: index)
-                    
-                    // Aggiungi feedback visivo
-                    let generator = UIImpactFeedbackGenerator(style: .light)
-                    generator.impactOccurred()
                 }
             },
             onIntensityChanged: { [weak self] intensity in
