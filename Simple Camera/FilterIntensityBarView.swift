@@ -46,6 +46,7 @@ struct FilterIntensityBarView: View {
                                 }
                                 Spacer()
                             }
+                            .offset(x: -8)
                         }
                         .padding(.horizontal, 16)
                         .offset(y: -8)
