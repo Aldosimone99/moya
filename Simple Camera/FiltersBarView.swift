@@ -134,10 +134,9 @@ struct FiltersBarView: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 
-                // NUOVO: Bottone per uscire dalla barra filtri
+                // Bottone per uscire dalla barra filtri
                 HStack {
                     Spacer()
-                    
                     Button(action: {
                         onCloseFilters?()
                     }) {
@@ -193,7 +192,7 @@ struct FiltersBarView: View {
         }
         return ScrollViewReader { scrollProxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .bottom, spacing: 18) {
+                HStack(alignment: .bottom, spacing: 10) {
                     // Filtri e cartelle in un unico HStack
                     // --- FILTRI ---
                     if currentView == .normal {
@@ -209,13 +208,14 @@ struct FiltersBarView: View {
                             ZStack {
                                 Circle()
                                     .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                                    .frame(width: 70, height: 70)
+                                    .frame(width: 60, height: 60)
                                 Image(systemName: "arrow.uturn.backward.circle.fill")
-                                    .font(.system(size: 28))
+                                    .font(.system(size: 24))
                                     .foregroundColor(.white)
                             }
                         }
-                        .frame(width:105, height:120)
+                        .frame(width: 105, height: 120, alignment: .bottom)
+                        .offset(y: -37)
                     }
                     if currentView != .normal {
                         // Bottone indietro stile MOYA
