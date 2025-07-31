@@ -107,6 +107,10 @@ class PhotoEditViewController: UIViewController {
     private var undoButton: UIButton!
     private var redoButton: UIButton!
     private var isApplyingHistoryState = false
+
+    
+    // Tracks whether the UI chrome is hidden
+    private var controlsAreHidden: Bool = false
     
     // Timer per il debouncing del salvataggio checkpoint
     private var checkpointTimer: Timer?
@@ -501,6 +505,12 @@ class PhotoEditViewController: UIViewController {
         let doubleTapGesture = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         doubleTapGesture.numberOfTapsRequired = 2
         imageView.addGestureRecognizer(doubleTapGesture)
+
+        // Single tap toggles UI chrome
+        let singleTapGesture = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap(_:)))
+        singleTapGesture.numberOfTapsRequired = 1
+        singleTapGesture.require(toFail: doubleTapGesture)
+        scrollView.addGestureRecognizer(singleTapGesture)
     }
     
     private func setupInitialImageFrame() {
@@ -526,7 +536,10 @@ class PhotoEditViewController: UIViewController {
             let topGuide = self.view.safeAreaInsets.top - 25
             let bottomGuide = self.view.bounds.height - 150
             let availableHeight = bottomGuide - topGuide
-            let verticalOffset: CGFloat = -10
+
+            // Offset verticale aumentato per spostare la preview più in basso su tutti i dispositivi
+            var verticalOffset: CGFloat = 20
+
             let previewY = topGuide + (availableHeight - previewHeight) / 2 + verticalOffset
             let previewX = (self.view.bounds.width - previewWidth) / 2
 
@@ -871,6 +884,10 @@ class PhotoEditViewController: UIViewController {
             scrollView.zoom(to: zoomRect, animated: true)
         }
     }
+
+    @objc private func handleSingleTap(_ gesture: UITapGestureRecognizer) {
+        toggleControlsVisibility()
+    }
     
     // MARK: - Helper Methods
     
@@ -889,6 +906,26 @@ class PhotoEditViewController: UIViewController {
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             alert.dismiss(animated: true)
+        }
+    }
+
+    // MARK: - Chrome Visibility
+    private func toggleControlsVisibility() {
+        controlsAreHidden.toggle()
+        
+        let targets: [UIView?] = [
+            cancelButton,
+            applyButton,
+            undoRedoButton,
+            filtersBarHostingController?.view,
+            toolsBarHostingController?.view,
+            intensityViewHostingController?.view
+        ]
+        
+        UIView.animate(withDuration: 0.25) {
+            targets.compactMap { $0 }.forEach { v in
+                v.alpha = self.controlsAreHidden ? 0.0 : 1.0
+            }
         }
     }
 

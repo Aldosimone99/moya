@@ -235,7 +235,11 @@ struct PhotoEditFiltersBarView: View {
     }
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
+            // Divider tra immagine e barra filtri
+            Rectangle()
+                .fill(Color.white.opacity(0.15))
+                .frame(height: 0.5)
             // Miniature filtri o cartelle in base al view mode
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -296,11 +300,21 @@ struct PhotoEditFiltersBarView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 8) // Padding superiore per evitare taglio icone
+                    .padding(.top, 2) // Padding superiore ridotto per alzare la filterbar
                 }
+                .padding(.vertical, 10)
             }
         }
-        .background(Color(red: 0.08, green: 0.08, blue: 0.09))
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    Color.clear,
+                    Color(red: 0.08, green: 0.08, blue: 0.09)
+                ]),
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
     }
 }
 
@@ -324,7 +338,7 @@ struct FilterThumbnailView: View {
                     // Cerchio con freccia indietro per il filtro "Normale" 
                     Circle()
                         .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                        .frame(width: 64, height: 64)
+                        .frame(width: 72, height: 72)
                         .overlay(
                             Circle()
                                 .stroke(Color.white.opacity(0.3), lineWidth: 1)
@@ -352,7 +366,7 @@ struct FilterThumbnailView: View {
                     // Cerchio con freccia sinistra per il bottone "Indietro"
                     Circle()
                         .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                        .frame(width: 64, height: 64)
+                        .frame(width: 72, height: 72)
                         .overlay(
                             Circle()
                                 .stroke(Color.white.opacity(0.3), lineWidth: 1)
@@ -369,8 +383,9 @@ struct FilterThumbnailView: View {
                     Image(thumbnailName)
                         .resizable()
                         .aspectRatio(1.2, contentMode: .fill)
-                        .frame(width: 92, height: 77)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .frame(width: 96, height: 80)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        // RIMOSSO: overlay bordo selezione
                         .scaleEffect(animationScale)
                         .offset(y: animationOffset)
                         .onAppear {
@@ -388,53 +403,28 @@ struct FilterThumbnailView: View {
                 }
             }
             
-            // Pallino giallo di selezione (solo per i filtri selezionati, esclusi "Normale" e cartelle)
-            Circle()
-                .fill(Color.yellow)
-                .frame(width: 8, height: 8)  // Ridotto da 12x12 a 8x8
-                .opacity(yellowDotOpacity)
-                .scaleEffect(yellowDotScale)
-                .onAppear {
-                    updateYellowDot()
-                }
-                .onChange(of: isSelected) { newValue in
-                    updateYellowDot()
-                }
-                .onChange(of: selectedIndex) { newValue in
-                    updateYellowDot()
-                }
-                .onChange(of: animationTrigger) { newValue in
-                    updateYellowDot()
-                }
+            // Barra dorata sottile sotto la thumbnail selezionata (solo per filtri selezionati, esclusi "Normale" e cartelle)
+            Rectangle()
+                .fill(isSelected && filterName != "Normale" && filterName != "Indietro" ? Color.yellow : Color.clear)
+                .frame(width: 40, height: 4)
+                .cornerRadius(2)
         }
-        .frame(height: 100) // Aumentato da 90 a 100 per compensare il padding
+        .frame(height: 125) // Aumentato da 110 a 125 per compensare il padding
     }
     
     private func updateAnimation() {
         // Animazione solo con movimento verticale (senza zoom)
-        withAnimation(.spring(response: 0.2, dampingFraction: 0.8, blendDuration: 0)) {
-            if isSelected {
-                animationScale = 1.0  // Nessun zoom, dimensione normale
-                animationOffset = -8  // Movimento verso l'alto (aumentato da -5 a -8px)
-            } else {
-                animationScale = 1.0
-                animationOffset = 0.0
-            }
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+            animationScale = 1.0
+            animationOffset = isSelected ? -6 : 0.0
         }
     }
-    
+
     private func updateYellowDot() {
         let shouldShow = isSelected && filterName != "Normale" && filterName != "Indietro"
-        
-        // Animazione più veloce e immediata
-        withAnimation(.spring(response: 0.2, dampingFraction: 0.8, blendDuration: 0)) {
-            if shouldShow {
-                yellowDotOpacity = 1.0
-                yellowDotScale = 1.2
-            } else {
-                yellowDotOpacity = 0.0
-                yellowDotScale = 0.1
-            }
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+            yellowDotOpacity = shouldShow ? 1.0 : 0.0
+            yellowDotScale = shouldShow ? 1.0 : 0.1
         }
     }
 }
