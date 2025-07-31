@@ -236,10 +236,15 @@ struct PhotoEditFiltersBarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Divider tra immagine e barra filtri
-            Rectangle()
-                .fill(Color.white.opacity(0.15))
-                .frame(height: 0.5)
+            // New capsule-style divider above filters
+            HStack {
+                Spacer()
+                Capsule()
+                    .fill(Color(MOYAColors.buttons))
+                    .frame(width: 60, height: 3)
+                Spacer()
+            }
+            .padding(.vertical, 6)
             // Miniature filtri o cartelle in base al view mode
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
