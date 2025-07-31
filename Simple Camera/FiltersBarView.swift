@@ -218,6 +218,7 @@ struct FiltersBarView: View {
                             }
                         }
                         .frame(width: 85, height: 95, alignment: .bottom)
+                        .contentShape(Rectangle())
                         .offset(y: -18)
                     }
                     if currentView != .normal {
@@ -236,6 +237,7 @@ struct FiltersBarView: View {
                             }
                         }
                         .frame(width:105, height:120)
+                        .contentShape(Rectangle())
                     }
                     ForEach(Array(currentFilters.enumerated()), id: \ .offset) { index, item in
                         let uiIndex = index + 1
@@ -267,6 +269,7 @@ struct FiltersBarView: View {
                         }
                         .padding(.top, 12)
                         .frame(width: 85, height: 95)
+                        .contentShape(Rectangle())
                         .background(Color.black)
                     }
                     // --- DIVIDER E CARTELLE ---
@@ -307,6 +310,7 @@ struct FiltersBarView: View {
                                 .padding(.top, 12)
                                 .frame(width: 85, height: 95)
                             }
+                            .contentShape(Rectangle())
                         }
                     }
                 }
