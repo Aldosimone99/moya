@@ -257,12 +257,12 @@ struct PhotoEditFiltersBarView: View {
                             // Se siamo nella vista normale e questo è il primo elemento cartella, aggiungi il divisore
                             if currentView == .normal && item.isFolder && 
                                index > 0 && !barItems[index - 1].isFolder {
-                                // Divisore giallo verticale arrotondato alle estremità
+                                // Divisore giallo tra sezioni, allineato alle icone
                                 RoundedRectangle(cornerRadius: 3)
                                     .fill(Color.yellow)
-                                    .frame(width: 6, height: 77)
+                                    .frame(width: 6, height: 80)
+                                    .offset(y: -4)
                                     .padding(.horizontal, 10)
-                                    .offset(y: -8)
                             }
                             
                             FilterThumbnailView(
@@ -343,7 +343,7 @@ struct FilterThumbnailView: View {
                     // Cerchio con freccia indietro per il filtro "Normale" 
                     Circle()
                         .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                        .frame(width: 72, height: 72)
+                        .frame(width: 60, height: 60)
                         .overlay(
                             Circle()
                                 .stroke(Color.white.opacity(0.3), lineWidth: 1)
@@ -354,7 +354,7 @@ struct FilterThumbnailView: View {
                                 .foregroundColor(.white)
                         )
                         .scaleEffect(animationScale)
-                        .offset(y: animationOffset + 4) // Sempre un po' più in basso
+                        .offset(y: 2) // Sempre un po' più in basso, posizione fissa senza animazione
                         .onAppear {
                             updateAnimation()
                         }
@@ -371,7 +371,7 @@ struct FilterThumbnailView: View {
                     // Cerchio con freccia sinistra per il bottone "Indietro"
                     Circle()
                         .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                        .frame(width: 72, height: 72)
+                        .frame(width: 60, height: 60)
                         .overlay(
                             Circle()
                                 .stroke(Color.white.opacity(0.3), lineWidth: 1)
@@ -382,7 +382,7 @@ struct FilterThumbnailView: View {
                                 .foregroundColor(.white)
                         )
                         .scaleEffect(animationScale)
-                        .offset(y: animationOffset + 4) // Sempre un po' più in basso
+                        .offset(y: 2) // Sempre un po' più in basso e posizione fissa
                 } else {
                     // Immagine in miniatura rettangolare
                     Image(thumbnailName)
