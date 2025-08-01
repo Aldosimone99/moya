@@ -603,7 +603,7 @@ let cameraFiltersBarView = FiltersBarView(
     }
 )
 
-let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView))
+let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView.offset(y: 40)))
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         hostingController.view.backgroundColor = UIColor.black // NERO OLED per eliminare linee bianche
         hostingController.view.isHidden = true

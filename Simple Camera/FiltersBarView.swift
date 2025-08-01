@@ -102,7 +102,6 @@ struct FiltersBarView: View {
             VStack(spacing: 2) {
                 // Barra filtri principale
                 buildFiltersScrollView()
-                
                 // OVERLAY: Barra intensità sempre visibile quando c'è un filtro selezionato
                 if internalSelectedIndex > 0 {
                     VStack(spacing: 8) {
@@ -135,7 +134,6 @@ struct FiltersBarView: View {
                     }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-                
                 // Bottone per uscire dalla barra filtri
                 HStack {
                     Spacer()
@@ -163,8 +161,8 @@ struct FiltersBarView: View {
                 }
                 .padding(.top, 4)
             }
+            .offset(y: -60)
         }
-        .offset(y: isMax ? 0 : 0)
         .background(Color.black)
         // ...nessun log di debug...
     }
@@ -223,7 +221,7 @@ struct FiltersBarView: View {
                         }
                         .frame(width: 85, height: 180, alignment: .bottom)
                         .contentShape(Rectangle())
-                        .offset(y: -18)
+                        .offset(y: -30)
                     }
                     if currentView != .normal {
                         // Bottone indietro stile MOYA
@@ -259,10 +257,9 @@ struct FiltersBarView: View {
                             VStack(spacing: 0) {
                                 Image(item.thumbnail)
                                     .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 85, height: 65)
-                                    .cornerRadius(8)
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
+                                    .aspectRatio(1.2, contentMode: .fill)
+                                    .frame(width: 84, height: 70)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
                                 Rectangle()
                                     .fill(Color.yellow)
                                     .frame(width: 40, height: 4)
@@ -273,10 +270,10 @@ struct FiltersBarView: View {
                             .frame(maxHeight: .infinity, alignment: .bottom)
                         }
                         .padding(.top, 0)
-                        .offset(y: -8)
+                        .offset(y: -28)
                         .frame(width: 85, height: 180, alignment: .bottom)
                         .contentShape(Rectangle())
-                        .background(Color.black)
+                        // .background(Color.black)
                     }
                     // --- DIVIDER E CARTELLE ---
                     if currentView == .normal {
@@ -302,10 +299,9 @@ struct FiltersBarView: View {
                                 VStack(spacing: 0) {
                                     Image(folder.thumbnailName)
                                         .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 85, height: 65)
-                                        .cornerRadius(8)
-                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black, lineWidth: 1))
+                                        .aspectRatio(1.2, contentMode: .fill)
+                                        .frame(width: 84, height: 70)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
                                     Rectangle()
                                         .fill(Color.yellow)
                                         .frame(width: 40, height: 4)
@@ -314,7 +310,7 @@ struct FiltersBarView: View {
                                         .padding(.top, 10)
                                 }
                                 .frame(maxHeight: .infinity, alignment: .bottom)
-                                .offset(y: -8)
+                                .offset(y: -28)
                                 .frame(width: 85, height: 180)
                             }
                             .contentShape(Rectangle())
@@ -322,6 +318,7 @@ struct FiltersBarView: View {
                     }
                 }
                 .padding(.vertical, 0)
+                .offset(y: 0)
             }
         }
     }
