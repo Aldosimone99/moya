@@ -99,9 +99,10 @@ struct FiltersBarView: View {
     
     var body: some View {
         ZStack {
-            VStack(spacing: 2) {
+            VStack(spacing: 12) {
                 // Barra filtri principale
                 buildFiltersScrollView()
+                
                 // OVERLAY: Barra intensità sempre visibile quando c'è un filtro selezionato
                 if internalSelectedIndex > 0 {
                     VStack(spacing: 8) {
@@ -134,6 +135,7 @@ struct FiltersBarView: View {
                     }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
+                
                 // Bottone per uscire dalla barra filtri
                 HStack {
                     Spacer()
@@ -161,8 +163,8 @@ struct FiltersBarView: View {
                 }
                 .padding(.top, 4)
             }
-            .offset(y: -60)
         }
+        .offset(y: isMax ? -20 : -20)
         .background(Color.black)
         // ...nessun log di debug...
     }
@@ -196,11 +198,10 @@ struct FiltersBarView: View {
         }
         return ScrollViewReader { scrollProxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .bottom, spacing: 12) {
-                    // Filtri e cartelle in un unico HStack
+                HStack(alignment: .bottom, spacing: 14) {
                     // --- FILTRI ---
                     if currentView == .normal {
-                        // Bottone per rimuovere filtro
+                        // Bottone per rimuovere filtro (stile PhotoEditFiltersBarView)
                         Button(action: {
                             selectedIndex = 0
                             internalSelectedIndex = 0
@@ -209,83 +210,65 @@ struct FiltersBarView: View {
                             onFilteredImage?(inputImage)
                             onFilterSelected?(0, nil)
                         }) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                                    .frame(width: 60, height: 60)
-                                Image(systemName: "arrow.uturn.backward.circle.fill")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(.white)
+                            VStack(spacing: 6) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color(MOYAColors.uiElements).opacity(0.25))
+                                        .frame(width: 60, height: 60)
+                                        .overlay(
+                                            Circle()
+                                                .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                        )
+                                        .overlay(
+                                            Image(systemName: "arrow.uturn.backward")
+                                                .font(.system(size: 17, weight: .medium))
+                                                .foregroundColor(.white)
+                                        )
+                                        .offset(y: 2)
+                                }
+                                Rectangle()
+                                    .fill(Color.clear)
+                                    .frame(width: 40, height: 4)
+                                    .cornerRadius(2)
                             }
-                            .frame(maxHeight: .infinity, alignment: .bottom)
+                            .frame(height: 125)
                         }
-                        .frame(width: 85, height: 180, alignment: .bottom)
+                        .frame(width: 96, height: 80, alignment: .bottom)
                         .contentShape(Rectangle())
-                        .offset(y: -30)
-                    }
-                    if currentView != .normal {
-                        // Bottone indietro stile MOYA
-                        Button(action: {
-                            currentView = .normal
-                            internalSelectedIndex = 0
-                        }) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                                    .frame(width: 70, height: 70)
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 22, weight: .bold))
-                                    .foregroundColor(.white)
-                            }
-                        }
-                        .frame(width: 105, height: 120)
-                        .contentShape(Rectangle())
-                    }
-                    ForEach(Array(currentFilters.enumerated()), id: \ .offset) { index, item in
-                        let uiIndex = index + 1
-                        let isSelected = internalSelectedIndex == uiIndex
-                        Button(action: {
-                            if currentView == .normal {
+                        .offset(y: 0)
+                        // --- FILTRI normali ---
+                        ForEach(Array(currentFilters.enumerated()), id: \ .offset) { index, item in
+                            let uiIndex = index + 1
+                            let isSelected = internalSelectedIndex == uiIndex
+                            Button(action: {
                                 selectedIndex = uiIndex
                                 internalSelectedIndex = uiIndex
-                            } else {
-                                internalSelectedIndex = uiIndex
-                                selectedIndex = 0
+                                handleFilterTap(index: uiIndex)
+                            }) {
+                                VStack(spacing: 6) {
+                                    Image(item.thumbnail)
+                                        .resizable()
+                                        .aspectRatio(1.2, contentMode: .fill)
+                                        .frame(width: 96, height: 80)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .scaleEffect(1.0)
+                                        .offset(y: isSelected ? -6 : 0.0)
+                                    Rectangle()
+                                        .fill(isSelected ? Color.yellow : Color.clear)
+                                        .frame(width: 40, height: 4)
+                                        .cornerRadius(2)
+                                }
+                                .frame(height: 125)
                             }
-                            handleFilterTap(index: uiIndex)
-                        }) {
-                            VStack(spacing: 0) {
-                                Image(item.thumbnail)
-                                    .resizable()
-                                    .aspectRatio(1.2, contentMode: .fill)
-                                    .frame(width: 84, height: 70)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                                Rectangle()
-                                    .fill(Color.yellow)
-                                    .frame(width: 40, height: 4)
-                                    .cornerRadius(1.5)
-                                    .opacity(isSelected ? 1 : 0)
-                                    .padding(.top, 10)
-                            }
-                            .frame(maxHeight: .infinity, alignment: .bottom)
+                            .contentShape(Rectangle())
+                            .background(Color.black)
                         }
-                        .padding(.top, 0)
-                        .offset(y: -28)
-                        .frame(width: 85, height: 180, alignment: .bottom)
-                        .contentShape(Rectangle())
-                        // .background(Color.black)
-                    }
-                    // --- DIVIDER E CARTELLE ---
-                    if currentView == .normal {
-                        VStack {
-                            Spacer(minLength: 13)
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(Color.yellow)
-                                .frame(width: 8, height: 75)
-                            Spacer(minLength: 32)
-                        }
-                        .frame(height: 120)
-                        .padding(.horizontal, 4)
+                        // --- DIVIDER E CARTELLE ---
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(Color.yellow)
+                            .frame(width: 6, height: 80)
+                            .offset(y: -28)
+                            .padding(.horizontal, 10)
                         ForEach(folders, id: \.id) { folder in
                             let isSelected = (selectedFolder == folder.viewMode)
                             Button(action: {
@@ -296,29 +279,84 @@ struct FiltersBarView: View {
                                     scrollProxy.scrollTo(1, anchor: .center)
                                 }
                             }) {
-                                VStack(spacing: 0) {
+                                VStack(spacing: 6) {
                                     Image(folder.thumbnailName)
                                         .resizable()
                                         .aspectRatio(1.2, contentMode: .fill)
-                                        .frame(width: 84, height: 70)
+                                        .frame(width: 96, height: 80)
                                         .clipShape(RoundedRectangle(cornerRadius: 12))
                                     Rectangle()
-                                        .fill(Color.yellow)
+                                        .fill(isSelected ? Color.yellow : Color.clear)
                                         .frame(width: 40, height: 4)
-                                        .cornerRadius(1.5)
-                                        .opacity(isSelected ? 1 : 0)
-                                        .padding(.top, 10)
+                                        .cornerRadius(2)
                                 }
-                                .frame(maxHeight: .infinity, alignment: .bottom)
-                                .offset(y: -28)
-                                .frame(width: 85, height: 180)
+                                .frame(height: 125)
                             }
                             .contentShape(Rectangle())
                         }
+                    } else {
+                        // Siamo dentro una cartella: mostra prima il bottone indietro, poi i filtri della cartella
+                        Button(action: {
+                            currentView = .normal
+                            internalSelectedIndex = 0
+                        }) {
+                            VStack(spacing: 6) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color(MOYAColors.uiElements).opacity(0.25))
+                                        .frame(width: 60, height: 60)
+                                        .overlay(
+                                            Circle()
+                                                .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                        )
+                                        .overlay(
+                                            Image(systemName: "chevron.left")
+                                                .font(.system(size: 17, weight: .medium))
+                                                .foregroundColor(.white)
+                                        )
+                                        .offset(y: 2)
+                                }
+                                Rectangle()
+                                    .fill(Color.clear)
+                                    .frame(width: 40, height: 4)
+                                    .cornerRadius(2)
+                            }
+                            .frame(height: 125)
+                        }
+                        .frame(width: 96, height: 80)
+                        .contentShape(Rectangle())
+                        .offset(y: -24)
+                        // Filtri della cartella
+                        ForEach(Array(currentFilters.enumerated()), id: \ .offset) { index, item in
+                            let uiIndex = index + 1
+                            let isSelected = internalSelectedIndex == uiIndex
+                            Button(action: {
+                                internalSelectedIndex = uiIndex
+                                selectedIndex = 0
+                                handleFilterTap(index: uiIndex)
+                            }) {
+                                VStack(spacing: 6) {
+                                    Image(item.thumbnail)
+                                        .resizable()
+                                        .aspectRatio(1.2, contentMode: .fill)
+                                        .frame(width: 96, height: 80)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .scaleEffect(1.0)
+                                        .offset(y: isSelected ? -6 : 0.0)
+                                    Rectangle()
+                                        .fill(isSelected ? Color.yellow : Color.clear)
+                                        .frame(width: 40, height: 4)
+                                        .cornerRadius(2)
+                                }
+                                .frame(height: 125)
+                            }
+                            .contentShape(Rectangle())
+                            .background(Color.black)
+                        }
                     }
                 }
-                .padding(.vertical, 0)
-                .offset(y: 0)
+                .padding(.vertical, 10)
+                .padding(.horizontal, 20)
             }
         }
     }
