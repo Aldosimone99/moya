@@ -99,7 +99,7 @@ struct FiltersBarView: View {
     
     var body: some View {
         ZStack {
-            VStack(spacing: 12) {
+            VStack(spacing: 2) {
                 // Barra filtri principale
                 buildFiltersScrollView()
                 
@@ -164,7 +164,7 @@ struct FiltersBarView: View {
                 .padding(.top, 4)
             }
         }
-        .offset(y: isMax ? -20 : -20)
+        .offset(y: isMax ? 0 : 0)
         .background(Color.black)
         // ...nessun log di debug...
     }
@@ -219,8 +219,9 @@ struct FiltersBarView: View {
                                     .font(.system(size: 24))
                                     .foregroundColor(.white)
                             }
+                            .frame(maxHeight: .infinity, alignment: .bottom)
                         }
-                        .frame(width: 85, height: 95, alignment: .bottom)
+                        .frame(width: 85, height: 180, alignment: .bottom)
                         .contentShape(Rectangle())
                         .offset(y: -18)
                     }
@@ -269,9 +270,11 @@ struct FiltersBarView: View {
                                     .opacity(isSelected ? 1 : 0)
                                     .padding(.top, 10)
                             }
+                            .frame(maxHeight: .infinity, alignment: .bottom)
                         }
-                        .padding(.top, 12)
-                        .frame(width: 85, height: 95)
+                        .padding(.top, 0)
+                        .offset(y: -8)
+                        .frame(width: 85, height: 180, alignment: .bottom)
                         .contentShape(Rectangle())
                         .background(Color.black)
                     }
@@ -310,14 +313,15 @@ struct FiltersBarView: View {
                                         .opacity(isSelected ? 1 : 0)
                                         .padding(.top, 10)
                                 }
-                                .padding(.top, 12)
-                                .frame(width: 85, height: 95)
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                                .offset(y: -8)
+                                .frame(width: 85, height: 180)
                             }
                             .contentShape(Rectangle())
                         }
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 0)
             }
         }
     }
