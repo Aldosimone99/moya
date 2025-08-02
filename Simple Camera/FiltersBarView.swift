@@ -58,6 +58,9 @@ struct FiltersBarView: View {
     }
     
     private var verticalPadding: CGFloat {
+        if UIScreen.main.bounds.width <= 375 {
+            return 10  // iPhone SE molto più compatto
+        }
         return UIScreen.main.bounds.width > 430 ? 18 : 15  // Pro Max più padding
     }
     
@@ -116,7 +119,7 @@ struct FiltersBarView: View {
     
     // MARK: - Main Body
     var body: some View {
-        VStack(spacing: 8) { // Ridotto spacing per compattezza
+        VStack(spacing: UIScreen.main.bounds.width <= 375 ? 4 : 8) { // iPhone SE spacing ridotto
             // Barra filtri principale
             filtersScrollView
             
@@ -130,11 +133,12 @@ struct FiltersBarView: View {
                     .animation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0), value: internalSelectedIndex > 0)
             }
             
-            // Bottone chiudi
+            // Bottone chiudi sempre in basso
             closeButton
         }
-        .padding(.bottom, 15) // Ridotto padding per compattezza
+        .padding(.bottom, UIScreen.main.bounds.width <= 375 ? 8 : 15) // iPhone SE padding ridotto
         .background(Color.black.edgesIgnoringSafeArea(.all))
+        .offset(y: UIScreen.main.bounds.width <= 375 ? -60 : 0) // iPhone SE spostato ancora più in alto
         .animation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0), value: internalSelectedIndex > 0)
     }
     
@@ -172,9 +176,10 @@ struct FiltersBarView: View {
     private var resetButton: some View {
         let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 56 : 48
         let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 15 : 13
+        let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
         
         return Button(action: resetSelection) {
-            VStack(spacing: 6) { // Ridotto spacing
+            VStack(spacing: spacing) {
                 Circle()
                     .fill(Color(MOYAColors.uiElements).opacity(0.25))
                     .frame(width: circleSize, height: circleSize)
@@ -227,9 +232,10 @@ struct FiltersBarView: View {
     
     private func filterButtonView(thumbnailName: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         let cornerRadius: CGFloat = UIScreen.main.bounds.width > 430 ? 10 : 8
+        let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
         
         return Button(action: action) {
-            VStack(spacing: 6) { // Ridotto spacing
+            VStack(spacing: spacing) {
                 Image(thumbnailName)
                     .resizable()
                     .aspectRatio(1.2, contentMode: .fill)
@@ -285,9 +291,10 @@ struct FiltersBarView: View {
     private var backButton: some View {
         let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 56 : 48
         let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 15 : 13
+        let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
         
-        return Button(action: exitFolder) {
-            VStack(spacing: 6) { // Ridotto spacing
+        return Button(action: { goBackToFolders() }) {
+            VStack(spacing: spacing) {
                 Circle()
                     .fill(Color(MOYAColors.uiElements).opacity(0.25))
                     .frame(width: circleSize, height: circleSize)
@@ -296,7 +303,7 @@ struct FiltersBarView: View {
                             .stroke(Color.white.opacity(0.3), lineWidth: 1)
                     )
                     .overlay(
-                        Image(systemName: "chevron.left")
+                        Image(systemName: "arrow.left")
                             .font(.system(size: iconSize, weight: .medium))
                             .foregroundColor(.white)
                     )
@@ -311,6 +318,9 @@ struct FiltersBarView: View {
     }
     
     private var intensitySlider: some View {
+        let verticalPadding: CGFloat = UIScreen.main.bounds.width <= 375 ? 5 : 8
+        let horizontalPadding: CGFloat = UIScreen.main.bounds.width <= 375 ? 16 : 20
+        
         return VStack {
             Slider(value: Binding(
                 get: { filterIntensity },
@@ -324,8 +334,8 @@ struct FiltersBarView: View {
             .accentColor(Color(MOYAColors.uiElements))
             .frame(height: 16)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
+        .padding(.horizontal, horizontalPadding)
+        .padding(.vertical, verticalPadding)
         .background(
             Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.6))
         )
@@ -334,7 +344,7 @@ struct FiltersBarView: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color.white.opacity(0.2), lineWidth: 1)
         )
-        .padding(.horizontal, 20)
+        .padding(.horizontal, horizontalPadding)
     }
     
     private var closeButton: some View {
@@ -400,6 +410,13 @@ struct FiltersBarView: View {
     private func exitFolder() {
         currentView = .normal
         internalSelectedIndex = 0
+    }
+    
+    private func goBackToFolders() {
+        currentView = .normal
+        internalSelectedIndex = 0
+        selectedIndex = 0
+        selectedFolder = nil
     }
     
     private func handleFilterTap(index: Int) {
