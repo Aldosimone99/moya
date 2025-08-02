@@ -584,8 +584,8 @@ class PhotoEditViewController: UIViewController {
         view.addSubview(cancelButton)
         
         applyButton = UIButton(type: .system)
-        // Stile uguale agli altri bottoni, icona più piccola
-        applyButton.setImage(UIImage(systemName: "square.and.arrow.down")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
+        // Stile uguale agli altri bottoni, icona checkmark per conferma
+        applyButton.setImage(UIImage(systemName: "checkmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
         applyButton.tintColor = .white
         applyButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         applyButton.layer.cornerRadius = 25
