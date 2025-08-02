@@ -42,11 +42,11 @@ struct FiltersBarView: View {
     
     // MARK: - Layout Constants
     private var filterWidth: CGFloat {
-        return UIScreen.main.bounds.width > 430 ? 88 : 78  // Pro Max più grande
+        return UIScreen.main.bounds.width > 430 ? 98 : 78  // Pro Max più grande
     }
     
     private var filterHeight: CGFloat {
-        return UIScreen.main.bounds.width > 430 ? 75 : 65  // Pro Max più grande
+        return UIScreen.main.bounds.width > 430 ? 85 : 65  // Pro Max più grande
     }
     
     private var filterSpacing: CGFloat {
@@ -162,6 +162,7 @@ struct FiltersBarView: View {
                     } else {
                         // Bottone indietro
                         backButton
+                            .id(0)
                         
                         // Filtri della cartella selezionata
                         folderFilters
@@ -174,8 +175,8 @@ struct FiltersBarView: View {
     }
     
     private var resetButton: some View {
-        let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 56 : 48
-        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 15 : 13
+        let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 66 : 48
+        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 18 : 13
         let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
         
         return Button(action: resetSelection) {
@@ -289,8 +290,8 @@ struct FiltersBarView: View {
     }
     
     private var backButton: some View {
-        let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 56 : 48
-        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 15 : 13
+        let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 66 : 48
+        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 18 : 13
         let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
         
         return Button(action: { goBackToFolders() }) {
@@ -348,9 +349,9 @@ struct FiltersBarView: View {
     }
     
     private var closeButton: some View {
-        let buttonSize: CGFloat = UIScreen.main.bounds.width > 430 ? 44 : 38
-        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 18 : 16
-        let frameSize: CGFloat = UIScreen.main.bounds.width > 430 ? 66 : 60
+        let buttonSize: CGFloat = UIScreen.main.bounds.width > 430 ? 52 : 38
+        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 22 : 16
+        let frameSize: CGFloat = UIScreen.main.bounds.width > 430 ? 76 : 60
         
         return HStack {
             Spacer()
@@ -402,8 +403,10 @@ struct FiltersBarView: View {
         currentView = viewMode
         internalSelectedIndex = 0
         selectedIndex = 0
-        withAnimation {
-            scrollProxy.scrollTo(1, anchor: UnitPoint.center)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            withAnimation(.easeInOut(duration: 0.3)) {
+                scrollProxy.scrollTo(0, anchor: .leading)
+            }
         }
     }
     
