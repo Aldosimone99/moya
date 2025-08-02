@@ -277,8 +277,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         self.focusView = focus
         view.addSubview(focus)
 
-        // Configura la barra dell'esposizione stile MOYA - ridotta per proporzione con la linea gialla
-        let barHeight: CGFloat = 150
+        // Configura la barra dell'esposizione stile MOYA - dimensioni originali
+        let barHeight: CGFloat = 150  // Torna alle dimensioni originali
         let barWidth: CGFloat = 50
         
         let exposureBar = UIView(frame: CGRect(x: 0, y: 0, width: barWidth, height: barHeight))
@@ -295,16 +295,16 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(exposureBar)
         self.exposureBar = exposureBar
 
-        // Aggiungi linea gialla verticale per il percorso dello slider - estesa verso sole e luna
-        let trackLine = UIView(frame: CGRect(x: (barWidth - 2) / 2, y: 35, width: 2, height: 80))
+        // Aggiungi linea gialla verticale per il percorso dello slider - dimensioni originali
+        let trackLine = UIView(frame: CGRect(x: (barWidth - 2) / 2, y: 35, width: 2, height: 80))  // Torna alle dimensioni originali
         trackLine.backgroundColor = UIColor.systemYellow.withAlphaComponent(0.6)
         trackLine.layer.cornerRadius = 1
         exposureBar.addSubview(trackLine)
 
-        let exposureSlider = UISlider(frame: CGRect(x: (barWidth - 20) / 2, y: 35, width: 20, height: 80))
+        let exposureSlider = UISlider(frame: CGRect(x: (barWidth - 100) / 2, y: 65, width: 100, height: 20))  // Y aumentato per far partire il pallino dal limite inferiore
         exposureSlider.transform = CGAffineTransform(rotationAngle: .pi / 2)
-        exposureSlider.minimumValue = 0.0  // Range esteso 0-10 per maggiore movimento
-        exposureSlider.maximumValue = 10.0
+        exposureSlider.minimumValue = 0.0  // Range normale per controllo preciso
+        exposureSlider.maximumValue = 10.0  // Torna al range normale
         exposureSlider.value = 5.0  // 5.0 = centro (0 di esposizione reale)
         exposureSlider.minimumTrackTintColor = .clear
         exposureSlider.maximumTrackTintColor = .clear
@@ -1499,9 +1499,9 @@ private func configureCircularButton(_ button: UIButton,
         }
 
         if let slider = self.exposureSlider, let label = self.exposureValueLabel, let bar = self.exposureBar, let icon = self.exposureIcon {
-            // Converte l'esposizione reale (-2.0 a +2.0) al range dello slider (0-10)
+            // CORRETTO: Converte l'esposizione reale (-2.0 a +2.0) al range dello slider (0-10) con inversione
             let sliderValue = (device.exposureTargetBias + 2.0) * 2.5 // Converte da [-2,2] a [0,10]
-            slider.value = sliderValue
+            slider.value = 10.0 - sliderValue // Inverti per corrispondere alla logica dello slider
             label.text = ""  // Nasconde i numeri
             
             // Posiziona la barra fissa sulla destra della preview
@@ -1529,16 +1529,17 @@ private func configureCircularButton(_ button: UIButton,
         let translation = gesture.translation(in: cameraView)
         switch gesture.state {
         case .began:
-            // CORRETTO: Converte l'esposizione reale della camera al valore dello slider (0-10)
+            // CORRETTO: Converte l'esposizione reale della camera al valore dello slider (0-10) con inversione
             let realExposure = device.exposureTargetBias
-            exposurePanStartValue = (realExposure + 2.0) * 2.5 // Converte da [-2,2] a [0,10]
+            let sliderValue = (realExposure + 2.0) * 2.5 // Converte da [-2,2] a [0,10]
+            exposurePanStartValue = 10.0 - sliderValue // Inverti per corrispondere alla logica dello slider
             
             // Mostra slider, label, barra e icona del sole se nascosti
             if let slider = self.exposureSlider,
                let label = self.exposureValueLabel,
                let bar = self.exposureBar,
                let icon = self.exposureIcon {
-                // Imposta il valore dello slider al valore convertito
+                // Imposta il valore dello slider al valore convertito e invertito
                 slider.value = exposurePanStartValue
                 lastExposureTargetBias = realExposure
                 
@@ -1561,12 +1562,13 @@ private func configureCircularButton(_ button: UIButton,
             }
             updateExposureUI()
         case .changed:
-            let delta = Float(-translation.y / 20) * 2.5 // ULTRA AMPLIFICATO: ridotto divisore da 40 a 20
+            let delta = Float(translation.y / 20) * 2.5 // CORRETTO: Rimosso il segno negativo per movimento naturale
             var newSliderValue = exposurePanStartValue + delta
             newSliderValue = min(max(newSliderValue, 0.0), 10.0) // Limita al range dello slider
             
-            // Converte dal valore dello slider al valore reale dell'esposizione
-            let realExposureValue = (newSliderValue - 5.0) / 2.5 // Converte da [0,10] a [-2,2]
+            // CORRETTO: Usa la stessa logica di inversione di exposureSliderChanged
+            let invertedValue = 10.0 - newSliderValue
+            let realExposureValue = (invertedValue - 5.0) / 2.5 // Converte da [0,10] a [-2,2]
             
             exposureSlider?.value = newSliderValue
             exposureValueLabel?.text = ""  // Nasconde i numeri
@@ -1598,8 +1600,10 @@ private func configureCircularButton(_ button: UIButton,
 
     @objc func exposureSliderChanged(_ sender: UISlider) {
         guard let device = backCamera else { return }
+        // CORRETTO: Inverti la direzione per comportamento intuitivo (su = più luminoso, giù = più scuro)
+        let invertedValue = 10.0 - sender.value
         // Converte dal range dello slider (0-10) al range reale (-2.0 a +2.0)
-        let realExposureValue = (sender.value - 5.0) / 2.5 // Converte da [0,10] a [-2,2]
+        let realExposureValue = (invertedValue - 5.0) / 2.5 // Converte da [0,10] a [-2,2]
         do {
             try device.lockForConfiguration()
             device.setExposureTargetBias(realExposureValue, completionHandler: nil)
