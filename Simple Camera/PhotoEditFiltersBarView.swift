@@ -14,7 +14,6 @@ struct PhotoEditFiltersBarView: View {
     private var filterThumbnailNames: [String] { filterManager.filterThumbnailNames }
     
     @State private var currentView: ViewMode = .normal
-    @State private var animationTrigger: Int = 0 // Trigger per forzare l'animazione
     
     enum ViewMode {
         case normal      // Mostra filtri normali + cartelle
@@ -270,10 +269,9 @@ struct PhotoEditFiltersBarView: View {
                                 thumbnailName: item.thumbnailName,
                                 isSelected: item.isFolder ? isFilterInFolder(item.folderType) : (selectedIndex == item.filterIndex),
                                 isFolder: item.isFolder,
-                                selectedIndex: selectedIndex,
-                                animationTrigger: animationTrigger
+                                selectedIndex: selectedIndex
                             )
-                            .id("\(item.id)_\(selectedIndex)_\(animationTrigger)") // ID con trigger per forzare l'animazione
+                            .id("\(item.id)-\(selectedIndex)") // ID dinamico per forzare l'aggiornamento
                             .onTapGesture {
                                 if item.isFolder {
                                     // Cambia vista per mostrare i filtri della cartella
@@ -293,11 +291,8 @@ struct PhotoEditFiltersBarView: View {
                                         // Filtro già selezionato - apri schermata intensità
                                         onDoubleTap?()
                                     } else {
-                                        // Seleziona il nuovo filtro
-                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                                            selectedIndex = filterIndex
-                                            animationTrigger += 1 // Incrementa il trigger per forzare l'animazione
-                                        }
+                                        // Seleziona il nuovo filtro SENZA animazione wrapper
+                                        selectedIndex = filterIndex
                                         onFilterSelected(filterIndex)
                                     }
                                 }
@@ -329,12 +324,8 @@ struct FilterThumbnailView: View {
     let isSelected: Bool
     let isFolder: Bool
     let selectedIndex: Int // Parametro per triggare l'animazione
-    let animationTrigger: Int // Nuovo trigger per forzare l'animazione
     
-    @State private var animationScale: CGFloat = 1.0
     @State private var animationOffset: CGFloat = 0.0
-    @State private var yellowDotOpacity: Double = 0.0
-    @State private var yellowDotScale: CGFloat = 0.1
     
     var body: some View {
         VStack(spacing: 6) {
@@ -353,18 +344,8 @@ struct FilterThumbnailView: View {
                                 .font(.system(size: 17, weight: .medium))
                                 .foregroundColor(.white)
                         )
-                        .scaleEffect(animationScale)
                         .offset(y: 2) // Sempre un po' più in basso, posizione fissa senza animazione
                         .onAppear {
-                            updateAnimation()
-                        }
-                        .onChange(of: isSelected) { newValue in
-                            updateAnimation()
-                        }
-                        .onChange(of: selectedIndex) { newValue in
-                            updateAnimation()
-                        }
-                        .onChange(of: animationTrigger) { newValue in
                             updateAnimation()
                         }
                 } else if filterName == "Indietro" {
@@ -381,8 +362,10 @@ struct FilterThumbnailView: View {
                                 .font(.system(size: 17, weight: .medium))
                                 .foregroundColor(.white)
                         )
-                        .scaleEffect(animationScale)
                         .offset(y: 2) // Sempre un po' più in basso e posizione fissa
+                        .onAppear {
+                            updateAnimation()
+                        }
                 } else {
                     // Immagine in miniatura rettangolare
                     Image(thumbnailName)
@@ -391,18 +374,9 @@ struct FilterThumbnailView: View {
                         .frame(width: 96, height: 80)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         // RIMOSSO: overlay bordo selezione
-                        .scaleEffect(animationScale)
                         .offset(y: animationOffset)
+                        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: animationOffset)
                         .onAppear {
-                            updateAnimation()
-                        }
-                        .onChange(of: isSelected) { newValue in
-                            updateAnimation()
-                        }
-                        .onChange(of: selectedIndex) { newValue in
-                            updateAnimation()
-                        }
-                        .onChange(of: animationTrigger) { newValue in
                             updateAnimation()
                         }
                 }
@@ -418,19 +392,11 @@ struct FilterThumbnailView: View {
     }
     
     private func updateAnimation() {
-        // Animazione solo con movimento verticale (senza zoom)
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-            animationScale = 1.0
-            animationOffset = isSelected ? -6 : 0.0
-        }
-    }
-
-    private func updateYellowDot() {
-        let shouldShow = isSelected && filterName != "Normale" && filterName != "Indietro"
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-            yellowDotOpacity = shouldShow ? 1.0 : 0.0
-            yellowDotScale = shouldShow ? 1.0 : 0.1
-        }
+        // Calcola immediatamente se questo filtro dovrebbe essere alzato
+        let shouldMove = isSelected && filterName != "Normale" && filterName != "Indietro"
+        
+        // Imposta direttamente l'offset senza animazione wrapper
+        animationOffset = shouldMove ? -6 : 0.0
     }
 }
 
