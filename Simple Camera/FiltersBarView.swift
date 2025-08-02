@@ -138,7 +138,7 @@ struct FiltersBarView: View {
         }
         .padding(.bottom, UIScreen.main.bounds.width <= 375 ? 8 : 15) // iPhone SE padding ridotto
         .background(Color.black.edgesIgnoringSafeArea(.all))
-        .offset(y: UIScreen.main.bounds.width <= 375 ? -60 : 0) // iPhone SE spostato ancora più in alto
+        .offset(y: UIScreen.main.bounds.width <= 375 ? -60 : 20) // iPhone SE in alto, altri dispositivi più in basso
         .animation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0), value: internalSelectedIndex > 0)
     }
     
