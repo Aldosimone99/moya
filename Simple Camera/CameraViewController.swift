@@ -603,7 +603,7 @@ let cameraFiltersBarView = FiltersBarView(
     }
 )
 
-let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView.offset(y: 40)))
+let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView))
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         hostingController.view.backgroundColor = UIColor.black // NERO OLED per eliminare linee bianche
         hostingController.view.isHidden = true
@@ -611,11 +611,11 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         var barHeightFilterBar: CGFloat
         var filterBarBottom: CGFloat
         if screenHeightLocal <= 667 {
-            barHeightFilterBar = 40 // più basso per SE/8/7/6s
-            filterBarBottom = -70   // ancora più in alto
+            barHeightFilterBar = 180 // Aumentato per contenere la SwiftUI view
+            filterBarBottom = 50   // Positivo per spostarla più in basso
         } else {
-            barHeightFilterBar = isMaxDevice ? 200 : 80
-            filterBarBottom = isMaxDevice ? -10 : -40
+            barHeightFilterBar = isMaxDevice ? 250 : 200 // Aumentato per tutti i dispositivi
+            filterBarBottom = isMaxDevice ? 40 : 30 // Positivo per spostarla più in basso
         }
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
