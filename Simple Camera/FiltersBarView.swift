@@ -19,6 +19,7 @@ struct FiltersBarView: View {
     @State private var currentView: ViewMode = .normal
     @State private var internalSelectedIndex: Int = 0
     @State private var selectedFolder: ViewMode? = nil
+    @State private var showIntensitySlider: Bool = false
     
     // MARK: - View Modes & Folders
     enum ViewMode {
@@ -40,11 +41,25 @@ struct FiltersBarView: View {
     ]
     
     // MARK: - Layout Constants
-    private let filterWidth: CGFloat = 80
-    private let filterHeight: CGFloat = 67
-    private let filterSpacing: CGFloat = 12
-    private let horizontalPadding: CGFloat = 16
-    private let verticalPadding: CGFloat = 20
+    private var filterWidth: CGFloat {
+        return UIScreen.main.bounds.width > 430 ? 88 : 78  // Pro Max più grande
+    }
+    
+    private var filterHeight: CGFloat {
+        return UIScreen.main.bounds.width > 430 ? 75 : 65  // Pro Max più grande
+    }
+    
+    private var filterSpacing: CGFloat {
+        return UIScreen.main.bounds.width > 430 ? 12 : 10  // Pro Max più spazio
+    }
+    
+    private var horizontalPadding: CGFloat {
+        return UIScreen.main.bounds.width > 430 ? 16 : 12  // Pro Max più padding
+    }
+    
+    private var verticalPadding: CGFloat {
+        return UIScreen.main.bounds.width > 430 ? 18 : 15  // Pro Max più padding
+    }
     
     // MARK: - Computed Properties
     private var currentFilters: [(name: String, thumbnail: String)] {
@@ -101,27 +116,31 @@ struct FiltersBarView: View {
     
     // MARK: - Main Body
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 8) { // Ridotto spacing per compattezza
             // Barra filtri principale
             filtersScrollView
             
             // Barra intensità (solo se c'è un filtro selezionato)
             if internalSelectedIndex > 0 {
                 intensitySlider
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    .animation(.easeInOut(duration: 0.3), value: internalSelectedIndex)
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.9).combined(with: .opacity).combined(with: .move(edge: .bottom)),
+                        removal: .scale(scale: 0.9).combined(with: .opacity).combined(with: .move(edge: .bottom))
+                    ))
+                    .animation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0), value: internalSelectedIndex > 0)
             }
             
             // Bottone chiudi
             closeButton
         }
-        .padding(.bottom, 30)
+        .padding(.bottom, 15) // Ridotto padding per compattezza
         .background(Color.black.edgesIgnoringSafeArea(.all))
+        .animation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0), value: internalSelectedIndex > 0)
     }
     
     // MARK: - Views
     private var filtersScrollView: some View {
-        ScrollViewReader { scrollProxy in
+        return ScrollViewReader { scrollProxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: filterSpacing) {
                     if currentView == .normal {
@@ -151,32 +170,35 @@ struct FiltersBarView: View {
     }
     
     private var resetButton: some View {
-        Button(action: resetSelection) {
-            VStack(spacing: 8) {
+        let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 56 : 48
+        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 15 : 13
+        
+        return Button(action: resetSelection) {
+            VStack(spacing: 6) { // Ridotto spacing
                 Circle()
                     .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                    .frame(width: 50, height: 50)
+                    .frame(width: circleSize, height: circleSize)
                     .overlay(
                         Circle()
                             .stroke(Color.white.opacity(0.3), lineWidth: 1)
                     )
                     .overlay(
                         Image(systemName: "arrow.uturn.backward")
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: iconSize, weight: .medium))
                             .foregroundColor(.white)
                     )
                 
                 Rectangle()
                     .fill(Color.clear)
-                    .frame(width: 40, height: 4)
-                    .cornerRadius(2)
+                    .frame(width: 35, height: 3) // Manteniamo compatto
+                    .cornerRadius(1.5)
             }
         }
-        .frame(width: filterWidth, height: filterHeight + 30)
+        .frame(width: filterWidth, height: filterHeight + 25) // Segue le nuove dimensioni
     }
     
     private var normalFilters: some View {
-        ForEach(Array(currentFilters.enumerated()), id: \.offset) { index, item in
+        return ForEach(Array(currentFilters.enumerated()), id: \.offset) { index, item in
             let uiIndex = index + 1
             let isSelected = internalSelectedIndex == uiIndex
             
@@ -190,7 +212,7 @@ struct FiltersBarView: View {
     }
     
     private var folderFilters: some View {
-        ForEach(Array(currentFilters.enumerated()), id: \.offset) { index, item in
+        return ForEach(Array(currentFilters.enumerated()), id: \.offset) { index, item in
             let uiIndex = index + 1
             let isSelected = internalSelectedIndex == uiIndex
             
@@ -204,81 +226,92 @@ struct FiltersBarView: View {
     }
     
     private func filterButtonView(thumbnailName: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
+        let cornerRadius: CGFloat = UIScreen.main.bounds.width > 430 ? 10 : 8
+        
+        return Button(action: action) {
+            VStack(spacing: 6) { // Ridotto spacing
                 Image(thumbnailName)
                     .resizable()
                     .aspectRatio(1.2, contentMode: .fill)
                     .frame(width: filterWidth, height: filterHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
                 
                 Rectangle()
                     .fill(isSelected ? Color.yellow : Color.clear)
-                    .frame(width: 40, height: 4)
-                    .cornerRadius(2)
+                    .frame(width: 35, height: 3) // Ridotta dimensione indicatore
+                    .cornerRadius(1.5)
             }
         }
-        .frame(width: filterWidth, height: filterHeight + 30)
+        .frame(width: filterWidth, height: filterHeight + 25) // Ridotto
     }
     
     private var divider: some View {
-        RoundedRectangle(cornerRadius: 3)
+        let dividerWidth: CGFloat = UIScreen.main.bounds.width > 430 ? 8 : 6
+        let dividerSpacing: CGFloat = UIScreen.main.bounds.width > 430 ? 12 : 10
+        
+        return RoundedRectangle(cornerRadius: 3)
             .fill(Color.yellow)
-            .frame(width: 6, height: filterHeight)
-            .padding(.horizontal, 10)
+            .frame(width: dividerWidth, height: filterHeight) // Allineato esattamente con altezza immagini filtri
+            .padding(.horizontal, dividerSpacing)
+            .offset(y: -4) // Spostato verso l'alto per allineamento perfetto
     }
     
     private func folderButtons(scrollProxy: ScrollViewProxy) -> some View {
-        ForEach(folders, id: \.id) { folder in
+        let cornerRadius: CGFloat = UIScreen.main.bounds.width > 430 ? 10 : 8
+        
+        return ForEach(folders, id: \.id) { folder in
             let isSelected = (selectedFolder == folder.viewMode)
             
             Button(action: {
                 enterFolder(folder.viewMode, scrollProxy: scrollProxy)
             }) {
-                VStack(spacing: 8) {
+                VStack(spacing: 6) { // Ridotto spacing
                     Image(folder.thumbnailName)
                         .resizable()
                         .aspectRatio(1.2, contentMode: .fill)
                         .frame(width: filterWidth, height: filterHeight)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
                     
                     Rectangle()
                         .fill(isSelected ? Color.yellow : Color.clear)
-                        .frame(width: 40, height: 4)
-                        .cornerRadius(2)
+                        .frame(width: 35, height: 3) // Ridotta dimensione indicatore
+                        .cornerRadius(1.5)
                 }
             }
-            .frame(width: filterWidth, height: filterHeight + 30)
+            .frame(width: filterWidth, height: filterHeight + 25) // Ridotto
         }
     }
     
     private var backButton: some View {
-        Button(action: exitFolder) {
-            VStack(spacing: 8) {
+        let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 56 : 48
+        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 15 : 13
+        
+        return Button(action: exitFolder) {
+            VStack(spacing: 6) { // Ridotto spacing
                 Circle()
                     .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                    .frame(width: 50, height: 50)
+                    .frame(width: circleSize, height: circleSize)
                     .overlay(
                         Circle()
                             .stroke(Color.white.opacity(0.3), lineWidth: 1)
                     )
                     .overlay(
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: iconSize, weight: .medium))
                             .foregroundColor(.white)
                     )
                 
                 Rectangle()
                     .fill(Color.clear)
-                    .frame(width: 40, height: 4)
-                    .cornerRadius(2)
+                    .frame(width: 35, height: 3) // Manteniamo compatto
+                    .cornerRadius(1.5)
             }
         }
-        .frame(width: filterWidth, height: filterHeight + 30)
+        .frame(width: filterWidth, height: filterHeight + 25) // Segue le nuove dimensioni
     }
     
     private var intensitySlider: some View {
-        VStack {
+        return VStack {
             Slider(value: Binding(
                 get: { filterIntensity },
                 set: { newValue in
@@ -305,15 +338,19 @@ struct FiltersBarView: View {
     }
     
     private var closeButton: some View {
-        HStack {
+        let buttonSize: CGFloat = UIScreen.main.bounds.width > 430 ? 44 : 38
+        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 18 : 16
+        let frameSize: CGFloat = UIScreen.main.bounds.width > 430 ? 66 : 60
+        
+        return HStack {
             Spacer()
             Button(action: {
                 onCloseFilters?()
             }) {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 16))
+                    .font(.system(size: iconSize))
                     .foregroundColor(.white)
-                    .frame(width: 38, height: 38)
+                    .frame(width: buttonSize, height: buttonSize)
                     .background(
                         Circle()
                             .fill(Color(MOYAColors.uiElements).opacity(0.25))
@@ -324,7 +361,7 @@ struct FiltersBarView: View {
                     )
                     .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
             }
-            .frame(width: 60, height: 60)
+            .frame(width: frameSize, height: frameSize)
             Spacer()
         }
     }
