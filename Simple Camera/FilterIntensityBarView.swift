@@ -51,21 +51,39 @@ struct FilterIntensityBarView: View {
                             .offset(x: -16)
                         }
                         .padding(.horizontal, 16)
-                        .padding(.top, 12)
+                        .padding(.top, 18)
+                        .padding(.bottom, 15)
                         
-                        // Slider senza applicazione filtro durante il movimento
-                        // Schema di linee verticali interattive
+                        // Slider con linea gialla mobile
+                        // Schema di linee verticali con indicatore mobile
                         GeometryReader { geometry in
-                            let barCount = 20
-                            let barWidth = geometry.size.width / CGFloat(barCount) * 0.8
-                            let spacing = (geometry.size.width - (CGFloat(barCount) * barWidth)) / CGFloat(barCount - 1)
-                            let selectedBar = Int(localIntensity * CGFloat(barCount - 1))
-                            HStack(alignment: .bottom, spacing: spacing) {
-                                ForEach(0..<barCount, id: \ .self) { i in
-                                    Rectangle()
-                                        .fill(i <= selectedBar ? Color.yellow : Color.white.opacity(0.2))
-                                        .frame(width: barWidth, height: i <= selectedBar ? 40 : 24)
-                                        .cornerRadius(2)
+                            let lineCount = 20
+                            let lineWidth: CGFloat = 2
+                            let lineHeight: CGFloat = 30
+                            let totalLinesWidth = CGFloat(lineCount) * lineWidth
+                            let spacing = (geometry.size.width - totalLinesWidth) / CGFloat(lineCount - 1)
+                            
+                            ZStack {
+                                // Linee di sfondo fisse
+                                HStack(alignment: .center, spacing: spacing) {
+                                    ForEach(0..<lineCount, id: \.self) { i in
+                                        RoundedRectangle(cornerRadius: lineWidth / 2)
+                                            .fill(Color.white.opacity(0.2))
+                                            .frame(width: lineWidth, height: lineHeight)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity)
+                                
+                                // Linea gialla mobile
+                                HStack {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(Color.yellow)
+                                        .frame(width: 4, height: lineHeight + 8)
+                                        .shadow(color: Color.yellow.opacity(0.5), radius: 4, x: 0, y: 0)
+                                        .offset(x: localIntensity * (geometry.size.width - 4))
+                                        .animation(.easeOut(duration: 0.1), value: localIntensity)
+                                    
+                                    Spacer()
                                 }
                             }
                             .contentShape(Rectangle())
@@ -86,8 +104,7 @@ struct FilterIntensityBarView: View {
                                     }
                             )
                         }
-                        .frame(height: 50)
-                        .padding(.top, 2)
+                        .frame(height: 40)
                         
                         // Percentuale centrata sotto la barra
                         HStack {
@@ -97,22 +114,7 @@ struct FilterIntensityBarView: View {
                                 .foregroundColor(.yellow)
                             Spacer()
                         }
-                        .padding(.top, 2)
-                        
-                        // Etichette min/max
-                        HStack {
-                            Text("0%")
-                                .font(.system(size: 12))
-                                .foregroundColor(.white.opacity(0.7))
-                            
-                            Spacer()
-                            
-                            Text("100%")
-                                .font(.system(size: 12))
-                                .foregroundColor(.white.opacity(0.7))
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 4)
+                        .padding(.top, 15)
                     }
             .padding(.horizontal, 16)
             .frame(height: 120)
