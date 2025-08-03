@@ -17,6 +17,11 @@ class GalleryViewController: UIViewController,
     
     private let cachingManager = PHCachingImageManager()
     private let lowResThumbnailSize = CGSize(width: 150, height: 150)
+    
+    // MARK: - Loading Indicator Properties
+    private var loadingOverlay: UIView?
+    private var loadingLabel: UILabel?
+    private var progressView: UIProgressView?
 
     
     // MARK: - Compositional Layout
@@ -353,6 +358,10 @@ class GalleryViewController: UIViewController,
         collectionView.reloadItems(at: [indexPath])
         updateImportButtonVisibility()
     }
+    
+    private func updateImportButtonVisibility() {
+        importButton.isHidden = selectedAssets.isEmpty
+    }
 
     @objc private func importSelectedImages() {
         guard !selectedAssets.isEmpty else { return }
@@ -407,7 +416,6 @@ class GalleryViewController: UIViewController,
     private func performImport() {
         guard !selectedAssets.isEmpty else { return }
         
-    private func performImport() {
         // Mostra un indicatore di caricamento
         showLoadingIndicator()
         
@@ -514,15 +522,8 @@ class GalleryViewController: UIViewController,
         selectedAssets.removeAll()
         updateImportButtonVisibility()
     }
-
-    private func updateImportButtonVisibility() {
-        importButton.isHidden = selectedAssets.isEmpty
-    }
     
     // MARK: - Loading Indicator
-    private var loadingOverlay: UIView?
-    private var loadingLabel: UILabel?
-    private var progressView: UIProgressView?
     
     private func showLoadingIndicator() {
         // Rimuovi overlay esistente
