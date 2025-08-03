@@ -208,16 +208,34 @@ class GalleryViewController: UIViewController,
         let manager = PHImageManager.default()
         let options = PHImageRequestOptions()
         options.isSynchronous = false
-        options.deliveryMode = .highQualityFormat
+        options.deliveryMode = .opportunistic // Carica prima la thumbnail, poi l'alta qualità se disponibile
         options.resizeMode = .exact
+        options.isNetworkAccessAllowed = true // Permette download da iCloud per le thumbnail
+        
         let cellSize = self.collectionView(collectionView, layout: collectionView.collectionViewLayout, sizeForItemAt: indexPath)
+        let targetSize = CGSize(width: cellSize.width * UIScreen.main.scale,
+                               height: cellSize.height * UIScreen.main.scale)
+        
         manager.requestImage(for: asset,
-                             targetSize: CGSize(width: cellSize.width * UIScreen.main.scale,
-                                                height: cellSize.height * UIScreen.main.scale),
+                             targetSize: targetSize,
                              contentMode: .aspectFill,
-                             options: options) { image, _ in
+                             options: options) { image, info in
             DispatchQueue.main.async {
-                cell.configure(with: image)
+                // Verifica se questa cella è ancora visibile e corrisponde all'asset corretto
+                if let currentIndexPath = collectionView.indexPath(for: cell),
+                   currentIndexPath == indexPath,
+                   let image = image {
+                    cell.configure(with: image)
+                }
+                
+                // Log per debug delle foto iCloud
+                if let info = info {
+                    let isInCloud = (info[PHImageResultIsInCloudKey] as? Bool) ?? false
+                    let isDegraded = (info[PHImageResultIsDegradedKey] as? Bool) ?? false
+                    if isInCloud {
+                        print("☁️ Thumbnail caricata da iCloud: degraded=\(isDegraded)")
+                    }
+                }
             }
         }
 
@@ -247,18 +265,31 @@ class GalleryViewController: UIViewController,
         let asset = assets[indexPath.item]
         let manager = PHImageManager.default()
         let options = PHImageRequestOptions()
-        options.isSynchronous = true
+        options.isSynchronous = false // Cambiato a false per permettere download da iCloud
         options.deliveryMode = .highQualityFormat
-        manager.requestImage(for: asset, targetSize: CGSize(width: 900, height: 900), contentMode: .aspectFit, options: options) { [weak self] image, _ in
+        options.isNetworkAccessAllowed = true // Permette download da iCloud
+        
+        manager.requestImage(for: asset, targetSize: CGSize(width: 900, height: 900), contentMode: .aspectFit, options: options) { [weak self] image, info in
             guard let self = self, let image = image else { return }
-            if gesture.state == .began {
-                // Determine the cell's frame in view coordinates
-                let attributes = collectionView.layoutAttributesForItem(at: indexPath)
-                let cellFrameInCollection = attributes?.frame ?? .zero
-                let originFrame = collectionView.convert(cellFrameInCollection, to: view)
-                self.showPreviewOverlay(with: image, from: originFrame)
-            } else if gesture.state == .ended || gesture.state == .cancelled {
-                self.hidePreviewOverlay()
+            
+            DispatchQueue.main.async {
+                if gesture.state == .began {
+                    // Determine the cell's frame in view coordinates
+                    let attributes = self.collectionView.layoutAttributesForItem(at: indexPath)
+                    let cellFrameInCollection = attributes?.frame ?? .zero
+                    let originFrame = self.collectionView.convert(cellFrameInCollection, to: self.view)
+                    self.showPreviewOverlay(with: image, from: originFrame)
+                } else if gesture.state == .ended || gesture.state == .cancelled {
+                    self.hidePreviewOverlay()
+                }
+            }
+            
+            // Log per debug
+            if let info = info {
+                let isInCloud = (info[PHImageResultIsInCloudKey] as? Bool) ?? false
+                if isInCloud {
+                    print("☁️ Anteprima caricata da iCloud")
+                }
             }
         }
     }
@@ -325,19 +356,160 @@ class GalleryViewController: UIViewController,
 
     @objc private func importSelectedImages() {
         guard !selectedAssets.isEmpty else { return }
-        var imagesToImport: [UIImage] = []
+        
+        // Verifica se ci sono foto di iCloud che potrebbero richiedere connessione
+        checkiCloudAvailability { [weak self] hasCloudPhotos in
+            if hasCloudPhotos {
+                self?.showCloudDownloadWarning {
+                    self?.performImport()
+                }
+            } else {
+                self?.performImport()
+            }
+        }
+    }
+    
+    private func checkiCloudAvailability(completion: @escaping (Bool) -> Void) {
         let manager = PHImageManager.default()
         let options = PHImageRequestOptions()
         options.isSynchronous = true
+        options.deliveryMode = .fastFormat
+        options.isNetworkAccessAllowed = false // Non permettere download per il check
+        
+        var hasCloudPhotos = false
+        
+        // Controlla solo il primo asset per velocità
+        if let firstAsset = selectedAssets.first {
+            manager.requestImage(for: firstAsset, targetSize: CGSize(width: 1, height: 1), contentMode: .aspectFit, options: options) { _, info in
+                let isInCloud = (info?[PHImageResultIsInCloudKey] as? Bool) ?? false
+                hasCloudPhotos = isInCloud
+            }
+        }
+        
+        completion(hasCloudPhotos)
+    }
+    
+    private func showCloudDownloadWarning(completion: @escaping () -> Void) {
+        let alert = UIAlertController(
+            title: "Download da iCloud",
+            message: "Alcune foto selezionate sono archiviate su iCloud e verranno scaricate. Assicurati di avere una connessione internet stabile.",
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "Annulla".loc, style: .cancel))
+        alert.addAction(UIAlertAction(title: "Continua", style: .default) { _ in
+            completion()
+        })
+        
+        present(alert, animated: true)
+    }
+    
+    private func performImport() {
+        guard !selectedAssets.isEmpty else { return }
+        
+    private func performImport() {
+        // Mostra un indicatore di caricamento
+        showLoadingIndicator()
+        
+        var imagesToImport: [UIImage] = []
+        let totalAssets = selectedAssets.count
+        var completedRequests = 0
+        var hasAtLeastOneSuccess = false
+        
+        let manager = PHImageManager.default()
+        let options = PHImageRequestOptions()
+        
+        // RISOLTO: Configura le opzioni per scaricare da iCloud
+        options.isSynchronous = false // Importante: asincrono per permettere il download da iCloud
         options.deliveryMode = .highQualityFormat
-        for asset in selectedAssets {
-            manager.requestImage(for: asset, targetSize: PHImageManagerMaximumSize, contentMode: .aspectFill, options: options) { image, _ in
-                if let img = image {
-                    imagesToImport.append(img)
+        options.isNetworkAccessAllowed = true // Permette il download da iCloud
+        options.resizeMode = .exact
+        
+        // Callback di progresso per foto di iCloud
+        options.progressHandler = { [weak self] (progress, error, _, _) in
+            DispatchQueue.main.async {
+                self?.updateLoadingProgress(progress)
+                if let error = error {
+                    print("❌ Errore nel download da iCloud: \(error.localizedDescription)")
                 }
             }
         }
-        onImagesImported?(imagesToImport)
+        
+        // Timeout per evitare attese infinite
+        let timeoutTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: false) { [weak self] _ in
+            print("⏰ Timeout raggiunto per il download delle immagini")
+            DispatchQueue.main.async {
+                self?.handleImportCompletion(
+                    imagesToImport: imagesToImport,
+                    hasAtLeastOneSuccess: hasAtLeastOneSuccess,
+                    isTimeout: true
+                )
+            }
+        }
+        
+        for (index, asset) in selectedAssets.enumerated() {
+            let requestID = manager.requestImage(for: asset, 
+                                               targetSize: PHImageManagerMaximumSize, 
+                                               contentMode: .aspectFit, 
+                                               options: options) { [weak self] image, info in
+                
+                completedRequests += 1
+                
+                // Controlla se questa è l'immagine finale (non degradata)
+                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+                let isInCloud = (info?[PHImageResultIsInCloudKey] as? Bool) ?? false
+                let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+                let hasError = (info?[PHImageErrorKey] != nil)
+                
+                print("📸 Asset \(index + 1)/\(totalAssets): degraded=\(isDegraded), inCloud=\(isInCloud), cancelled=\(cancelled), error=\(hasError)")
+                
+                // Aggiungi l'immagine solo se non è degradata e non ci sono errori
+                if let img = image, !isDegraded, !cancelled, !hasError {
+                    imagesToImport.append(img)
+                    hasAtLeastOneSuccess = true
+                    print("✅ Immagine \(index + 1) aggiunta: \(img.size)")
+                } else if hasError {
+                    print("❌ Errore nell'asset \(index + 1): \(String(describing: info?[PHImageErrorKey]))")
+                }
+                
+                // Completa l'import quando tutte le richieste sono finite
+                if completedRequests >= totalAssets {
+                    timeoutTimer.invalidate()
+                    DispatchQueue.main.async {
+                        self?.handleImportCompletion(
+                            imagesToImport: imagesToImport,
+                            hasAtLeastOneSuccess: hasAtLeastOneSuccess,
+                            isTimeout: false
+                        )
+                    }
+                }
+            }
+            
+            // Log del request ID per debug
+            print("🔄 Avviata richiesta \(requestID) per asset \(index + 1)/\(totalAssets)")
+        }
+    }
+    
+    private func handleImportCompletion(imagesToImport: [UIImage], hasAtLeastOneSuccess: Bool, isTimeout: Bool) {
+        hideLoadingIndicator()
+        
+        let totalSelected = selectedAssets.count
+        let importedCount = imagesToImport.count
+        
+        if isTimeout {
+            showTimeoutAlert(importedCount: importedCount, totalSelected: totalSelected)
+        } else if !hasAtLeastOneSuccess {
+            showImportError()
+        } else if importedCount < totalSelected {
+            showPartialImportAlert(importedCount: importedCount, totalSelected: totalSelected)
+        }
+        
+        // Importa le immagini che sono riuscite a scaricarsi
+        if !imagesToImport.isEmpty {
+            onImagesImported?(imagesToImport)
+            print("📷 Importate \(importedCount) immagini su \(totalSelected) selezionate")
+        }
+        
         dismiss(animated: true)
         selectedAssets.removeAll()
         updateImportButtonVisibility()
@@ -345,6 +517,147 @@ class GalleryViewController: UIViewController,
 
     private func updateImportButtonVisibility() {
         importButton.isHidden = selectedAssets.isEmpty
+    }
+    
+    // MARK: - Loading Indicator
+    private var loadingOverlay: UIView?
+    private var loadingLabel: UILabel?
+    private var progressView: UIProgressView?
+    
+    private func showLoadingIndicator() {
+        // Rimuovi overlay esistente
+        hideLoadingIndicator()
+        
+        // Crea overlay semi-trasparente
+        let overlay = UIView(frame: view.bounds)
+        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        
+        // Container per il contenuto di loading
+        let container = UIView()
+        container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.95)
+        container.layer.cornerRadius = 16
+        container.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(container)
+        
+        // Activity indicator
+        let activityIndicator = UIActivityIndicatorView(style: .large)
+        activityIndicator.color = MOYAColors.background
+        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
+        activityIndicator.startAnimating()
+        container.addSubview(activityIndicator)
+        
+        // Label di testo
+        let label = UILabel()
+        label.text = "Scaricamento da iCloud...".loc
+        label.textColor = MOYAColors.background
+        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(label)
+        self.loadingLabel = label
+        
+        // Progress bar
+        let progress = UIProgressView(progressViewStyle: .default)
+        progress.progressTintColor = MOYAColors.buttons
+        progress.trackTintColor = MOYAColors.background.withAlphaComponent(0.3)
+        progress.translatesAutoresizingMaskIntoConstraints = false
+        progress.progress = 0.0
+        container.addSubview(progress)
+        self.progressView = progress
+        
+        view.addSubview(overlay)
+        self.loadingOverlay = overlay
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            container.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            container.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
+            container.widthAnchor.constraint(equalToConstant: 280),
+            container.heightAnchor.constraint(equalToConstant: 120),
+            
+            activityIndicator.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
+            activityIndicator.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            
+            label.topAnchor.constraint(equalTo: activityIndicator.bottomAnchor, constant: 12),
+            label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            
+            progress.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 12),
+            progress.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            progress.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            progress.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16)
+        ])
+        
+        // Animazione di apparizione
+        overlay.alpha = 0
+        UIView.animate(withDuration: 0.3) {
+            overlay.alpha = 1
+        }
+    }
+    
+    private func updateLoadingProgress(_ progress: Double) {
+        progressView?.progress = Float(progress)
+        
+        if progress > 0 {
+            loadingLabel?.text = "Scaricamento: \(Int(progress * 100))%"
+        }
+    }
+    
+    private func hideLoadingIndicator() {
+        guard let overlay = loadingOverlay else { return }
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            overlay.alpha = 0
+        }) { _ in
+            overlay.removeFromSuperview()
+        }
+        
+        loadingOverlay = nil
+        loadingLabel = nil
+        progressView = nil
+    }
+    
+    private func showImportError() {
+        let alert = UIAlertController(
+            title: "Errore di importazione".loc,
+            message: "Non è stato possibile scaricare le foto da iCloud. Verifica la connessione internet e riprova.".loc,
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
+        present(alert, animated: true)
+    }
+    
+    private func showTimeoutAlert(importedCount: Int, totalSelected: Int) {
+        let message: String
+        if importedCount > 0 {
+            message = "Timeout raggiunto. Importate \(importedCount) di \(totalSelected) foto. Le rimanenti potrebbero richiedere più tempo per il download da iCloud."
+        } else {
+            message = "Timeout raggiunto. Nessuna foto è stata importata. Verifica la connessione internet e riprova."
+        }
+        
+        let alert = UIAlertController(
+            title: "Download incompleto",
+            message: message,
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
+        present(alert, animated: true)
+    }
+    
+    private func showPartialImportAlert(importedCount: Int, totalSelected: Int) {
+        let message = "Importate \(importedCount) di \(totalSelected) foto. Alcune foto potrebbero non essere disponibili o richiedere più tempo per il download da iCloud."
+        
+        let alert = UIAlertController(
+            title: "Importazione parziale",
+            message: message,
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
+        present(alert, animated: true)
     }
     // MARK: - UICollectionViewDataSourcePrefetching
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {

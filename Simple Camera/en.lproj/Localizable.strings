@@ -76,3 +76,12 @@
 "Salva" = "Save";
 "Annulla" = "Cancel";
 
+// New strings for iCloud download
+"Scaricamento da iCloud..." = "Downloading from iCloud...";
+"Errore di importazione" = "Import Error";
+"Non è stato possibile scaricare le foto da iCloud. Verifica la connessione internet e riprova." = "Unable to download photos from iCloud. Check your internet connection and try again.";
+"Download da iCloud" = "Download from iCloud";
+"Alcune foto selezionate sono archiviate su iCloud e verranno scaricate. Assicurati di avere una connessione internet stabile." = "Some selected photos are stored on iCloud and will be downloaded. Make sure you have a stable internet connection.";
+"Continua" = "Continue";
+"Download incompleto" = "Incomplete Download";
+"Importazione parziale" = "Partial Import";

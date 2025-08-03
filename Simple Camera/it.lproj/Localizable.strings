@@ -104,3 +104,12 @@
 "Premium" = "Premium";
 "Funzionalità Premium in arrivo!" = "Funzionalità Premium in arrivo!";
 
+// Nuove stringhe per iCloud download
+"Scaricamento da iCloud..." = "Scaricamento da iCloud...";
+"Errore di importazione" = "Errore di importazione";
+"Non è stato possibile scaricare le foto da iCloud. Verifica la connessione internet e riprova." = "Non è stato possibile scaricare le foto da iCloud. Verifica la connessione internet e riprova.";
+"Download da iCloud" = "Download da iCloud";
+"Alcune foto selezionate sono archiviate su iCloud e verranno scaricate. Assicurati di avere una connessione internet stabile." = "Alcune foto selezionate sono archiviate su iCloud e verranno scaricate. Assicurati di avere una connessione internet stabile.";
+"Continua" = "Continua";
+"Download incompleto" = "Download incompleto";
+"Importazione parziale" = "Importazione parziale";
