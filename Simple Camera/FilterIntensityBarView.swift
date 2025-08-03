@@ -36,20 +36,22 @@ struct FilterIntensityBarView: View {
                             HStack {
                                 Button(action: onBack) {
                                     Image(systemName: "chevron.left")
-                                        .font(.system(size: 16, weight: .medium))
+                                        .font(.system(size: 18, weight: .medium))
                                         .foregroundColor(.white)
-                                        .padding(8)
+                                        .padding(12)
                                         .background(
                                             Circle()
                                                 .fill(Color(MOYAColors.uiElements).opacity(0.25))
                                         )
                                 }
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
                                 Spacer()
                             }
-                            .offset(x: -8)
+                            .offset(x: -16)
                         }
                         .padding(.horizontal, 16)
-                        .offset(y: -8)
+                        .padding(.top, 12)
                         
                         // Slider senza applicazione filtro durante il movimento
                         // Schema di linee verticali interattive
