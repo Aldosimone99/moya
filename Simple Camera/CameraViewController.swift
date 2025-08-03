@@ -2059,12 +2059,14 @@ private func configureCircularButton(_ button: UIButton,
         let displayZooms = isFrontCamera ? availableZoomFactors : availableZoomFactors.filter { $0 != 1.5 }
         let currentZoom = availableZoomFactors[currentZoomIndex]
         
-        // CORRETTO: Usa le stesse dimensioni del metodo createMainZoomButton
-        let baseButtonSize: CGFloat = 50
-        let selectedButtonSize: CGFloat = 58
-        let containerPadding: CGFloat = 10
-        let maxButtonSize: CGFloat = selectedButtonSize
-        let spacing: CGFloat = 15
+        // CORRETTO: Usa le stesse dimensioni dinamiche del metodo createMainZoomButton
+        let screenHeight = UIScreen.main.bounds.height
+        let height: CGFloat = max(40, min(screenHeight * 0.08, 60))
+        let isMax = self.isMaxDevice
+        let containerPadding: CGFloat = isMax ? 10 : 6
+        let baseButtonSize: CGFloat = isMax ? height : height * 0.82
+        let selectedButtonSize: CGFloat = height
+        let spacing: CGFloat = isMax ? 15 : 10
         
         for (index, button) in zoomButtons.enumerated() {
             guard index < displayZooms.count else { continue }
@@ -2082,8 +2084,8 @@ private func configureCircularButton(_ button: UIButton,
             }
             
             // CORRETTO: Calcola X mantenendo la spaziatura uniforme
-            let cellStartX = containerPadding + CGFloat(index) * (maxButtonSize + spacing)
-            let buttonX = cellStartX + (maxButtonSize - buttonSize) / 2
+            let cellStartX = containerPadding + CGFloat(index) * (selectedButtonSize + spacing)
+            let buttonX = cellStartX + (selectedButtonSize - buttonSize) / 2
             
             // CORRETTO: Calcola Y rispetto al contenitore padre, non alla view principale
             let containerHeight = zoomContainerView?.bounds.height ?? (selectedButtonSize + containerPadding * 2)
@@ -2434,7 +2436,11 @@ private func configureCircularButton(_ button: UIButton,
         }
 
         animateBlurAndSwitch(to: targetZoom, switchAction: performSwitch)
-        updateAllZoomButtonsAppearance()
+        
+        // CORRETTO: Aggiorna completamente il layout della pillola invece di solo l'aspetto
+        DispatchQueue.main.async {
+            self.updateZoomButtonsLayout()
+        }
     }
 }
 
