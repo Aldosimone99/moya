@@ -72,7 +72,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     func updateZoomButtonsLayout(force: Bool = false) {
         DispatchQueue.main.async {
             let screenHeight = UIScreen.main.bounds.height
-            let previewW = self.cameraView.frame.width
             let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
             let zoomButtonsY = self.calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
             for btn in self.zoomButtons { btn.removeFromSuperview() }
@@ -80,18 +79,29 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             self.zoomContainerView?.removeFromSuperview()
             self.zoomContainerView = nil
             if self.availableZoomFactors.count > 1 {
-                var zoomButtonsWidth: CGFloat = previewW * 0.6
+                // CORRETTO: Usa il calcolo dinamico della larghezza, ma gestisci caso speciale frontale
+                var zoomButtonsWidth: CGFloat
+                
                 if self.isFrontCamera, let leftButton = self.showFiltersButton, let rightButton = self.switchCameraButton {
+                    // Per camera frontale: calcola spazio disponibile tra i bottoni laterali
                     let leftFrame = leftButton.superview?.convert(leftButton.frame, to: self.view) ?? leftButton.frame
                     let rightFrame = rightButton.superview?.convert(rightButton.frame, to: self.view) ?? rightButton.frame
-                    let leftEdge = leftFrame.minX
-                    let rightEdge = rightFrame.maxX
-                    let sideButtonW = leftFrame.width
-                    zoomButtonsWidth = max(60, sideButtonW * 1.5)
+                    let leftEdge = leftFrame.maxX + 10  // Aggiungi margine
+                    let rightEdge = rightFrame.minX - 10 // Aggiungi margine
+                    let availableSpace = rightEdge - leftEdge
+                    
+                    // Usa il minimo tra spazio disponibile e larghezza ottimale calcolata
+                    let optimalWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
+                    zoomButtonsWidth = min(availableSpace, optimalWidth)
+                    
                     let centerX = (leftEdge + rightEdge) / 2
                     self.zoomPillCenterX = centerX
-                    print("🔍 DEBUG: Pillola frontale, larghezza = \(zoomButtonsWidth), centerX = \(centerX)")
+                    print("🔍 DEBUG: Pillola frontale adattiva - Spazio: \(availableSpace.clean), Ottimale: \(optimalWidth.clean), Finale: \(zoomButtonsWidth.clean)")
+                } else {
+                    // Per camera posteriore: usa larghezza ottimale calcolata
+                    zoomButtonsWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
                 }
+                
                 self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
                 if self.isFrontCamera, let centerX = self.zoomPillCenterX, let zoomContainerView = self.zoomContainerView {
                     zoomContainerView.center.x = centerX
@@ -112,6 +122,52 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             // Sposta la pillola poco più in alto (0.55 invece di 2/3)
             return previewBottom + (captureTop - previewBottom) * 0.55 - (zoomButtonsHeight / 2)
         }
+    }
+
+    // NUOVO: Funzione per calcolare la larghezza ottimale della pillola in base al numero di telecamere
+    private func calculateOptimalPillWidth(for height: CGFloat) -> CGFloat {
+        // Simula la stessa logica di createMainZoomButton per determinare i displayZooms
+        var availableZooms: [CGFloat] = []
+        
+        if !isFrontCamera {
+            if isVirtualBackCamera {
+                availableZooms = [0.5, 1.0, 1.5, 5.0] // Aggiungi 1.5x per 35mm
+            } else {
+                let cameraTypes = availableCameras.map { $0.deviceType }
+                if cameraTypes.contains(.builtInUltraWideCamera) { availableZooms.append(0.5) }
+                availableZooms.append(1.0)
+                // Aggiungi 1.5x se la camera wide supporta questo zoom
+                if let device = backCamera, device.activeFormat.videoMaxZoomFactor >= 1.5 {
+                    availableZooms.append(1.5)
+                }
+                if cameraTypes.contains(.builtInTelephotoCamera) { availableZooms.append(5.0) }
+            }
+        } else {
+            // Mostra la pillola anche per la camera frontale, solo con 1.0x e 1.5x
+            availableZooms = [1.0, 1.5]
+        }
+
+        // CORRETTO: Stesso calcolo di displayZooms come in createMainZoomButton
+        let displayZooms = isFrontCamera ? availableZooms : availableZooms.filter { $0 != 1.5 }
+        let buttonsCount = displayZooms.count
+        
+        // Calcola dimensioni dei bottoni (stessa logica di createMainZoomButton)
+        let isMax = self.isMaxDevice
+        let containerPadding: CGFloat = isMax ? 10 : 6
+        let selectedButtonSize: CGFloat = height
+        let spacing: CGFloat = isMax ? 15 : 10
+        
+        // Calcola larghezza necessaria: bottoni + spaziature + padding
+        let totalButtonsWidth = CGFloat(buttonsCount) * selectedButtonSize
+        let totalSpacingWidth = CGFloat(buttonsCount - 1) * spacing
+        let minRequiredWidth = totalButtonsWidth + totalSpacingWidth + (containerPadding * 2)
+        
+        // CORRETTO: Usa la larghezza esatta senza margini extra per un fit perfetto
+        let finalWidth = minRequiredWidth
+        
+        print("📱 DEBUG: Pillola adattiva - Bottoni: \(buttonsCount) (\(displayZooms.map(\.clean).joined(separator: ", "))), Larghezza esatta: \(finalWidth.clean)pt")
+        
+        return finalWidth
     }
     // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
     private var isMaxDevice: Bool {
@@ -554,10 +610,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
         // Calcola dimensioni proporzionate per la pillola zoom
         let screenHeight = UIScreen.main.bounds.height
-        let previewW = cameraView.frame.width
-        let zoomButtonsWidth: CGFloat = previewW * 0.6
         let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
         let zoomButtonsY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+        // CORRETTO: Calcola larghezza dinamicamente in base al numero di telecamere
+        let zoomButtonsWidth = calculateOptimalPillWidth(for: zoomButtonsHeight)
         createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
 
 let cameraFiltersBarView = FiltersBarView(
@@ -891,10 +947,10 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 print("📱 Simulatore: pillola 1x (Solo Wide)")
             }
             currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
-            let previewW = cameraView.frame.width
-            let zoomButtonsWidth: CGFloat = previewW * 0.6
             let zoomButtonsHeight: CGFloat = max(40, min(screenHeightLocal * 0.08, 60))
             let zoomButtonsY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+            // CORRETTO: Usa calcolo dinamico anche nel simulatore
+            let zoomButtonsWidth = calculateOptimalPillWidth(for: zoomButtonsHeight)
             createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
             // Forza la visibilità della pillola zoom nel simulatore
             zoomContainerView?.isHidden = false
@@ -1763,7 +1819,8 @@ private func configureCircularButton(_ button: UIButton,
                 if availableZoomFactors.count > 1 {
                     let zoomButtonsHeight: CGFloat = self.isMaxDevice ? 50 : 36
                     let currentY = self.zoomContainerView?.frame.origin.y ?? (self.view.bounds.height - 200)
-                    let zoomButtonsWidth: CGFloat = self.view.bounds.width * 0.62 // proporzionale alla larghezza schermo
+                    // CORRETTO: Usa calcolo dinamico della larghezza
+                    let zoomButtonsWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
                     self.createMainZoomButton(y: currentY + 10, height: zoomButtonsHeight, width: zoomButtonsWidth)
                     
                     self.zoomContainerView?.isHidden = false
@@ -1850,8 +1907,13 @@ private func configureCircularButton(_ button: UIButton,
         // Calcola la larghezza minima necessaria per contenere tutti i bottoni e la spaziatura
         let buttonsCount = displayZooms.count
         let minContainerWidth = CGFloat(buttonsCount) * selectedButtonSize + CGFloat(buttonsCount - 1) * spacing + containerPadding * 2
-        // Usa il massimo tra la larghezza passata e quella minima calcolata
+        // CORRETTO: Usa la larghezza passata se è ragionevole, altrimenti calcola il minimo necessario
         let containerWidth = max(width, minContainerWidth)
+        
+        // DEBUG: Confronto tra larghezza passata e calcolata localmente
+        if abs(width - minContainerWidth) > 5 {
+            print("⚠️ DEBUG: Differenza larghezza - Passata: \(width.clean), Calcolata: \(minContainerWidth.clean), Usata: \(containerWidth.clean)")
+        }
         let containerFrame = CGRect(
             x: (view.bounds.width - containerWidth) / 2,
             y: y - containerPadding,
