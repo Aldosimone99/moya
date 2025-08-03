@@ -1934,7 +1934,10 @@ private func configureCircularButton(_ button: UIButton,
         view.addSubview(container)
         zoomContainerView = container
         
-        // CORRETTO: Crea i bottoni con spaziatura uniforme
+        // CORRETTO: Distribuisci i bottoni uniformemente all'interno della pillola
+        let availableWidth = containerWidth - (containerPadding * 2)
+        let buttonSpacing = buttonsCount > 1 ? (availableWidth - CGFloat(buttonsCount) * selectedButtonSize) / CGFloat(buttonsCount - 1) : 0
+        
         var currentX: CGFloat = containerPadding
         for (index, zoom) in displayZooms.enumerated() {
             let isSelected = (zoom == availableZoomFactors[currentZoomIndex]) ||
@@ -1995,8 +1998,8 @@ private func configureCircularButton(_ button: UIButton,
             container.addSubview(button)
             zoomButtons.append(button)
             
-            // CORRETTO: Avanza di selectedButtonSize + spacing per mantenere spaziatura uniforme
-            currentX += selectedButtonSize + spacing
+            // CORRETTO: Avanza usando la spaziatura calcolata uniformemente
+            currentX += selectedButtonSize + buttonSpacing
         }
         
         // Mantieni il riferimento al bottone principale per compatibilità
