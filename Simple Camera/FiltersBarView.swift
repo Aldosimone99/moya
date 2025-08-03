@@ -42,26 +42,26 @@ struct FiltersBarView: View {
     
     // MARK: - Layout Constants
     private var filterWidth: CGFloat {
-        return UIScreen.main.bounds.width > 430 ? 98 : 78  // Pro Max più grande
+        return UIScreen.main.bounds.width >= 428 ? 95 : 78  // Pro Max ridotte (≥428pt per includere tutti i Max)
     }
     
     private var filterHeight: CGFloat {
-        return UIScreen.main.bounds.width > 430 ? 85 : 65  // Pro Max più grande
+        return UIScreen.main.bounds.width >= 428 ? 80 : 65  // Pro Max ridotte (≥428pt per includere tutti i Max)
     }
     
     private var filterSpacing: CGFloat {
-        return UIScreen.main.bounds.width > 430 ? 12 : 10  // Pro Max più spazio
+        return UIScreen.main.bounds.width >= 428 ? 14 : 10  // Pro Max più spazio (≥428pt per includere tutti i Max)
     }
     
     private var horizontalPadding: CGFloat {
-        return UIScreen.main.bounds.width > 430 ? 16 : 12  // Pro Max più padding
+        return UIScreen.main.bounds.width >= 428 ? 18 : 12  // Pro Max più padding (≥428pt per includere tutti i Max)
     }
     
     private var verticalPadding: CGFloat {
         if UIScreen.main.bounds.width <= 375 {
             return 10  // iPhone SE molto più compatto
         }
-        return UIScreen.main.bounds.width > 430 ? 18 : 15  // Pro Max più padding
+        return UIScreen.main.bounds.width >= 428 ? 18 : 15  // Pro Max più padding (≥428pt per includere tutti i Max)
     }
     
     // MARK: - Computed Properties
@@ -175,8 +175,8 @@ struct FiltersBarView: View {
     }
     
     private var resetButton: some View {
-        let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 66 : 48
-        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 18 : 13
+        let circleSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 72 : 48  // Pro Max più grande (≥428pt per includere tutti i Max)
+        let iconSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 20 : 13    // Pro Max più grande (≥428pt per includere tutti i Max)
         let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
         
         return Button(action: resetSelection) {
@@ -232,7 +232,7 @@ struct FiltersBarView: View {
     }
     
     private func filterButtonView(thumbnailName: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        let cornerRadius: CGFloat = UIScreen.main.bounds.width > 430 ? 10 : 8
+        let cornerRadius: CGFloat = UIScreen.main.bounds.width >= 428 ? 12 : 8  // Pro Max più grande (≥428pt per includere tutti i Max)
         let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
         
         return Button(action: action) {
@@ -253,8 +253,8 @@ struct FiltersBarView: View {
     }
     
     private var divider: some View {
-        let dividerWidth: CGFloat = UIScreen.main.bounds.width > 430 ? 8 : 6
-        let dividerSpacing: CGFloat = UIScreen.main.bounds.width > 430 ? 12 : 10
+        let dividerWidth: CGFloat = UIScreen.main.bounds.width >= 428 ? 8 : 6  // ≥428pt per includere tutti i Max
+        let dividerSpacing: CGFloat = UIScreen.main.bounds.width >= 428 ? 12 : 10  // ≥428pt per includere tutti i Max
         
         return RoundedRectangle(cornerRadius: 3)
             .fill(Color.yellow)
@@ -264,7 +264,7 @@ struct FiltersBarView: View {
     }
     
     private func folderButtons(scrollProxy: ScrollViewProxy) -> some View {
-        let cornerRadius: CGFloat = UIScreen.main.bounds.width > 430 ? 10 : 8
+        let cornerRadius: CGFloat = UIScreen.main.bounds.width >= 428 ? 12 : 8  // Pro Max più grande (≥428pt per includere tutti i Max)
         
         return ForEach(folders, id: \.id) { folder in
             let isSelected = (selectedFolder == folder.viewMode)
@@ -290,8 +290,8 @@ struct FiltersBarView: View {
     }
     
     private var backButton: some View {
-        let circleSize: CGFloat = UIScreen.main.bounds.width > 430 ? 66 : 48
-        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 18 : 13
+        let circleSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 72 : 48  // Pro Max più grande (≥428pt per includere tutti i Max)
+        let iconSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 20 : 13    // Pro Max più grande (≥428pt per includere tutti i Max)
         let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
         
         return Button(action: { goBackToFolders() }) {
@@ -349,9 +349,9 @@ struct FiltersBarView: View {
     }
     
     private var closeButton: some View {
-        let buttonSize: CGFloat = UIScreen.main.bounds.width > 430 ? 52 : 38
-        let iconSize: CGFloat = UIScreen.main.bounds.width > 430 ? 22 : 16
-        let frameSize: CGFloat = UIScreen.main.bounds.width > 430 ? 76 : 60
+        let buttonSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 56 : 38   // Pro Max più grande (≥428pt per includere tutti i Max)
+        let iconSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 24 : 16     // Pro Max più grande (≥428pt per includere tutti i Max)
+        let frameSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 80 : 60    // Pro Max più grande (≥428pt per includere tutti i Max)
         
         return HStack {
             Spacer()

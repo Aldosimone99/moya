@@ -1,7 +1,7 @@
     // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
     private var isMaxDevice: Bool {
-        // iPhone Max hanno larghezza schermo ≥ 430pt in portrait
-        return UIScreen.main.bounds.width >= 430
+        // iPhone Max hanno larghezza schermo ≥ 428pt in portrait (include 12/13/14/15 Pro Max)
+        return UIScreen.main.bounds.width >= 428
     }
 import UIKit
 import AVFoundation
@@ -171,8 +171,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     }
     // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
     private var isMaxDevice: Bool {
-        // iPhone Max hanno larghezza schermo ≥ 430pt in portrait
-        return UIScreen.main.bounds.width >= 430
+        // iPhone Max hanno larghezza schermo ≥ 428pt in portrait (include 12/13/14/15 Pro Max)
+        return UIScreen.main.bounds.width >= 428
     }
     // MARK: - Orientation Lock
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
