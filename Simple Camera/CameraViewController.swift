@@ -2054,6 +2054,8 @@ private func configureCircularButton(_ button: UIButton,
 
     // Nuovo metodo per aggiornare l'aspetto visivo di tutti i bottoni zoom
     private func updateAllZoomButtonsAppearance() {
+        print("📸 DEBUG: updateAllZoomButtonsAppearance chiamato - currentZoomIndex: \(currentZoomIndex), zoom corrente: \(availableZoomFactors.count > currentZoomIndex ? availableZoomFactors[currentZoomIndex] : -1)x")
+        
         // Per la camera frontale, mostra tutti i bottoni separatamente
         // Per la camera posteriore, escludi 1.5x dal display principale (sarà nel toggle)
         let displayZooms = isFrontCamera ? availableZoomFactors : availableZoomFactors.filter { $0 != 1.5 }
@@ -2083,22 +2085,29 @@ private func configureCircularButton(_ button: UIButton,
                 }
             }
             
-            // CORRETTO: Calcola X mantenendo la spaziatura uniforme
-            let cellStartX = containerPadding + CGFloat(index) * (selectedButtonSize + spacing)
-            let buttonX = cellStartX + (selectedButtonSize - buttonSize) / 2
+            // CORRETTO: Usa la stessa logica di spaziatura dinamica di createMainZoomButton
+            guard let containerView = zoomContainerView else { continue }
+            let containerWidth = containerView.bounds.width
+            let buttonsCount = displayZooms.count
+            let availableWidth = containerWidth - (containerPadding * 2)
+            let buttonSpacing = buttonsCount > 1 ? (availableWidth - CGFloat(buttonsCount) * selectedButtonSize) / CGFloat(buttonsCount - 1) : 0
+            
+            let buttonX = containerPadding + CGFloat(index) * (selectedButtonSize + buttonSpacing) + (selectedButtonSize - buttonSize) / 2
             
             // CORRETTO: Calcola Y rispetto al contenitore padre, non alla view principale
-            let containerHeight = zoomContainerView?.bounds.height ?? (selectedButtonSize + containerPadding * 2)
+            let containerHeight = containerView.bounds.height
             let buttonY = (containerHeight - buttonSize) / 2
             
-            button.frame = CGRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
+            // ANIMAZIONE: Aggiorna frame e stile con animazione fluida
+            UIView.animate(withDuration: 0.2, animations: {
+                button.frame = CGRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
+                button.layer.cornerRadius = buttonSize / 2
+                button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
+            })
             
             // Aggiorna stile - UNIFICATO: Stesso colore di base per tutti i bottoni
             button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-            button.layer.cornerRadius = buttonSize / 2
             button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
-            // RIPRISTINATO: Dimensioni font variabili - più grandi per i bottoni selezionati
-            button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
             
             // Aggiorna il titolo e aggiungi pallini solo per la camera posteriore
             if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
@@ -2302,7 +2311,7 @@ private func configureCircularButton(_ button: UIButton,
 
     private func updateExposureUI() {
         guard let slider = exposureSlider, let label = exposureValueLabel else { return }
-        label.text = String(format: "%.1f", slider.value)
+        label.text = "" // Nasconde i numeri dell'esposizione
     }
 
     @objc private func handleToggleOneXTo35mm(_ sender: UIButton) {
@@ -2378,6 +2387,9 @@ private func configureCircularButton(_ button: UIButton,
         currentZoomIndex = index
         
         print("📸 DEBUG: Switching to zoom \(targetZoom)x (indice \(index))")
+        
+        // IMMEDIATO: Aggiorna subito l'aspetto dei bottoni per feedback visivo istantaneo
+        updateAllZoomButtonsAppearance()
 
         let performSwitch = {
             switch targetZoom {
@@ -2436,11 +2448,6 @@ private func configureCircularButton(_ button: UIButton,
         }
 
         animateBlurAndSwitch(to: targetZoom, switchAction: performSwitch)
-        
-        // CORRETTO: Aggiorna completamente il layout della pillola invece di solo l'aspetto
-        DispatchQueue.main.async {
-            self.updateZoomButtonsLayout()
-        }
     }
 }
 

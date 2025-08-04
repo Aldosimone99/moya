@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Foundation
 
 struct FilterIntensityBarView: View {
     @Binding var intensity: CGFloat
@@ -10,6 +11,7 @@ struct FilterIntensityBarView: View {
     
     @State private var localIntensity: CGFloat = 0.0
     @State private var isDragging: Bool = false
+    @State private var lastHapticLineIndex: Int = -1
     
     init(intensity: Binding<CGFloat>, filterName: String, onIntensityChanged: @escaping (CGFloat) -> Void, onBack: @escaping () -> Void, onDragChanged: ((Bool) -> Void)? = nil) {
         self._intensity = intensity
@@ -94,6 +96,18 @@ struct FilterIntensityBarView: View {
                                         onDragChanged?(true)
                                         let x = min(max(0, value.location.x), geometry.size.width)
                                         let newIntensity = x / geometry.size.width
+                                        
+                                        // Calcola quale linea verticale è più vicina alla barra gialla
+                                        let lineCount = 20
+                                        let currentLineIndex = Int(round(newIntensity * CGFloat(lineCount - 1)))
+                                        
+                                        // Genera feedback aptico se tocchiamo una nuova linea
+                                        if currentLineIndex != lastHapticLineIndex && isDragging {
+                                            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                                            impactFeedback.impactOccurred()
+                                            lastHapticLineIndex = currentLineIndex
+                                        }
+                                        
                                         localIntensity = newIntensity
                                         intensity = newIntensity
                                         onIntensityChanged(newIntensity)
@@ -101,6 +115,7 @@ struct FilterIntensityBarView: View {
                                     .onEnded { _ in
                                         isDragging = false
                                         onDragChanged?(false)
+                                        lastHapticLineIndex = -1 // Reset quando finisce il drag
                                     }
                             )
                         }
