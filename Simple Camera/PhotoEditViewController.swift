@@ -1365,6 +1365,9 @@ class PhotoEditViewController: UIViewController {
         // Scegli l'immagine base in base alla qualità richiesta
         let baseImage: UIImage = lowQuality ? (lowResImage ?? originalImage) : originalImage
         
+        // Salva il frame corrente prima di modificare l'immagine
+        let currentFrame = imageView.frame
+        
         if self.selectedFilterIndex > 0, let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
             // Applica il filtro in background per non bloccare l'UI
             DispatchQueue.global(qos: .userInteractive).async { [weak self] in
@@ -1381,6 +1384,9 @@ class PhotoEditViewController: UIViewController {
                         self.currentImage = blendedImage
                         self.imageView.image = blendedImage
                         
+                        // Ripristina il frame per evitare che l'immagine venga tagliata
+                        self.imageView.frame = currentFrame
+                        
                         // NON salvare stato qui - viene gestito nel drag changed
                     }
                 }
@@ -1389,6 +1395,9 @@ class PhotoEditViewController: UIViewController {
             // Filtro normale (nessun filtro)
             self.currentImage = self.originalImage
             self.imageView.image = self.originalImage
+            
+            // Ripristina il frame anche per il filtro normale
+            self.imageView.frame = currentFrame
         }
     }
 
