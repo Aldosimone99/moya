@@ -122,6 +122,10 @@ class PhotoEditViewController: UIViewController {
     // Riferimento per l'alert controller corrente
     private var currentAlertController: UIViewController?
     
+    // Proprietà per il long press per vedere l'originale
+    private var isShowingOriginal = false
+    private var originalPreviewLabel: UILabel?
+    
     // Struttura per salvare lo stato delle modifiche
     private struct EditState {
         let image: UIImage
@@ -515,6 +519,11 @@ class PhotoEditViewController: UIViewController {
         singleTapGesture.numberOfTapsRequired = 1
         singleTapGesture.require(toFail: doubleTapGesture)
         scrollView.addGestureRecognizer(singleTapGesture)
+        
+        // Long press per mostrare l'immagine originale
+        let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+        longPressGesture.minimumPressDuration = 0.3
+        imageView.addGestureRecognizer(longPressGesture)
     }
     
     private func setupInitialImageFrame() {
@@ -893,6 +902,17 @@ class PhotoEditViewController: UIViewController {
         toggleControlsVisibility()
     }
     
+    @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            showOriginalImage()
+        case .ended, .cancelled:
+            hideOriginalImage()
+        default:
+            break
+        }
+    }
+    
     // MARK: - Helper Methods
     
     private func calculateZoomRectForScale(_ scale: CGFloat, withCenter center: CGPoint) -> CGRect {
@@ -923,7 +943,8 @@ class PhotoEditViewController: UIViewController {
             undoRedoButton,
             filtersBarHostingController?.view,
             toolsBarHostingController?.view,
-            intensityViewHostingController?.view
+            intensityViewHostingController?.view,
+            originalPreviewLabel
         ]
         
         UIView.animate(withDuration: 0.25) {
@@ -941,6 +962,145 @@ class PhotoEditViewController: UIViewController {
     private func hideFiltersLoadingIndicator() {
         filtersLoadingIndicator?.removeFromSuperview()
         filtersLoadingIndicator = nil
+    }
+    
+    // MARK: - Original Image Preview
+    
+    private func showOriginalImage() {
+        guard !isShowingOriginal else { return }
+        
+        // Controlla se ci sono modifiche da mostrare
+        let hasModifications = selectedFilterIndex > 0 || hasAnyAdjustments()
+        
+        if !hasModifications {
+            // Se non ci sono modifiche, mostra un feedback breve che è già l'originale
+            showNoModificationsLabel()
+            return
+        }
+        
+        isShowingOriginal = true
+        
+        // Mostra l'immagine originale
+        imageView.image = originalImage
+        
+        // Feedback aptico
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
+        // Mostra la label "Originale"
+        showOriginalLabel()
+        
+        print("👁️ Mostrando immagine originale")
+    }
+    
+    private func hideOriginalImage() {
+        guard isShowingOriginal else { return }
+        
+        isShowingOriginal = false
+        
+        // Ripristina l'immagine modificata
+        imageView.image = currentImage
+        
+        // Nascondi la label "Originale"
+        hideOriginalLabel()
+        
+        print("🔄 Ripristinata immagine modificata")
+    }
+    
+    private func showOriginalLabel() {
+        guard originalPreviewLabel == nil else { return }
+        
+        let label = UILabel()
+        label.text = "Originale".loc
+        label.textColor = .white
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        label.textAlignment = .center
+        label.layer.cornerRadius = 12
+        label.clipsToBounds = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        
+        view.addSubview(label)
+        
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80),
+            label.widthAnchor.constraint(equalToConstant: 100),
+            label.heightAnchor.constraint(equalToConstant: 32)
+        ])
+        
+        originalPreviewLabel = label
+        
+        // Animazione di entrata
+        label.alpha = 0.0
+        label.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        
+        UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [], animations: {
+            label.alpha = 1.0
+            label.transform = .identity
+        })
+    }
+    
+    private func hideOriginalLabel() {
+        guard let label = originalPreviewLabel else { return }
+        
+        UIView.animate(withDuration: 0.15, animations: {
+            label.alpha = 0.0
+            label.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+        }) { _ in
+            label.removeFromSuperview()
+            self.originalPreviewLabel = nil
+        }
+    }
+    
+    private func hasAnyAdjustments() -> Bool {
+        return brightness != 0.0 || 
+               contrast != 1.0 || 
+               saturation != 1.0 || 
+               exposure != 0.0 || 
+               shadows != 0.0 || 
+               highlights != 0.0
+    }
+    
+    private func showNoModificationsLabel() {
+        // Feedback aptico leggero
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        let label = UILabel()
+        label.text = "Nessuna modifica applicata".loc
+        label.textColor = .white
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        label.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        label.textAlignment = .center
+        label.layer.cornerRadius = 12
+        label.clipsToBounds = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        
+        view.addSubview(label)
+        
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            label.widthAnchor.constraint(lessThanOrEqualToConstant: 250),
+            label.heightAnchor.constraint(equalToConstant: 32)
+        ])
+        
+        // Animazione di entrata e uscita automatica
+        label.alpha = 0.0
+        label.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        
+        UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [], animations: {
+            label.alpha = 1.0
+            label.transform = .identity
+        }) { _ in
+            UIView.animate(withDuration: 0.2, delay: 1.0, options: [], animations: {
+                label.alpha = 0.0
+                label.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+            }) { _ in
+                label.removeFromSuperview()
+            }
+        }
     }
     
     // MARK: - Edit Mode Management
@@ -1531,6 +1691,11 @@ extension PhotoEditViewController: UIScrollViewDelegate {
     }
     
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // Nascondi la label "Originale" se l'utente inizia a scrollare/zoomare
+        if isShowingOriginal {
+            hideOriginalImage()
+        }
+        
         let imageViewSize = imageView.frame.size
         let scrollViewSize = scrollView.bounds.size
         

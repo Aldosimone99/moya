@@ -1,6 +1,8 @@
 "Galleria" = "Gallery";
 "Rimuovi" = "Remove";
 "Intensità" = "Intensity";
+"Originale" = "Original";
+"Nessuna modifica applicata" = "No modifications applied";
 "Salvare le modifiche?" = "Save changes?";
 "Hai apportato delle modifiche alla foto.\nVuoi salvarle prima di uscire?" = "You have made changes to the photo.\nDo you want to save them before exiting?";
 "Salva modifiche" = "Save changes";
