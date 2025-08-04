@@ -43,6 +43,21 @@ class PhotoEditViewController: UIViewController {
     private var adjustmentTimer: Timer?
     private var intensityTimer: Timer?
     
+    // Sistema di cancellazione per operazioni asincrone
+    private var currentFilterOperation: DispatchWorkItem?
+    private var currentIntensityOperation: DispatchWorkItem?
+    private var currentAdjustmentOperation: DispatchWorkItem?
+    
+    // ID per tracciare le operazioni correnti
+    private var currentFilterOperationID = UUID()
+    private var currentIntensityOperationID = UUID()
+    private var currentAdjustmentOperationID = UUID()
+    
+    // Queue seriali per evitare race conditions
+    private let filterProcessingQueue = DispatchQueue(label: "com.simplecamera.filterProcessing", qos: .userInteractive)
+    private let intensityProcessingQueue = DispatchQueue(label: "com.simplecamera.intensityProcessing", qos: .userInteractive)
+    private let adjustmentProcessingQueue = DispatchQueue(label: "com.simplecamera.adjustmentProcessing", qos: .userInteractive)
+    
     // Immagine con filtro applicato
     private var filteredImage: UIImage?
     
@@ -164,6 +179,9 @@ class PhotoEditViewController: UIViewController {
     }
     
     deinit {
+        // Cancella tutte le operazioni in corso
+        cancelAllOperations()
+        
         adjustmentTimer?.invalidate()
         intensityTimer?.invalidate()
         checkpointTimer?.invalidate()
@@ -246,6 +264,9 @@ class PhotoEditViewController: UIViewController {
     
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        
+        // Cancella tutte le operazioni in corso quando il controller sta per scomparire
+        cancelAllOperations()
         
         if scrollView != nil && scrollView.zoomScale != minimumZoomScale {
             scrollView.setZoomScale(minimumZoomScale, animated: false)
@@ -915,6 +936,22 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - Helper Methods
     
+    // Cancella tutte le operazioni asincrone in corso
+    private func cancelAllOperations() {
+        currentFilterOperation?.cancel()
+        currentIntensityOperation?.cancel()
+        currentAdjustmentOperation?.cancel()
+        
+        currentFilterOperation = nil
+        currentIntensityOperation = nil
+        currentAdjustmentOperation = nil
+        
+        // Genera nuovi ID per invalidare tutte le operazioni precedenti
+        currentFilterOperationID = UUID()
+        currentIntensityOperationID = UUID()
+        currentAdjustmentOperationID = UUID()
+    }
+    
     private func calculateZoomRectForScale(_ scale: CGFloat, withCenter center: CGPoint) -> CGRect {
         var zoomRect = CGRect.zero
         zoomRect.size.width = scrollView.frame.size.width / scale
@@ -1113,6 +1150,9 @@ class PhotoEditViewController: UIViewController {
     
     private func updateUIForCurrentMode() {
         print("🔄 updateUIForCurrentMode chiamato - modalità: \(currentEditMode)")
+        
+        // Cancella tutte le operazioni in corso quando si cambia modalità
+        cancelAllOperations()
         
         filtersBarHostingController?.view.isHidden = true
         toolsBarHostingController?.view.isHidden = true
@@ -1345,6 +1385,9 @@ class PhotoEditViewController: UIViewController {
     }
 
     private func applyFilterWithIntensity() {
+        // Cancella l'operazione precedente per evitare sovrapposizioni
+        currentIntensityOperation?.cancel()
+        
         // Annulla il timer precedente se esiste
         intensityTimer?.invalidate()
         
@@ -1362,6 +1405,13 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func applyFilterWithIntensityImmediate(lowQuality: Bool) {
+        // Cancella l'operazione precedente per evitare sovrapposizioni
+        currentIntensityOperation?.cancel()
+        
+        // Genera un nuovo ID per questa operazione
+        let operationID = UUID()
+        currentIntensityOperationID = operationID
+        
         // Scegli l'immagine base in base alla qualità richiesta
         let baseImage: UIImage = lowQuality ? (lowResImage ?? originalImage) : originalImage
         
@@ -1369,9 +1419,15 @@ class PhotoEditViewController: UIViewController {
         let currentFrame = imageView.frame
         
         if self.selectedFilterIndex > 0, let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
-            // Applica il filtro in background per non bloccare l'UI
-            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+            // Dichiarazione della variabile workItem
+            var workItem: DispatchWorkItem!
+            
+            // Crea una nuova operazione cancellabile
+            workItem = DispatchWorkItem { [weak self] in
                 guard let self = self else { return }
+                
+                // Verifica se l'operazione è stata cancellata prima di procedere
+                if Task.isCancelled { return }
                 
                 if let blendedImage = self.filterManager.applyFilterWithIntensity(
                     named: filterName, 
@@ -1380,19 +1436,31 @@ class PhotoEditViewController: UIViewController {
                     grain: self.filterGrain,
                     fade: self.filterFade
                 ) {
-                    DispatchQueue.main.async {
-                        self.currentImage = blendedImage
-                        self.imageView.image = blendedImage
+                    // Verifica di nuovo se l'operazione è stata cancellata prima di aggiornare l'UI
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self = self else { return }
                         
-                        // Ripristina il frame per evitare che l'immagine venga tagliata
-                        self.imageView.frame = currentFrame
+                        // Verifica finale usando l'ID per evitare aggiornamenti da operazioni cancellate
+                        if self.currentIntensityOperationID == operationID && !workItem.isCancelled {
+                            self.currentImage = blendedImage
+                            self.imageView.image = blendedImage
+                            
+                            // Ripristina il frame per evitare che l'immagine venga tagliata
+                            self.imageView.frame = currentFrame
+                        }
                         
                         // NON salvare stato qui - viene gestito nel drag changed
                     }
                 }
             }
+            
+            // Salva il riferimento all'operazione corrente
+            currentIntensityOperation = workItem
+            
+            // Esegui l'operazione sulla queue dedicata
+            intensityProcessingQueue.async(execute: workItem)
         } else {
-            // Filtro normale (nessun filtro)
+            // Filtro normale (nessun filtro) - operazione sincrona e veloce
             self.currentImage = self.originalImage
             self.imageView.image = self.originalImage
             
@@ -1402,6 +1470,13 @@ class PhotoEditViewController: UIViewController {
     }
 
     private func applyFilter(at index: Int) {
+        // Cancella l'operazione di filtro precedente
+        currentFilterOperation?.cancel()
+        
+        // Genera un nuovo ID per questa operazione
+        let operationID = UUID()
+        currentFilterOperationID = operationID
+        
         guard !isCurrentlyProcessing else {
             print("⚠️ Filter application already in progress, skipping")
             return
@@ -1466,8 +1541,20 @@ class PhotoEditViewController: UIViewController {
                 }
             }
         } else {
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // Dichiarazione della variabile workItem
+            var workItem: DispatchWorkItem!
+            
+            // Crea una nuova operazione cancellabile per il filtro
+            workItem = DispatchWorkItem { [weak self] in
                 guard let self = self else { return }
+                
+                // Verifica se l'operazione è stata cancellata
+                if Task.isCancelled { 
+                    DispatchQueue.main.async {
+                        self.isCurrentlyProcessing = false
+                    }
+                    return 
+                }
                 
                 let finalImage = self.filterManager.applyFilterWithIntensity(
                     named: filterName, 
@@ -1480,57 +1567,69 @@ class PhotoEditViewController: UIViewController {
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self else { return }
                     
-                    autoreleasepool {
-                        if let result = finalImage {
-                            self.filteredImage = result
-                            self.currentImage = result
-                            self.imageView.image = result
+                    // Verifica finale usando l'ID per evitare aggiornamenti da operazioni cancellate
+                    if self.currentFilterOperationID == operationID && !workItem.isCancelled {
+                        autoreleasepool {
+                            if let result = finalImage {
+                                self.filteredImage = result
+                                self.currentImage = result
+                                self.imageView.image = result
 
-                            self.imageView.frame = currentFrame
-                            if self.scrollView.zoomScale != self.minimumZoomScale {
-                                self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
-                                self.scrollView.contentOffset = .zero
-                            }
-                            print("✅ Filtro \(filterName) applicato con intensità \(self.filterIntensity) - frame ripristinato: \(self.imageView.frame)")
-
-                            // Salva lo stato dopo aver applicato il filtro
-                            if !self.isApplyingHistoryState {
-                                self.checkpointTimer?.invalidate()
-                                self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: false) { [weak self] _ in
-                                    guard let self = self, !self.isApplyingHistoryState else { return }
-                                    self.saveCurrentState(description: "Filtro \(filterName)")
-                                    print("📸 Checkpoint salvato: Filtro \(filterName)")
+                                self.imageView.frame = currentFrame
+                                if self.scrollView.zoomScale != self.minimumZoomScale {
+                                    self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
+                                    self.scrollView.contentOffset = .zero
                                 }
-                            }
+                                print("✅ Filtro \(filterName) applicato con intensità \(self.filterIntensity) - frame ripristinato: \(self.imageView.frame)")
 
-                            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                    self.applyAdjustments()
+                                // Salva lo stato dopo aver applicato il filtro
+                                if !self.isApplyingHistoryState {
+                                    self.checkpointTimer?.invalidate()
+                                    self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: false) { [weak self] _ in
+                                        guard let self = self, !self.isApplyingHistoryState else { return }
+                                        self.saveCurrentState(description: "Filtro \(filterName)")
+                                        print("📸 Checkpoint salvato: Filtro \(filterName)")
+                                    }
                                 }
-                            }
-                            // self.notificationFeedback.notificationOccurred(.success) -- removed feedback here
-                        } else {
-                            self.currentImage = self.originalImage
-                            self.imageView.image = self.originalImage
-                            self.filteredImage = nil
 
-                            self.imageView.frame = currentFrame
-                            if self.scrollView.zoomScale != self.minimumZoomScale {
-                                self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
-                                self.scrollView.contentOffset = .zero
+                                if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                        self.applyAdjustments()
+                                    }
+                                }
+                                // self.notificationFeedback.notificationOccurred(.success) -- removed feedback here
+                            } else {
+                                self.currentImage = self.originalImage
+                                self.imageView.image = self.originalImage
+                                self.filteredImage = nil
+
+                                self.imageView.frame = currentFrame
+                                if self.scrollView.zoomScale != self.minimumZoomScale {
+                                    self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
+                                    self.scrollView.contentOffset = .zero
+                                }
+                                self.showToast(message: String(format: "Filtro %@ non disponibile".loc, filterName))
+                                // self.notificationFeedback.notificationOccurred(.error) -- removed feedback here
+                                print("⚠️ Filtro fallito - frame ripristinato e zoom resetato: \(self.imageView.frame)")
                             }
-                            self.showToast(message: String(format: "Filtro %@ non disponibile".loc, filterName))
-                            // self.notificationFeedback.notificationOccurred(.error) -- removed feedback here
-                            print("⚠️ Filtro fallito - frame ripristinato e zoom resetato: \(self.imageView.frame)")
                         }
-                        self.isCurrentlyProcessing = false
                     }
+                    self.isCurrentlyProcessing = false
                 }
             }
+            
+            // Salva il riferimento all'operazione corrente
+            currentFilterOperation = workItem
+            
+            // Esegui l'operazione sulla queue dedicata
+            filterProcessingQueue.async(execute: workItem)
         }
     }
 
     private func applyAdjustments() {
+        // Cancella l'operazione precedente per evitare sovrapposizioni
+        currentAdjustmentOperation?.cancel()
+        
         adjustmentTimer?.invalidate()
         let debounce: TimeInterval = isDraggingAdjustmentSlider ? 0.005 : 0.01
         adjustmentTimer = Timer.scheduledTimer(withTimeInterval: debounce, repeats: false) { [weak self] _ in
@@ -1540,6 +1639,13 @@ class PhotoEditViewController: UIViewController {
     }
 
     private func performAdjustments() {
+        // Cancella l'operazione di adjustment precedente
+        currentAdjustmentOperation?.cancel()
+        
+        // Genera un nuovo ID per questa operazione
+        let operationID = UUID()
+        currentAdjustmentOperationID = operationID
+        
         let baseImage: UIImage
         if isDraggingAdjustmentSlider, let lowRes = self.lowResImage {
             baseImage = lowRes
@@ -1552,55 +1658,82 @@ class PhotoEditViewController: UIViewController {
             return
         }
 
-        var adjustedImage = ciImage
+        // Crea una nuova operazione cancellabile per gli adjustments
+        var workItem: DispatchWorkItem!
+        workItem = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            
+            // Verifica se l'operazione è stata cancellata
+            if Task.isCancelled { return }
+            
+            var adjustedImage = ciImage
 
-        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
-            let colorControlsFilter = CIFilter(name: "CIColorControls")
-            colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-            colorControlsFilter?.setValue(brightness, forKey: kCIInputBrightnessKey)
-            colorControlsFilter?.setValue(contrast, forKey: kCIInputContrastKey)
-            colorControlsFilter?.setValue(saturation, forKey: kCIInputSaturationKey)
-            if let output = colorControlsFilter?.outputImage {
-                adjustedImage = output
-            }
-        }
-        
-        if exposure != 0.0 {
-            let exposureFilter = CIFilter(name: "CIExposureAdjust")
-            exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-            exposureFilter?.setValue(exposure, forKey: kCIInputEVKey)
-            if let output = exposureFilter?.outputImage {
-                adjustedImage = output
-            }
-        }
-        
-        if shadows != 0.0 || highlights != 0.0 {
-            if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
-                highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
-                highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
-                highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
-                if let output = highlightShadowFilter.outputImage {
+            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 {
+                let colorControlsFilter = CIFilter(name: "CIColorControls")
+                colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+                colorControlsFilter?.setValue(self.brightness, forKey: kCIInputBrightnessKey)
+                colorControlsFilter?.setValue(self.contrast, forKey: kCIInputContrastKey)
+                colorControlsFilter?.setValue(self.saturation, forKey: kCIInputSaturationKey)
+                if let output = colorControlsFilter?.outputImage {
                     adjustedImage = output
                 }
             }
-        }
+            
+            // Verifica di nuovo se l'operazione è stata cancellata
+            if Task.isCancelled { return }
+            
+            if self.exposure != 0.0 {
+                let exposureFilter = CIFilter(name: "CIExposureAdjust")
+                exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+                exposureFilter?.setValue(self.exposure, forKey: kCIInputEVKey)
+                if let output = exposureFilter?.outputImage {
+                    adjustedImage = output
+                }
+            }
+            
+            // Verifica di nuovo se l'operazione è stata cancellata
+            if Task.isCancelled { return }
+            
+            if self.shadows != 0.0 || self.highlights != 0.0 {
+                if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
+                    highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
+                    highlightShadowFilter.setValue(self.shadows, forKey: "inputShadowAmount")
+                    highlightShadowFilter.setValue(self.highlights, forKey: "inputHighlightAmount")
+                    if let output = highlightShadowFilter.outputImage {
+                        adjustedImage = output
+                    }
+                }
+            }
 
-        DispatchQueue.global(qos: .userInteractive).async {
+            // Verifica finale prima di creare l'immagine
+            if Task.isCancelled { return }
+            
             if let cgImage = self.ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
                 let finalImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
                 
-                DispatchQueue.main.async {
-                    self.currentImage = finalImage
-                    self.imageView.image = finalImage
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
                     
-                    // NON salvare stato qui - viene gestito nel drag changed dei tools
-                    
-                    if let _ = self.photoIdentifier, !self.isDraggingAdjustmentSlider {
-                        self.saveCurrentEdits()
+                    // Verifica finale usando l'ID per evitare aggiornamenti da operazioni cancellate
+                    if self.currentAdjustmentOperationID == operationID && !workItem.isCancelled {
+                        self.currentImage = finalImage
+                        self.imageView.image = finalImage
+                        
+                        // NON salvare stato qui - viene gestito nel drag changed dei tools
+                        
+                        if let _ = self.photoIdentifier, !self.isDraggingAdjustmentSlider {
+                            self.saveCurrentEdits()
+                        }
                     }
                 }
             }
         }
+        
+        // Salva il riferimento all'operazione corrente
+        currentAdjustmentOperation = workItem
+        
+        // Esegui l'operazione sulla queue dedicata
+        adjustmentProcessingQueue.async(execute: workItem)
     }
     
     private func saveCurrentEdits() {
