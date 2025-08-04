@@ -64,6 +64,19 @@ struct FiltersBarView: View {
         return UIScreen.main.bounds.width >= 428 ? 18 : 15  // Pro Max più padding (≥428pt per includere tutti i Max)
     }
     
+    // MARK: - Helper Functions
+    private func getVerticalOffset() -> CGFloat {
+        let screenWidth = UIScreen.main.bounds.width
+        
+        if screenWidth <= 375 {
+            return -60  // iPhone SE molto in alto
+        } else if screenWidth == 393 {
+            return 0 // iPhone 16 e dispositivi simili leggermente più in alto
+        } else {
+            return 20   // Altri dispositivi posizione standard
+        }
+    }
+    
     // MARK: - Computed Properties
     private var currentFilters: [(name: String, thumbnail: String)] {
         let allFilters = manager.filters
@@ -138,7 +151,7 @@ struct FiltersBarView: View {
         }
         .padding(.bottom, UIScreen.main.bounds.width <= 375 ? 8 : 15) // iPhone SE padding ridotto
         .background(Color.black.edgesIgnoringSafeArea(.all))
-        .offset(y: UIScreen.main.bounds.width <= 375 ? -60 : 20) // iPhone SE in alto, altri dispositivi più in basso
+        .offset(y: getVerticalOffset()) // Offset dinamico basato sul dispositivo
         .animation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0), value: internalSelectedIndex > 0)
     }
     
