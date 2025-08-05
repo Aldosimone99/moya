@@ -317,10 +317,22 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         "Fuji Velvia": "fujivelvia"
     ]
     
-    
+    // NUOVO: Override per forzare sempre la modalità scura
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        // Forza sempre la modalità scura
+        if #available(iOS 13.0, *) {
+            overrideUserInterfaceStyle = .dark
+        }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        
+        // NUOVO: Forza modalità scura per tutti i bottoni - ignora le impostazioni di sistema
+        if #available(iOS 13.0, *) {
+            overrideUserInterfaceStyle = .dark
+        }
         // --- AGGIUNGI: focusView per indicatore di focus ---
         let focusSize: CGFloat = 70
         let focus = UIView(frame: CGRect(x: 0, y: 0, width: focusSize, height: focusSize))
@@ -496,7 +508,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     let captureButton = UIButton(type: .custom)
     captureButton.frame = CGRect(x: buttonX, y: buttonY, width: buttonDiameter, height: buttonDiameter)
     // RIPRISTINATO: Colore MOYA
-    captureButton.backgroundColor = UIColor.black.withAlphaComponent(0.4) // Colore scuro fisso
+    captureButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
     captureButton.layer.cornerRadius = buttonDiameter / 2
     captureButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
     captureButton.layer.borderWidth = 1
@@ -559,7 +571,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // --- AGGIUNGI: Bottone switch camera con stile MOYA ---
         let switchButton = UIButton(type: .system)
         switchButton.translatesAutoresizingMaskIntoConstraints = false
-        switchButton.backgroundColor = UIColor.black.withAlphaComponent(0.4) // Colore scuro fisso
+        switchButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         switchButton.layer.cornerRadius = sideButtonSize / 2
         switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         switchButton.layer.borderWidth = 1
@@ -1808,7 +1820,7 @@ private func configureCircularButton(_ button: UIButton,
         
         if let button = showFiltersButton {
             // UNIFICATO: Stesso colore di background per tutti i bottoni
-            button.backgroundColor = UIColor.black.withAlphaComponent(0.4) // Colore scuro fisso
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // Stesso colore di switchCameraButton
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
             
             if isFilterBarHidden {
@@ -1922,7 +1934,7 @@ private func configureCircularButton(_ button: UIButton,
         )
 
         let container = UIView(frame: containerFrame)
-        container.backgroundColor = UIColor.black.withAlphaComponent(0.4) // Colore scuro fisso
+        container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
         container.layer.cornerRadius = containerHeight / 2
         container.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         container.layer.borderWidth = 1
@@ -1952,7 +1964,7 @@ private func configureCircularButton(_ button: UIButton,
             button.frame = CGRect(x: currentX + (selectedButtonSize - buttonSize) / 2, y: buttonY, width: buttonSize, height: buttonSize)
             
             // Stile circolare - UNIFICATO: Stesso colore di base per tutti i bottoni
-            button.backgroundColor = UIColor.black.withAlphaComponent(0.4) // Colore scuro fisso
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
             button.layer.cornerRadius = buttonSize / 2
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
             button.layer.borderWidth = 1
@@ -2106,7 +2118,7 @@ private func configureCircularButton(_ button: UIButton,
             })
             
             // Aggiorna stile - UNIFICATO: Stesso colore di base per tutti i bottoni
-            button.backgroundColor = UIColor.black.withAlphaComponent(0.4) // Colore scuro fisso
+            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
             button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
             
             // Aggiorna il titolo e aggiungi pallini solo per la camera posteriore
