@@ -15,6 +15,7 @@ class PhotoEditViewController: UIViewController {
     private var imageView: UIImageView!
     private var applyButton: UIButton!
     private var cancelButton: UIButton!
+    private var grainButton: UIButton!
     private var modeButtons: [UIButton] = []
     private var editModeSegmentedControl: UISegmentedControl!
     private var filtersBarHostingController: UIHostingController<AnyView>?
@@ -25,6 +26,7 @@ class PhotoEditViewController: UIViewController {
     enum EditMode: Int {
         case filters = 0
         case tools = 1
+        case grain = 2
     }
     
     private var currentEditMode: EditMode = .filters
@@ -76,6 +78,17 @@ class PhotoEditViewController: UIViewController {
     private var filterGrain: CGFloat = 0.0
     private var filterFade: CGFloat = 0.0
     private var isShowingIntensityMode = false
+    
+    // Proprietà per la grana cinematografica
+    private var selectedGrainType: FilmGrainType = .none
+    private var grainIntensity: CGFloat = 0.5
+    private var isShowingGrainMode = false
+    private var grainViewHostingController: UIHostingController<AnyView>?
+    
+    // Proprietà per gli indicatori di grana
+    private var grainIndicatorsContainer: UIView?
+    private var grainIndicators: [UIView] = []
+    private var grainIntensityLabel: UILabel?
     
     // Proprietà per gli strumenti di editing
     private var brightness: CGFloat = 0.0
@@ -154,6 +167,8 @@ class PhotoEditViewController: UIViewController {
         let exposure: CGFloat
         let shadows: CGFloat
         let highlights: CGFloat
+        let selectedGrainType: FilmGrainType
+        let grainIntensity: CGFloat
         let description: String
     }
 
@@ -387,6 +402,18 @@ class PhotoEditViewController: UIViewController {
                 self.filterFade = savedFade
                 print("🌫️ Fade caricato: \(savedFade)")
             }
+            
+            // Carica i dati della grana cinematografica
+            if let savedGrainTypeString = adjustments["grainType"] as? String,
+               let savedGrainType = FilmGrainType(rawValue: savedGrainTypeString) {
+                self.selectedGrainType = savedGrainType
+                print("🎞️ Tipo grana caricato: \(savedGrainType.displayName)")
+            }
+            
+            if let savedGrainIntensity = adjustments["grainIntensity"] as? CGFloat {
+                self.grainIntensity = savedGrainIntensity
+                print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
+            }
 
             hasAdjustments = true
         }
@@ -484,8 +511,8 @@ class PhotoEditViewController: UIViewController {
     private func setupUI() {
         view.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416
         setupScrollViewForZoom()
-        setupButtons()
-        setupUndoRedoButtons()
+        setupUndoRedoButtons()  // Prima creiamo i bottoni undo/redo
+        setupButtons()          // Poi i bottoni che dipendono da loro
         setupEditModeButtons()
         
         // Salva lo stato iniziale
@@ -545,6 +572,10 @@ class PhotoEditViewController: UIViewController {
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
         longPressGesture.minimumPressDuration = 0.3
         imageView.addGestureRecognizer(longPressGesture)
+        
+        // Pan gesture per cambiare tipo di grana con swipe orizzontale
+        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handlePanGesture(_:)))
+        imageView.addGestureRecognizer(panGesture)
     }
     
     private func setupInitialImageFrame() {
@@ -629,6 +660,31 @@ class PhotoEditViewController: UIViewController {
         applyButton.addTarget(self, action: #selector(saveButtonTapped), for: .touchUpInside)
         view.addSubview(applyButton)
         
+        // Bottone grana
+        grainButton = UIButton(type: .system)
+        grainButton.setImage(UIImage(systemName: "sparkles")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        grainButton.setTitle("Grana".loc, for: .normal)
+        grainButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        grainButton.tintColor = .white
+        grainButton.setTitleColor(.white, for: .normal)
+        grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        grainButton.layer.cornerRadius = 20
+        grainButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        grainButton.layer.borderWidth = 1
+        grainButton.layer.shadowColor = UIColor.black.cgColor
+        grainButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        grainButton.layer.shadowRadius = 4
+        grainButton.layer.shadowOpacity = 0.25
+        
+        // Imposta il layout del bottone (icona a sinistra, testo a destra)
+        grainButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        grainButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
+        grainButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        
+        grainButton.addTarget(self, action: #selector(grainButtonTapped), for: .touchUpInside)
+        grainButton.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(grainButton)
+        
         NSLayoutConstraint.activate([
             cancelButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
@@ -638,7 +694,12 @@ class PhotoEditViewController: UIViewController {
             applyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             applyButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
             applyButton.widthAnchor.constraint(equalToConstant: 50),
-            applyButton.heightAnchor.constraint(equalToConstant: 50)
+            applyButton.heightAnchor.constraint(equalToConstant: 50),
+            
+            // Grain button - posizionato sotto i bottoni undo/redo
+            grainButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            grainButton.topAnchor.constraint(equalTo: undoRedoButton.bottomAnchor, constant: 12),
+            grainButton.heightAnchor.constraint(equalToConstant: 40)
         ])
     }
     
@@ -741,16 +802,20 @@ class PhotoEditViewController: UIViewController {
         // Controlla se l'intensità del filtro è stata modificata dal valore predefinito
         let hasIntensityChanges = selectedFilterIndex > 0 && filterIntensity != 1.0
         
+        // Controlla se ci sono modifiche della grana
+        let hasGrainChanges = selectedGrainType != .none || grainIntensity != 0.5
+        
         // Controlla se ci sono modifiche nella cronologia (più di 1 stato = modifiche apportate)
         let hasHistoryChanges = editHistory.count > 1
         
-        let hasChanges = hasFilterChanges || hasToolAdjustments || hasIntensityChanges || hasHistoryChanges
+        let hasChanges = hasFilterChanges || hasToolAdjustments || hasIntensityChanges || hasGrainChanges || hasHistoryChanges
         
         print("🔍 Controllo modifiche non salvate:")
         print("   - Immagine già salvata: \(hasBeenSaved)")
         print("   - Filtri applicati: \(hasFilterChanges) (indice: \(selectedFilterIndex))")
         print("   - Regolazioni strumenti: \(hasToolAdjustments)")
         print("   - Intensità modificata: \(hasIntensityChanges) (intensità: \(filterIntensity))")
+        print("   - Grana modificata: \(hasGrainChanges) (tipo: \(selectedGrainType), intensità: \(grainIntensity))")
         print("   - Cronologia modifiche: \(hasHistoryChanges) (stati: \(editHistory.count))")
         print("   - Risultato finale: \(hasChanges)")
         
@@ -929,6 +994,91 @@ class PhotoEditViewController: UIViewController {
             showOriginalImage()
         case .ended, .cancelled:
             hideOriginalImage()
+        default:
+            break
+        }
+    }
+    
+    @objc private func handlePanGesture(_ gesture: UIPanGestureRecognizer) {
+        // Solo se la modalità grana è attiva
+        guard isShowingGrainMode else { return }
+        
+        let translation = gesture.translation(in: gesture.view)
+        let velocity = gesture.velocity(in: gesture.view)
+        
+        switch gesture.state {
+        case .began:
+            // Feedback leggero all'inizio del gesture
+            let generator = UISelectionFeedbackGenerator()
+            generator.selectionChanged()
+            
+        case .changed:
+            // Determina la direzione principale basandoti su velocità e distanza
+            let horizontalDistance = abs(translation.x)
+            let verticalDistance = abs(translation.y)
+            let horizontalVelocity = abs(velocity.x)
+            let verticalVelocity = abs(velocity.y)
+            
+            // Soglie più alte per evitare confusione
+            let minHorizontalDistance: CGFloat = 40
+            let minVerticalDistance: CGFloat = 30
+            let directionRatio: CGFloat = 2.0 // La direzione principale deve essere almeno 2x più forte
+            
+            // Movimenti orizzontali per cambiare tipo di grana
+            if horizontalDistance > minHorizontalDistance && 
+               horizontalDistance > verticalDistance * directionRatio &&
+               horizontalVelocity > verticalVelocity {
+                
+                let currentIndex = FilmGrainType.allCases.firstIndex(of: selectedGrainType) ?? 0
+                let sensitivity: CGFloat = 100 // Pixel necessari per cambiare tipo
+                let indexChange = Int(translation.x / sensitivity)
+                
+                let newIndex = max(0, min(FilmGrainType.allCases.count - 1, currentIndex - indexChange))
+                let newType = FilmGrainType.allCases[newIndex]
+                
+                if newType != selectedGrainType {
+                    selectedGrainType = newType
+                    applyGrainEffect()
+                    updateGrainIndicators()
+                    updateGrainIntensityLabel()
+                    
+                    // Feedback per cambio tipo
+                    let generator = UIImpactFeedbackGenerator(style: .medium)
+                    generator.impactOccurred()
+                    
+                    gesture.setTranslation(.zero, in: gesture.view)
+                }
+            }
+            // Movimenti verticali per controllare l'intensità
+            else if verticalDistance > minVerticalDistance && 
+                    verticalDistance > horizontalDistance * directionRatio &&
+                    verticalVelocity > horizontalVelocity &&
+                    selectedGrainType != .none {
+                
+                let sensitivity: CGFloat = 250 // Pixel per variazione completa
+                let intensityChange = -translation.y / sensitivity // Negativo perché su = aumento intensità
+                let newIntensity = max(0.0, min(1.0, grainIntensity + intensityChange))
+                
+                if abs(newIntensity - grainIntensity) > 0.03 { // Soglia minima per evitare micro-cambiamenti
+                    grainIntensity = newIntensity
+                    applyGrainEffect()
+                    updateGrainIntensityLabel()
+                    
+                    // Feedback più leggero per intensità
+                    let generator = UIImpactFeedbackGenerator(style: .light)
+                    generator.impactOccurred()
+                    
+                    gesture.setTranslation(.zero, in: gesture.view)
+                }
+            }
+            
+        case .ended, .cancelled:
+            // Feedback finale
+            let generator = UIImpactFeedbackGenerator(style: .medium)
+            generator.impactOccurred()
+            
+            gesture.setTranslation(.zero, in: gesture.view)
+            
         default:
             break
         }
@@ -1157,6 +1307,7 @@ class PhotoEditViewController: UIViewController {
         filtersBarHostingController?.view.isHidden = true
         toolsBarHostingController?.view.isHidden = true
         intensityViewHostingController?.view.isHidden = true
+        grainViewHostingController?.view.isHidden = true
         hideFiltersLoadingIndicator()
         
         for (index, button) in modeButtons.enumerated() {
@@ -1189,6 +1340,10 @@ class PhotoEditViewController: UIViewController {
             }
             toolsBarHostingController?.view.isHidden = false
             print("✅ Modalità strumenti attiva")
+        case .grain:
+            // La modalità grana ora usa pallini e gesture direttamente
+            // Non c'è più bisogno di hosting controller
+            print("✅ Modalità grana attiva")
         }
     }
     
@@ -1383,6 +1538,47 @@ class PhotoEditViewController: UIViewController {
             self.lowResImage = resized
         }
     }
+    
+    private func setupGrainView() {
+        // La modalità grana ora usa i pallini e gesture direttamente
+        // Non c'è più bisogno di una vista separata
+        print("✅ Modalità grana configurata con pallini e gesture")
+    }
+    
+    private func applyGrainEffect() {
+        print("🎬 Applying grain effect: \(selectedGrainType.displayName) with intensity \(grainIntensity)")
+        
+        // Applica la grana all'immagine corrente
+        let baseImage = self.filteredImage ?? self.originalImage
+        
+        if selectedGrainType == .none {
+            print("🎬 Removing grain - returning to base image")
+            // Rimuovi la grana - torna all'immagine filtrata o originale
+            self.currentImage = baseImage
+            self.imageView.image = baseImage
+        } else {
+            print("🎬 Applying grain type: \(selectedGrainType)")
+            // Applica la grana selezionata
+            if let grainedImage = FilmGrainManager.shared.applyGrain(
+                to: baseImage,
+                type: selectedGrainType,
+                globalIntensity: grainIntensity
+            ) {
+                print("🎬 ✅ Grain applied successfully")
+                self.currentImage = grainedImage
+                self.imageView.image = grainedImage
+            } else {
+                print("🎬 ❌ Failed to apply grain")
+            }
+        }
+        
+        // Applica eventuali regolazioni dopo la grana
+        if hasAnyAdjustments() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                self.applyAdjustments()
+            }
+        }
+    }
 
     private func applyFilterWithIntensity() {
         // Cancella l'operazione precedente per evitare sovrapposizioni
@@ -1442,8 +1638,20 @@ class PhotoEditViewController: UIViewController {
                         
                         // Verifica finale usando l'ID per evitare aggiornamenti da operazioni cancellate
                         if self.currentIntensityOperationID == operationID && !workItem.isCancelled {
-                            self.currentImage = blendedImage
-                            self.imageView.image = blendedImage
+                            // Applica la grana all'immagine filtrata se necessario
+                            var finalImage = blendedImage
+                            if self.selectedGrainType != .none {
+                                if let grainedImage = FilmGrainManager.shared.applyGrain(
+                                    to: blendedImage,
+                                    type: self.selectedGrainType,
+                                    globalIntensity: self.grainIntensity
+                                ) {
+                                    finalImage = grainedImage
+                                }
+                            }
+                            
+                            self.currentImage = finalImage
+                            self.imageView.image = finalImage
                             
                             // Ripristina il frame per evitare che l'immagine venga tagliata
                             self.imageView.frame = currentFrame
@@ -1461,8 +1669,21 @@ class PhotoEditViewController: UIViewController {
             intensityProcessingQueue.async(execute: workItem)
         } else {
             // Filtro normale (nessun filtro) - operazione sincrona e veloce
-            self.currentImage = self.originalImage
-            self.imageView.image = self.originalImage
+            var finalImage = self.originalImage
+            
+            // Applica la grana anche al filtro normale se necessario
+            if self.selectedGrainType != .none {
+                if let grainedImage = FilmGrainManager.shared.applyGrain(
+                    to: self.originalImage,
+                    type: self.selectedGrainType,
+                    globalIntensity: self.grainIntensity
+                ) {
+                    finalImage = grainedImage
+                }
+            }
+            
+            self.currentImage = finalImage
+            self.imageView.image = finalImage
             
             // Ripristina il frame anche per il filtro normale
             self.imageView.frame = currentFrame
@@ -1572,8 +1793,21 @@ class PhotoEditViewController: UIViewController {
                         autoreleasepool {
                             if let result = finalImage {
                                 self.filteredImage = result
-                                self.currentImage = result
-                                self.imageView.image = result
+                                
+                                // Applica la grana se necessario
+                                var finalImageWithGrain = result
+                                if self.selectedGrainType != .none {
+                                    if let grainedImage = FilmGrainManager.shared.applyGrain(
+                                        to: result,
+                                        type: self.selectedGrainType,
+                                        globalIntensity: self.grainIntensity
+                                    ) {
+                                        finalImageWithGrain = grainedImage
+                                    }
+                                }
+                                
+                                self.currentImage = finalImageWithGrain
+                                self.imageView.image = finalImageWithGrain
 
                                 self.imageView.frame = currentFrame
                                 if self.scrollView.zoomScale != self.minimumZoomScale {
@@ -1709,7 +1943,18 @@ class PhotoEditViewController: UIViewController {
             if Task.isCancelled { return }
             
             if let cgImage = self.ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
-                let finalImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
+                var finalImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
+                
+                // Applica la grana alle regolazioni se necessario
+                if self.selectedGrainType != .none {
+                    if let grainedImage = FilmGrainManager.shared.applyGrain(
+                        to: finalImage,
+                        type: self.selectedGrainType,
+                        globalIntensity: self.grainIntensity
+                    ) {
+                        finalImage = grainedImage
+                    }
+                }
                 
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self else { return }
@@ -1766,6 +2011,12 @@ class PhotoEditViewController: UIViewController {
         }
         if filterFade != 0.0 {
             adjustments["filterFade"] = filterFade
+        }
+        if selectedGrainType != .none {
+            adjustments["grainType"] = selectedGrainType.rawValue
+        }
+        if grainIntensity != 0.5 {
+            adjustments["grainIntensity"] = grainIntensity
         }
         
         let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil
@@ -2129,6 +2380,8 @@ extension PhotoEditViewController {
             exposure: exposure,
             shadows: shadows,
             highlights: highlights,
+            selectedGrainType: selectedGrainType,
+            grainIntensity: grainIntensity,
             description: description
         )
         
@@ -2188,6 +2441,169 @@ extension PhotoEditViewController {
         print("➡️ Redo applicato: \(nextState.description)")
     }
     
+    @objc private func grainButtonTapped() {
+        print("Grain button tapped - enabling grain mode")
+        isShowingGrainMode = !isShowingGrainMode
+        
+        if isShowingGrainMode {
+            // Attiva modalità grana
+            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.8) // Più visibile quando attivo
+            showGrainIndicators()
+            showGrainIntensityLabel()
+            showGrainModeHint()
+        } else {
+            // Disattiva modalità grana
+            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+            hideGrainIndicators()
+            hideGrainIntensityLabel()
+            hideGrainModeHint()
+        }
+    }
+    
+    private func showGrainModeHint() {
+        // Mostra un hint che spiega come usare la modalità grana
+        let hintLabel = UILabel()
+        hintLabel.text = "Scorri orizzontalmente per cambiare tipo • Verticalmente per intensità"
+        hintLabel.textColor = MOYAColors.mainText
+        hintLabel.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.95)
+        hintLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        hintLabel.textAlignment = .center
+        hintLabel.layer.cornerRadius = 14
+        hintLabel.clipsToBounds = true
+        hintLabel.numberOfLines = 2
+        hintLabel.tag = 999 // Tag per identificare il label
+        
+        // Bordo più scuro stile MOYA
+        hintLabel.layer.borderWidth = 2
+        hintLabel.layer.borderColor = MOYAColors.uiElements.cgColor
+        
+        // Ombra più marcata stile MOYA
+        hintLabel.layer.shadowColor = MOYAColors.mainText.cgColor
+        hintLabel.layer.shadowOffset = CGSize(width: 0, height: 4)
+        hintLabel.layer.shadowRadius = 8
+        hintLabel.layer.shadowOpacity = 0.3
+        
+        view.addSubview(hintLabel)
+        hintLabel.translatesAutoresizingMaskIntoConstraints = false
+        
+        NSLayoutConstraint.activate([
+            hintLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            hintLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -25),
+            hintLabel.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
+            hintLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20),
+            hintLabel.heightAnchor.constraint(equalToConstant: 60)
+        ])
+        
+        // Animazione di fade in elegante
+        hintLabel.alpha = 0
+        hintLabel.transform = CGAffineTransform(translationX: 0, y: 20)
+        UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+            hintLabel.alpha = 1
+            hintLabel.transform = .identity
+        })
+        
+        // Auto-hide dopo 4 secondi (più tempo per leggere)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
+            self.hideGrainModeHint()
+        }
+    }
+    
+    private func hideGrainModeHint() {
+        if let hintLabel = view.viewWithTag(999) {
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseIn], animations: {
+                hintLabel.alpha = 0
+                hintLabel.transform = CGAffineTransform(translationX: 0, y: 20)
+            }) { _ in
+                hintLabel.removeFromSuperview()
+            }
+        }
+    }
+    
+    private func showGrainTypeIndicator() {
+        // Rimuove il precedente indicatore se presente
+        if let existingIndicator = view.viewWithTag(888) {
+            existingIndicator.removeFromSuperview()
+        }
+        
+        let indicator = UIView()
+        indicator.backgroundColor = UIColor.black.withAlphaComponent(0.8)
+        indicator.layer.cornerRadius = 12
+        indicator.tag = 888
+        
+        let iconImageView = UIImageView()
+        iconImageView.image = UIImage(systemName: selectedGrainType.iconName)
+        iconImageView.tintColor = .white
+        iconImageView.contentMode = .scaleAspectFit
+        
+        let titleLabel = UILabel()
+        titleLabel.text = selectedGrainType.displayName
+        titleLabel.textColor = .white
+        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        titleLabel.textAlignment = .center
+        
+        let descriptionLabel = UILabel()
+        descriptionLabel.text = selectedGrainType.description
+        descriptionLabel.textColor = .white.withAlphaComponent(0.8)
+        descriptionLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
+        descriptionLabel.textAlignment = .center
+        descriptionLabel.numberOfLines = 2
+        
+        indicator.addSubview(iconImageView)
+        indicator.addSubview(titleLabel)
+        indicator.addSubview(descriptionLabel)
+        view.addSubview(indicator)
+        
+        // Layout
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+        iconImageView.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        descriptionLabel.translatesAutoresizingMaskIntoConstraints = false
+        
+        NSLayoutConstraint.activate([
+            // Indicator
+            indicator.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            indicator.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            indicator.widthAnchor.constraint(equalToConstant: 280),
+            indicator.heightAnchor.constraint(equalToConstant: 120),
+            
+            // Icon
+            iconImageView.topAnchor.constraint(equalTo: indicator.topAnchor, constant: 16),
+            iconImageView.centerXAnchor.constraint(equalTo: indicator.centerXAnchor),
+            iconImageView.widthAnchor.constraint(equalToConstant: 24),
+            iconImageView.heightAnchor.constraint(equalToConstant: 24),
+            
+            // Title
+            titleLabel.topAnchor.constraint(equalTo: iconImageView.bottomAnchor, constant: 8),
+            titleLabel.leadingAnchor.constraint(equalTo: indicator.leadingAnchor, constant: 16),
+            titleLabel.trailingAnchor.constraint(equalTo: indicator.trailingAnchor, constant: -16),
+            
+            // Description
+            descriptionLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
+            descriptionLabel.leadingAnchor.constraint(equalTo: indicator.leadingAnchor, constant: 16),
+            descriptionLabel.trailingAnchor.constraint(equalTo: indicator.trailingAnchor, constant: -16),
+            descriptionLabel.bottomAnchor.constraint(lessThanOrEqualTo: indicator.bottomAnchor, constant: -16)
+        ])
+        
+        // Animazione di fade in
+        indicator.alpha = 0
+        indicator.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            indicator.alpha = 1
+            indicator.transform = .identity
+        })
+        
+        // Auto-hide dopo 2 secondi
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            UIView.animate(withDuration: 0.3, animations: {
+                indicator.alpha = 0
+                indicator.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            }) { _ in
+                indicator.removeFromSuperview()
+            }
+        }
+    }
+    
     private func applyEditState(_ state: EditState) {
         isApplyingHistoryState = true
         
@@ -2214,6 +2630,10 @@ extension PhotoEditViewController {
         exposure = state.exposure
         shadows = state.shadows
         highlights = state.highlights
+        
+        // Aggiorna i valori della grana
+        selectedGrainType = state.selectedGrainType
+        grainIntensity = state.grainIntensity
         
         // Aggiorna anche l'immagine filtrata se necessario
         if selectedFilterIndex > 0 {
@@ -2253,6 +2673,13 @@ extension PhotoEditViewController {
             setupToolsBar()
         }
         
+        // Aggiorna l'UI della grana se necessario
+        if currentEditMode == .grain {
+            // La modalità grana ora usa pallini e gesture direttamente
+            // Non c'è più bisogno di ricreare componenti
+            print("🔄 Modalità grana: nessun aggiornamento necessario")
+        }
+        
         print("🔄 Stato applicato: i valori dei tools sono ora aggiornati")
         print("   - Luminosità: \(brightness)")
         print("   - Contrasto: \(contrast)")
@@ -2262,5 +2689,194 @@ extension PhotoEditViewController {
         print("   - Luci: \(highlights)")
         
         isApplyingHistoryState = false
+    }
+    
+    // MARK: - Grain Indicators
+    
+    private func showGrainIndicators() {
+        hideGrainIndicators() // Rimuovi eventuali indicatori esistenti
+        
+        let container = UIView()
+        container.backgroundColor = UIColor.clear
+        view.addSubview(container)
+        grainIndicatorsContainer = container
+        
+        container.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            container.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -50), // Sopra la barra orizzontale
+            container.heightAnchor.constraint(equalToConstant: 16),
+            container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 24))
+        ])
+        
+        // Crea i pallini per ogni tipo di grana
+        grainIndicators.removeAll()
+        for (index, grainType) in FilmGrainType.allCases.enumerated() {
+            let indicator = UIView()
+            
+            // Colori MOYA più scuri per i pallini
+            if grainType == selectedGrainType {
+                indicator.backgroundColor = MOYAColors.uiElements // Marrone scuro per la selezione
+            } else {
+                indicator.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.4) // Nero/grigio scuro per gli altri
+            }
+            
+            indicator.layer.cornerRadius = 6
+            
+            // Bordo più scuro e visibile
+            indicator.layer.borderWidth = 2
+            indicator.layer.borderColor = MOYAColors.mainText.withAlphaComponent(0.6).cgColor
+            
+            // Ombra stile MOYA
+            indicator.layer.shadowColor = MOYAColors.mainText.cgColor
+            indicator.layer.shadowOffset = CGSize(width: 0, height: 1)
+            indicator.layer.shadowRadius = 3
+            indicator.layer.shadowOpacity = 0.15
+            
+            container.addSubview(indicator)
+            grainIndicators.append(indicator)
+            
+            indicator.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                indicator.widthAnchor.constraint(equalToConstant: 12),
+                indicator.heightAnchor.constraint(equalToConstant: 12),
+                indicator.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                indicator.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: CGFloat(index * 24))
+            ])
+        }
+        
+        // Animazione di fade in elegante
+        container.alpha = 0
+        container.transform = CGAffineTransform(translationX: 0, y: 10)
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+            container.alpha = 1
+            container.transform = .identity
+        })
+    }
+    
+    private func hideGrainIndicators() {
+        guard let container = grainIndicatorsContainer else { return }
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            container.alpha = 0
+        }) { _ in
+            container.removeFromSuperview()
+            self.grainIndicatorsContainer = nil
+            self.grainIndicators.removeAll()
+        }
+    }
+    
+    private func updateGrainIndicators() {
+        for (index, indicator) in grainIndicators.enumerated() {
+            let grainType = FilmGrainType.allCases[index]
+            let isSelected = grainType == selectedGrainType
+            
+            UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+                if isSelected {
+                    indicator.backgroundColor = MOYAColors.uiElements // Marrone scuro per la selezione
+                    indicator.transform = CGAffineTransform(scaleX: 1.2, y: 1.2)
+                    indicator.layer.borderColor = MOYAColors.mainText.cgColor
+                } else {
+                    indicator.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.4) // Nero/grigio scuro
+                    indicator.transform = .identity
+                    indicator.layer.borderColor = MOYAColors.mainText.withAlphaComponent(0.6).cgColor
+                }
+            })
+        }
+    }
+    
+    private func showGrainIntensityLabel() {
+        hideGrainIntensityLabel() // Rimuovi eventuali label esistenti
+        
+        let label = UILabel()
+        
+        // Mostra "No Grain" se il tipo è .none, altrimenti mostra l'intensità
+        if selectedGrainType == .none {
+            label.text = "No Grain"
+            label.textColor = MOYAColors.mainText
+        } else {
+            label.text = "Intensità: \(Int(grainIntensity * 100))%"
+            label.textColor = MOYAColors.mainText
+        }
+        
+        label.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.95)
+        label.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        label.textAlignment = .center
+        label.layer.cornerRadius = 14
+        label.clipsToBounds = true
+        label.numberOfLines = 1
+        
+        // Bordo più scuro nello stile MOYA
+        label.layer.borderWidth = 1.5
+        label.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.8).cgColor
+        
+        // Ombra leggera
+        label.layer.shadowColor = MOYAColors.mainText.cgColor
+        label.layer.shadowOffset = CGSize(width: 0, height: 2)
+        label.layer.shadowRadius = 4
+        label.layer.shadowOpacity = 0.1
+        
+        view.addSubview(label)
+        grainIntensityLabel = label
+        
+        label.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Posizionamento intelligente: sopra ai pallini se presenti, altrimenti sopra al carosello
+        if let indicatorsContainer = grainIndicatorsContainer {
+            NSLayoutConstraint.activate([
+                label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                label.bottomAnchor.constraint(equalTo: indicatorsContainer.topAnchor, constant: -15),
+                label.heightAnchor.constraint(equalToConstant: 36),
+                label.widthAnchor.constraint(equalToConstant: 140)
+            ])
+        } else {
+            NSLayoutConstraint.activate([
+                label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                label.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -85), // Sopra i pallini quando non presenti
+                label.heightAnchor.constraint(equalToConstant: 36),
+                label.widthAnchor.constraint(equalToConstant: 140)
+            ])
+        }
+        
+        // Animazione di fade in elegante
+        label.alpha = 0
+        label.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+            label.alpha = 1
+            label.transform = .identity
+        })
+    }
+    
+    private func hideGrainIntensityLabel() {
+        guard let label = grainIntensityLabel else { return }
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            label.alpha = 0
+        }) { _ in
+            label.removeFromSuperview()
+            self.grainIntensityLabel = nil
+        }
+    }
+    
+    private func updateGrainIntensityLabel() {
+        guard let label = grainIntensityLabel else { return }
+        
+        // Aggiorna il testo e il colore in base al tipo di grana
+        if selectedGrainType == .none {
+            label.text = "No Grain"
+            label.textColor = MOYAColors.mainText
+        } else {
+            label.text = "Intensità: \(Int(grainIntensity * 100))%"
+            label.textColor = MOYAColors.mainText
+        }
+        
+        // Animazione di pulsazione elegante per indicare il cambiamento
+        UIView.animate(withDuration: 0.15, animations: {
+            label.transform = CGAffineTransform(scaleX: 1.05, y: 1.05)
+        }) { _ in
+            UIView.animate(withDuration: 0.15) {
+                label.transform = .identity
+            }
+        }
     }
 }
