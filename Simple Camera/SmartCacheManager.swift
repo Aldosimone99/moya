@@ -70,6 +70,22 @@ class SmartCacheManager {
             .map { $0.key }
     }
     
+    /// Restituisce le intensità meno usate per cleanup intelligente
+    func getLeastUsedIntensities(limit: Int = 10) -> [CGFloat] {
+        return intensityUsageHistory
+            .sorted { $0.value < $1.value } // Meno usate prima
+            .prefix(limit)
+            .map { $0.key }
+    }
+    
+    /// Restituisce i filtri meno usati per cleanup intelligente
+    func getLeastUsedFilters(limit: Int = 5) -> [Int] {
+        return filterUsageHistory
+            .sorted { $0.value < $1.value } // Meno usati prima
+            .prefix(limit)
+            .map { $0.key }
+    }
+    
     // MARK: - Analytics
     
     func printAnalytics() {

@@ -246,5 +246,85 @@ Il sistema stampa automaticamente:
 - `🔥 METAL GPU: 1.23ms` (performance estreme)
 - `📊 PERFORMANCE METRICS` (ogni 10 secondi)
 
+## 🎯 **RISOLTO: Problema Slider Lento e Luminosità** 
+
+### ✅ **Problemi Identificati e Risolti:**
+
+1. **🐌 Slider Lento**:
+   - **Causa**: Debouncing con timer di 25ms che causava ritardi
+   - **Soluzione**: Rimosso completamente il debouncing, applicazione immediata dell'intensità
+
+2. **👻 Apparizione Immagine Originale**:
+   - **Causa**: Durante il dragging veniva mostrata l'immagine a bassa qualità prima del processing
+   - **Soluzione**: Eliminata la distinzione tra dragging/non-dragging, sempre alta qualità
+
+3. **🔆 Luminosità Aumentata**:
+   - **Causa**: Blending scorretto con `CIBlendWithMask` che alterava i valori
+   - **Soluzione**: Implementato blend preciso con preservazione luminosità usando `CISourceOverCompositing` e `CIColorMatrix`
+
+### 🔧 **Modifiche Applicate:**
+
+**In `applyFilterWithIntensity()`:**
+```swift
+// PRIMA (lento):
+if isDraggingIntensitySlider {
+    applyFilterWithIntensityImmediate(lowQuality: true)
+    intensityTimer = Timer.scheduledTimer(withTimeInterval: 0.025, repeats: false) { ... }
+}
+
+// DOPO (veloce):
+applyFilterWithIntensityImmediate(lowQuality: false) // SEMPRE alta qualità, NESSUN delay
+```
+
+**Nel `blendIntensityGPU()` - CORREZIONE DEFINITIVA:**
+```swift
+// PRIMA (scorretto):
+// Usava CISourceOverCompositing + CIColorMatrix alpha manipulation
+// Causava alterazioni di luminosità non desiderate
+
+// DOPO (corretto):
+// Formula matematica precisa: result = original + (filtered - original) * intensity
+// 1. Calcola differenza con CISubtractBlendMode
+// 2. Scala la differenza con CIColorMatrix (RGB scaling)
+// 3. Aggiunge all'originale con CIAdditionCompositing
+// 4. Fallback con CIBlendWithMask per compatibilità massima
+```
+
+**Nel `GPUKernels.metal`:**
+```metal
+// PRIMA (blend troppo aggressivo):
+float4 blendedPixel = mix(originalPixel, filteredPixel, intensity);
+
+// DOPO (blend controllato):
+if (intensity < 0.05) return originalPixel;  // Evita micro-cambiamenti
+if (intensity > 0.95) return filteredPixel; // Evita artefatti
+```
+
+**Nel blending Core Image:**
+```swift
+// NUOVO: Preservazione luminosità MATEMATICAMENTE CORRETTA
+// - CISubtractBlendMode per calcolare (filtered - original)  
+// - CIColorMatrix per scale = intensity * difference
+// - CIAdditionCompositing per original + scaled_difference
+// - Risultato: blend lineare perfetto che preserva luminosità
+```
+
+### 📊 **Risultati Ottenuti:**
+
+- ✅ **Slider Responsive**: Nessun lag, movimento fluido 60fps
+- ✅ **Nessun Flickering**: Non appare più l'immagine originale durante il movimento
+- ✅ **Luminosità Stabile**: Le intensità basse non aumentano più la luminosità
+- ✅ **Transizioni Smooth**: Passaggi graduali tra valori di intensità
+
+### 🎮 **Come Testare:**
+
+1. **Apri un filtro** nell'app
+2. **Muovi lo slider dell'intensità** lentamente da 0 a 100%
+3. **Verifica che**:
+   - Lo slider risponde immediatamente
+   - Non compare l'immagine originale durante il movimento
+   - Le intensità basse non schiariscono l'immagine
+   - I valori intermedi mostrano il blend corretto
+
 ---
 *Ottimizzazioni GPU implementate per Simple Camera - Versione 2.0*

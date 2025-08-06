@@ -236,6 +236,9 @@ class PhotoEditViewController: UIViewController {
         adjustmentTimer?.invalidate()
         intensityTimer?.invalidate()
         checkpointTimer?.invalidate()
+        
+        performFinalCleanup()
+        print("🗑️ PhotoEditViewController: Cleanup completo")
     }
     
     convenience init(image: UIImage, identifier: String?) {
@@ -331,7 +334,7 @@ class PhotoEditViewController: UIViewController {
     
     private func logPerformanceMetrics() {
         let memoryInfo = memoryManager.getMemoryInfo()
-        let cacheInfo = preloader?.getGPUCacheInfo() ?? (0, 0, 0, 0.0)
+        let cacheInfo = preloader?.getGPUCacheInfo() ?? PhotoEditPreloader.GPUCacheInfo(filtersCIImage: 0, intensitiesCIImage: 0, grainsCIImage: 0, totalMemoryMB: 0.0)
         
         print("📊 PERFORMANCE METRICS:")
         print("   💾 Memory: \(memoryInfo.used/1024/1024)MB (\(memoryInfo.caches) caches)")
@@ -401,6 +404,23 @@ class PhotoEditViewController: UIViewController {
         if scrollView != nil && scrollView.zoomScale != minimumZoomScale {
             scrollView.setZoomScale(minimumZoomScale, animated: false)
             scrollView.contentOffset = .zero
+        }
+    }
+    
+    /// Cleanup completo quando il controller viene deallocato
+    private func performFinalCleanup() {
+        // Stop background processing
+        backgroundProcessor.stopProcessing()
+        
+        // Cleanup memory
+        let imageSize = originalImage.size
+        let estimatedMemory = Int(imageSize.width * imageSize.height * 4)
+        memoryManager.unregisterCacheUsage(estimatedMemory, identifier: "original_image")
+        
+        // Final performance report
+        if let sessionStart = performanceMetrics["session_start"] {
+            let sessionDuration = CFAbsoluteTimeGetCurrent() - sessionStart
+            print("📊 SESSION SUMMARY: \(Int(sessionDuration))s total")
         }
     }
     
@@ -1696,23 +1716,13 @@ class PhotoEditViewController: UIViewController {
     }
 
     private func applyFilterWithIntensity() {
-        // Cancella l'operazione precedente per evitare sovrapposizioni
+        // CORREZIONE SLIDER RESPONSIVE: Rimuovi debouncing che causa lentezza
         currentIntensityOperation?.cancel()
-        
-        // Annulla il timer precedente se esiste
         intensityTimer?.invalidate()
         
-        // Usa immagine a bassa risoluzione per anteprima immediata se stiamo trascinando
-        if isDraggingIntensitySlider {
-            applyFilterWithIntensityImmediate(lowQuality: true)
-            // Applica la versione ad alta qualità dopo un delay molto breve
-            intensityTimer = Timer.scheduledTimer(withTimeInterval: 0.025, repeats: false) { [weak self] _ in
-                self?.applyFilterWithIntensityImmediate(lowQuality: false)
-            }
-        } else {
-            // Applica immediatamente ad alta qualità se non stiamo trascinando
-            applyFilterWithIntensityImmediate(lowQuality: false)
-        }
+        // Applica SEMPRE immediatamente per slider fluido
+        // Rimuovi la distinzione tra dragging/non-dragging che causava l'apparizione dell'originale
+        applyFilterWithIntensityImmediate(lowQuality: false)
     }
     
     /// Metodo avanzato per applicazione intensità con sistemi GPU ottimizzati
@@ -1964,20 +1974,60 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - GPU Helper Methods
     
-    /// Blend intensità usando GPU pura
+    /// Blend intensità usando GPU pura - CORREZIONE LUMINOSITÀ
     private func blendIntensityGPU(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
-        guard let blendFilter = CIFilter(name: "CIBlendWithMask"),
-              let maskFilter = CIFilter(name: "CIConstantColorGenerator") else {
+        // Per intensità molto basse, ritorna originale
+        if intensity <= 0.01 {
+            return original
+        }
+        
+        // Per intensità molto alte, ritorna filtrato  
+        if intensity >= 0.99 {
             return filtered
         }
         
-        maskFilter.setValue(CIColor(red: intensity, green: intensity, blue: intensity, alpha: 1.0), forKey: kCIInputColorKey)
+        // USA DIRETTAMENTE CIBlendWithMask che sappiamo funzionare correttamente
+        // Questo è più semplice e affidabile della formula matematica complessa
+        return simpleLinearBlend(original: original, filtered: filtered, intensity: intensity)
+    }
+    
+    /// Fallback blend lineare matematico semplice ma corretto
+    private func simpleLinearBlend(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
+        print("🔍 simpleLinearBlend chiamato con intensità: \(intensity)")
         
-        guard let maskImage = maskFilter.outputImage else { return filtered }
+        // Usa CIBlendWithMask con una maschera uniforme per blend preciso
+        guard let maskFilter = CIFilter(name: "CIConstantColorGenerator") else {
+            print("❌ Impossibile creare CIConstantColorGenerator")
+            return filtered
+        }
         
-        blendFilter.setValue(filtered, forKey: kCIInputImageKey)
-        blendFilter.setValue(original, forKey: kCIInputBackgroundImageKey)
-        blendFilter.setValue(maskImage, forKey: kCIInputMaskImageKey)
+        // Crea una maschera grigia uniforme con il valore dell'intensità
+        let maskColor = CIColor(red: intensity, green: intensity, blue: intensity, alpha: 1.0)
+        maskFilter.setValue(maskColor, forKey: kCIInputColorKey)
+        
+        guard let mask = maskFilter.outputImage else { 
+            print("❌ Impossibile generare maschera")
+            return filtered 
+        }
+        
+        // CORREZIONE CRITICA: Croppa la maschera alle dimensioni dell'immagine
+        let croppedMask = mask.cropped(to: original.extent)
+        print("🎭 Maschera croppata da infinita a: \(original.extent)")
+        
+        // Usa CIBlendWithMask per blend preciso
+        // CORREZIONE: CIBlendWithMask = background * (1 - mask) + foreground * mask
+        // Per intensità 0 -> mostra originale, per intensità 1 -> mostra filtrato
+        guard let blendFilter = CIFilter(name: "CIBlendWithMask") else {
+            print("❌ Impossibile creare CIBlendWithMask")
+            return filtered
+        }
+        
+        blendFilter.setValue(filtered, forKey: kCIInputImageKey)            // Immagine filtrata come foreground
+        blendFilter.setValue(original, forKey: kCIInputBackgroundImageKey)  // Immagine originale come background
+        blendFilter.setValue(croppedMask, forKey: kCIInputMaskImageKey)     // Maschera con intensità CROPPATA
+        
+        print("✅ Blending configurato: original(background) + filtered(foreground) con mask(\(intensity))")
+        print("📐 Dimensioni: original=\(original.extent), filtered=\(filtered.extent), mask=\(croppedMask.extent)")
         
         return blendFilter.outputImage ?? filtered
     }
@@ -2055,7 +2105,7 @@ class PhotoEditViewController: UIViewController {
         applyFilterWithMetalGPU(at: index, operationID: operationID, startTime: startTime)
     }
     
-    private func applyFilterWithMetalGPU(at index: Int, operationID: UUID, startTime: CFAbsoluteTimeGetCurrent) {
+    private func applyFilterWithMetalGPU(at index: Int, operationID: UUID, startTime: CFAbsoluteTime) {
         filterProcessingQueue.async { [weak self] in
             guard let self = self else { return }
             
@@ -3371,28 +3421,5 @@ extension PhotoEditViewController {
         } else {
             print("⚠️ METAL GPU: ❌ Non disponibile")
         }
-    }
-    
-    /// Cleanup completo quando il controller viene deallocato
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        
-        // Stop background processing
-        backgroundProcessor.stopProcessing()
-        
-        // Cleanup memory
-        let imageSize = originalImage.size
-        let estimatedMemory = Int(imageSize.width * imageSize.height * 4)
-        memoryManager.unregisterCacheUsage(estimatedMemory, identifier: "original_image")
-        
-        // Final performance report
-        if let sessionStart = performanceMetrics["session_start"] {
-            let sessionDuration = CFAbsoluteTimeGetCurrent() - sessionStart
-            print("📊 SESSION SUMMARY: \(Int(sessionDuration))s total")
-        }
-    }
-    
-    deinit {
-        print("🗑️ PhotoEditViewController: Cleanup completo")
     }
 }

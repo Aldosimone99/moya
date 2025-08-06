@@ -28,10 +28,10 @@ class PhotoEditPreloader {
     // Cache per i risultati precaricati - tutto in formato CIImage per evitare conversioni
     internal var preloadedFiltersCIImage: [Int: CIImage] = [:]
     internal var preloadedFilters: [Int: UIImage] = [:] // Mantenuto per compatibilità
-    private var preloadedIntensitiesCIImage: [String: CIImage] = [:] // CIImage cache per GPU
-    private var preloadedIntensities: [String: UIImage] = [:] // Mantenuto per compatibilità
-    private var preloadedGrainsCIImage: [String: CIImage] = [:] // CIImage cache per GPU
-    private var preloadedGrains: [String: UIImage] = [:] // Mantenuto per compatibilità
+    internal var preloadedIntensitiesCIImage: [String: CIImage] = [:] // CIImage cache per GPU
+    internal var preloadedIntensities: [String: UIImage] = [:] // Mantenuto per compatibilità
+    internal var preloadedGrainsCIImage: [String: CIImage] = [:] // CIImage cache per GPU
+    internal var preloadedGrains: [String: UIImage] = [:] // Mantenuto per compatibilità
     
     // Queue GPU-ottimizzata per il processing
     private let preloadingQueue = DispatchQueue(label: "com.simplecamera.preloading", qos: .userInitiated)
@@ -185,8 +185,16 @@ class PhotoEditPreloader {
     
     // MARK: - Cache Inspection
     
+    /// Struttura per informazioni cache GPU
+    struct GPUCacheInfo {
+        let filtersCIImage: Int
+        let intensitiesCIImage: Int
+        let grainsCIImage: Int
+        let totalMemoryMB: Double
+    }
+    
     /// Restituisce informazioni dettagliate sullo stato della cache GPU
-    func getGPUCacheInfo() -> (filtersCIImage: Int, intensitiesCIImage: Int, grainsCIImage: Int, totalMemoryMB: Double) {
+    func getGPUCacheInfo() -> GPUCacheInfo {
         let filtersCount = preloadedFiltersCIImage.count
         let intensitiesCount = preloadedIntensitiesCIImage.count
         let grainsCount = preloadedGrainsCIImage.count
@@ -194,7 +202,12 @@ class PhotoEditPreloader {
         // Stima approssimativa della memoria (ogni CIImage ~ 1-5MB)
         let estimatedMemoryMB = Double(filtersCount + intensitiesCount + grainsCount) * 2.5
         
-        return (filtersCount, intensitiesCount, grainsCount, estimatedMemoryMB)
+        return GPUCacheInfo(
+            filtersCIImage: filtersCount,
+            intensitiesCIImage: intensitiesCount,
+            grainsCIImage: grainsCount,
+            totalMemoryMB: estimatedMemoryMB
+        )
     }
     
     /// Stampa un report dettagliato della cache

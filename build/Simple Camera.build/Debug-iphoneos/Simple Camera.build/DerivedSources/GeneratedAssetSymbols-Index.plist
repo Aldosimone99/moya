@@ -1,0 +1,743 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>colors</key>
+	<array/>
+	<key>images</key>
+	<array>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameAnalogblue</string>
+			<key>relativePath</key>
+			<string>./analogblue.imageset</string>
+			<key>swiftSymbol</key>
+			<string>analogblue</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameAnalogsunlight</string>
+			<key>relativePath</key>
+			<string>./analogsunlight.imageset</string>
+			<key>swiftSymbol</key>
+			<string>analogsunlight</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCalihaze</string>
+			<key>relativePath</key>
+			<string>./calihaze.imageset</string>
+			<key>swiftSymbol</key>
+			<string>calihaze</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic</string>
+			<key>relativePath</key>
+			<string>./cinematic.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic1</string>
+			<key>relativePath</key>
+			<string>./cinematic1.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic1</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic10</string>
+			<key>relativePath</key>
+			<string>./cinematic10.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic10</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic11</string>
+			<key>relativePath</key>
+			<string>./cinematic11.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic11</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic12</string>
+			<key>relativePath</key>
+			<string>./cinematic12.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic12</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic13</string>
+			<key>relativePath</key>
+			<string>./cinematic13.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic13</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic14</string>
+			<key>relativePath</key>
+			<string>./cinematic14.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic14</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic15</string>
+			<key>relativePath</key>
+			<string>./cinematic15.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic15</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic16</string>
+			<key>relativePath</key>
+			<string>./cinematic16.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic16</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic17</string>
+			<key>relativePath</key>
+			<string>./cinematic17.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic17</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic2</string>
+			<key>relativePath</key>
+			<string>./cinematic2.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic2</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic3</string>
+			<key>relativePath</key>
+			<string>./cinematic3.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic3</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic4</string>
+			<key>relativePath</key>
+			<string>./cinematic4.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic4</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic5</string>
+			<key>relativePath</key>
+			<string>./cinematic5.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic5</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic6</string>
+			<key>relativePath</key>
+			<string>./cinematic6.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic6</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic7</string>
+			<key>relativePath</key>
+			<string>./cinematic7.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic7</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic8</string>
+			<key>relativePath</key>
+			<string>./cinematic8.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic8</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinematic9</string>
+			<key>relativePath</key>
+			<string>./cinematic9.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinematic9</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinestill800T</string>
+			<key>relativePath</key>
+			<string>./cinestill800t.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinestill800T</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameCinetal</string>
+			<key>relativePath</key>
+			<string>./cinetal.imageset</string>
+			<key>swiftSymbol</key>
+			<string>cinetal</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired</string>
+			<key>relativePath</key>
+			<string>./expired.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired10</string>
+			<key>relativePath</key>
+			<string>./expired10.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired10</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired11</string>
+			<key>relativePath</key>
+			<string>./expired11.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired11</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired12</string>
+			<key>relativePath</key>
+			<string>./expired12.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired12</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired13</string>
+			<key>relativePath</key>
+			<string>./expired13.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired13</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired14</string>
+			<key>relativePath</key>
+			<string>./expired14.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired14</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired15</string>
+			<key>relativePath</key>
+			<string>./expired15.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired15</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired16</string>
+			<key>relativePath</key>
+			<string>./expired16.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired16</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired17</string>
+			<key>relativePath</key>
+			<string>./expired17.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired17</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired2</string>
+			<key>relativePath</key>
+			<string>./expired2.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired2</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired3</string>
+			<key>relativePath</key>
+			<string>./expired3.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired3</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired4</string>
+			<key>relativePath</key>
+			<string>./expired4.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired4</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired5</string>
+			<key>relativePath</key>
+			<string>./expired5.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired5</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired6</string>
+			<key>relativePath</key>
+			<string>./expired6.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired6</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired7</string>
+			<key>relativePath</key>
+			<string>./expired7.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired7</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired8</string>
+			<key>relativePath</key>
+			<string>./expired8.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired8</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpired9</string>
+			<key>relativePath</key>
+			<string>./expired9.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expired9</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpiredbw</string>
+			<key>relativePath</key>
+			<string>./expiredbw.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expiredbw</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpiredfilm1</string>
+			<key>relativePath</key>
+			<string>./expiredfilm1.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expiredfilm1</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameExpiredsepia</string>
+			<key>relativePath</key>
+			<string>./expiredsepia.imageset</string>
+			<key>swiftSymbol</key>
+			<string>expiredsepia</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameFujivelvia</string>
+			<key>relativePath</key>
+			<string>./fujivelvia.imageset</string>
+			<key>swiftSymbol</key>
+			<string>fujivelvia</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameGoldendrift</string>
+			<key>relativePath</key>
+			<string>./goldendrift.imageset</string>
+			<key>swiftSymbol</key>
+			<string>goldendrift</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameGrainEx1</string>
+			<key>relativePath</key>
+			<string>./grain_ex1.imageset</string>
+			<key>swiftSymbol</key>
+			<string>grainEx1</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameGrainEx2</string>
+			<key>relativePath</key>
+			<string>./grain_ex2.imageset</string>
+			<key>swiftSymbol</key>
+			<string>grainEx2</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameGrainOg1</string>
+			<key>relativePath</key>
+			<string>./grain_og1.imageset</string>
+			<key>swiftSymbol</key>
+			<string>grainOg1</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameGrainOg2</string>
+			<key>relativePath</key>
+			<string>./grain_og2.imageset</string>
+			<key>swiftSymbol</key>
+			<string>grainOg2</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameIlfordhp5</string>
+			<key>relativePath</key>
+			<string>./ilfordhp5.imageset</string>
+			<key>swiftSymbol</key>
+			<string>ilfordhp5</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameInstagram</string>
+			<key>relativePath</key>
+			<string>./instagram.imageset</string>
+			<key>swiftSymbol</key>
+			<string>instagram</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameKodakektar</string>
+			<key>relativePath</key>
+			<string>./kodakektar.imageset</string>
+			<key>swiftSymbol</key>
+			<string>kodakektar</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameKodakgold200</string>
+			<key>relativePath</key>
+			<string>./kodakgold200.imageset</string>
+			<key>swiftSymbol</key>
+			<string>kodakgold200</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameKodakportra400</string>
+			<key>relativePath</key>
+			<string>./kodakportra400.imageset</string>
+			<key>swiftSymbol</key>
+			<string>kodakportra400</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameKodakportra800</string>
+			<key>relativePath</key>
+			<string>./kodakportra800.imageset</string>
+			<key>swiftSymbol</key>
+			<string>kodakportra800</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameLogo</string>
+			<key>relativePath</key>
+			<string>./logo.imageset</string>
+			<key>swiftSymbol</key>
+			<string>logo</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameLogoBackground</string>
+			<key>relativePath</key>
+			<string>./logoBackground.imageset</string>
+			<key>swiftSymbol</key>
+			<string>logoBackground</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameLomochrome92</string>
+			<key>relativePath</key>
+			<string>./lomochrome92.imageset</string>
+			<key>swiftSymbol</key>
+			<string>lomochrome92</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameMutedteal</string>
+			<key>relativePath</key>
+			<string>./mutedteal.imageset</string>
+			<key>swiftSymbol</key>
+			<string>mutedteal</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameNeonpalm</string>
+			<key>relativePath</key>
+			<string>./neonpalm.imageset</string>
+			<key>swiftSymbol</key>
+			<string>neonpalm</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNamePlaceholder</string>
+			<key>relativePath</key>
+			<string>./placeholder.imageset</string>
+			<key>swiftSymbol</key>
+			<string>placeholder</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood</string>
+			<key>relativePath</key>
+			<string>./sicilianmood.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood1</string>
+			<key>relativePath</key>
+			<string>./sicilianmood1.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood1</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood10</string>
+			<key>relativePath</key>
+			<string>./sicilianmood10.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood10</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood2</string>
+			<key>relativePath</key>
+			<string>./sicilianmood2.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood2</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood3</string>
+			<key>relativePath</key>
+			<string>./sicilianmood3.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood3</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood4</string>
+			<key>relativePath</key>
+			<string>./sicilianmood4.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood4</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood5</string>
+			<key>relativePath</key>
+			<string>./sicilianmood5.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood5</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood6</string>
+			<key>relativePath</key>
+			<string>./sicilianmood6.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood6</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood7</string>
+			<key>relativePath</key>
+			<string>./sicilianmood7.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood7</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood8</string>
+			<key>relativePath</key>
+			<string>./sicilianmood8.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood8</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameSicilianmood9</string>
+			<key>relativePath</key>
+			<string>./sicilianmood9.imageset</string>
+			<key>swiftSymbol</key>
+			<string>sicilianmood9</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
+			<string>ACImageNameWarmbreeze</string>
+			<key>relativePath</key>
+			<string>./warmbreeze.imageset</string>
+			<key>swiftSymbol</key>
+			<string>warmbreeze</string>
+		</dict>
+	</array>
+	<key>symbols</key>
+	<array/>
+</dict>
+</plist>

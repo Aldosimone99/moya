@@ -3,7 +3,7 @@ using namespace metal;
 
 // MARK: - Blend Intensity Kernel Ultra-Veloce
 
-/// Kernel Metal per blend intensity ottimizzato
+/// Kernel Metal per blend intensity CORRETTO (no luminosità alterata)
 kernel void blendIntensityKernel(texture2d<float, access::read> originalTexture [[ texture(0) ]],
                                 texture2d<float, access::read> filteredTexture [[ texture(1) ]],
                                 texture2d<float, access::write> outputTexture [[ texture(2) ]],
@@ -19,8 +19,28 @@ kernel void blendIntensityKernel(texture2d<float, access::read> originalTexture 
     float4 originalPixel = originalTexture.read(gid);
     float4 filteredPixel = filteredTexture.read(gid);
     
-    // Blend lineare ultra-veloce
-    float4 blendedPixel = mix(originalPixel, filteredPixel, intensity);
+    // CORREZIONE: Per intensità molto basse, ritorna quasi originale
+    if (intensity < 0.05) {
+        outputTexture.write(originalPixel, gid);
+        return;
+    }
+    
+    // Per intensità molto alte, ritorna quasi filtrato
+    if (intensity > 0.95) {
+        outputTexture.write(filteredPixel, gid);
+        return;
+    }
+    
+    // NUOVO: Blend matematicamente corretto che preserva luminosità
+    // Formula: result = original + (filtered - original) * intensity
+    float4 difference = filteredPixel - originalPixel;
+    float4 blendedPixel = originalPixel + (difference * intensity);
+    
+    // Mantieni alpha originale
+    blendedPixel.a = originalPixel.a;
+    
+    // Clamp per evitare valori fuori range [0, 1]
+    blendedPixel = clamp(blendedPixel, 0.0, 1.0);
     
     // Scrivi risultato
     outputTexture.write(blendedPixel, gid);

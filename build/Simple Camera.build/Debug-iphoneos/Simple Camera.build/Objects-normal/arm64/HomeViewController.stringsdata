@@ -1,0 +1,48 @@
+{
+  "source": "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/HomeViewController.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "Annulla",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 1450
+        }
+      },
+      {
+        "comment": "",
+        "key": "Modifica",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 1469
+        }
+      },
+      {
+        "comment": "",
+        "key": "Condividi",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 1481
+        }
+      },
+      {
+        "comment": "",
+        "key": "Salva",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 1493
+        }
+      },
+      {
+        "comment": "",
+        "key": "Elimina",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 1505
+        }
+      }
+    ]
+  },
+  "version": 1
+}

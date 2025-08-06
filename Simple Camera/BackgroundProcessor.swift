@@ -46,9 +46,9 @@ class BackgroundProcessor {
                         )
                     }
                     
-                    // Controllo se l'app è ancora attiva
-                    if UIApplication.shared.applicationState != .active {
-                        print("🔄 BACKGROUND: App in background, sospendo processing")
+                    // Controllo thread-safe se il processing deve continuare
+                    if !self.isProcessing {
+                        print("🔄 BACKGROUND: Processing fermato, interrompo")
                         break
                     }
                 }
@@ -95,8 +95,10 @@ class BackgroundProcessor {
         let maskImage = CIImage(color: CIColor(red: intensity, green: intensity, blue: intensity, alpha: 1.0))
             .cropped(to: original.extent)
         
-        blendFilter.setValue(original, forKey: kCIInputBackgroundImageKey)
-        blendFilter.setValue(filtered, forKey: kCIInputImageKey)
+        // CORREZIONE: CIBlendWithMask = background * (1 - mask) + foreground * mask
+        // Per intensità 0 -> mostra originale, per intensità 1 -> mostra filtrato
+        blendFilter.setValue(filtered, forKey: kCIInputImageKey)            // Filtrato come foreground
+        blendFilter.setValue(original, forKey: kCIInputBackgroundImageKey)  // Originale come background
         blendFilter.setValue(maskImage, forKey: kCIInputMaskImageKey)
         
         return blendFilter.outputImage ?? filtered

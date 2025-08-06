@@ -63,13 +63,12 @@ class AdvancedMemoryManager {
         print("🧹 MEMORY: Avvio pulizia intelligente...")
         
         // Priority 1: Rimuovi cache meno usate
-        let sortedCaches = SmartCacheManager.shared.intensityUsageHistory
-            .sorted { $0.value < $1.value } // Meno usate prima
+        let leastUsedIntensities = SmartCacheManager.shared.getLeastUsedIntensities(limit: 10)
         
         var freedMemory = 0
         let targetFree = currentMemoryUsage - memoryWarningThreshold
         
-        for (intensity, _) in sortedCaches {
+        for intensity in leastUsedIntensities {
             if freedMemory >= targetFree { break }
             
             // Rimuovi cache per questa intensità
