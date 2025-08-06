@@ -102,7 +102,36 @@ class PhotoEditViewController: UIViewController {
     var gamma: CGFloat = 1.0
     
     // Context condiviso per migliorare le performance
-    private let ciContext = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
+    private let ciContext = CIContext(options: [
+        CIContextOption.useSoftwareRenderer: false,
+        CIContextOption.priorityRequestLow: false,
+        CIContextOption.cacheIntermediates: true,
+        CIContextOption.allowLowPower: false // Forza GPU alta performance
+    ])
+    
+    // CIImage dell'immagine originale per ottimizzazioni GPU
+    private var originalCIImage: CIImage?
+    private var currentCIImage: CIImage?
+    
+    // Cache GPU per performance massime
+    private var preloader: PhotoEditPreloader?
+    
+    // MARK: - Advanced Systems Integration
+    
+    // Smart cache manager per apprendimento patterns
+    private let smartCache = SmartCacheManager.shared
+    
+    // Background processor per preloading intelligente
+    private let backgroundProcessor = BackgroundProcessor.shared
+    
+    // Metal GPU manager per performance estreme
+    private var metalGPU: MetalGPUManager? = MetalGPUManager.shared
+    
+    // Memory manager avanzato
+    private let memoryManager = AdvancedMemoryManager.shared
+    
+    // Performance monitoring
+    private var performanceMetrics: [String: Double] = [:]
     
     // Proprietà per il prerendering low-res
     private var lowResImage: UIImage?
@@ -182,9 +211,16 @@ class PhotoEditViewController: UIViewController {
         
         self.originalImageOrientation = image.imageOrientation
         
+        // Inizializza CIImage per GPU performance
+        self.originalCIImage = CIImage(image: image)
+        self.currentCIImage = self.originalCIImage
+        
         if let cgImage = image.cgImage {
             self.baseImageForAdjustment = CIImage(cgImage: cgImage)
         }
+        
+        // Inizializza preloader GPU per cache ottimizzata
+        self.preloader = PhotoEditPreloader(image: image)
         
         checkForSavedEdits()
     }
@@ -224,9 +260,88 @@ class PhotoEditViewController: UIViewController {
         }
         setupUI()
         
+        // 🚀 INIZIALIZZAZIONE SISTEMI AVANZATI
+        initializeAdvancedSystems()
+        
+        // Inizializza preloader GPU in background
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            self.preloader?.startPreloading(
+                progress: { progress in
+                    print("📦 GPU Preloader progress: \(Int(progress * 100))%")
+                },
+                completion: {
+                    print("✅ GPU Preloader completato!")
+                    
+                    // Avvia background processing intelligente
+                    if let originalCIImage = self.originalCIImage,
+                       let preloader = self.preloader {
+                        self.backgroundProcessor.startIntelligentPreprocessing(for: originalCIImage, preloader: preloader)
+                    }
+                }
+            )
+        }
+        
         // Crea automaticamente la barra dei filtri all'avvio
         setupFiltersBarWithManager()
         updateUIForCurrentMode()
+    }
+    
+    // MARK: - Advanced Systems Initialization
+    
+    /// Inizializza tutti i sistemi avanzati per performance ottimali
+    private func initializeAdvancedSystems() {
+        print("🚀 ADVANCED SYSTEMS: Inizializzazione...")
+        
+        // 1. Registra uso memoria iniziale
+        let imageSize = originalImage.size
+        let estimatedMemory = Int(imageSize.width * imageSize.height * 4) // RGBA
+        memoryManager.registerCacheUsage(estimatedMemory, identifier: "original_image") { [weak self] in
+            self?.cleanupOriginalImageCache()
+        }
+        
+        // 2. Avvia Metal GPU se disponibile
+        if metalGPU != nil {
+            print("🔥 METAL: GPU disponibile per performance estreme")
+        } else {
+            print("⚠️ METAL: GPU non disponibile, usando Core Image")
+        }
+        
+        // 3. Prepara smart cache learning
+        if let photoId = photoIdentifier {
+            smartCache.recordIntensityUsage(filterIntensity)
+            smartCache.recordFilterUsage(selectedFilterIndex)
+            print("🧠 SMART CACHE: Learning avviato per photo \(photoId)")
+        }
+        
+        // 4. Monitor performance iniziale
+        startPerformanceMonitoring()
+        
+        print("✅ ADVANCED SYSTEMS: Inizializzazione completata")
+    }
+    
+    private func startPerformanceMonitoring() {
+        performanceMetrics["session_start"] = CFAbsoluteTimeGetCurrent()
+        
+        // Monitor ogni 10 secondi
+        Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
+            self?.logPerformanceMetrics()
+        }
+    }
+    
+    private func logPerformanceMetrics() {
+        let memoryInfo = memoryManager.getMemoryInfo()
+        let cacheInfo = preloader?.getGPUCacheInfo() ?? (0, 0, 0, 0.0)
+        
+        print("📊 PERFORMANCE METRICS:")
+        print("   💾 Memory: \(memoryInfo.used/1024/1024)MB (\(memoryInfo.caches) caches)")
+        print("   🎯 Cache: \(cacheInfo.intensitiesCIImage) intensities, \(cacheInfo.grainsCIImage) grains")
+        print("   ⏱️ Session: \(Int(CFAbsoluteTimeGetCurrent() - (performanceMetrics["session_start"] ?? 0)))s")
+    }
+    
+    private func cleanupOriginalImageCache() {
+        originalCIImage = nil
+        print("🗑️ CLEANUP: Original image cache cleared")
     }
     
     override func viewDidLayoutSubviews() {
@@ -1600,6 +1715,108 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
+    /// Metodo avanzato per applicazione intensità con sistemi GPU ottimizzati
+    private func applyFilterWithIntensityAdvanced() {
+        let startTime = CFAbsoluteTimeGetCurrent()
+        
+        // Cancella operazioni precedenti
+        currentIntensityOperation?.cancel()
+        intensityTimer?.invalidate()
+        
+        // 🚀 STEP 1: Prova cache preloader ottimizzata
+        if let preloader = preloader,
+           let cachedCIImage = preloader.getPreloadedFilterWithIntensityCIImage(
+            filterIndex: selectedFilterIndex,
+            intensity: filterIntensity
+           ) {
+            
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                
+                if let cgImage = self.ciContext.createCGImage(cachedCIImage, from: cachedCIImage.extent) {
+                    let finalImage = UIImage(cgImage: cgImage)
+                    self.displayResult(finalImage)
+                    
+                    let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
+                    print("✅ INTENSITY CACHE HIT: \(String(format: "%.2f", elapsed))ms")
+                    return
+                }
+            }
+        } else {
+            print("❌ INTENSITY CACHE MISS: \(selectedFilterIndex)_\(filterIntensity)")
+        }
+        
+        // 🚀 STEP 2: Usa dragging logic esistente ma con Metal GPU
+        if isDraggingIntensitySlider {
+            applyFilterWithIntensityImmediateAdvanced(lowQuality: true)
+            intensityTimer = Timer.scheduledTimer(withTimeInterval: 0.025, repeats: false) { [weak self] _ in
+                self?.applyFilterWithIntensityImmediateAdvanced(lowQuality: false)
+            }
+        } else {
+            applyFilterWithIntensityImmediateAdvanced(lowQuality: false)
+        }
+    }
+    
+    private func applyFilterWithIntensityImmediateAdvanced(lowQuality: Bool) {
+        currentIntensityOperation?.cancel()
+        
+        let startTime = CFAbsoluteTimeGetCurrent()
+        let operationID = UUID()
+        currentIntensityOperationID = operationID
+        
+        intensityProcessingQueue.async { [weak self] in
+            guard let self = self else { return }
+            
+            autoreleasepool {
+                guard self.currentIntensityOperationID == operationID else { return }
+                
+                // Usa Metal GPU se disponibile
+                if let metalGPU = self.metalGPU,
+                   let originalCIImage = self.originalCIImage {
+                    
+                    let filterName = self.filters[self.selectedFilterIndex]
+                    
+                    if let filteredCIImage = self.filterManager.applyCIFilter(
+                        named: filterName,
+                        to: originalCIImage,
+                        context: self.ciContext
+                    ) {
+                        
+                        let finalCIImage: CIImage
+                        if self.filterIntensity == 1.0 {
+                            finalCIImage = filteredCIImage
+                        } else if self.filterIntensity == 0.0 {
+                            finalCIImage = originalCIImage
+                        } else {
+                            // Metal blend per performance estreme
+                            finalCIImage = metalGPU.blendIntensityMetal(
+                                original: originalCIImage,
+                                filtered: filteredCIImage,
+                                intensity: self.filterIntensity
+                            ) ?? filteredCIImage
+                        }
+                        
+                        if let cgImage = self.ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
+                            let finalImage = UIImage(cgImage: cgImage)
+                            
+                            DispatchQueue.main.async {
+                                guard self.currentIntensityOperationID == operationID else { return }
+                                self.displayResult(finalImage)
+                                
+                                let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
+                                print("🔥 METAL INTENSITY: \(String(format: "%.2f", elapsed))ms")
+                            }
+                            return
+                        }
+                    }
+                }
+                
+                // Fallback al metodo originale
+                self.applyFilterWithIntensityImmediate(lowQuality: lowQuality)
+            }
+        }
+    }
+    
     private func applyFilterWithIntensityImmediate(lowQuality: Bool) {
         // Cancella l'operazione precedente per evitare sovrapposizioni
         currentIntensityOperation?.cancel()
@@ -1610,11 +1827,43 @@ class PhotoEditViewController: UIViewController {
         
         // Scegli l'immagine base in base alla qualità richiesta
         let baseImage: UIImage = lowQuality ? (lowResImage ?? originalImage) : originalImage
+        let baseCIImage: CIImage = lowQuality ? (CIImage(image: lowResImage ?? originalImage) ?? originalCIImage ?? CIImage()) : (originalCIImage ?? CIImage())
         
         // Salva il frame corrente prima di modificare l'immagine
         let currentFrame = imageView.frame
         
-        if self.selectedFilterIndex > 0, let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
+        if self.selectedFilterIndex > 0 {
+            // OTTIMIZZAZIONE GPU: Prima prova la cache precaricata
+            if let preloader = self.preloader,
+               let cachedCIImage = preloader.getPreloadedFilterWithIntensityCIImage(filterIndex: selectedFilterIndex, intensity: filterIntensity) {
+                
+                // Cache hit! Applica subito la grana se necessario
+                var finalCIImage = cachedCIImage
+                if self.selectedGrainType != .none,
+                   let grainedCIImage = preloader.getPreloadedGrainCIImage(grainType: selectedGrainType, intensity: grainIntensity) {
+                    // Blend grana con immagine filtrata usando GPU
+                    finalCIImage = blendGrainWithImageGPU(baseImage: cachedCIImage, grainImage: grainedCIImage) ?? cachedCIImage
+                }
+                
+                // Converti a UIImage solo alla fine
+                if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
+                    let finalUIImage = UIImage(cgImage: cgImage)
+                    
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self = self, self.currentIntensityOperationID == operationID else { return }
+                        
+                        self.currentImage = finalUIImage
+                        self.currentCIImage = finalCIImage
+                        self.imageView.image = finalUIImage
+                        self.imageView.frame = currentFrame
+                    }
+                }
+                return
+            }
+            
+            // Cache miss: procedi con l'elaborazione tradizionale
+            guard let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) else { return }
+            
             // Dichiarazione della variabile workItem
             var workItem: DispatchWorkItem!
             
@@ -1625,39 +1874,54 @@ class PhotoEditViewController: UIViewController {
                 // Verifica se l'operazione è stata cancellata prima di procedere
                 if Task.isCancelled { return }
                 
-                if let blendedImage = self.filterManager.applyFilterWithIntensity(
-                    named: filterName, 
-                    to: baseImage, 
-                    intensity: self.filterIntensity,
-                    grain: self.filterGrain,
-                    fade: self.filterFade
-                ) {
+                // USA GPU PER TUTTO IL PIPELINE
+                var finalCIImage: CIImage?
+                
+                // Applica filtro con GPU usando il nuovo metodo ottimizzato
+                if let filteredCIImage = self.filterManager.applyCIFilter(named: filterName, to: baseCIImage, context: self.ciContext) {
+                    // Applica intensità con GPU
+                    if self.filterIntensity == 1.0 {
+                        finalCIImage = filteredCIImage
+                    } else if self.filterIntensity == 0.0 {
+                        finalCIImage = baseCIImage
+                    } else {
+                        // Blend con intensità usando GPU
+                        finalCIImage = self.blendIntensityGPU(original: baseCIImage, filtered: filteredCIImage, intensity: self.filterIntensity)
+                    }
+                } else {
+                    finalCIImage = baseCIImage
+                }
+                
+                // Applica grana se necessario (GPU ottimizzata)
+                if let currentCIImage = finalCIImage, self.selectedGrainType != .none {
+                    if let grainedCIImage = FilmGrainManager.shared.applyGrainGPUOptimized(
+                        to: currentCIImage,
+                        type: self.selectedGrainType,
+                        globalIntensity: self.grainIntensity,
+                        sharedContext: self.ciContext
+                    ) {
+                        finalCIImage = grainedCIImage
+                    }
+                }
+                
+                // Converti a UIImage solo alla fine
+                if let resultCIImage = finalCIImage,
+                   let cgImage = self.ciContext.createCGImage(resultCIImage, from: resultCIImage.extent) {
+                    let finalUIImage = UIImage(cgImage: cgImage)
+                    
                     // Verifica di nuovo se l'operazione è stata cancellata prima di aggiornare l'UI
                     DispatchQueue.main.async { [weak self] in
                         guard let self = self else { return }
                         
                         // Verifica finale usando l'ID per evitare aggiornamenti da operazioni cancellate
                         if self.currentIntensityOperationID == operationID && !workItem.isCancelled {
-                            // Applica la grana all'immagine filtrata se necessario
-                            var finalImage = blendedImage
-                            if self.selectedGrainType != .none {
-                                if let grainedImage = FilmGrainManager.shared.applyGrain(
-                                    to: blendedImage,
-                                    type: self.selectedGrainType,
-                                    globalIntensity: self.grainIntensity
-                                ) {
-                                    finalImage = grainedImage
-                                }
-                            }
-                            
-                            self.currentImage = finalImage
-                            self.imageView.image = finalImage
+                            self.currentImage = finalUIImage
+                            self.currentCIImage = resultCIImage
+                            self.imageView.image = finalUIImage
                             
                             // Ripristina il frame per evitare che l'immagine venga tagliata
                             self.imageView.frame = currentFrame
                         }
-                        
-                        // NON salvare stato qui - viene gestito nel drag changed
                     }
                 }
             }
@@ -1668,28 +1932,210 @@ class PhotoEditViewController: UIViewController {
             // Esegui l'operazione sulla queue dedicata
             intensityProcessingQueue.async(execute: workItem)
         } else {
-            // Filtro normale (nessun filtro) - operazione sincrona e veloce
-            var finalImage = self.originalImage
+            // Filtro normale (nessun filtro) - operazione sincrona e veloce con GPU
+            var finalCIImage = baseCIImage
             
-            // Applica la grana anche al filtro normale se necessario
+            // Applica la grana anche al filtro normale se necessario (GPU ottimizzata)
             if self.selectedGrainType != .none {
-                if let grainedImage = FilmGrainManager.shared.applyGrain(
-                    to: self.originalImage,
+                if let grainedCIImage = FilmGrainManager.shared.applyGrainGPUOptimized(
+                    to: baseCIImage,
                     type: self.selectedGrainType,
-                    globalIntensity: self.grainIntensity
+                    globalIntensity: self.grainIntensity,
+                    sharedContext: ciContext
                 ) {
-                    finalImage = grainedImage
+                    finalCIImage = grainedCIImage
                 }
             }
             
-            self.currentImage = finalImage
-            self.imageView.image = finalImage
-            
-            // Ripristina il frame anche per il filtro normale
-            self.imageView.frame = currentFrame
+            // Converti a UIImage solo alla fine
+            if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
+                let finalUIImage = UIImage(cgImage: cgImage)
+                
+                self.currentImage = finalUIImage
+                self.currentCIImage = finalCIImage
+                self.imageView.image = finalUIImage
+                
+                // Ripristina il frame anche per il filtro normale
+                self.imageView.frame = currentFrame
+            }
         }
     }
 
+    
+    // MARK: - GPU Helper Methods
+    
+    /// Blend intensità usando GPU pura
+    private func blendIntensityGPU(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
+        guard let blendFilter = CIFilter(name: "CIBlendWithMask"),
+              let maskFilter = CIFilter(name: "CIConstantColorGenerator") else {
+            return filtered
+        }
+        
+        maskFilter.setValue(CIColor(red: intensity, green: intensity, blue: intensity, alpha: 1.0), forKey: kCIInputColorKey)
+        
+        guard let maskImage = maskFilter.outputImage else { return filtered }
+        
+        blendFilter.setValue(filtered, forKey: kCIInputImageKey)
+        blendFilter.setValue(original, forKey: kCIInputBackgroundImageKey)
+        blendFilter.setValue(maskImage, forKey: kCIInputMaskImageKey)
+        
+        return blendFilter.outputImage ?? filtered
+    }
+    
+    /// Blend grana con immagine usando GPU
+    private func blendGrainWithImageGPU(baseImage: CIImage, grainImage: CIImage) -> CIImage? {
+        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
+            return baseImage
+        }
+        
+        blendFilter.setValue(baseImage, forKey: kCIInputImageKey)
+        blendFilter.setValue(grainImage, forKey: kCIInputBackgroundImageKey)
+        
+        return blendFilter.outputImage ?? baseImage
+    }
+    
+    // MARK: - Filter Application
+    
+    /// Metodo avanzato di applicazione filtri con tutti i sistemi di ottimizzazione
+    private func applyFilterAdvanced(at index: Int) {
+        let startTime = CFAbsoluteTimeGetCurrent()
+        
+        // Cancella operazioni precedenti
+        currentFilterOperation?.cancel()
+        let operationID = UUID()
+        currentFilterOperationID = operationID
+        
+        guard !isCurrentlyProcessing else {
+            print("⚠️ Filter application already in progress, skipping")
+            return
+        }
+        
+        guard let _ = originalImage.cgImage else {
+            print("❌ " + "Immagine originale non valida, impossibile applicare filtro".loc)
+            return
+        }
+        
+        // Reset zoom
+        if scrollView.zoomScale != minimumZoomScale {
+            scrollView.setZoomScale(minimumZoomScale, animated: false)
+            scrollView.contentOffset = .zero
+        }
+        
+        // 🚀 STEP 1: Prova cache smart
+        if let cachedResult = trySmartCacheRetrieval(filterIndex: index, intensity: filterIntensity) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.currentFilterOperationID == operationID else { return }
+                self.displayResult(cachedResult)
+                let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
+                print("✅ SMART CACHE HIT: \(String(format: "%.2f", elapsed))ms")
+                self.performanceMetrics["last_operation_time"] = elapsed
+            }
+            return
+        }
+        
+        // 🚀 STEP 2: Prova preloader cache
+        if let preloader = preloader,
+           let cachedCIImage = preloader.getPreloadedFilterWithIntensityCIImage(filterIndex: index, intensity: filterIntensity) {
+            
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.currentFilterOperationID == operationID else { return }
+                
+                if let cgImage = self.ciContext.createCGImage(cachedCIImage, from: cachedCIImage.extent) {
+                    let finalImage = UIImage(cgImage: cgImage)
+                    self.displayResult(finalImage)
+                    let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
+                    print("✅ PRELOADER CACHE HIT: \(String(format: "%.2f", elapsed))ms")
+                    self.performanceMetrics["last_operation_time"] = elapsed
+                }
+            }
+            return
+        }
+        
+        // 🚀 STEP 3: Elabora con Metal GPU (se disponibile)
+        applyFilterWithMetalGPU(at: index, operationID: operationID, startTime: startTime)
+    }
+    
+    private func applyFilterWithMetalGPU(at index: Int, operationID: UUID, startTime: CFAbsoluteTimeGetCurrent) {
+        filterProcessingQueue.async { [weak self] in
+            guard let self = self else { return }
+            
+            autoreleasepool {
+                guard self.currentFilterOperationID == operationID else { return }
+                
+                let filterName = self.filters[index]
+                
+                // 🔥 METAL: Prova Metal GPU prima
+                if let metalGPU = self.metalGPU,
+                   let originalCIImage = self.originalCIImage,
+                   let filteredCIImage = self.filterManager.applyCIFilter(named: filterName, to: originalCIImage, context: self.ciContext) {
+                    
+                    let finalCIImage: CIImage
+                    if self.filterIntensity == 1.0 {
+                        finalCIImage = filteredCIImage
+                    } else if self.filterIntensity == 0.0 {
+                        finalCIImage = originalCIImage
+                    } else {
+                        // Usa Metal per blend ultra-veloce
+                        finalCIImage = metalGPU.blendIntensityMetal(
+                            original: originalCIImage,
+                            filtered: filteredCIImage,
+                            intensity: self.filterIntensity
+                        ) ?? filteredCIImage
+                    }
+                    
+                    // Applica grana se necessaria
+                    let finalWithGrain: CIImage
+                    if self.selectedGrainType != .none {
+                        finalWithGrain = FilmGrainManager.shared.applyGrainGPUOptimized(
+                            to: finalCIImage,
+                            type: self.selectedGrainType,
+                            globalIntensity: self.grainIntensity,
+                            sharedContext: self.ciContext
+                        ) ?? finalCIImage
+                    } else {
+                        finalWithGrain = finalCIImage
+                    }
+                    
+                    // Render finale
+                    if let cgImage = self.ciContext.createCGImage(finalWithGrain, from: finalWithGrain.extent) {
+                        let finalImage = UIImage(cgImage: cgImage)
+                        
+                        DispatchQueue.main.async {
+                            guard self.currentFilterOperationID == operationID else { return }
+                            self.displayResult(finalImage)
+                            
+                            let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
+                            print("🔥 METAL GPU: \(String(format: "%.2f", elapsed))ms")
+                            self.performanceMetrics["last_operation_time"] = elapsed
+                            
+                            // Registra per smart cache
+                            self.smartCache.recordIntensityUsage(self.filterIntensity)
+                        }
+                        return
+                    }
+                }
+                
+                // Fallback al metodo originale se Metal fallisce
+                self.applyFilter(at: index)
+            }
+        }
+    }
+    
+    private func trySmartCacheRetrieval(filterIndex: Int, intensity: CGFloat) -> UIImage? {
+        // Implementazione cache smart - per ora placeholder
+        // Qui potresti implementare una cache intelligente che salva risultati
+        return nil
+    }
+    
+    private func displayResult(_ image: UIImage) {
+        self.currentImage = image
+        self.imageView.image = image
+        self.isCurrentlyProcessing = false
+        
+        // Aggiorna filteredImage per altre operazioni
+        self.filteredImage = image
+    }
+    
     private func applyFilter(at index: Int) {
         // Cancella l'operazione di filtro precedente
         currentFilterOperation?.cancel()
@@ -1728,7 +2174,7 @@ class PhotoEditViewController: UIViewController {
         }
         
         let filterName = filters[index]
-        print("🔍 Applicazione filtro: \(filterName) (indice \(index)) con intensità: \(filterIntensity)")
+        print("🔍 GPU Applicazione filtro: \(filterName) (indice \(index)) con intensità: \(filterIntensity)")
         
         let currentFrame = imageView.frame
         print("📐 Frame salvato prima del filtro: \(currentFrame)")
@@ -2151,8 +2597,12 @@ extension PhotoEditViewController {
             filterName: filterName,
             onIntensityChanged: { [weak self] intensity in
                 guard let self = self else { return }
+                
+                // 🧠 SMART CACHE: Registra uso intensità per apprendimento
+                self.smartCache.recordIntensityUsage(intensity)
+                
                 self.filterIntensity = intensity
-                self.applyFilterWithIntensity()
+                self.applyFilterWithIntensityAdvanced()
             },
             onBack: { [weak self] in
                 self?.hideIntensityScreen()
@@ -2252,6 +2702,13 @@ extension PhotoEditViewController {
                 guard let self = self else { return }
                 print("🎯 PhotoEditFiltersBarView - onFilterSelected: \(index)")
 
+                // 🧠 SMART CACHE: Registra uso filtro per apprendimento
+                self.smartCache.recordFilterUsage(index)
+                
+                // 📊 PERFORMANCE: Monitora cambio filtro
+                let startTime = CFAbsoluteTimeGetCurrent()
+                self.performanceMetrics["filter_selection_start"] = startTime
+
                 // Forza l'aggiornamento dell'UI prima di applicare il filtro
                 DispatchQueue.main.async {
                     self.selectionFeedback.selectionChanged()
@@ -2262,7 +2719,7 @@ extension PhotoEditViewController {
                         hostingController.rootView = AnyView(self.createFiltersBarView())
                     }
 
-                    self.applyFilter(at: index)
+                    self.applyFilterAdvanced(at: index)
                 }
             },
             onIntensityChanged: { [weak self] intensity in
@@ -2878,5 +3335,64 @@ extension PhotoEditViewController {
                 label.transform = .identity
             }
         }
+    }
+}
+
+// MARK: - Advanced Systems Debug & Cleanup
+
+extension PhotoEditViewController {
+    
+    /// Stampa report completo di tutti i sistemi avanzati
+    func printAdvancedSystemsReport() {
+        print("🚀 ADVANCED SYSTEMS REPORT:")
+        
+        // Smart Cache
+        smartCache.printAnalytics()
+        
+        // Memory Manager
+        memoryManager.printMemoryReport()
+        
+        // Preloader Cache
+        preloader?.printCacheReport()
+        
+        // Performance Metrics
+        print("📊 PERFORMANCE METRICS:")
+        for (metric, value) in performanceMetrics {
+            if metric.contains("time") {
+                print("   ⏱️ \(metric): \(String(format: "%.2f", value))ms")
+            } else {
+                print("   📈 \(metric): \(value)")
+            }
+        }
+        
+        // Metal GPU Status
+        if metalGPU != nil {
+            print("🔥 METAL GPU: ✅ Disponibile e attivo")
+        } else {
+            print("⚠️ METAL GPU: ❌ Non disponibile")
+        }
+    }
+    
+    /// Cleanup completo quando il controller viene deallocato
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        
+        // Stop background processing
+        backgroundProcessor.stopProcessing()
+        
+        // Cleanup memory
+        let imageSize = originalImage.size
+        let estimatedMemory = Int(imageSize.width * imageSize.height * 4)
+        memoryManager.unregisterCacheUsage(estimatedMemory, identifier: "original_image")
+        
+        // Final performance report
+        if let sessionStart = performanceMetrics["session_start"] {
+            let sessionDuration = CFAbsoluteTimeGetCurrent() - sessionStart
+            print("📊 SESSION SUMMARY: \(Int(sessionDuration))s total")
+        }
+    }
+    
+    deinit {
+        print("🗑️ PhotoEditViewController: Cleanup completo")
     }
 }

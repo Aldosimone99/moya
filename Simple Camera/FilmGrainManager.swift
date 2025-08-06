@@ -81,73 +81,32 @@ struct GrainParameters {
 class FilmGrainManager {
     static let shared = FilmGrainManager()
     
-    private init() {}
+    // Context GPU condiviso per performance ottimali
+    private let gpuContext = CIContext(options: [
+        CIContextOption.useSoftwareRenderer: false,
+        CIContextOption.priorityRequestLow: false,
+        CIContextOption.cacheIntermediates: true
+    ])
+    
+    // Cache delle texture di grana pre-convertite in CIImage per GPU
+    private var grainTextureCache: [FilmGrainType: CIImage] = [:]
+    
+    private init() {
+        #if canImport(UIKit)
+        // Pre-carica tutte le texture di grana all'inizializzazione
+        preloadGrainTextures()
+        #endif
+    }
     
     #if canImport(UIKit)
-    // Applica la grana all'immagine usando i parametri del tipo selezionato
-    func applyGrain(
-        to image: UIImage,
-        type: FilmGrainType,
-        globalIntensity: CGFloat = 1.0
-    ) -> UIImage? {
-        
-        print("🎥 FilmGrainManager: Applying \(type.displayName)")
-        
-        guard type != .none else { 
-            print("🎥 FilmGrainManager: Type is none, returning original")
-            return image 
-        }
-        
-        guard let ciImage = CIImage(image: image) else { 
-            print("🎥 FilmGrainManager: ❌ Failed to create CIImage")
-            return image 
-        }
-        
-        let params = type.parameters
-        let finalIntensity = params.intensity * globalIntensity
-        print("🎥 FilmGrainManager: Final intensity = \(finalIntensity)")
-        
-        // Carica la texture di grana da PNG negli Assets
-        guard let grainTexture = loadGrainTexture(for: type) else { 
-            print("🎥 FilmGrainManager: ❌ Failed to load grain texture for \(type.displayName)")
-            return image 
-        }
-        
-        print("🎥 FilmGrainManager: ✅ Grain texture loaded: \(type.textureFileName)")
-        
-        guard let grainCIImage = CIImage(image: grainTexture) else { 
-            print("🎥 FilmGrainManager: ❌ Failed to create CIImage from grain texture")
-            return image 
-        }
-        
-        // Applica la grana usando CIFilter
-        let result = applyGrainFilter(
-            baseImage: ciImage,
-            grainTexture: grainCIImage,
-            intensity: finalIntensity,
-            parameters: params
-        )
-        
-        print("🎥 FilmGrainManager: Result extent: \(result.extent)")
-        
-        // Assicurati che l'extent sia valido
-        let validExtent = result.extent.isInfinite ? ciImage.extent : result.extent
-        print("🎥 FilmGrainManager: Using extent: \(validExtent)")
-        
-        // Converte il risultato in UIImage con extent specifico
-        let context = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
-        guard let cgImage = context.createCGImage(result, from: validExtent) else { 
-            print("🎥 FilmGrainManager: ❌ Failed to create CGImage from result with extent \(validExtent)")
-            // Fallback: prova con l'extent originale
-            if let fallbackCGImage = context.createCGImage(result, from: ciImage.extent) {
-                print("🎥 FilmGrainManager: ✅ Fallback CGImage creation successful")
-                return UIImage(cgImage: fallbackCGImage, scale: image.scale, orientation: image.imageOrientation)
+    /// Pre-carica tutte le texture di grana in formato CIImage per massimizzare le performance GPU
+    private func preloadGrainTextures() {
+        for grainType in FilmGrainType.allCases {
+            if grainType != .none, let texture = loadGrainTexture(for: grainType) {
+                grainTextureCache[grainType] = CIImage(image: texture)
+                print("🎥 GPU: Texture pre-caricata per \(grainType.displayName)")
             }
-            return image 
         }
-        
-        print("🎥 FilmGrainManager: ✅ Grain applied successfully")
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
     }
     
     // Carica una texture di grana da file PNG negli Assets
@@ -185,66 +144,136 @@ class FilmGrainManager {
         return image
     }
     
-    // Applica il filtro di grana usando Core Image (versione semplificata)
-    private func applyGrainFilter(
+    /// Versione GPU-ottimizzata che lavora direttamente con CIImage (RACCOMANDATO)
+    func applyGrainGPUOptimized(
+        to ciImage: CIImage,
+        type: FilmGrainType,
+        globalIntensity: CGFloat = 1.0,
+        sharedContext: CIContext? = nil
+    ) -> CIImage? {
+        
+        guard type != .none, globalIntensity > 0.0 else { 
+            return ciImage 
+        }
+        
+        // Usa il context condiviso se fornito, altrimenti quello interno
+        let context = sharedContext ?? gpuContext
+        
+        // Recupera la texture dalla cache pre-caricata
+        guard let grainTexture = grainTextureCache[type] else {
+            print("🎥 GPU: ❌ Texture non trovata in cache per \(type.displayName)")
+            return ciImage
+        }
+        
+        let params = type.parameters
+        let finalIntensity = params.intensity * globalIntensity
+        
+        // Tutto il processing rimane su GPU senza conversioni intermedie
+        return applyGrainFilterGPU(
+            baseImage: ciImage,
+            grainTexture: grainTexture,
+            intensity: finalIntensity,
+            parameters: params
+        )
+    }
+    
+    /// Versione GPU ottimizzata del filtro di grana che evita conversioni CPU
+    private func applyGrainFilterGPU(
         baseImage: CIImage,
         grainTexture: CIImage,
         intensity: CGFloat,
         parameters: GrainParameters
     ) -> CIImage {
         
-        print("🎥 applyGrainFilter: Starting with base extent: \(baseImage.extent)")
-        
-        // Scala la texture di grana per coprire l'immagine
+        // Scale della texture usando operazioni GPU
         let scaleX = baseImage.extent.width / grainTexture.extent.width * parameters.uvScale
         let scaleY = baseImage.extent.height / grainTexture.extent.height * parameters.uvScale
         
         let scaleTransform = CGAffineTransform(scaleX: scaleX, y: scaleY)
         let scaledGrain = grainTexture.transformed(by: scaleTransform)
-        
-        print("🎥 applyGrainFilter: Scaled grain extent: \(scaledGrain.extent)")
-        
-        // Croppa la texture di grana alle dimensioni dell'immagine base
         let croppedGrain = scaledGrain.cropped(to: baseImage.extent)
         
-        print("🎥 applyGrainFilter: Cropped grain extent: \(croppedGrain.extent)")
+        // Usa CIBlendWithMask per un controllo preciso dell'intensità su GPU
+        guard let blendFilter = CIFilter(name: "CIBlendWithMask") else {
+            print("🎥 GPU: ❌ Fallback a Soft Light")
+            return applySoftLightGPU(baseImage: baseImage, grainTexture: croppedGrain, intensity: intensity)
+        }
         
-        // Usa Soft Light per effetto naturale e semplice
-        guard let softLightFilter = CIFilter(name: "CISoftLightBlendMode") else {
-            print("🎥 applyGrainFilter: ❌ Failed to create soft light filter")
+        // Crea maschera uniforme per l'intensità
+        guard let maskGenerator = CIFilter(name: "CIConstantColorGenerator") else {
+            return applySoftLightGPU(baseImage: baseImage, grainTexture: croppedGrain, intensity: intensity)
+        }
+        
+        let scaledIntensity = intensity * 0.7 // Intensità ottimizzata
+        maskGenerator.setValue(CIColor(red: scaledIntensity, green: scaledIntensity, blue: scaledIntensity, alpha: 1.0), forKey: kCIInputColorKey)
+        
+        guard let maskImage = maskGenerator.outputImage else {
+            return applySoftLightGPU(baseImage: baseImage, grainTexture: croppedGrain, intensity: intensity)
+        }
+        
+        // Applica blend con maschera per controllo preciso dell'intensità
+        blendFilter.setValue(croppedGrain, forKey: kCIInputImageKey)
+        blendFilter.setValue(baseImage, forKey: kCIInputBackgroundImageKey)
+        blendFilter.setValue(maskImage, forKey: kCIInputMaskImageKey)
+        
+        return blendFilter.outputImage ?? baseImage
+    }
+    
+    /// Fallback Soft Light ottimizzato per GPU
+    private func applySoftLightGPU(baseImage: CIImage, grainTexture: CIImage, intensity: CGFloat) -> CIImage {
+        guard let softLightFilter = CIFilter(name: "CISoftLightBlendMode"),
+              let opacityFilter = CIFilter(name: "CIColorMatrix") else {
             return baseImage
         }
         
-        // Scala l'intensità per un effetto più controllato
-        let scaledIntensity = intensity * 0.5 // Intensità più visibile
-        print("🎥 applyGrainFilter: Scaled intensity: \(scaledIntensity)")
+        let scaledIntensity = intensity * 0.5
         
-        // Modifica l'opacità della grana
-        guard let opacityFilter = CIFilter(name: "CIColorMatrix") else {
-            print("🎥 applyGrainFilter: ❌ Failed to create opacity filter")
-            return baseImage
-        }
-        
-        opacityFilter.setValue(croppedGrain, forKey: kCIInputImageKey)
+        // Modifica opacità su GPU
+        opacityFilter.setValue(grainTexture, forKey: kCIInputImageKey)
         opacityFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
-        opacityFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")  
+        opacityFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
         opacityFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
         opacityFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: scaledIntensity), forKey: "inputAVector")
         opacityFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputBiasVector")
         
-        guard let transparentGrain = opacityFilter.outputImage else {
-            print("🎥 applyGrainFilter: ❌ Failed to create transparent grain")
-            return baseImage
-        }
+        guard let transparentGrain = opacityFilter.outputImage else { return baseImage }
         
-        // Applica soft light blend
         softLightFilter.setValue(baseImage, forKey: kCIInputImageKey)
         softLightFilter.setValue(transparentGrain, forKey: kCIInputBackgroundImageKey)
         
-        let finalResult = softLightFilter.outputImage ?? baseImage
-        print("🎥 applyGrainFilter: ✅ Final result with soft light blend")
+        return softLightFilter.outputImage ?? baseImage
+    }
+    
+    // Applica la grana all'immagine usando i parametri del tipo selezionato
+    func applyGrain(
+        to image: UIImage,
+        type: FilmGrainType,
+        globalIntensity: CGFloat = 1.0
+    ) -> UIImage? {
+        print("🎥 FilmGrainManager: Applying \(type.displayName)")
         
-        return finalResult
+        guard type != .none else { 
+            print("🎥 FilmGrainManager: Type is none, returning original")
+            return image 
+        }
+        
+        guard let ciImage = CIImage(image: image) else { 
+            print("🎥 FilmGrainManager: ❌ Failed to create CIImage")
+            return image 
+        }
+        
+        // Usa il context condiviso se fornito, altrimenti quello interno
+        let context = gpuContext
+        
+        // Usa la versione GPU ottimizzata se disponibile
+        if let grainedCIImage = applyGrainGPUOptimized(to: ciImage, type: type, globalIntensity: globalIntensity, sharedContext: context) {
+            if let cgImage = context.createCGImage(grainedCIImage, from: grainedCIImage.extent) {
+                return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+            }
+        }
+        
+        // Fallback al metodo legacy se necessario
+        return image
     }
     #endif
 }

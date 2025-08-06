@@ -400,14 +400,16 @@ struct FilterThumbnailView: View {
     }
 }
 
-#Preview {
-    PhotoEditFiltersBarView(
-        selectedIndex: .constant(0),
-        filterIntensity: .constant(1.0),
-        onFilterSelected: { _ in },
-        onIntensityChanged: { _ in },
-        onDoubleTap: { }
-    )
-    .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
-    .previewLayout(.sizeThatFits)
+struct PhotoEditFiltersBarView_Previews: PreviewProvider {
+    static var previews: some View {
+        PhotoEditFiltersBarView(
+            selectedIndex: .constant(0),
+            filterIntensity: .constant(1.0),
+            onFilterSelected: { _ in },
+            onIntensityChanged: { _ in },
+            onDoubleTap: { }
+        )
+        .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
+        .previewLayout(.sizeThatFits)
+    }
 }

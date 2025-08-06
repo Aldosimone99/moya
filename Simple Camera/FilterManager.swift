@@ -142,166 +142,161 @@ class FilterManager {
         return autoreleasepool { () -> UIImage? in
             var result: UIImage?
             
-            do {
-                switch filterName {
-                case "MonoChrome" where MonoChromeFilter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool {
-                        MonoChromeFilter.shared.applyMonoChrome(to: image)
-                    }
-                case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool {
-                        KodakEktarFilter.shared.applyKodakEktar(to: image)
-                    }
-                case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool {
-                        KodakGoldFilter.shared.applyKodakGold(to: image)
-                    }
-                case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool {
-                        KodakPortra400Filter.shared.applyKodakPortra400(to: image)
-                    }
-                case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool {
-                        KodakPortra800Filter.shared.applyKodakPortra800(to: image)
-                    }
-                case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool {
-                        CineStill800TFilter.shared.apply(to: image)
-                    }
-                case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool {
-                        IlfordHP5Filter.shared.applyIlfordHP5(to: image)
-                    }
-                case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool {
-                        FujiVelviaFilter.shared.applyFujiVelvia(to: image)
-                    }
-                case "Warm Breeze":
-                    result = autoreleasepool {
-                        WarmBreezeFilter.shared.apply(to: image)
-                    }
-                case "Cinetal":
-                    result = autoreleasepool {
-                        CinetalFilter.shared.apply(to: image)
-                    }
-                case "Analog Blue":
-                    result = autoreleasepool {
-                        AnalogBlueFilter.shared.apply(to: image)
-                    }
-                case "Golden Drift":
-                    result = autoreleasepool {
-                        GoldenDriftFilter.shared.apply(to: image)
-                    }
-                case "Cali Haze":
-                    result = autoreleasepool {
-                        CaliHazeFilter.shared.apply(to: image)
-                    }
-                case "Neon Palm":
-                    result = autoreleasepool {
-                        NeonPalmFilter.shared.apply(to: image)
-                    }
-                case "Muted Teal":
-                    result = autoreleasepool {
-                        MutedTealFilter.shared.apply(to: image)
-                    }
-                case "Sicilian Mood 1" where SicilianMood1Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood1Filter.shared.apply(to: image) }
-                case "Sicilian Mood 2" where SicilianMood2Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood2Filter.shared.apply(to: image) }
-                case "Sicilian Mood 3" where SicilianMood3Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood3Filter.shared.apply(to: image) }
-                case "Sicilian Mood 4" where SicilianMood4Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood4Filter.shared.apply(to: image) }
-                case "Sicilian Mood 5" where SicilianMood5Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood5Filter.shared.apply(to: image) }
-                case "Sicilian Mood 6" where SicilianMood6Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood6Filter.shared.apply(to: image) }
-                case "Sicilian Mood 7" where SicilianMood7Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood7Filter.shared.apply(to: image) }
-                case "Sicilian Mood 8" where SicilianMood8Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood8Filter.shared.apply(to: image) }
-                case "Sicilian Mood 9" where SicilianMood9Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood9Filter.shared.apply(to: image) }
-                case "Sicilian Mood 10" where SicilianMood10Filter.shared.isCUBEFileAvailable:
-                    result = autoreleasepool { SicilianMood10Filter.shared.apply(to: image) }
-                case "Cinematic 1":
-                    result = autoreleasepool { Cinematic1Filter.shared.apply(to: image) }
-                case "Cinematic 2":
-                    result = autoreleasepool { Cinematic2Filter.shared.apply(to: image) }
-                case "Cinematic 3":
-                    result = autoreleasepool { Cinematic3Filter.shared.apply(to: image) }
-                case "Cinematic 4":
-                    result = autoreleasepool { Cinematic4Filter.shared.apply(to: image) }
-                case "Cinematic 5":
-                    result = autoreleasepool { Cinematic5Filter.shared.apply(to: image) }
-                case "Cinematic 6":
-                    result = autoreleasepool { Cinematic6Filter.shared.apply(to: image) }
-                case "Cinematic 7":
-                    result = autoreleasepool { Cinematic7Filter.shared.apply(to: image) }
-                case "Cinematic 8":
-                    result = autoreleasepool { Cinematic8Filter.shared.apply(to: image) }
-                case "Cinematic 9":
-                    result = autoreleasepool { Cinematic9Filter.shared.apply(to: image) }
-                case "Cinematic 10":
-                    result = autoreleasepool { Cinematic10Filter.shared.apply(to: image) }
-                case "Cinematic 11":
-                    result = autoreleasepool { Cinematic11Filter.shared.apply(to: image) }
-                case "Cinematic 12":
-                    result = autoreleasepool { Cinematic12Filter.shared.apply(to: image) }
-                case "Cinematic 13":
-                    result = autoreleasepool { Cinematic13Filter.shared.apply(to: image) }
-                case "Cinematic 14":
-                    result = autoreleasepool { Cinematic14Filter.shared.apply(to: image) }
-                case "Cinematic 15":
-                    result = autoreleasepool { Cinematic15Filter.shared.apply(to: image) }
-                case "Cinematic 16":
-                    result = autoreleasepool { Cinematic16Filter.shared.apply(to: image) }
-                case "Cinematic 17":
-                    result = autoreleasepool { Cinematic17Filter.shared.apply(to: image) }
-                case "Expired 1":
-                    result = autoreleasepool { Expired1Filter.shared.apply(to: image) }
-                case "Expired 2":
-                    result = autoreleasepool { Expired2Filter.shared.apply(to: image) }
-                case "Expired 3":
-                    result = autoreleasepool { Expired3Filter.shared.apply(to: image) }
-                case "Expired 4":
-                    result = autoreleasepool { Expired4Filter.shared.apply(to: image) }
-                case "Expired 5":
-                    result = autoreleasepool { Expired5Filter.shared.apply(to: image) }
-                case "Expired 6":
-                    result = autoreleasepool { Expired6Filter.shared.apply(to: image) }
-                case "Expired 7":
-                    result = autoreleasepool { Expired7Filter.shared.apply(to: image) }
-                case "Expired 8":
-                    result = autoreleasepool { Expired8Filter.shared.apply(to: image) }
-                case "Expired 9":
-                    result = autoreleasepool { Expired9Filter.shared.apply(to: image) }
-                case "Expired 10":
-                    result = autoreleasepool { Expired10Filter.shared.apply(to: image) }
-                case "Expired 11":
-                    result = autoreleasepool { Expired11Filter.shared.apply(to: image) }
-                case "Expired 12":
-                    result = autoreleasepool { Expired12Filter.shared.apply(to: image) }
-                case "Expired 13":
-                    result = autoreleasepool { Expired13Filter.shared.apply(to: image) }
-                case "Expired 14":
-                    result = autoreleasepool { Expired14Filter.shared.apply(to: image) }
-                case "Expired 15":
-                    result = autoreleasepool { Expired15Filter.shared.apply(to: image) }
-                case "Expired 16":
-                    result = autoreleasepool { Expired16Filter.shared.apply(to: image) }
-                case "Expired 17":
-                    result = autoreleasepool { Expired17Filter.shared.apply(to: image) }
-                case "Expired BW":
-                    result = autoreleasepool { ExpiredBWFilter.shared.apply(to: image) }
-                case "Expired Sepia":
-                    result = autoreleasepool { ExpiredSepiaFilter.shared.apply(to: image) }
-                default:
-                    print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
-                    result = nil
+            switch filterName {
+            case "MonoChrome" where MonoChromeFilter.shared.isCUBEFileAvailable:
+                result = autoreleasepool {
+                    MonoChromeFilter.shared.applyMonoChrome(to: image)
                 }
-            } catch {
-                print("❌ Eccezione durante applicazione filtro \(filterName): \(error)")
+            case "Kodak Ektar" where KodakEktarFilter.shared.isCUBEFileAvailable:
+                result = autoreleasepool {
+                    KodakEktarFilter.shared.applyKodakEktar(to: image)
+                }
+            case "KodakGold200" where KodakGoldFilter.shared.isCUBEFileAvailable:
+                result = autoreleasepool {
+                    KodakGoldFilter.shared.applyKodakGold(to: image)
+                }
+            case "KodakPortra400" where KodakPortra400Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool {
+                    KodakPortra400Filter.shared.applyKodakPortra400(to: image)
+                }
+            case "KodakPortra800" where KodakPortra800Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool {
+                    KodakPortra800Filter.shared.applyKodakPortra800(to: image)
+                }
+            case "CineStill800T" where CineStill800TFilter.shared.isCUBEFileAvailable:
+                result = autoreleasepool {
+                    CineStill800TFilter.shared.apply(to: image)
+                }
+            case "Ilford HP5" where IlfordHP5Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool {
+                    IlfordHP5Filter.shared.applyIlfordHP5(to: image)
+                }
+            case "Fuji Velvia" where FujiVelviaFilter.shared.isCUBEFileAvailable:
+                result = autoreleasepool {
+                    FujiVelviaFilter.shared.applyFujiVelvia(to: image)
+                }
+            case "Warm Breeze":
+                result = autoreleasepool {
+                    WarmBreezeFilter.shared.apply(to: image)
+                }
+            case "Cinetal":
+                result = autoreleasepool {
+                    CinetalFilter.shared.apply(to: image)
+                }
+            case "Analog Blue":
+                result = autoreleasepool {
+                    AnalogBlueFilter.shared.apply(to: image)
+                }
+            case "Golden Drift":
+                result = autoreleasepool {
+                    GoldenDriftFilter.shared.apply(to: image)
+                }
+            case "Cali Haze":
+                result = autoreleasepool {
+                    CaliHazeFilter.shared.apply(to: image)
+                }
+            case "Neon Palm":
+                result = autoreleasepool {
+                    NeonPalmFilter.shared.apply(to: image)
+                }
+            case "Muted Teal":
+                result = autoreleasepool {
+                    MutedTealFilter.shared.apply(to: image)
+                }
+            case "Sicilian Mood 1" where SicilianMood1Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood1Filter.shared.apply(to: image) }
+            case "Sicilian Mood 2" where SicilianMood2Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood2Filter.shared.apply(to: image) }
+            case "Sicilian Mood 3" where SicilianMood3Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood3Filter.shared.apply(to: image) }
+            case "Sicilian Mood 4" where SicilianMood4Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood4Filter.shared.apply(to: image) }
+            case "Sicilian Mood 5" where SicilianMood5Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood5Filter.shared.apply(to: image) }
+            case "Sicilian Mood 6" where SicilianMood6Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood6Filter.shared.apply(to: image) }
+            case "Sicilian Mood 7" where SicilianMood7Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood7Filter.shared.apply(to: image) }
+            case "Sicilian Mood 8" where SicilianMood8Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood8Filter.shared.apply(to: image) }
+            case "Sicilian Mood 9" where SicilianMood9Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood9Filter.shared.apply(to: image) }
+            case "Sicilian Mood 10" where SicilianMood10Filter.shared.isCUBEFileAvailable:
+                result = autoreleasepool { SicilianMood10Filter.shared.apply(to: image) }
+            case "Cinematic 1":
+                result = autoreleasepool { Cinematic1Filter.shared.apply(to: image) }
+            case "Cinematic 2":
+                result = autoreleasepool { Cinematic2Filter.shared.apply(to: image) }
+            case "Cinematic 3":
+                result = autoreleasepool { Cinematic3Filter.shared.apply(to: image) }
+            case "Cinematic 4":
+                result = autoreleasepool { Cinematic4Filter.shared.apply(to: image) }
+            case "Cinematic 5":
+                result = autoreleasepool { Cinematic5Filter.shared.apply(to: image) }
+            case "Cinematic 6":
+                result = autoreleasepool { Cinematic6Filter.shared.apply(to: image) }
+            case "Cinematic 7":
+                result = autoreleasepool { Cinematic7Filter.shared.apply(to: image) }
+            case "Cinematic 8":
+                result = autoreleasepool { Cinematic8Filter.shared.apply(to: image) }
+            case "Cinematic 9":
+                result = autoreleasepool { Cinematic9Filter.shared.apply(to: image) }
+            case "Cinematic 10":
+                result = autoreleasepool { Cinematic10Filter.shared.apply(to: image) }
+            case "Cinematic 11":
+                result = autoreleasepool { Cinematic11Filter.shared.apply(to: image) }
+            case "Cinematic 12":
+                result = autoreleasepool { Cinematic12Filter.shared.apply(to: image) }
+            case "Cinematic 13":
+                result = autoreleasepool { Cinematic13Filter.shared.apply(to: image) }
+            case "Cinematic 14":
+                result = autoreleasepool { Cinematic14Filter.shared.apply(to: image) }
+            case "Cinematic 15":
+                result = autoreleasepool { Cinematic15Filter.shared.apply(to: image) }
+            case "Cinematic 16":
+                result = autoreleasepool { Cinematic16Filter.shared.apply(to: image) }
+            case "Cinematic 17":
+                result = autoreleasepool { Cinematic17Filter.shared.apply(to: image) }
+            case "Expired 1":
+                result = autoreleasepool { Expired1Filter.shared.apply(to: image) }
+            case "Expired 2":
+                result = autoreleasepool { Expired2Filter.shared.apply(to: image) }
+            case "Expired 3":
+                result = autoreleasepool { Expired3Filter.shared.apply(to: image) }
+            case "Expired 4":
+                result = autoreleasepool { Expired4Filter.shared.apply(to: image) }
+            case "Expired 5":
+                result = autoreleasepool { Expired5Filter.shared.apply(to: image) }
+            case "Expired 6":
+                result = autoreleasepool { Expired6Filter.shared.apply(to: image) }
+            case "Expired 7":
+                result = autoreleasepool { Expired7Filter.shared.apply(to: image) }
+            case "Expired 8":
+                result = autoreleasepool { Expired8Filter.shared.apply(to: image) }
+            case "Expired 9":
+                result = autoreleasepool { Expired9Filter.shared.apply(to: image) }
+            case "Expired 10":
+                result = autoreleasepool { Expired10Filter.shared.apply(to: image) }
+            case "Expired 11":
+                result = autoreleasepool { Expired11Filter.shared.apply(to: image) }
+            case "Expired 12":
+                result = autoreleasepool { Expired12Filter.shared.apply(to: image) }
+            case "Expired 13":
+                result = autoreleasepool { Expired13Filter.shared.apply(to: image) }
+            case "Expired 14":
+                result = autoreleasepool { Expired14Filter.shared.apply(to: image) }
+            case "Expired 15":
+                result = autoreleasepool { Expired15Filter.shared.apply(to: image) }
+            case "Expired 16":
+                result = autoreleasepool { Expired16Filter.shared.apply(to: image) }
+            case "Expired 17":
+                result = autoreleasepool { Expired17Filter.shared.apply(to: image) }
+            case "Expired BW":
+                result = autoreleasepool { ExpiredBWFilter.shared.apply(to: image) }
+            case "Expired Sepia":
+                result = autoreleasepool { ExpiredSepiaFilter.shared.apply(to: image) }
+            default:
+                print("❌ Filtro \(filterName) non disponibile o non riconosciuto")
                 result = nil
             }
             
@@ -601,5 +596,25 @@ class FilterManager {
             thumbnailName: thumbnailName(at: index),
             index: index
         )
+    }
+    
+    // MARK: - GPU Optimized Methods
+    
+    /// Applica un filtro direttamente su CIImage per performance GPU ottimali
+    func applyCIFilter(named filterName: String, to ciImage: CIImage, context: CIContext) -> CIImage? {
+        return autoreleasepool { () -> CIImage? in
+            // Per ora convertiamo attraverso UIImage, ma in futuro possiamo ottimizzare
+            // creando versioni CIImage native per ogni filtro
+            guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else {
+                return nil
+            }
+            
+            let uiImage = UIImage(cgImage: cgImage)
+            guard let filteredUIImage = applyFilter(named: filterName, to: uiImage),
+                  let filteredCIImage = CIImage(image: filteredUIImage) else {
+                return nil
+            }
+            return filteredCIImage
+        }
     }
 }
