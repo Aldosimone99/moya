@@ -3,10 +3,7 @@ import UIKit
 
 struct PhotoEditFiltersBarView: View {
     @Binding var selectedIndex: Int
-    @Binding var filterIntensity: CGFloat
     let onFilterSelected: (Int) -> Void
-    let onIntensityChanged: (CGFloat) -> Void
-    let onDoubleTap: (() -> Void)?
     
     // Usa FilterManager per i dati
     private let filterManager = FilterManager.shared
@@ -286,15 +283,9 @@ struct PhotoEditFiltersBarView: View {
                                         }
                                     }
                                 } else if let filterIndex = item.filterIndex {
-                                    // Controlla se il filtro è già selezionato
-                                    if selectedIndex == filterIndex && filterIndex > 0 {
-                                        // Filtro già selezionato - apri schermata intensità
-                                        onDoubleTap?()
-                                    } else {
-                                        // Seleziona il nuovo filtro SENZA animazione wrapper
-                                        selectedIndex = filterIndex
-                                        onFilterSelected(filterIndex)
-                                    }
+                                    // Seleziona il nuovo filtro SENZA animazione wrapper
+                                    selectedIndex = filterIndex
+                                    onFilterSelected(filterIndex)
                                 }
                             }
                         }
@@ -404,10 +395,7 @@ struct PhotoEditFiltersBarView_Previews: PreviewProvider {
     static var previews: some View {
         PhotoEditFiltersBarView(
             selectedIndex: .constant(0),
-            filterIntensity: .constant(1.0),
-            onFilterSelected: { _ in },
-            onIntensityChanged: { _ in },
-            onDoubleTap: { }
+            onFilterSelected: { _ in }
         )
         .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
         .previewLayout(.sizeThatFits)

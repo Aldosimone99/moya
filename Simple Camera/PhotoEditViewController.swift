@@ -20,7 +20,6 @@ class PhotoEditViewController: UIViewController {
     private var editModeSegmentedControl: UISegmentedControl!
     private var filtersBarHostingController: UIHostingController<AnyView>?
     private var toolsBarHostingController: UIHostingController<AnyView>?
-    private var intensityViewHostingController: UIHostingController<AnyView>?
     
     // Stato dell'editing
     enum EditMode: Int {
@@ -43,21 +42,17 @@ class PhotoEditViewController: UIViewController {
     
     // Timer di debouncing
     private var adjustmentTimer: Timer?
-    private var intensityTimer: Timer?
     
     // Sistema di cancellazione per operazioni asincrone
     private var currentFilterOperation: DispatchWorkItem?
-    private var currentIntensityOperation: DispatchWorkItem?
     private var currentAdjustmentOperation: DispatchWorkItem?
     
     // ID per tracciare le operazioni correnti
     private var currentFilterOperationID = UUID()
-    private var currentIntensityOperationID = UUID()
     private var currentAdjustmentOperationID = UUID()
     
     // Queue seriali per evitare race conditions
     private let filterProcessingQueue = DispatchQueue(label: "com.simplecamera.filterProcessing", qos: .userInteractive)
-    private let intensityProcessingQueue = DispatchQueue(label: "com.simplecamera.intensityProcessing", qos: .userInteractive)
     private let adjustmentProcessingQueue = DispatchQueue(label: "com.simplecamera.adjustmentProcessing", qos: .userInteractive)
     
     // Immagine con filtro applicato
@@ -72,12 +67,6 @@ class PhotoEditViewController: UIViewController {
     // Proprietà per gestire il caricamento
     private var isLoadingFilters = false
     private var filtersLoadingIndicator: UIView!
-    
-    // Proprietà per l'intensità del filtro
-    private var filterIntensity: CGFloat = 1.0
-    private var filterGrain: CGFloat = 0.0
-    private var filterFade: CGFloat = 0.0
-    private var isShowingIntensityMode = false
     
     // Proprietà per la grana cinematografica
     private var selectedGrainType: FilmGrainType = .none
@@ -100,6 +89,8 @@ class PhotoEditViewController: UIViewController {
     var temperature: CGFloat = 0.0
     var tint: CGFloat = 0.0
     var gamma: CGFloat = 1.0
+    var filterGrain: CGFloat = 0.0
+    var filterFade: CGFloat = 0.0
     
     // Context condiviso per migliorare le performance
     private let ciContext = CIContext(options: [
@@ -136,7 +127,6 @@ class PhotoEditViewController: UIViewController {
     // Proprietà per il prerendering low-res
     private var lowResImage: UIImage?
     private var isDraggingAdjustmentSlider = false
-    private var isDraggingIntensitySlider = false
     
     // Add property for tracking low-quality preview mode
     private var isLowQualityPreviewMode = false
@@ -187,9 +177,6 @@ class PhotoEditViewController: UIViewController {
     private struct EditState {
         let image: UIImage
         let filterIndex: Int
-        let filterIntensity: CGFloat
-        let filterGrain: CGFloat
-        let filterFade: CGFloat
         let brightness: CGFloat
         let contrast: CGFloat
         let saturation: CGFloat
@@ -198,6 +185,8 @@ class PhotoEditViewController: UIViewController {
         let highlights: CGFloat
         let selectedGrainType: FilmGrainType
         let grainIntensity: CGFloat
+        let filterGrain: CGFloat
+        let filterFade: CGFloat
         let description: String
     }
 
@@ -234,7 +223,6 @@ class PhotoEditViewController: UIViewController {
         cancelAllOperations()
         
         adjustmentTimer?.invalidate()
-        intensityTimer?.invalidate()
         checkpointTimer?.invalidate()
         
         performFinalCleanup()
@@ -312,7 +300,6 @@ class PhotoEditViewController: UIViewController {
         
         // 3. Prepara smart cache learning
         if let photoId = photoIdentifier {
-            smartCache.recordIntensityUsage(filterIntensity)
             smartCache.recordFilterUsage(selectedFilterIndex)
             print("🧠 SMART CACHE: Learning avviato per photo \(photoId)")
         }
@@ -428,11 +415,10 @@ class PhotoEditViewController: UIViewController {
     
     private func checkForSavedEdits() {
         if let identifier = self.photoIdentifier {
-            let (filterIndex, intensity, adjustments) = filterManager.loadFilterState(identifier: identifier)
+            let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: identifier)
             
             if filterIndex > 0 {
                 self.selectedFilterIndex = filterIndex
-                self.filterIntensity = intensity
                 
         if let adjustments = adjustments {
             self.brightness = adjustments["brightness"] as? CGFloat ?? 0.0
@@ -476,14 +462,13 @@ class PhotoEditViewController: UIViewController {
             print("⚠️ Impossibile caricare l'immagine originale dal disco, uso quella in memoria")
         }
 
-        let (filterIndex, intensity, adjustments) = filterManager.loadFilterState(identifier: identifier)
+        let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: identifier)
 
         var hasFilter = false
         var hasAdjustments = false
 
         if filterIndex > 0 {
             self.selectedFilterIndex = filterIndex
-            self.filterIntensity = intensity
             self.filteredImage = nil
             hasFilter = true
 
@@ -556,13 +541,10 @@ class PhotoEditViewController: UIViewController {
         // Applica subito filtri e regolazioni se presenti (sincrono, prima della UI)
         if hasFilter || hasAdjustments {
             if hasFilter, let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
-                // Applica filtro con intensità e aggiorna filteredImage/currentImage
-                if let filtered = self.filterManager.applyFilterWithIntensity(
+                // Applica filtro al 100% direttamente
+                if let filtered = self.filterManager.applyFilter(
                     named: filterName,
-                    to: self.originalImage,
-                    intensity: self.filterIntensity,
-                    grain: self.filterGrain,
-                    fade: self.filterFade
+                    to: self.originalImage
                 ) {
                     self.filteredImage = filtered
                     self.currentImage = filtered
@@ -934,22 +916,18 @@ class PhotoEditViewController: UIViewController {
                                   shadows != 0.0 || 
                                   highlights != 0.0
         
-        // Controlla se l'intensità del filtro è stata modificata dal valore predefinito
-        let hasIntensityChanges = selectedFilterIndex > 0 && filterIntensity != 1.0
-        
         // Controlla se ci sono modifiche della grana
         let hasGrainChanges = selectedGrainType != .none || grainIntensity != 0.5
         
         // Controlla se ci sono modifiche nella cronologia (più di 1 stato = modifiche apportate)
         let hasHistoryChanges = editHistory.count > 1
         
-        let hasChanges = hasFilterChanges || hasToolAdjustments || hasIntensityChanges || hasGrainChanges || hasHistoryChanges
+        let hasChanges = hasFilterChanges || hasToolAdjustments || hasGrainChanges || hasHistoryChanges
         
         print("🔍 Controllo modifiche non salvate:")
         print("   - Immagine già salvata: \(hasBeenSaved)")
         print("   - Filtri applicati: \(hasFilterChanges) (indice: \(selectedFilterIndex))")
         print("   - Regolazioni strumenti: \(hasToolAdjustments)")
-        print("   - Intensità modificata: \(hasIntensityChanges) (intensità: \(filterIntensity))")
         print("   - Grana modificata: \(hasGrainChanges) (tipo: \(selectedGrainType), intensità: \(grainIntensity))")
         print("   - Cronologia modifiche: \(hasHistoryChanges) (stati: \(editHistory.count))")
         print("   - Risultato finale: \(hasChanges)")
@@ -1224,16 +1202,13 @@ class PhotoEditViewController: UIViewController {
     // Cancella tutte le operazioni asincrone in corso
     private func cancelAllOperations() {
         currentFilterOperation?.cancel()
-        currentIntensityOperation?.cancel()
         currentAdjustmentOperation?.cancel()
         
         currentFilterOperation = nil
-        currentIntensityOperation = nil
         currentAdjustmentOperation = nil
         
         // Genera nuovi ID per invalidare tutte le operazioni precedenti
         currentFilterOperationID = UUID()
-        currentIntensityOperationID = UUID()
         currentAdjustmentOperationID = UUID()
     }
     
@@ -1265,7 +1240,6 @@ class PhotoEditViewController: UIViewController {
             undoRedoButton,
             filtersBarHostingController?.view,
             toolsBarHostingController?.view,
-            intensityViewHostingController?.view,
             originalPreviewLabel
         ]
         
@@ -1279,6 +1253,7 @@ class PhotoEditViewController: UIViewController {
     private func updateFilterSelection(_ index: Int) {
         selectedFilterIndex = index
         print("✅ Filtro selezionato aggiornato all'indice: \(index)")
+        updateFiltersBarSelection()
     }
 
     private func hideFiltersLoadingIndicator() {
@@ -1441,7 +1416,6 @@ class PhotoEditViewController: UIViewController {
         
         filtersBarHostingController?.view.isHidden = true
         toolsBarHostingController?.view.isHidden = true
-        intensityViewHostingController?.view.isHidden = true
         grainViewHostingController?.view.isHidden = true
         hideFiltersLoadingIndicator()
         
@@ -1491,7 +1465,7 @@ class PhotoEditViewController: UIViewController {
             filtersBarHostingController = nil
         }
         
-        let filtersBar = createFiltersBarView()
+        let filtersBar = self.createFiltersBarView()
         
         let hostingController = UIHostingController(rootView: AnyView(filtersBar))
         self.filtersBarHostingController = hostingController
@@ -1666,14 +1640,6 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    private func prepareLowResImageForIntensity() {
-        // Prepara immagine a bassa risoluzione per l'anteprima dell'intensità
-        let targetSize = CGSize(width: 720, height: 720 * originalImage.size.height / originalImage.size.width)
-        if let resized = originalImage.resized(to: targetSize) {
-            self.lowResImage = resized
-        }
-    }
-    
     private func setupGrainView() {
         // La modalità grana ora usa i pallini e gesture direttamente
         // Non c'è più bisogno di una vista separata
@@ -1715,322 +1681,8 @@ class PhotoEditViewController: UIViewController {
         }
     }
 
-    private func applyFilterWithIntensity() {
-        // CORREZIONE SLIDER RESPONSIVE: Rimuovi debouncing che causa lentezza
-        currentIntensityOperation?.cancel()
-        intensityTimer?.invalidate()
-        
-        // Applica SEMPRE immediatamente per slider fluido
-        // Rimuovi la distinzione tra dragging/non-dragging che causava l'apparizione dell'originale
-        applyFilterWithIntensityImmediate(lowQuality: false)
-    }
-    
-    /// Metodo avanzato per applicazione intensità con sistemi GPU ottimizzati
-    private func applyFilterWithIntensityAdvanced() {
-        let startTime = CFAbsoluteTimeGetCurrent()
-        
-        // Cancella operazioni precedenti
-        currentIntensityOperation?.cancel()
-        intensityTimer?.invalidate()
-        
-        // 🚀 STEP 1: Prova cache preloader ottimizzata
-        if let preloader = preloader,
-           let cachedCIImage = preloader.getPreloadedFilterWithIntensityCIImage(
-            filterIndex: selectedFilterIndex,
-            intensity: filterIntensity
-           ) {
-            
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                
-                if let cgImage = self.ciContext.createCGImage(cachedCIImage, from: cachedCIImage.extent) {
-                    let finalImage = UIImage(cgImage: cgImage)
-                    self.displayResult(finalImage)
-                    
-                    let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
-                    print("✅ INTENSITY CACHE HIT: \(String(format: "%.2f", elapsed))ms")
-                    return
-                }
-            }
-        } else {
-            print("❌ INTENSITY CACHE MISS: \(selectedFilterIndex)_\(filterIntensity)")
-        }
-        
-        // 🚀 STEP 2: Usa dragging logic esistente ma con Metal GPU
-        if isDraggingIntensitySlider {
-            applyFilterWithIntensityImmediateAdvanced(lowQuality: true)
-            intensityTimer = Timer.scheduledTimer(withTimeInterval: 0.025, repeats: false) { [weak self] _ in
-                self?.applyFilterWithIntensityImmediateAdvanced(lowQuality: false)
-            }
-        } else {
-            applyFilterWithIntensityImmediateAdvanced(lowQuality: false)
-        }
-    }
-    
-    private func applyFilterWithIntensityImmediateAdvanced(lowQuality: Bool) {
-        currentIntensityOperation?.cancel()
-        
-        let startTime = CFAbsoluteTimeGetCurrent()
-        let operationID = UUID()
-        currentIntensityOperationID = operationID
-        
-        intensityProcessingQueue.async { [weak self] in
-            guard let self = self else { return }
-            
-            autoreleasepool {
-                guard self.currentIntensityOperationID == operationID else { return }
-                
-                // Usa Metal GPU se disponibile
-                if let metalGPU = self.metalGPU,
-                   let originalCIImage = self.originalCIImage {
-                    
-                    let filterName = self.filters[self.selectedFilterIndex]
-                    
-                    if let filteredCIImage = self.filterManager.applyCIFilter(
-                        named: filterName,
-                        to: originalCIImage,
-                        context: self.ciContext
-                    ) {
-                        
-                        let finalCIImage: CIImage
-                        if self.filterIntensity == 1.0 {
-                            finalCIImage = filteredCIImage
-                        } else if self.filterIntensity == 0.0 {
-                            finalCIImage = originalCIImage
-                        } else {
-                            // Metal blend per performance estreme
-                            finalCIImage = metalGPU.blendIntensityMetal(
-                                original: originalCIImage,
-                                filtered: filteredCIImage,
-                                intensity: self.filterIntensity
-                            ) ?? filteredCIImage
-                        }
-                        
-                        if let cgImage = self.ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
-                            let finalImage = UIImage(cgImage: cgImage)
-                            
-                            DispatchQueue.main.async {
-                                guard self.currentIntensityOperationID == operationID else { return }
-                                self.displayResult(finalImage)
-                                
-                                let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
-                                print("🔥 METAL INTENSITY: \(String(format: "%.2f", elapsed))ms")
-                            }
-                            return
-                        }
-                    }
-                }
-                
-                // Fallback al metodo originale
-                self.applyFilterWithIntensityImmediate(lowQuality: lowQuality)
-            }
-        }
-    }
-    
-    private func applyFilterWithIntensityImmediate(lowQuality: Bool) {
-        // Cancella l'operazione precedente per evitare sovrapposizioni
-        currentIntensityOperation?.cancel()
-        
-        // Genera un nuovo ID per questa operazione
-        let operationID = UUID()
-        currentIntensityOperationID = operationID
-        
-        // Scegli l'immagine base in base alla qualità richiesta
-        let baseImage: UIImage = lowQuality ? (lowResImage ?? originalImage) : originalImage
-        let baseCIImage: CIImage = lowQuality ? (CIImage(image: lowResImage ?? originalImage) ?? originalCIImage ?? CIImage()) : (originalCIImage ?? CIImage())
-        
-        // Salva il frame corrente prima di modificare l'immagine
-        let currentFrame = imageView.frame
-        
-        if self.selectedFilterIndex > 0 {
-            // OTTIMIZZAZIONE GPU: Prima prova la cache precaricata
-            if let preloader = self.preloader,
-               let cachedCIImage = preloader.getPreloadedFilterWithIntensityCIImage(filterIndex: selectedFilterIndex, intensity: filterIntensity) {
-                
-                // Cache hit! Applica subito la grana se necessario
-                var finalCIImage = cachedCIImage
-                if self.selectedGrainType != .none,
-                   let grainedCIImage = preloader.getPreloadedGrainCIImage(grainType: selectedGrainType, intensity: grainIntensity) {
-                    // Blend grana con immagine filtrata usando GPU
-                    finalCIImage = blendGrainWithImageGPU(baseImage: cachedCIImage, grainImage: grainedCIImage) ?? cachedCIImage
-                }
-                
-                // Converti a UIImage solo alla fine
-                if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
-                    let finalUIImage = UIImage(cgImage: cgImage)
-                    
-                    DispatchQueue.main.async { [weak self] in
-                        guard let self = self, self.currentIntensityOperationID == operationID else { return }
-                        
-                        self.currentImage = finalUIImage
-                        self.currentCIImage = finalCIImage
-                        self.imageView.image = finalUIImage
-                        self.imageView.frame = currentFrame
-                    }
-                }
-                return
-            }
-            
-            // Cache miss: procedi con l'elaborazione tradizionale
-            guard let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) else { return }
-            
-            // Dichiarazione della variabile workItem
-            var workItem: DispatchWorkItem!
-            
-            // Crea una nuova operazione cancellabile
-            workItem = DispatchWorkItem { [weak self] in
-                guard let self = self else { return }
-                
-                // Verifica se l'operazione è stata cancellata prima di procedere
-                if Task.isCancelled { return }
-                
-                // USA GPU PER TUTTO IL PIPELINE
-                var finalCIImage: CIImage?
-                
-                // Applica filtro con GPU usando il nuovo metodo ottimizzato
-                if let filteredCIImage = self.filterManager.applyCIFilter(named: filterName, to: baseCIImage, context: self.ciContext) {
-                    // Applica intensità con GPU
-                    if self.filterIntensity == 1.0 {
-                        finalCIImage = filteredCIImage
-                    } else if self.filterIntensity == 0.0 {
-                        finalCIImage = baseCIImage
-                    } else {
-                        // Blend con intensità usando GPU
-                        finalCIImage = self.blendIntensityGPU(original: baseCIImage, filtered: filteredCIImage, intensity: self.filterIntensity)
-                    }
-                } else {
-                    finalCIImage = baseCIImage
-                }
-                
-                // Applica grana se necessario (GPU ottimizzata)
-                if let currentCIImage = finalCIImage, self.selectedGrainType != .none {
-                    if let grainedCIImage = FilmGrainManager.shared.applyGrainGPUOptimized(
-                        to: currentCIImage,
-                        type: self.selectedGrainType,
-                        globalIntensity: self.grainIntensity,
-                        sharedContext: self.ciContext
-                    ) {
-                        finalCIImage = grainedCIImage
-                    }
-                }
-                
-                // Converti a UIImage solo alla fine
-                if let resultCIImage = finalCIImage,
-                   let cgImage = self.ciContext.createCGImage(resultCIImage, from: resultCIImage.extent) {
-                    let finalUIImage = UIImage(cgImage: cgImage)
-                    
-                    // Verifica di nuovo se l'operazione è stata cancellata prima di aggiornare l'UI
-                    DispatchQueue.main.async { [weak self] in
-                        guard let self = self else { return }
-                        
-                        // Verifica finale usando l'ID per evitare aggiornamenti da operazioni cancellate
-                        if self.currentIntensityOperationID == operationID && !workItem.isCancelled {
-                            self.currentImage = finalUIImage
-                            self.currentCIImage = resultCIImage
-                            self.imageView.image = finalUIImage
-                            
-                            // Ripristina il frame per evitare che l'immagine venga tagliata
-                            self.imageView.frame = currentFrame
-                        }
-                    }
-                }
-            }
-            
-            // Salva il riferimento all'operazione corrente
-            currentIntensityOperation = workItem
-            
-            // Esegui l'operazione sulla queue dedicata
-            intensityProcessingQueue.async(execute: workItem)
-        } else {
-            // Filtro normale (nessun filtro) - operazione sincrona e veloce con GPU
-            var finalCIImage = baseCIImage
-            
-            // Applica la grana anche al filtro normale se necessario (GPU ottimizzata)
-            if self.selectedGrainType != .none {
-                if let grainedCIImage = FilmGrainManager.shared.applyGrainGPUOptimized(
-                    to: baseCIImage,
-                    type: self.selectedGrainType,
-                    globalIntensity: self.grainIntensity,
-                    sharedContext: ciContext
-                ) {
-                    finalCIImage = grainedCIImage
-                }
-            }
-            
-            // Converti a UIImage solo alla fine
-            if let cgImage = ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
-                let finalUIImage = UIImage(cgImage: cgImage)
-                
-                self.currentImage = finalUIImage
-                self.currentCIImage = finalCIImage
-                self.imageView.image = finalUIImage
-                
-                // Ripristina il frame anche per il filtro normale
-                self.imageView.frame = currentFrame
-            }
-        }
-    }
-
     
     // MARK: - GPU Helper Methods
-    
-    /// Blend intensità usando GPU pura - CORREZIONE LUMINOSITÀ
-    private func blendIntensityGPU(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
-        // Per intensità molto basse, ritorna originale
-        if intensity <= 0.01 {
-            return original
-        }
-        
-        // Per intensità molto alte, ritorna filtrato  
-        if intensity >= 0.99 {
-            return filtered
-        }
-        
-        // USA DIRETTAMENTE CIBlendWithMask che sappiamo funzionare correttamente
-        // Questo è più semplice e affidabile della formula matematica complessa
-        return simpleLinearBlend(original: original, filtered: filtered, intensity: intensity)
-    }
-    
-    /// Fallback blend lineare matematico semplice ma corretto
-    private func simpleLinearBlend(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
-        print("🔍 simpleLinearBlend chiamato con intensità: \(intensity)")
-        
-        // Usa CIBlendWithMask con una maschera uniforme per blend preciso
-        guard let maskFilter = CIFilter(name: "CIConstantColorGenerator") else {
-            print("❌ Impossibile creare CIConstantColorGenerator")
-            return filtered
-        }
-        
-        // Crea una maschera grigia uniforme con il valore dell'intensità
-        let maskColor = CIColor(red: intensity, green: intensity, blue: intensity, alpha: 1.0)
-        maskFilter.setValue(maskColor, forKey: kCIInputColorKey)
-        
-        guard let mask = maskFilter.outputImage else { 
-            print("❌ Impossibile generare maschera")
-            return filtered 
-        }
-        
-        // CORREZIONE CRITICA: Croppa la maschera alle dimensioni dell'immagine
-        let croppedMask = mask.cropped(to: original.extent)
-        print("🎭 Maschera croppata da infinita a: \(original.extent)")
-        
-        // Usa CIBlendWithMask per blend preciso
-        // CORREZIONE: CIBlendWithMask = background * (1 - mask) + foreground * mask
-        // Per intensità 0 -> mostra originale, per intensità 1 -> mostra filtrato
-        guard let blendFilter = CIFilter(name: "CIBlendWithMask") else {
-            print("❌ Impossibile creare CIBlendWithMask")
-            return filtered
-        }
-        
-        blendFilter.setValue(filtered, forKey: kCIInputImageKey)            // Immagine filtrata come foreground
-        blendFilter.setValue(original, forKey: kCIInputBackgroundImageKey)  // Immagine originale come background
-        blendFilter.setValue(croppedMask, forKey: kCIInputMaskImageKey)     // Maschera con intensità CROPPATA
-        
-        print("✅ Blending configurato: original(background) + filtered(foreground) con mask(\(intensity))")
-        print("📐 Dimensioni: original=\(original.extent), filtered=\(filtered.extent), mask=\(croppedMask.extent)")
-        
-        return blendFilter.outputImage ?? filtered
-    }
     
     /// Blend grana con immagine usando GPU
     private func blendGrainWithImageGPU(baseImage: CIImage, grainImage: CIImage) -> CIImage? {
@@ -2072,7 +1724,7 @@ class PhotoEditViewController: UIViewController {
         }
         
         // 🚀 STEP 1: Prova cache smart
-        if let cachedResult = trySmartCacheRetrieval(filterIndex: index, intensity: filterIntensity) {
+        if let cachedResult = trySmartCacheRetrieval(filterIndex: index) {
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.currentFilterOperationID == operationID else { return }
                 self.displayResult(cachedResult)
@@ -2085,7 +1737,7 @@ class PhotoEditViewController: UIViewController {
         
         // 🚀 STEP 2: Prova preloader cache
         if let preloader = preloader,
-           let cachedCIImage = preloader.getPreloadedFilterWithIntensityCIImage(filterIndex: index, intensity: filterIntensity) {
+           let cachedCIImage = preloader.getPreloadedFilterCIImage(at: index) {
             
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.currentFilterOperationID == operationID else { return }
@@ -2119,19 +1771,7 @@ class PhotoEditViewController: UIViewController {
                    let originalCIImage = self.originalCIImage,
                    let filteredCIImage = self.filterManager.applyCIFilter(named: filterName, to: originalCIImage, context: self.ciContext) {
                     
-                    let finalCIImage: CIImage
-                    if self.filterIntensity == 1.0 {
-                        finalCIImage = filteredCIImage
-                    } else if self.filterIntensity == 0.0 {
-                        finalCIImage = originalCIImage
-                    } else {
-                        // Usa Metal per blend ultra-veloce
-                        finalCIImage = metalGPU.blendIntensityMetal(
-                            original: originalCIImage,
-                            filtered: filteredCIImage,
-                            intensity: self.filterIntensity
-                        ) ?? filteredCIImage
-                    }
+                    let finalCIImage: CIImage = filteredCIImage
                     
                     // Applica grana se necessaria
                     let finalWithGrain: CIImage
@@ -2159,7 +1799,7 @@ class PhotoEditViewController: UIViewController {
                             self.performanceMetrics["last_operation_time"] = elapsed
                             
                             // Registra per smart cache
-                            self.smartCache.recordIntensityUsage(self.filterIntensity)
+                            self.smartCache.recordFilterUsage(self.selectedFilterIndex)
                         }
                         return
                     }
@@ -2171,7 +1811,7 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    private func trySmartCacheRetrieval(filterIndex: Int, intensity: CGFloat) -> UIImage? {
+    private func trySmartCacheRetrieval(filterIndex: Int) -> UIImage? {
         // Implementazione cache smart - per ora placeholder
         // Qui potresti implementare una cache intelligente che salva risultati
         return nil
@@ -2224,7 +1864,7 @@ class PhotoEditViewController: UIViewController {
         }
         
         let filterName = filters[index]
-        print("🔍 GPU Applicazione filtro: \(filterName) (indice \(index)) con intensità: \(filterIntensity)")
+        print("🔍 Applicazione filtro: \(filterName) (indice \(index)) al 100%")
         
         let currentFrame = imageView.frame
         print("📐 Frame salvato prima del filtro: \(currentFrame)")
@@ -2273,12 +1913,9 @@ class PhotoEditViewController: UIViewController {
                     return 
                 }
                 
-                let finalImage = self.filterManager.applyFilterWithIntensity(
+                let finalImage = self.filterManager.applyFilter(
                     named: filterName, 
-                    to: self.originalImage, 
-                    intensity: self.filterIntensity,
-                    grain: self.filterGrain,
-                    fade: self.filterFade
+                    to: self.originalImage
                 )
                 
                 DispatchQueue.main.async { [weak self] in
@@ -2310,7 +1947,7 @@ class PhotoEditViewController: UIViewController {
                                     self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
                                     self.scrollView.contentOffset = .zero
                                 }
-                                print("✅ Filtro \(filterName) applicato con intensità \(self.filterIntensity) - frame ripristinato: \(self.imageView.frame)")
+                                print("✅ Filtro \(filterName) applicato - frame ripristinato: \(self.imageView.frame)")
 
                                 // Salva lo stato dopo aver applicato il filtro
                                 if !self.isApplyingHistoryState {
@@ -2502,11 +2139,11 @@ class PhotoEditViewController: UIViewController {
         if highlights != 0.0 {
             adjustments["highlights"] = highlights
         }
-        if filterGrain != 0.0 {
-            adjustments["filterGrain"] = filterGrain
+        if self.filterGrain != 0.0 {
+            adjustments["filterGrain"] = self.filterGrain
         }
-        if filterFade != 0.0 {
-            adjustments["filterFade"] = filterFade
+        if self.filterFade != 0.0 {
+            adjustments["filterFade"] = self.filterFade
         }
         if selectedGrainType != .none {
             adjustments["grainType"] = selectedGrainType.rawValue
@@ -2519,7 +2156,7 @@ class PhotoEditViewController: UIViewController {
         filterManager.saveFilterState(
             identifier: identifier,
             filterName: filterName,
-            intensity: filterIntensity,
+            intensity: 1.0,
             adjustments: adjustments.isEmpty ? nil : adjustments
         )
     }
@@ -2623,129 +2260,25 @@ extension CGRect {
     }
 }
 
-// MARK: - Intensity Screen Management
-    
+// MARK: - PhotoEditViewController + Filters
+
 extension PhotoEditViewController {
-    private func showIntensityScreen() {
-        guard selectedFilterIndex > 0 else { return }
-        
-        let filterName = filterManager.filterName(at: selectedFilterIndex) ?? "Filtro"
-        isShowingIntensityMode = true
-        
-        // Nasconde la barra dei filtri
-        filtersBarHostingController?.view.isHidden = true
-        
-        let intensityBarView = FilterIntensityBarView(
-            intensity: Binding(
-                get: { self.filterIntensity },
-                set: { [weak self] newIntensity in
-                    guard let self = self else { return }
-                    self.filterIntensity = newIntensity
-                    self.applyFilterWithIntensity()
-                }
-            ),
-            filterName: filterName,
-            onIntensityChanged: { [weak self] intensity in
-                guard let self = self else { return }
-                
-                // 🧠 SMART CACHE: Registra uso intensità per apprendimento
-                self.smartCache.recordIntensityUsage(intensity)
-                
-                self.filterIntensity = intensity
-                self.applyFilterWithIntensityAdvanced()
-            },
-            onBack: { [weak self] in
-                self?.hideIntensityScreen()
-            },
-            onDragChanged: { [weak self] isDragging in
-                guard let self = self else { return }
-                let wasDragging = self.isDraggingIntensitySlider
-                self.isDraggingIntensitySlider = isDragging
-                
-                if isDragging {
-                    self.prepareLowResImageForIntensity()
-                    // Annulla il timer precedente
-                    self.checkpointTimer?.invalidate()
-                } else if wasDragging {
-                    // Salva un checkpoint dopo un breve delay
-                    self.checkpointTimer?.invalidate()
-                    self.checkpointTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
-                        guard let self = self, !self.isApplyingHistoryState else { return }
-                        if let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
-                            self.saveCurrentState(description: "Intensità \(filterName) modificata")
-                            print("📸 Checkpoint salvato: Intensità \(filterName) modificata")
-                        }
-                    }
-                }
-            }
-        )
-        
-        let hostingController = UIHostingController(rootView: AnyView(intensityBarView))
-        self.intensityViewHostingController = hostingController
-        
-        hostingController.view.backgroundColor = UIColor.clear
-        
-        addChild(hostingController)
-        view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
-
-        // Forza l'interazione abilitata
-        hostingController.view.isUserInteractionEnabled = true
-        view.isUserInteractionEnabled = true
-
-        // Porta la view in primo piano per coprire gli altri elementi
-        view.bringSubviewToFront(hostingController.view)
-
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16), // Allineata come la filtersbar
-            hostingController.view.heightAnchor.constraint(equalToConstant: 100) // Stessa altezza della barra filtri
-        ])
-
-        print("✅ Barra intensità mostrata per: \(filterName)")
-    }
-    
-    private func hideIntensityScreen() {
-        isShowingIntensityMode = false
-        isDraggingIntensitySlider = false
-        
-        // Assicurati di applicare il filtro ad alta qualità prima di uscire
-        if selectedFilterIndex > 0 {
-            applyFilterWithIntensityImmediate(lowQuality: false)
-        }
-        
-        // Rimuove la barra dell'intensità
-        intensityViewHostingController?.view.removeFromSuperview()
-        intensityViewHostingController?.removeFromParent()
-        intensityViewHostingController = nil
-        
-        // Mostra sempre la barra dei filtri quando si esce dalla barra intensità
-        filtersBarHostingController?.view.isHidden = false
-        
-        print("✅ Barra intensità nascosta - tornato ai filtri")
-    }
-    
     private func createFiltersBarView() -> PhotoEditFiltersBarView {
         return PhotoEditFiltersBarView(
             selectedIndex: Binding(
-                get: {
-                    return self.selectedFilterIndex
+                get: { [weak self] in
+                    let currentIndex = self?.selectedFilterIndex ?? 0
+                    print("🔍 PhotoEditFiltersBarView binding get: \(currentIndex)")
+                    return currentIndex
                 },
                 set: { [weak self] newIndex in
                     guard let self = self else { return }
+                    print("🔍 PhotoEditFiltersBarView binding set: \(newIndex)")
                     self.selectedFilterIndex = newIndex
-                }
-            ),
-            filterIntensity: Binding(
-                get: {
-                    return self.filterIntensity
-                },
-                set: { [weak self] newIntensity in
-                    guard let self = self else { return }
-                    self.filterIntensity = newIntensity
-                    self.applyFilterWithIntensity()
+                    // Forza l'aggiornamento della vista
+                    DispatchQueue.main.async {
+                        self.filtersBarHostingController?.rootView = AnyView(self.createFiltersBarView())
+                    }
                 }
             ),
             onFilterSelected: { [weak self] index in
@@ -2759,29 +2292,25 @@ extension PhotoEditViewController {
                 let startTime = CFAbsoluteTimeGetCurrent()
                 self.performanceMetrics["filter_selection_start"] = startTime
 
+                // Aggiorna la selezione e forza il refresh della vista
+                self.selectedFilterIndex = index
+                
                 // Forza l'aggiornamento dell'UI prima di applicare il filtro
                 DispatchQueue.main.async {
                     self.selectionFeedback.selectionChanged()
-                    self.selectedFilterIndex = index
-
-                    // Forza il refresh della barra dei filtri per triggare l'animazione
-                    if let hostingController = self.filtersBarHostingController {
-                        hostingController.rootView = AnyView(self.createFiltersBarView())
-                    }
-
+                    // Aggiorna la vista per mostrare la selezione
+                    self.filtersBarHostingController?.rootView = AnyView(self.createFiltersBarView())
+                    
                     self.applyFilterAdvanced(at: index)
                 }
-            },
-            onIntensityChanged: { [weak self] intensity in
-                guard let self = self else { return }
-                self.filterIntensity = intensity
-                self.applyFilterWithIntensity()
-            },
-            onDoubleTap: { [weak self] in
-                guard let self = self else { return }
-                self.showIntensityScreen()
             }
         )
+    }
+    
+    private func updateFiltersBarSelection() {
+        guard let filtersBarHostingController = filtersBarHostingController else { return }
+        print("🔄 Aggiornamento selezione filtro nella barra: \(selectedFilterIndex)")
+        filtersBarHostingController.rootView = AnyView(createFiltersBarView())
     }
 }
 
@@ -2878,9 +2407,6 @@ extension PhotoEditViewController {
         let currentState = EditState(
             image: currentImage,
             filterIndex: selectedFilterIndex,
-            filterIntensity: filterIntensity,
-            filterGrain: filterGrain,
-            filterFade: filterFade,
             brightness: brightness,
             contrast: contrast,
             saturation: saturation,
@@ -2889,6 +2415,8 @@ extension PhotoEditViewController {
             highlights: highlights,
             selectedGrainType: selectedGrainType,
             grainIntensity: grainIntensity,
+            filterGrain: filterGrain,
+            filterFade: filterFade,
             description: description
         )
         
@@ -3115,7 +2643,7 @@ extension PhotoEditViewController {
         isApplyingHistoryState = true
         
         print("🔄 Applicando stato: \(state.description)")
-        print("   - Filtro: \(state.filterIndex), Intensità: \(state.filterIntensity)")
+        print("   - Filtro: \(state.filterIndex)")
         print("   - Grana: \(state.filterGrain), Fade: \(state.filterFade)")
         print("   - Luminosità: \(state.brightness), Contrasto: \(state.contrast)")
         
@@ -3125,7 +2653,6 @@ extension PhotoEditViewController {
         
         // Aggiorna i valori dei filtri
         selectedFilterIndex = state.filterIndex
-        filterIntensity = state.filterIntensity
         filterGrain = state.filterGrain
         filterFade = state.filterFade
         
@@ -3147,12 +2674,9 @@ extension PhotoEditViewController {
             // L'immagine current è già quella finale con filtro + regolazioni applicati
             // Quindi dobbiamo ricostruire la filteredImage dal filtro base
             if let filterName = filterManager.filterName(at: selectedFilterIndex) {
-                if let baseFiltered = filterManager.applyFilterWithIntensity(
+                if let baseFiltered = filterManager.applyFilter(
                     named: filterName, 
-                    to: originalImage, 
-                    intensity: filterIntensity,
-                    grain: filterGrain,
-                    fade: filterFade
+                    to: originalImage
                 ) {
                     filteredImage = baseFiltered
                 }
@@ -3166,7 +2690,7 @@ extension PhotoEditViewController {
         
         // Aggiorna l'UI delle barre se necessario
         if let hostingController = filtersBarHostingController {
-            hostingController.rootView = AnyView(createFiltersBarView())
+            hostingController.rootView = AnyView(self.createFiltersBarView())
         }
         
         // Per la barra degli strumenti, ricreiamola per assicurare che i binding siano aggiornati
