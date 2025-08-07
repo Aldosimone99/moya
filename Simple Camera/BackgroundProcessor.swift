@@ -30,12 +30,26 @@ class BackgroundProcessor {
             
             print("🔄 BACKGROUND: Avvio pre-processing intelligente...")
             
-            // Ottieni predizioni smart
+            // Ottieni predizioni smart con validazione
             let predictedIntensities = SmartCacheManager.shared.getPredictedIntensities(limit: 6)
             let predictedFilters = SmartCacheManager.shared.getPredictedFilters(limit: 3)
             
+            // Validazione dati di predizione
+            guard !predictedFilters.isEmpty && !predictedIntensities.isEmpty else {
+                print("⚠️ BACKGROUND: Nessuna predizione valida disponibile")
+                return
+            }
+            
+            print("🎯 BACKGROUND: Processing \(predictedFilters.count) filtri e \(predictedIntensities.count) intensità")
+            
             // Pre-elabora combinazioni più probabili
             for filterIndex in predictedFilters {
+                // Verifica che il filterIndex sia valido
+                guard filterIndex >= 0 else {
+                    print("⚠️ BACKGROUND: Skipping invalid filterIndex: \(filterIndex)")
+                    continue
+                }
+                
                 for intensity in predictedIntensities {
                     autoreleasepool {
                         self.preprocessFilterCombination(
@@ -60,9 +74,22 @@ class BackgroundProcessor {
     }
     
     private func preprocessFilterCombination(image: CIImage, filterIndex: Int, intensity: CGFloat, preloader: PhotoEditPreloader) {
-        // Controlla se già in cache
+        // Validazione parametri di ingresso
+        guard filterIndex >= 0 else {
+            print("⚠️ BACKGROUND PROCESSOR: filterIndex non valido: \(filterIndex)")
+            return
+        }
+        
+        // Controlla se già in cache con protezione sicura
         let cacheKey = "\(filterIndex)_\(intensity)"
-        if preloader.preloadedIntensitiesCIImage[cacheKey] != nil {
+        
+        // Protezione aggiuntiva per accesso sicuro al dictionary
+        guard let preloadedDict = preloader.preloadedIntensitiesCIImage as? [String: CIImage] else {
+            print("⚠️ BACKGROUND PROCESSOR: preloadedIntensitiesCIImage non è un dictionary valido")
+            return
+        }
+        
+        if preloadedDict[cacheKey] != nil {
             return // Già in cache
         }
         
@@ -80,9 +107,16 @@ class BackgroundProcessor {
                 finalImage = blendImages(original: image, filtered: filteredImage, intensity: intensity)
             }
             
-            // Salva in cache thread-safe
+            // Salva in cache thread-safe con protezione
             DispatchQueue.main.async {
-                preloader.preloadedIntensitiesCIImage[cacheKey] = finalImage
+                // Verifica che il preloader sia ancora valido e il dictionary sia corretto
+                guard var preloadedDict = preloader.preloadedIntensitiesCIImage as? [String: CIImage] else {
+                    print("⚠️ BACKGROUND PROCESSOR: Impossibile salvare in cache, dictionary non valido")
+                    return
+                }
+                
+                preloadedDict[cacheKey] = finalImage
+                preloader.preloadedIntensitiesCIImage = preloadedDict
                 print("💾 BACKGROUND: Cached \(cacheKey)")
             }
         }
