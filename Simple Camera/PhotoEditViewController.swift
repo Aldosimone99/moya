@@ -78,6 +78,7 @@ class PhotoEditViewController: UIViewController {
     private var grainIndicatorsContainer: UIView?
     private var grainIndicators: [UIView] = []
     private var grainIntensityLabel: UILabel?
+    private var grainIntensityTimer: Timer? // Timer per nascondere automaticamente il popup intensità
     
     // Proprietà per gli strumenti di editing
     private var brightness: CGFloat = 0.0
@@ -195,6 +196,7 @@ class PhotoEditViewController: UIViewController {
         cancelAllOperations()
         
         adjustmentTimer?.invalidate()
+        grainIntensityTimer?.invalidate() // Cancella anche il timer della grana
         
         performFinalCleanup()
         print("🗑️ PhotoEditViewController: Cleanup completo")
@@ -217,9 +219,10 @@ class PhotoEditViewController: UIViewController {
         super.viewDidLoad()
         debugEditedPhotos()
         
-        if let identifier = self.photoIdentifier {
-            loadSavedEdits(identifier: identifier)
-        }
+        // Commentiamo temporaneamente il caricamento delle modifiche per debug
+        // if let identifier = self.photoIdentifier {
+        //     loadSavedEdits(identifier: identifier)
+        // }
         setupUI()
         
         // 🚀 INIZIALIZZAZIONE SISTEMI AVANZATI
@@ -386,20 +389,33 @@ class PhotoEditViewController: UIViewController {
     
     private func checkForSavedEdits() {
         if let identifier = self.photoIdentifier {
+            print("🔍 checkForSavedEdits per identifier: \(identifier)")
             let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: identifier)
+            
+            print("🔍 filterIndex: \(filterIndex), adjustments type: \(type(of: adjustments))")
             
             if filterIndex > 0 {
                 self.selectedFilterIndex = filterIndex
-                
-        if let adjustments = adjustments {
-            self.brightness = adjustments["brightness"] as? CGFloat ?? 0.0
-            self.contrast = adjustments["contrast"] as? CGFloat ?? 1.0
-            self.saturation = adjustments["saturation"] as? CGFloat ?? 1.0
-            self.exposure = adjustments["exposure"] as? CGFloat ?? 0.0
-            self.shadows = adjustments["shadows"] as? CGFloat ?? 0.0
-            self.highlights = adjustments["highlights"] as? CGFloat ?? 0.0
-        }
+                print("🔍 selectedFilterIndex impostato a: \(filterIndex)")
             }
+            
+            // Debug: verifica il tipo di adjustments prima di usarlo
+            if let adjustments = adjustments {
+                print("🔍 adjustments non-nil, tipo: \(type(of: adjustments))")
+                print("🔍 adjustments content: \(adjustments)")
+                
+                self.brightness = adjustments["brightness"] as? CGFloat ?? 0.0
+                self.contrast = adjustments["contrast"] as? CGFloat ?? 1.0
+                self.saturation = adjustments["saturation"] as? CGFloat ?? 1.0
+                self.exposure = adjustments["exposure"] as? CGFloat ?? 0.0
+                self.shadows = adjustments["shadows"] as? CGFloat ?? 0.0
+                self.highlights = adjustments["highlights"] as? CGFloat ?? 0.0
+                print("🔍 adjustments caricati con successo")
+            } else {
+                print("🔍 adjustments è nil")
+            }
+        } else {
+            print("🔍 photoIdentifier è nil")
         }
     }
     
@@ -752,7 +768,7 @@ class PhotoEditViewController: UIViewController {
         grainButton.tintColor = .white
         grainButton.setTitleColor(.white, for: .normal)
         grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        grainButton.layer.cornerRadius = 20
+        grainButton.layer.cornerRadius = 25
         grainButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         grainButton.layer.borderWidth = 1
         grainButton.layer.shadowColor = UIColor.black.cgColor
@@ -761,9 +777,9 @@ class PhotoEditViewController: UIViewController {
         grainButton.layer.shadowOpacity = 0.25
         
         // Imposta il layout del bottone (icona a sinistra, testo a destra)
-        grainButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
-        grainButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
-        grainButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        grainButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: -8)
+        grainButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -8, bottom: 0, right: 8)
+        grainButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
         
         grainButton.addTarget(self, action: #selector(grainButtonTapped), for: .touchUpInside)
         grainButton.translatesAutoresizingMaskIntoConstraints = false
@@ -775,15 +791,15 @@ class PhotoEditViewController: UIViewController {
             cancelButton.widthAnchor.constraint(equalToConstant: 50),
             cancelButton.heightAnchor.constraint(equalToConstant: 50),
             
+            // Grain button - posizionato nella barra superiore tra cancel e apply
+            grainButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            grainButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            grainButton.heightAnchor.constraint(equalToConstant: 50),
+            
             applyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             applyButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
             applyButton.widthAnchor.constraint(equalToConstant: 50),
-            applyButton.heightAnchor.constraint(equalToConstant: 50),
-            
-            // Grain button - posizionato sotto la barra superiore
-            grainButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            grainButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 70),
-            grainButton.heightAnchor.constraint(equalToConstant: 40)
+            applyButton.heightAnchor.constraint(equalToConstant: 50)
         ])
     }
     
@@ -1200,6 +1216,7 @@ class PhotoEditViewController: UIViewController {
         let targets: [UIView?] = [
             cancelButton,
             applyButton,
+            grainButton,
             filtersBarHostingController?.view,
             toolsBarHostingController?.view,
             originalPreviewLabel
@@ -1228,7 +1245,7 @@ class PhotoEditViewController: UIViewController {
     private func showOriginalImage() {
         guard !isShowingOriginal else { return }
         
-        // Controlla se ci sono modifiche da mostrare
+        // Controlla se ci sono modifiche da mostrare (inclusa la grana)
         let hasModifications = selectedFilterIndex > 0 || hasAnyAdjustments()
         
         if !hasModifications {
@@ -1239,7 +1256,7 @@ class PhotoEditViewController: UIViewController {
         
         isShowingOriginal = true
         
-        // Mostra l'immagine originale
+        // Mostra l'immagine originale (senza filtri, regolazioni o grana)
         imageView.image = originalImage
         
         // Feedback aptico
@@ -1271,30 +1288,42 @@ class PhotoEditViewController: UIViewController {
         
         let label = UILabel()
         label.text = "Originale".loc
-        label.textColor = .white
-        label.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        label.textColor = MOYAColors.mainText
+        label.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.95)
+        label.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
         label.textAlignment = .center
-        label.layer.cornerRadius = 12
+        label.layer.cornerRadius = 14
         label.clipsToBounds = true
         label.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Bordo stile MOYA
+        label.layer.borderWidth = 2
+        label.layer.borderColor = MOYAColors.uiElements.cgColor
+        
+        // Ombra stile MOYA
+        label.layer.shadowColor = MOYAColors.mainText.cgColor
+        label.layer.shadowOffset = CGSize(width: 0, height: 3)
+        label.layer.shadowRadius = 6
+        label.layer.shadowOpacity = 0.25
         
         view.addSubview(label)
         
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80),
-            label.widthAnchor.constraint(equalToConstant: 100),
-            label.heightAnchor.constraint(equalToConstant: 32)
+            label.heightAnchor.constraint(equalToConstant: 40),
+            label.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
+            label.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20)
         ])
         
         originalPreviewLabel = label
         
-        // Animazione di entrata
+        // Animazione di entrata elegante
         label.alpha = 0.0
-        label.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        label.transform = CGAffineTransform(scaleX: 0.8, y: 0.8).translatedBy(x: 0, y: -10)
         
-        UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [], animations: {
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
             label.alpha = 1.0
             label.transform = .identity
         })
@@ -1303,9 +1332,9 @@ class PhotoEditViewController: UIViewController {
     private func hideOriginalLabel() {
         guard let label = originalPreviewLabel else { return }
         
-        UIView.animate(withDuration: 0.15, animations: {
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseIn], animations: {
             label.alpha = 0.0
-            label.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+            label.transform = CGAffineTransform(scaleX: 0.9, y: 0.9).translatedBy(x: 0, y: -5)
         }) { _ in
             label.removeFromSuperview()
             self.originalPreviewLabel = nil
@@ -1318,7 +1347,9 @@ class PhotoEditViewController: UIViewController {
                saturation != 1.0 || 
                exposure != 0.0 || 
                shadows != 0.0 || 
-               highlights != 0.0
+               highlights != 0.0 ||
+               selectedGrainType != .none ||
+               grainIntensity != 0.5
     }
     
     private func showNoModificationsLabel() {
@@ -1328,34 +1359,47 @@ class PhotoEditViewController: UIViewController {
         
         let label = UILabel()
         label.text = "Nessuna modifica applicata".loc
-        label.textColor = .white
-        label.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        label.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        label.textColor = MOYAColors.mainText
+        label.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.95)
+        label.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
         label.textAlignment = .center
-        label.layer.cornerRadius = 12
+        label.layer.cornerRadius = 14
         label.clipsToBounds = true
+        label.numberOfLines = 2
         label.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Bordo stile MOYA
+        label.layer.borderWidth = 2
+        label.layer.borderColor = MOYAColors.uiElements.cgColor
+        
+        // Ombra stile MOYA
+        label.layer.shadowColor = MOYAColors.mainText.cgColor
+        label.layer.shadowOffset = CGSize(width: 0, height: 3)
+        label.layer.shadowRadius = 6
+        label.layer.shadowOpacity = 0.25
         
         view.addSubview(label)
         
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            label.widthAnchor.constraint(lessThanOrEqualToConstant: 250),
-            label.heightAnchor.constraint(equalToConstant: 32)
+            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 50),
+            label.widthAnchor.constraint(lessThanOrEqualToConstant: 280),
+            label.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20)
         ])
         
-        // Animazione di entrata e uscita automatica
+        // Animazione di entrata e uscita automatica elegante
         label.alpha = 0.0
-        label.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        label.transform = CGAffineTransform(scaleX: 0.8, y: 0.8).translatedBy(x: 0, y: 20)
         
-        UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [], animations: {
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
             label.alpha = 1.0
             label.transform = .identity
         }) { _ in
-            UIView.animate(withDuration: 0.2, delay: 1.0, options: [], animations: {
+            UIView.animate(withDuration: 0.3, delay: 1.2, options: [.curveEaseIn], animations: {
                 label.alpha = 0.0
-                label.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+                label.transform = CGAffineTransform(scaleX: 0.9, y: 0.9).translatedBy(x: 0, y: -10)
             }) { _ in
                 label.removeFromSuperview()
             }
@@ -2261,12 +2305,22 @@ extension PhotoEditViewController {
         if isShowingGrainMode {
             // Attiva modalità grana
             grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.8) // Più visibile quando attivo
+            
+            // Nascondi la barra dei filtri per evitare sovrapposizioni
+            filtersBarHostingController?.view.isHidden = true
+            
             showGrainIndicators()
-            showGrainIntensityLabel()
+            // Non mostrare automaticamente il popup intensità - solo durante i gesture
             showGrainModeHint()
         } else {
             // Disattiva modalità grana
             grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+            
+            // Mostra di nuovo la barra dei filtri se siamo in modalità filtri
+            if currentEditMode == .filters {
+                filtersBarHostingController?.view.isHidden = false
+            }
+            
             hideGrainIndicators()
             hideGrainIntensityLabel()
             hideGrainModeHint()
@@ -2274,9 +2328,9 @@ extension PhotoEditViewController {
     }
     
     private func showGrainModeHint() {
-        // Mostra un hint che spiega come usare la modalità grana
+        // Mostra un hint che spiega come usare la modalità grana - più largo
         let hintLabel = UILabel()
-        hintLabel.text = "Scorri orizzontalmente per cambiare tipo • Verticalmente per intensità"
+        hintLabel.text = "Scorri orizzontalmente per cambiare tipo\nVerticalmente per regolare intensità"
         hintLabel.textColor = MOYAColors.mainText
         hintLabel.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.95)
         hintLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
@@ -2302,8 +2356,8 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hintLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             hintLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -25),
-            hintLabel.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
-            hintLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20),
+            hintLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16), // Popup più largo
+            hintLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16), // Popup più largo
             hintLabel.heightAnchor.constraint(equalToConstant: 60)
         ])
         
@@ -2428,9 +2482,19 @@ extension PhotoEditViewController {
         grainIndicatorsContainer = container
         
         container.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Calcola la posizione dinamica sotto l'immagine
+        let imageBottom = imageView.frame.maxY + 20 // 20 punti sotto l'immagine
+        let availableHeight = view.safeAreaInsets.bottom > 0 ? 
+                             view.bounds.height - view.safeAreaInsets.bottom - 60 : 
+                             view.bounds.height - 140 // Space for bottom controls
+        
+        // Usa la posizione più appropriata tra sotto l'immagine o posizione fissa
+        let preferredY = min(imageBottom, availableHeight)
+        
         NSLayoutConstraint.activate([
             container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            container.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -50), // Sopra la barra orizzontale
+            container.topAnchor.constraint(equalTo: view.topAnchor, constant: preferredY),
             container.heightAnchor.constraint(equalToConstant: 16),
             container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 24))
         ])
@@ -2574,6 +2638,10 @@ extension PhotoEditViewController {
     }
     
     private func hideGrainIntensityLabel() {
+        // Annulla timer se presente
+        grainIntensityTimer?.invalidate()
+        grainIntensityTimer = nil
+        
         guard let label = grainIntensityLabel else { return }
         
         UIView.animate(withDuration: 0.3, animations: {
@@ -2585,6 +2653,14 @@ extension PhotoEditViewController {
     }
     
     private func updateGrainIntensityLabel() {
+        // Annulla timer precedente
+        grainIntensityTimer?.invalidate()
+        
+        // Se non c'è un label, lo crea automaticamente
+        if grainIntensityLabel == nil {
+            showGrainIntensityLabel()
+        }
+        
         guard let label = grainIntensityLabel else { return }
         
         // Aggiorna il testo e il colore in base al tipo di grana
@@ -2603,6 +2679,11 @@ extension PhotoEditViewController {
             UIView.animate(withDuration: 0.15) {
                 label.transform = .identity
             }
+        }
+        
+        // Programma la scomparsa automatica dopo 2 secondi
+        grainIntensityTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: false) { [weak self] _ in
+            self?.hideGrainIntensityLabel()
         }
     }
 }
