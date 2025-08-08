@@ -96,15 +96,7 @@ class GalleryViewController: UIViewController,
 
     private func setupAlbumButton() {
         albumButton = UIButton(type: .system)
-        albumButton.setTitle("Tutti gli album  ⌄", for: .normal)
-        albumButton.setTitleColor(.white, for: .normal)
-        albumButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        albumButton.backgroundColor = MOYAColors.buttons
-        albumButton.layer.cornerRadius = 16
-        albumButton.clipsToBounds = true
-        albumButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 18, bottom: 8, right: 18)
         albumButton.translatesAutoresizingMaskIntoConstraints = false
-        albumButton.addTarget(self, action: #selector(showAlbumSelection), for: .touchUpInside)
         view.addSubview(albumButton)
 
         NSLayoutConstraint.activate([
@@ -112,6 +104,10 @@ class GalleryViewController: UIViewController,
             albumButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             albumButton.heightAnchor.constraint(equalToConstant: 36)
         ])
+
+        // Configure title + chevron and attach the pull‑down menu
+        updateAlbumButtonTitle()
+        buildAlbumMenu()
     }
     
     private func setupTabBar() {
@@ -173,6 +169,7 @@ class GalleryViewController: UIViewController,
         }
         DispatchQueue.main.async {
             self.updateAlbumButtonTitle()
+            self.buildAlbumMenu()
             self.loadPhotoAssets()
         }
     }
@@ -194,35 +191,44 @@ class GalleryViewController: UIViewController,
         }
     }
 
-    @objc private func showAlbumSelection() {
-        let alert = UIAlertController(title: "Scegli album", message: nil, preferredStyle: .actionSheet)
-        for album in albums {
-            let title = album.localizedTitle ?? "Album"
-            let isSelected = (album == selectedAlbum)
-            let action = UIAlertAction(title: isSelected ? "✓ " + title : title, style: .default) { [weak self] _ in
-                self?.selectedAlbum = album
-                self?.updateAlbumButtonTitle()
-                self?.loadPhotoAssets()
-            }
-            alert.addAction(action)
-        }
-        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
-        if let albumButton = self.albumButton, let popover = alert.popoverPresentationController {
-            popover.sourceView = albumButton
-            popover.sourceRect = albumButton.bounds
-            popover.permittedArrowDirections = .up
-            alert.modalPresentationStyle = .popover // Forza popover anche su iPhone
-        }
-        present(alert, animated: true)
-    }
+    // showAlbumSelection is no longer used (replaced by pull-down menu)
 
     private func updateAlbumButtonTitle() {
-        let arrow = "  ⌄"
-        if let album = selectedAlbum {
-            albumButton.setTitle((album.localizedTitle ?? "Album") + arrow, for: .normal)
-        } else {
-            albumButton.setTitle("Tutti gli album" + arrow, for: .normal)
+        // Configure the pill using UIButton.Configuration so the chevron aligns with the text
+        let title = selectedAlbum?.localizedTitle ?? "Tutti gli album"
+        var config = UIButton.Configuration.filled()
+        config.baseBackgroundColor = MOYAColors.buttons
+        config.baseForegroundColor = .white
+        config.cornerStyle = .capsule
+        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
+
+        var attributed = AttributedString(title)
+        attributed.font = .systemFont(ofSize: 16, weight: .semibold)
+        config.attributedTitle = attributed
+
+        config.image = UIImage(systemName: "chevron.down")
+        config.imagePlacement = .trailing
+        config.imagePadding = 8
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)
+
+        albumButton.configuration = config
+    }
+
+    private func buildAlbumMenu() {
+        // Build actions from available albums and show them as a pull‑down menu from the pill
+        let actions: [UIAction] = albums.map { album in
+            let title = album.localizedTitle ?? "Album"
+            let isSelected = (album.localIdentifier == selectedAlbum?.localIdentifier)
+            return UIAction(title: title, image: isSelected ? UIImage(systemName: "checkmark") : nil) { [weak self] _ in
+                guard let self = self else { return }
+                self.selectedAlbum = album
+                self.updateAlbumButtonTitle()
+                self.loadPhotoAssets()
+                self.buildAlbumMenu() // refresh checkmark state
+            }
         }
+        albumButton.menu = UIMenu(title: "", children: actions)
+        albumButton.showsMenuAsPrimaryAction = true // Tap opens the menu anchored to the pill
     }
 
     // fetchAlbums and loadPhotoAssets(for:) removed
