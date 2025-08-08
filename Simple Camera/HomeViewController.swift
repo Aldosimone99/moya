@@ -74,94 +74,119 @@ public enum TabbedItems: Int, CaseIterable {
 public struct TabBarView: View {
     @Binding var selectedTab: Int
     @Environment(\.colorScheme) var colorScheme
-    
+
     var onTabChanged: ((Int) -> Void)?
-    
+
     private var backgroundColor: Color {
         Color(MOYAColors.buttons.withAlphaComponent(0.2))
     }
-    
+
     private var activeColor: Color {
         Color(MOYAColors.uiElements)
     }
-    
+
     private var inactiveColor: Color {
         Color(MOYAColors.uiElements.withAlphaComponent(0.6))
     }
-    
+
     public var body: some View {
-        ZStack {
-            HStack(spacing: 8) { // Spazio ancora più ridotto tra le icone
-                ForEach(TabbedItems.allCases, id: \ .self) { item in
-                    Button {
-                        selectedTab = item.rawValue
-                        onTabChanged?(item.rawValue)
-                    } label: {
-                        if item.isHomeButton {
-                            homeButton(isActive: selectedTab == item.rawValue)
-                        } else {
-                            customTabItem(
-                                systemName: item.iconName,
-                                title: item.title,
-                                isActive: (selectedTab == item.rawValue)
-                            )
+        GeometryReader { geo in
+            let width = geo.size.width
+            // Scala in base a 430pt (Pro Max)
+            let designWidth: CGFloat = 430
+            let s = max(0.82, min(1.0, width / designWidth))
+
+            // Altezza della pillola: su device grandi allineata alla Tab Bar (~82pt)
+            let deviceW = UIScreen.main.bounds.width
+            let barHeight: CGFloat = deviceW >= 414 ? 82 : max(72, round(80 * s))
+            let sidePadding: CGFloat = 24 // torna alla larghezza visiva precedente
+            let hSpacing: CGFloat = round(18 * s)
+            // Scala le icone rispetto alla larghezza del dispositivo (non quella della pillola)
+            let deviceWidth = UIScreen.main.bounds.width
+            let sIcons = min(1.0, deviceWidth / designWidth)
+            let iconSize: CGFloat = max(23, round(26 * sIcons))           // laterali
+            let activeDiameter: CGFloat = max(52, round(60 * sIcons))     // cerchi laterali
+            let homeActiveDiameter: CGFloat = max(60, round(64 * sIcons)) // cerchio centrale leggermente più piccolo
+            let homeIconSize: CGFloat = max(24, round(26 * sIcons))       // icona home
+
+            ZStack {
+                HStack(spacing: hSpacing) {
+                    ForEach(TabbedItems.allCases, id: \.self) { item in
+                        Button {
+                            selectedTab = item.rawValue
+                            onTabChanged?(item.rawValue)
+                        } label: {
+                            if item.isHomeButton {
+                                homeButton(isActive: selectedTab == item.rawValue,
+                                           iconSize: homeIconSize,
+                                           activeDiameter: homeActiveDiameter)
+                            } else {
+                                customTabItem(
+                                    systemName: item.iconName,
+                                    title: item.title,
+                                    isActive: (selectedTab == item.rawValue),
+                                    iconSize: iconSize,
+                                    activeDiameter: activeDiameter
+                                )
+                            }
                         }
                     }
                 }
+                .padding(.all, max(4, round(6 * s)))
             }
-            .padding(6)
+            .frame(height: barHeight)
+            .background(backgroundColor)
+            .cornerRadius(barHeight / 2)
+            .padding(.horizontal, sidePadding)
         }
-        .frame(height: 75)
-        .background(backgroundColor)
-        .cornerRadius(37.5)
-        .padding(.horizontal, 24) // Ridotto da 48 a 24
     }
-    
-    // Nuovo stile di pulsante per l'indicatore Home - senza testo
-    private func homeButton(isActive: Bool) -> some View {
+
+    private func homeButton(isActive: Bool, iconSize: CGFloat, activeDiameter: CGFloat) -> some View {
         VStack(spacing: 4) {
             if isActive {
                 ZStack {
                     Circle()
                         .foregroundColor(activeColor)
-                        .frame(width: 56, height: 56)
+                        .frame(width: activeDiameter, height: activeDiameter)
                     Image(systemName: "house.fill")
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .foregroundColor(Color.white)
-                        .frame(width: 24, height: 24)
+                        .frame(width: iconSize, height: iconSize)
                 }
             } else {
                 Image(systemName: "house.fill")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .foregroundColor(inactiveColor)
-                    .frame(width: 24, height: 24)
+                    .frame(width: iconSize, height: iconSize)
             }
         }
         .frame(maxWidth: .infinity)
     }
-    
-    private func customTabItem(systemName: String, title: String, isActive: Bool) -> some View {
+
+    private func customTabItem(systemName: String, title: String, isActive: Bool, iconSize: CGFloat, activeDiameter: CGFloat) -> some View {
         ZStack {
             if isActive {
                 Circle()
                     .fill(activeColor)
-                    .frame(width: 60, height: 60) // diametro ridotto, più proporzionato alla barra
+                    .frame(width: activeDiameter, height: activeDiameter)
             }
             Image(systemName: systemName)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .foregroundColor(isActive ? Color.white : inactiveColor)
-                .frame(width: 28, height: 28)
+                .frame(width: iconSize, height: iconSize)
         }
-        .frame(width: 60, height: 60)
+        .frame(width: activeDiameter, height: activeDiameter)
     }
 }
 
 class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UICollectionViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, CameraViewControllerDelegate, PHPickerViewControllerDelegate {
     
     private var selectedTab = 1 // Impostiamo il tab iniziale su Home (ora indice 1)
+    // Larghezza visiva effettiva della Tab Bar (usata anche per allineare le frecce)
+    private var tabBarVisualWidth: CGFloat = 340
     private var customTabBarController: UIHostingController<TabBarView>?
     private var actionBarController: UIHostingController<ActionBarView>?
     
@@ -180,7 +205,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private let cubeFilters = [
         "Nessun filtro",
         "KodakGold200",
-        "KodakPortra400", 
+        "KodakPortra400",
         "KodakPortra800",
         "KodakEktar",
         "Ilford HP5",
@@ -341,27 +366,40 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         let tabBarView = TabBarView(selectedTab: .constant(selectedTab)) { [weak self] newTab in
             self?.tabSelected(index: newTab)
         }
-        
+
         // Creazione dell'hosting controller per integrare SwiftUI
         let hostingController = UIHostingController(rootView: tabBarView)
         customTabBarController = hostingController
-        
+
         // Rendi trasparente lo sfondo del UIHostingController
         hostingController.view.backgroundColor = .clear
         hostingController.view.isOpaque = false
-        
+
         // Aggiungi l'hosting controller come child view controller
         addChild(hostingController)
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
-        
+
+// Larghezza come nello screen: Pro Max ~84% (≈360 su 430), Plus/Pro 340pt, altri ~78%
+let w = view.bounds.width
+let targetWidth: CGFloat
+if w >= 430 { // iPhone Pro Max
+    targetWidth = round(w * 0.84) // ~361pt su 430
+} else if w >= 414 { // Plus/Pro
+    targetWidth = 340
+} else {
+    targetWidth = round(w * 0.78)
+}
+self.tabBarVisualWidth = targetWidth
+
         // Configurazione del layout
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        let targetHeight: CGFloat = 100 // Altezza fissa per il tab bar
         NSLayoutConstraint.activate([
             hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            hostingController.view.widthAnchor.constraint(equalToConstant: 340), // larghezza uguale alla gallery
+            hostingController.view.widthAnchor.constraint(equalToConstant: tabBarVisualWidth),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 95)
+            hostingController.view.heightAnchor.constraint(equalToConstant: targetHeight)
         ])
     }
     
@@ -543,42 +581,49 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         )
         emptyStateView?.addSubview(galleryArrow)
         
-        // Layout constraints
+        // Layout constraints (valori fissi come prima)
+        let bottomEmpty: CGFloat = -110
+        let bottomOffset: CGFloat = -120
+        // Centra le frecce rispetto alla nuova larghezza della tab bar
+        let centerOffset: CGFloat = round(tabBarVisualWidth * 0.25)
+        let arrowViewWidth: CGFloat = 120
+        let arrowViewHeight: CGFloat = 108
+
         NSLayoutConstraint.activate([
             // Empty state view
             emptyStateView!.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80),
             emptyStateView!.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             emptyStateView!.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            emptyStateView!.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110),
-            
+            emptyStateView!.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: bottomEmpty),
+
             // Container view
             containerView.centerXAnchor.constraint(equalTo: emptyStateView!.centerXAnchor),
             containerView.centerYAnchor.constraint(equalTo: emptyStateView!.centerYAnchor, constant: -50),
             containerView.leadingAnchor.constraint(equalTo: emptyStateView!.leadingAnchor, constant: 20),
             containerView.trailingAnchor.constraint(equalTo: emptyStateView!.trailingAnchor, constant: -20),
-            
+
             // Title
             titleLabel.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 30),
             titleLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 20),
             titleLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -20),
-            
+
             // Subtitle
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 10),
             subtitleLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 20),
             subtitleLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -20),
             subtitleLabel.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -30),
-            
+
             // Camera arrow (punta al pulsante camera nella tab bar)
-            cameraArrow.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120),
-            cameraArrow.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: -85),
-            cameraArrow.widthAnchor.constraint(equalToConstant: 120),
-            cameraArrow.heightAnchor.constraint(equalToConstant: 108), // Aumentato da 80 a 108
-            
+            cameraArrow.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: bottomOffset),
+            cameraArrow.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: -centerOffset),
+            cameraArrow.widthAnchor.constraint(equalToConstant: arrowViewWidth),
+            cameraArrow.heightAnchor.constraint(equalToConstant: arrowViewHeight),
+
             // Gallery arrow (punta al pulsante galleria nella tab bar)
-            galleryArrow.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120),
-            galleryArrow.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: 85),
-            galleryArrow.widthAnchor.constraint(equalToConstant: 120),
-            galleryArrow.heightAnchor.constraint(equalToConstant: 108) // Aumentato da 80 a 108
+            galleryArrow.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: bottomOffset),
+            galleryArrow.centerXAnchor.constraint(equalTo: view.centerXAnchor, constant: centerOffset),
+            galleryArrow.widthAnchor.constraint(equalToConstant: arrowViewWidth),
+            galleryArrow.heightAnchor.constraint(equalToConstant: arrowViewHeight)
         ])
         
         // Inizialmente nascosta
@@ -631,20 +676,21 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             label.topAnchor.constraint(equalTo: container.topAnchor),
             label.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             label.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            label.heightAnchor.constraint(equalToConstant: 42), // Aumentato da 32 a 42 per due righe
-            
+            label.heightAnchor.constraint(equalToConstant: 42),
+
             arrowContainer.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 6),
             arrowContainer.centerXAnchor.constraint(equalTo: container.centerXAnchor),
             arrowContainer.widthAnchor.constraint(equalToConstant: 60),
             arrowContainer.heightAnchor.constraint(equalToConstant: 60),
             arrowContainer.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            
+
             arrowImageView.centerXAnchor.constraint(equalTo: arrowContainer.centerXAnchor),
             arrowImageView.centerYAnchor.constraint(equalTo: arrowContainer.centerYAnchor),
             arrowImageView.widthAnchor.constraint(equalToConstant: 28),
             arrowImageView.heightAnchor.constraint(equalToConstant: 28)
         ])
-        
+
+        arrowContainer.layer.cornerRadius = 30
         return container
     }
     
@@ -733,8 +779,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                     
                     // Scroll all'inizio per mostrare la nuova foto
                     if !self.selectedImages.isEmpty {
-                        self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), 
-                                                      at: .top, 
+                        self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0),
+                                                      at: .top,
                                                       animated: true)
                     }
                 }
@@ -907,7 +953,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 }
             } else {
                 // Deseleziona la precedente cella selezionata
-                if let previousIndex = selectedImageIndex, 
+                if let previousIndex = selectedImageIndex,
                    let previousCell = collectionView.cellForItem(at: IndexPath(item: previousIndex, section: 0)) as? ImageCell {
                     previousCell.setSelected(false)
                 }
@@ -937,6 +983,22 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         } else {
             hideActionBar()
         }
+    }
+
+    // Calcola l'altezza ideale (in pt) della Action Bar in base alla larghezza schermo
+    private func calculatedActionBarHeight(for width: CGFloat) -> CGFloat {
+        // stessa scala usata in ActionBarView (baseline 430pt ~ Pro Max)
+        let designWidth: CGFloat = 430
+        let s = max(0.82, min(1.0, width / designWidth))
+        let barHeight = round(72 * s + 4) // ~76 a 430pt, ~64 a 353pt
+        return barHeight
+    }
+
+    // Calcola l'altezza ideale (in pt) della Tab Bar in base alla larghezza schermo
+    private func calculatedTabBarHeight(for width: CGFloat) -> CGFloat {
+        let designWidth: CGFloat = 430
+        let s = max(0.82, min(1.0, width / designWidth))
+        return round(72 * s + 4)
     }
     
     // Mostra la barra delle azioni
@@ -977,11 +1039,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Configura il layout
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        // Allinea sempre l'altezza del contenitore alla Tab Bar (100pt)
+        let targetHeight: CGFloat = 100
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 95)
+            hostingController.view.heightAnchor.constraint(equalToConstant: targetHeight)
         ])
         
         // Anima l'apparizione della action bar
@@ -1114,7 +1178,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     private func cancelSelection() {
         // Deseleziona l'immagine corrente
-        if let index = selectedImageIndex, 
+        if let index = selectedImageIndex,
            let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? ImageCell {
             cell.setSelected(false)
         }
@@ -1192,7 +1256,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             
             // Animazione dello scroll all'inizio della collezione (opzionale)
             if !self.selectedImages.isEmpty {
-                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), 
+                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0),
                                                at: .top,
                                                animated: true)
             }
@@ -1248,7 +1312,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             
             // Scroll to top if there are images
             if !self.selectedImages.isEmpty {
-                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), 
+                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0),
                                                at: .top,
                                                animated: true)
             }
@@ -1437,86 +1501,81 @@ fileprivate struct ActionBarView: View {
     var onSave: () -> Void
     var onCancel: () -> Void
 
-    var body: some View {
-        ZStack {
-            HStack {
-                // Pulsante Annulla
-                Button(action: onCancel) {
-                    VStack(spacing: 6) {
-                        Image(systemName: "xmark.circle")
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: 28, height: 28)
-                        Text("Annulla")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundColor(Color(MOYAColors.uiElements))
-                }
-                .padding(.leading, 10)
-                .frame(width: 70)
+    private struct ActionItemButton: View {
+        let title: String
+        let systemName: String
+        let color: Color
+        let iconSize: CGFloat
+        let fontSize: CGFloat
+        let action: () -> Void
 
-                Spacer()
-
-                // Pulsanti centrali
-                HStack(spacing: 30) {
-                    // Modifica
-                    Button(action: onEdit) {
-                        VStack(spacing: 6) {
-                            Image(systemName: "pencil")
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 26, height: 26)
-                            Text("Modifica")
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundColor(Color(MOYAColors.uiElements))
-                    }
-                    // Condividi
-                    Button(action: onShare) {
-                        VStack(spacing: 6) {
-                            Image(systemName: "square.and.arrow.up")
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 26, height: 26)
-                            Text("Condividi")
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundColor(Color(MOYAColors.uiElements))
-                    }
-                    // Salva
-                    Button(action: onSave) {
-                        VStack(spacing: 6) {
-                            Image(systemName: "tray.and.arrow.down")
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 26, height: 26)
-                            Text("Salva")
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundColor(Color(MOYAColors.uiElements))
-                    }
-                    // Elimina
-                    Button(action: onDelete) {
-                        VStack(spacing: 6) {
-                            Image(systemName: "trash")
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 26, height: 26)
-                            Text("Elimina")
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundColor(Color.red)
-                    }
+        var body: some View {
+            Button(action: action) {
+                VStack(spacing: 4) {
+                    Image(systemName: systemName)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: iconSize, height: iconSize)
+                    Text(title)
+                        .font(.system(size: fontSize, weight: .medium))
+                        .lineLimit(1)
+                        .allowsTightening(true)
                 }
                 .frame(maxWidth: .infinity)
-                Spacer()
             }
-            .padding(.vertical, 10)
+            .foregroundColor(color)
+            .contentShape(Rectangle())
         }
-        .frame(height: 75)
-        .background(Color(MOYAColors.buttons.withAlphaComponent(0.2)))
-        .cornerRadius(37.5)
-        .padding(.horizontal, 26)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            // Scala tutto proporzionalmente rispetto a un width "di progetto" (430pt ~ Pro Max)
+            let designWidth: CGFloat = 430
+            let s = max(0.82, min(1.0, width / designWidth)) // clamp 0.82...1.0
+
+            let deviceW = UIScreen.main.bounds.width
+            let barHeight: CGFloat = deviceW >= 414 ? 82 : 72 // allinea esattamente alla Tab Bar su iPhone 16
+            let iconSizeBase: CGFloat = round(25 * s)           // 20–25pt
+            let baseFontSize: CGFloat = round(12 * s)           // 10–12pt
+            let hSpacing: CGFloat = round(20 * s)               // 16–20pt
+            let sidePadding: CGFloat = deviceW >= 414 ? 24 : max(18, round(width * 0.06))   // 24 sui device grandi
+            let innerPadding: CGFloat = max(12, min(22, round(width * 0.045))) // 4.5% interno
+
+            // Calcola una dimensione font uniforme che entri nello slot di ciascun bottone
+            let titles = ["Annulla", "Modifica", "Condividi", "Salva", "Elimina"]
+            let uiFont = UIFont.systemFont(ofSize: baseFontSize, weight: .medium)
+            let maxTitleWidth = titles.map { (s) -> CGFloat in
+                (s as NSString).size(withAttributes: [.font: uiFont]).width
+            }.max() ?? 0
+
+            let totalHorizontalPadding = sidePadding * 2 + innerPadding * 2
+            let contentWidth = width - totalHorizontalPadding
+            let totalSpacing = hSpacing * 4
+            let slotWidth = max(1, (contentWidth - totalSpacing) / 5)
+
+            let scale = min(1.0, slotWidth / maxTitleWidth)
+            let uniformFontSize = max(9, baseFontSize * scale) // non scendere sotto 9pt
+
+            let adjustedIconSize: CGFloat = (s < 0.92 && scale < 0.95) ? max(20, iconSizeBase - 2) : iconSizeBase
+
+            ZStack {
+                HStack(spacing: hSpacing) {
+                    ActionItemButton(title: "Annulla", systemName: "xmark.circle", color: Color(MOYAColors.uiElements), iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onCancel)
+                    ActionItemButton(title: "Modifica", systemName: "pencil", color: Color(MOYAColors.uiElements), iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onEdit)
+                    ActionItemButton(title: "Condividi", systemName: "square.and.arrow.up", color: Color(MOYAColors.uiElements), iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onShare)
+                    ActionItemButton(title: "Salva", systemName: "tray.and.arrow.down", color: Color(MOYAColors.uiElements), iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onSave)
+                    ActionItemButton(title: "Elimina", systemName: "trash", color: .red, iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onDelete)
+                }
+                .padding(.horizontal, innerPadding)
+                .padding(.vertical, max(4, round(6 * s)))
+            }
+            .frame(height: barHeight)
+            .background(Color(MOYAColors.buttons.withAlphaComponent(0.2)))
+            .cornerRadius(barHeight / 2)
+            .padding(.horizontal, sidePadding) // padding esterno
+        }
     }
 }
 
@@ -1540,3 +1599,4 @@ extension UIColor {
         self.init(red: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: CGFloat(a) / 255)
     }
 }
+ 
