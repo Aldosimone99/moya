@@ -1,4 +1,3 @@
-
 import UIKit
 import SwiftUI
 
@@ -7,6 +6,7 @@ struct SettingsSection {
     let title: String
     let items: [SettingsItem]
 }
+
 
 import StoreKit
 import MessageUI
@@ -108,13 +108,11 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
 
-
-
-            // Premium Banner
+            // Premium Banner (altezza aumentata per testo multilinea)
             premiumBanner.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18),
             premiumBanner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             premiumBanner.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            premiumBanner.heightAnchor.constraint(equalToConstant: 170),
+            premiumBanner.heightAnchor.constraint(equalToConstant: 210),
 
             // TableView
             tableView.topAnchor.constraint(equalTo: premiumBanner.bottomAnchor, constant: 12),
@@ -320,16 +318,25 @@ extension SettingsViewController {
         bannerContainer.translatesAutoresizingMaskIntoConstraints = false
         bannerContainer.backgroundColor = .clear
 
-        // Gradient background
+        // Immagine di sfondo dagli asset
+        let bgImageView = UIImageView()
+        bgImageView.translatesAutoresizingMaskIntoConstraints = false
+        bgImageView.image = UIImage(named: "premium_bg") // Sostituisci con il nome effettivo dell'immagine negli asset
+        bgImageView.contentMode = .scaleAspectFill
+        bgImageView.clipsToBounds = true
+        bgImageView.layer.cornerRadius = 18
+        bannerContainer.addSubview(bgImageView)
+
+        // Gradient overlay opzionale sopra l'immagine
         let gradientLayer = CAGradientLayer()
         gradientLayer.colors = [
-            MOYAColors.buttons.cgColor,
-            MOYAColors.uiElements.withAlphaComponent(0.8).cgColor
+            MOYAColors.buttons.withAlphaComponent(0.2).cgColor,
+            MOYAColors.uiElements.withAlphaComponent(0.2).cgColor
         ]
         gradientLayer.startPoint = CGPoint(x: 0, y: 0)
         gradientLayer.endPoint = CGPoint(x: 1, y: 0)
         gradientLayer.cornerRadius = 18
-        bannerContainer.layer.insertSublayer(gradientLayer, at: 0)
+        // Il gradientLayer sarà aggiunto dopo aver impostato il frame
 
         // Contenuto
         let contentView = UIView()
@@ -337,32 +344,28 @@ extension SettingsViewController {
         contentView.backgroundColor = .clear
         bannerContainer.addSubview(contentView)
 
-
-
         // Scritta motivazionale ben visibile e centrata
         let promoLabel = UILabel()
-        promoLabel.text = "✨ Vivi l’esperienza MOYA senza limiti: passa a Premium, elimina le pubblicità e supporta la fotografia autentica. Solo 10€/anno!"
-        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 16) {
+        promoLabel.text = "✨ Vivi l’esperienza MOYA senza limiti: passa a Premium, elimina le pubblicità e sblocca nuove funzioni."
+        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 22) {
             promoLabel.font = playfairFont
-        } else if let playfairFont = UIFont(name: "Playfair Display-Bold", size: 16) {
+        } else if let playfairFont = UIFont(name: "Playfair Display-Bold", size: 22) {
             promoLabel.font = playfairFont
         } else {
-            promoLabel.font = UIFont.systemFont(ofSize: 16, weight: .bold)
+            promoLabel.font = UIFont.systemFont(ofSize: 22, weight: .bold)
         }
-        promoLabel.textColor = MOYAColors.uiElements
+        promoLabel.textColor = .white
         promoLabel.textAlignment = .center
         promoLabel.numberOfLines = 0
         promoLabel.minimumScaleFactor = 0.7
         promoLabel.adjustsFontSizeToFitWidth = true
         promoLabel.translatesAutoresizingMaskIntoConstraints = false
-        // Sfondo elegante MOYA
-        let promoBg = UIView()
-        promoBg.backgroundColor = MOYAColors.background.withAlphaComponent(0.85)
-        promoBg.layer.cornerRadius = 18
-        promoBg.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.18).cgColor
-        promoBg.layer.borderWidth = 1.2
-        promoBg.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(promoBg)
+        // Shadow per contrasto
+        promoLabel.layer.shadowColor = UIColor.black.cgColor
+        promoLabel.layer.shadowOffset = CGSize(width: 0, height: 1)
+        promoLabel.layer.shadowRadius = 2
+        promoLabel.layer.shadowOpacity = 0.35
+        promoLabel.layer.masksToBounds = false
         contentView.addSubview(promoLabel)
 
         // Bottone "Scopri"
@@ -376,31 +379,39 @@ extension SettingsViewController {
         ctaButton.addTarget(self, action: #selector(premiumButtonTapped), for: .touchUpInside)
         contentView.addSubview(ctaButton)
 
-        // Layout senza icona, testo centrato verticalmente
+        // Layout
         NSLayoutConstraint.activate([
+            // bgImageView copre tutto il banner
+            bgImageView.topAnchor.constraint(equalTo: bannerContainer.topAnchor),
+            bgImageView.leadingAnchor.constraint(equalTo: bannerContainer.leadingAnchor),
+            bgImageView.trailingAnchor.constraint(equalTo: bannerContainer.trailingAnchor),
+            bgImageView.bottomAnchor.constraint(equalTo: bannerContainer.bottomAnchor),
+
             contentView.topAnchor.constraint(equalTo: bannerContainer.topAnchor, constant: 0),
             contentView.leadingAnchor.constraint(equalTo: bannerContainer.leadingAnchor, constant: 0),
             contentView.trailingAnchor.constraint(equalTo: bannerContainer.trailingAnchor, constant: 0),
             contentView.bottomAnchor.constraint(equalTo: bannerContainer.bottomAnchor, constant: 0),
 
-            promoBg.centerYAnchor.constraint(equalTo: contentView.centerYAnchor, constant: -6),
-            promoBg.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 4),
-            promoBg.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4),
-            promoBg.heightAnchor.constraint(greaterThanOrEqualToConstant: 70),
+            // promoLabel centrato e con padding laterale
+            promoLabel.centerYAnchor.constraint(equalTo: contentView.centerYAnchor, constant: -6),
+            promoLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
+            promoLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -18),
 
-            promoLabel.centerYAnchor.constraint(equalTo: promoBg.centerYAnchor),
-            promoLabel.leadingAnchor.constraint(equalTo: promoBg.leadingAnchor, constant: 18),
-            promoLabel.trailingAnchor.constraint(equalTo: promoBg.trailingAnchor, constant: -18),
-
-            ctaButton.topAnchor.constraint(greaterThanOrEqualTo: promoBg.bottomAnchor, constant: 12),
+            ctaButton.topAnchor.constraint(equalTo: promoLabel.bottomAnchor, constant: 18),
             ctaButton.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
             ctaButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -18),
             ctaButton.widthAnchor.constraint(equalToConstant: 110),
             ctaButton.heightAnchor.constraint(equalToConstant: 44)
         ])
 
+        // Gradient overlay sopra l'immagine
         DispatchQueue.main.async {
             gradientLayer.frame = bannerContainer.bounds
+            if let sublayers = bannerContainer.layer.sublayers, sublayers.count > 0 {
+                bannerContainer.layer.insertSublayer(gradientLayer, above: sublayers[0])
+            } else {
+                bannerContainer.layer.insertSublayer(gradientLayer, at: 0)
+            }
         }
 
         bannerContainer.layer.cornerRadius = 18

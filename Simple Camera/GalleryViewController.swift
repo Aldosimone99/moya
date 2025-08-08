@@ -14,7 +14,12 @@ class GalleryViewController: UIViewController,
     private var selectedAssets: Set<PHAsset> = []
     var onImagesImported: (([UIImage]) -> Void)?
     private var importButton: UIButton!
-    
+
+    // Album selection
+    private var albums: [PHAssetCollection] = []
+    private var selectedAlbum: PHAssetCollection?
+    private var albumButton: UIButton!
+
     private let cachingManager = PHCachingImageManager()
     private let lowResThumbnailSize = CGSize(width: 150, height: 150)
     
@@ -42,14 +47,16 @@ class GalleryViewController: UIViewController,
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = MOYAColors.background
-        setupCollectionView()
         setupTitleLabelAndImportButton()
+        setupAlbumButton()
+        setupCollectionView()
         requestPhotoLibraryAccess()
         setupTabBar()
     }
 
+    private var titleLabel: UILabel!
     private func setupTitleLabelAndImportButton() {
-        let titleLabel = UILabel()
+        titleLabel = UILabel()
         titleLabel.text = "Galleria".loc
         if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 36) {
             titleLabel.font = playfairFont
@@ -86,6 +93,26 @@ class GalleryViewController: UIViewController,
             importButton.widthAnchor.constraint(equalTo: importButton.heightAnchor)
         ])
     }
+
+    private func setupAlbumButton() {
+        albumButton = UIButton(type: .system)
+        albumButton.setTitle("Tutti gli album  ⌄", for: .normal)
+        albumButton.setTitleColor(.white, for: .normal)
+        albumButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        albumButton.backgroundColor = MOYAColors.buttons
+        albumButton.layer.cornerRadius = 16
+        albumButton.clipsToBounds = true
+        albumButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 18, bottom: 8, right: 18)
+        albumButton.translatesAutoresizingMaskIntoConstraints = false
+        albumButton.addTarget(self, action: #selector(showAlbumSelection), for: .touchUpInside)
+        view.addSubview(albumButton)
+
+        NSLayoutConstraint.activate([
+            albumButton.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
+            albumButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            albumButton.heightAnchor.constraint(equalToConstant: 36)
+        ])
+    }
     
     private func setupTabBar() {
         let tabBarView = TabBarView(selectedTab: .constant(2)) { [weak self] newTab in
@@ -114,7 +141,7 @@ class GalleryViewController: UIViewController,
         PHPhotoLibrary.requestAuthorization { [weak self] status in
             guard let self = self else { return }
             if status == .authorized || status == .limited {
-                self.loadPhotoAssets()
+                self.loadAlbumsAndAssets()
             } else {
                 DispatchQueue.main.async {
                     let alert = UIAlertController(title: "Permesso negato".loc, message: "Consenti l'accesso alle foto per importare immagini.".loc, preferredStyle: .alert)
@@ -125,15 +152,76 @@ class GalleryViewController: UIViewController,
         }
     }
 
+    private func loadAlbumsAndAssets() {
+        // Carica tutti gli album
+        var allAlbums: [PHAssetCollection] = []
+        let userAlbums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+        userAlbums.enumerateObjects { collection, _, _ in
+            allAlbums.append(collection)
+        }
+        let smartAlbums = PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .any, options: nil)
+        smartAlbums.enumerateObjects { collection, _, _ in
+            allAlbums.append(collection)
+        }
+        // Filtra solo album con almeno una foto
+        self.albums = allAlbums.filter { PHAsset.fetchAssets(in: $0, options: nil).count > 0 }
+        // Seleziona "Rullino foto" o il primo album
+        if let cameraRoll = self.albums.first(where: { $0.assetCollectionSubtype == .smartAlbumUserLibrary }) {
+            self.selectedAlbum = cameraRoll
+        } else {
+            self.selectedAlbum = self.albums.first
+        }
+        DispatchQueue.main.async {
+            self.updateAlbumButtonTitle()
+            self.loadPhotoAssets()
+        }
+    }
+
     private func loadPhotoAssets() {
         let fetchOptions = PHFetchOptions()
         fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        let fetchResult = PHAsset.fetchAssets(with: .image, options: fetchOptions)
+        var fetchResult: PHFetchResult<PHAsset>
+        if let album = selectedAlbum {
+            fetchResult = PHAsset.fetchAssets(in: album, options: fetchOptions)
+        } else {
+            fetchResult = PHAsset.fetchAssets(with: .image, options: fetchOptions)
+        }
         var assets: [PHAsset] = []
         fetchResult.enumerateObjects { asset, _, _ in assets.append(asset) }
         self.assets = assets
         DispatchQueue.main.async {
             self.collectionView.reloadData()
+        }
+    }
+
+    @objc private func showAlbumSelection() {
+        let alert = UIAlertController(title: "Scegli album", message: nil, preferredStyle: .actionSheet)
+        for album in albums {
+            let title = album.localizedTitle ?? "Album"
+            let isSelected = (album == selectedAlbum)
+            let action = UIAlertAction(title: isSelected ? "✓ " + title : title, style: .default) { [weak self] _ in
+                self?.selectedAlbum = album
+                self?.updateAlbumButtonTitle()
+                self?.loadPhotoAssets()
+            }
+            alert.addAction(action)
+        }
+        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
+        if let albumButton = self.albumButton, let popover = alert.popoverPresentationController {
+            popover.sourceView = albumButton
+            popover.sourceRect = albumButton.bounds
+            popover.permittedArrowDirections = .up
+            alert.modalPresentationStyle = .popover // Forza popover anche su iPhone
+        }
+        present(alert, animated: true)
+    }
+
+    private func updateAlbumButtonTitle() {
+        let arrow = "  ⌄"
+        if let album = selectedAlbum {
+            albumButton.setTitle((album.localizedTitle ?? "Album") + arrow, for: .normal)
+        } else {
+            albumButton.setTitle("Tutti gli album" + arrow, for: .normal)
         }
     }
 
@@ -169,7 +257,7 @@ class GalleryViewController: UIViewController,
         }
         view.addSubview(collectionView)
         NSLayoutConstraint.activate([
-            collectionView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80),
+            collectionView.topAnchor.constraint(equalTo: albumButton.bottomAnchor, constant: 16),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             collectionView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110)
