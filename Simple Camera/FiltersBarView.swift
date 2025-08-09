@@ -69,7 +69,7 @@ struct FiltersBarView: View {
         let w = UIScreen.main.bounds.width
 
         if w <= 375 { // iPhone SE molto in alto
-            return -60
+            return -50
         } else if Int(w.rounded()) == 390 { // iPhone 16e: alza di poco
             return 5
         } else if Int(w.rounded()) == 393 { // iPhone 16
