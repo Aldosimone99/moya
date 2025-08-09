@@ -5,6 +5,7 @@ import CoreImage.CIFilterBuiltins
 import ImageIO
 import MobileCoreServices
 import Foundation
+import MetalKit
 
 class PhotoEditViewController: UIViewController {
     
@@ -20,6 +21,18 @@ class PhotoEditViewController: UIViewController {
     private var editModeSegmentedControl: UISegmentedControl!
     private var filtersBarHostingController: UIHostingController<AnyView>?
     private var toolsBarHostingController: UIHostingController<AnyView>?
+    
+    // MARK: - Film Grain Live Preview (Metal/CI)
+private var grainSession: FilmGrainManager.GrainRenderSession?
+private var previewGrainSession: FilmGrainManager.GrainRenderSession?
+private var grainRenderInFlight = false
+private var pendingGrainAlpha: CGFloat?
+private var lastRenderedAlpha: CGFloat = -1
+private var displayLink: CADisplayLink?
+private var queuedAlpha: CGFloat?
+private var isEditingGrain = false
+private var mtkPreviewView: MTKView?
+private var useMetalPreview: Bool = true
     
     // Stato dell'editing
     enum EditMode: Int {
@@ -193,6 +206,9 @@ class PhotoEditViewController: UIViewController {
     }
     
     deinit {
+
+        NotificationCenter.default.removeObserver(self)
+        stopGrainDisplayLink()
         // Cancella tutte le operazioni in corso
         cancelAllOperations()
         
@@ -263,6 +279,10 @@ class PhotoEditViewController: UIViewController {
         // Crea automaticamente la barra dei filtri all'avvio
         setupFiltersBarWithManager()
         updateUIForCurrentMode()
+        NotificationCenter.default.addObserver(self, selector: #selector(onGrainIntensityChanged(_:)), name: Notification.Name("MoyaGrainIntensityDidChange"), object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(onGrainTypeChanged(_:)), name: Notification.Name("MoyaGrainTypeDidChange"), object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(onGrainEditingChanged(_:)), name: Notification.Name("MoyaGrainEditingChanged"), object: nil)
+        startGrainDisplayLink()
     }
     
     // MARK: - Advanced Systems Initialization
@@ -344,6 +364,12 @@ class PhotoEditViewController: UIViewController {
                 bottom: verticalPadding,
                 right: horizontalPadding
             )
+        }
+        // Keep Metal preview aligned with imageView
+        if let v = mtkPreviewView {
+            v.frame = imageView.frame
+            v.drawableSize = CGSize(width: imageView.bounds.width * UIScreen.main.scale,
+                                     height: imageView.bounds.height * UIScreen.main.scale)
         }
     }
     
@@ -867,6 +893,139 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
+    // MARK: - Grain Preview (Metal/CI)
+    private func setupMetalPreviewIfNeeded() {
+        guard useMetalPreview else { return }
+        if mtkPreviewView == nil {
+            let v = MTKView(frame: imageView.frame, device: FilmGrainManager.shared.metalDevice)
+            v.isPaused = true
+            v.enableSetNeedsDisplay = true
+            v.framebufferOnly = false
+            v.isHidden = true
+            v.contentScaleFactor = UIScreen.main.scale
+            if let dev = FilmGrainManager.shared.metalDevice { v.device = dev }
+            view.addSubview(v)
+            view.bringSubviewToFront(v)
+            mtkPreviewView = v
+        }
+        if let v = mtkPreviewView {
+            v.frame = imageView.frame
+            v.drawableSize = CGSize(width: imageView.bounds.width * UIScreen.main.scale,
+                                     height: imageView.bounds.height * UIScreen.main.scale)
+        }
+    }
+
+    private func previewScaleForCurrentImage() -> CGFloat {
+        guard let ui = imageView.image, let ci = CIImage(image: ui) else { return 0.6 }
+        let viewW = imageView.bounds.width * UIScreen.main.scale
+        let viewH = imageView.bounds.height * UIScreen.main.scale
+        let sx = max(0.25, min(1.0, viewW / max(1, ci.extent.width)))
+        let sy = max(0.25, min(1.0, viewH / max(1, ci.extent.height)))
+        return min(sx, sy)
+    }
+
+    // Prepara la sessione live della grana (full o preview in base alla scala)
+    private func prepareGrainSession(scale: CGFloat = 1.0) {
+        guard let ui = imageView.image, let ci = CIImage(image: ui) else { return }
+        if scale == 1.0 { FilmGrainManager.shared.clearGrainCaches() }
+        if scale == 1.0 {
+            grainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType)
+        } else {
+            previewGrainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType, scale: scale)
+        }
+    }
+
+    private func startGrainDisplayLink() {
+        guard displayLink == nil else { return }
+        let dl = CADisplayLink(target: self, selector: #selector(onDisplayLinkTick))
+        dl.add(to: .main, forMode: .common)
+        displayLink = dl
+    }
+
+    private func stopGrainDisplayLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func onDisplayLinkTick() {
+        guard let alpha = queuedAlpha else { return }
+        queuedAlpha = nil
+        renderGrainPreviewNow(alpha: alpha)
+    }
+
+    // Coalescing: accoda l'ultimo valore, render a 60Hz via DisplayLink
+    private func renderGrainPreview(alpha: CGFloat) {
+        let a = max(0, min(1, alpha))
+        if abs(a - lastRenderedAlpha) < 0.01 { return } // ignora micro-delta
+        queuedAlpha = a
+    }
+
+    private func renderGrainPreviewNow(alpha: CGFloat) {
+        let a = max(0, min(1, alpha))
+        if isEditingGrain, useMetalPreview, let v = mtkPreviewView, let session = (previewGrainSession ?? grainSession) {
+            // Render diretto su MTKView per massima fluidità
+            session.renderToMTKView(alpha: a, mtkView: v)
+            return
+        }
+        // Fallback UIImage(ciImage:) per compatibilità
+        let sessionToUse = (previewGrainSession != nil ? previewGrainSession : grainSession)
+        guard let session = sessionToUse else { return }
+
+        if grainRenderInFlight { pendingGrainAlpha = a; return }
+        grainRenderInFlight = true
+        session.renderAsync(alpha: a) { [weak self] ui in
+            guard let self = self else { return }
+            self.imageView.image = ui
+            self.lastRenderedAlpha = a
+            self.grainRenderInFlight = false
+            if let next = self.pendingGrainAlpha {
+                self.pendingGrainAlpha = nil
+                self.renderGrainPreviewNow(alpha: next)
+            }
+        }
+    }
+
+    // API da collegare alla UI (slider/segment)
+    func setGrainType(_ type: FilmGrainType) {
+        selectedGrainType = type
+        prepareGrainSession(scale: previewGrainSession == nil ? 1.0 : previewScaleForCurrentImage())
+        renderGrainPreview(alpha: grainIntensity)
+    }
+
+    func updateGrainIntensity(_ value: CGFloat) {
+        grainIntensity = value
+        renderGrainPreview(alpha: value)
+    }
+
+    // Notifiche dalla FiltersBar (intensità, tipo, stato editing)
+    @objc private func onGrainIntensityChanged(_ note: Notification) {
+        if let v = note.userInfo?["value"] as? CGFloat { updateGrainIntensity(v) }
+        else if let d = note.userInfo?["value"] as? Double { updateGrainIntensity(CGFloat(d)) }
+        else if let f = note.userInfo?["value"] as? Float { updateGrainIntensity(CGFloat(f)) }
+    }
+
+    @objc private func onGrainTypeChanged(_ note: Notification) {
+        if let t = note.userInfo?["type"] as? FilmGrainType { setGrainType(t) }
+        else if let raw = note.userInfo?["type"] as? String, let t = FilmGrainType(rawValue: raw) { setGrainType(t) }
+    }
+
+    @objc private func onGrainEditingChanged(_ note: Notification) {
+        setupMetalPreviewIfNeeded()
+        let editing = (note.userInfo?["isEditing"] as? Bool) ?? false
+        isEditingGrain = editing
+        if editing {
+            mtkPreviewView?.isHidden = false
+            imageView.isHidden = true
+            prepareGrainSession(scale: previewScaleForCurrentImage())
+        } else {
+            mtkPreviewView?.isHidden = true
+            imageView.isHidden = false
+            previewGrainSession = nil
+            prepareGrainSession(scale: 1.0)
+            renderGrainPreview(alpha: grainIntensity)
+        }
+    }
+
     // MARK: - UI Setup
     
     private func setupUI() {
@@ -976,6 +1135,8 @@ class PhotoEditViewController: UIViewController {
             self.scrollView.contentSize = frame.size
             self.scrollView.contentInset = .zero
             self.scrollView.contentOffset = .zero
+            self.prepareGrainSession(scale: 1.0)
+            self.renderGrainPreview(alpha: self.grainIntensity)
 
             print("🖼️ Nuovo frame preview (fit-in-safe): \(frame)")
         }
