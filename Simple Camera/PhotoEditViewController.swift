@@ -909,8 +909,8 @@ class PhotoEditViewController: UIViewController {
         NSLayoutConstraint.activate([
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: -40),
-            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -180)
+            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         
         setupInitialImageFrame()
@@ -939,45 +939,45 @@ class PhotoEditViewController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self = self, let currentImg = self.imageView.image else { return }
 
-            let imageSize = currentImg.size
-            let imageAspect = imageSize.width / imageSize.height
+            let imgSize = currentImg.size
+            let aspect = imgSize.width / imgSize.height
 
-            let maxPreviewWidth = self.view.bounds.width * 0.98
-            let maxPreviewHeight = self.view.bounds.height * 0.85
+            let safeTop = self.view.safeAreaInsets.top
+            let safeBottom = self.view.safeAreaInsets.bottom
 
-            var previewWidth: CGFloat
-            var previewHeight: CGFloat
-            if maxPreviewWidth / imageAspect <= maxPreviewHeight {
-                previewWidth = maxPreviewWidth
-                previewHeight = maxPreviewWidth / imageAspect
+            // Spazio riservato in alto: safe area + margini (6) + altezza bottoni (50) + margine inferiore (6)
+            let topReserved: CGFloat = safeTop + 6 + 50 + 6
+
+            // Spazio riservato in basso: se la filters bar esiste, 100pt di altezza + 16pt di gap + safe area
+            let hasFiltersBar = (self.filtersBarHostingController != nil)
+            let bottomReserved: CGFloat = safeBottom + 16 + (hasFiltersBar ? 100 : 0)
+
+            // Area utile
+            let availableH = max(0, self.view.bounds.height - topReserved - bottomReserved)
+            let availableW = max(0, self.view.bounds.width - 24) // 12pt padding per lato
+
+            // Calcolo dimensioni preview mantenendo l'aspect ratio
+            var pw: CGFloat
+            var ph: CGFloat
+            if availableW / aspect <= availableH {
+                pw = availableW
+                ph = availableW / aspect
             } else {
-                previewHeight = maxPreviewHeight
-                previewWidth = maxPreviewHeight * imageAspect
+                ph = availableH
+                pw = availableH * aspect
             }
 
-            let topGuide = self.view.safeAreaInsets.top - 25
-            let bottomGuide = self.view.bounds.height - 150
-            let availableHeight = bottomGuide - topGuide
+            // Centra nell'area utile
+            let px = (self.view.bounds.width - pw) / 2
+            let py = topReserved + (availableH - ph) / 2
 
-            // Offset verticale aumentato per spostare la preview più in basso su tutti i dispositivi
-            var verticalOffset: CGFloat = 20
-
-            let previewY = topGuide + (availableHeight - previewHeight) / 2 + verticalOffset
-            let previewX = (self.view.bounds.width - previewWidth) / 2
-
-            let previewFrame = CGRect(
-                x: previewX,
-                y: previewY,
-                width: previewWidth,
-                height: previewHeight
-            )
-
-            self.imageView.frame = previewFrame
-            self.scrollView.contentSize = previewFrame.size
+            let frame = CGRect(x: px, y: py, width: pw, height: ph)
+            self.imageView.frame = frame
+            self.scrollView.contentSize = frame.size
             self.scrollView.contentInset = .zero
             self.scrollView.contentOffset = .zero
 
-            print("🖼️ Nuovo frame preview: \(self.imageView.frame)")
+            print("🖼️ Nuovo frame preview (fit-in-safe): \(frame)")
         }
     }
     
