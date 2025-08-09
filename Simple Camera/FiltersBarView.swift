@@ -66,14 +66,16 @@ struct FiltersBarView: View {
     
     // MARK: - Helper Functions
     private func getVerticalOffset() -> CGFloat {
-        let screenWidth = UIScreen.main.bounds.width
-        
-        if screenWidth <= 375 {
-            return -60  // iPhone SE molto in alto
-        } else if screenWidth == 393 {
-            return 0 // iPhone 16 e dispositivi simili leggermente più in alto
+        let w = UIScreen.main.bounds.width
+
+        if w <= 375 { // iPhone SE molto in alto
+            return -60
+        } else if Int(w.rounded()) == 390 { // iPhone 16e: alza di poco
+            return 5
+        } else if Int(w.rounded()) == 393 { // iPhone 16
+            return 0
         } else {
-            return 20   // Altri dispositivi posizione standard
+            return 20 // altri dispositivi
         }
     }
     
