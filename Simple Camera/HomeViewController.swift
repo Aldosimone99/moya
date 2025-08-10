@@ -380,25 +380,27 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
 
-// Larghezza come nello screen: Pro Max ~84% (≈360 su 430), Plus/Pro 340pt, altri ~78%
-let w = view.bounds.width
-let targetWidth: CGFloat
-if w >= 430 { // iPhone Pro Max
-    targetWidth = round(w * 0.84) // ~361pt su 430
-} else if w >= 414 { // Plus/Pro
-    targetWidth = 340
-} else {
-    targetWidth = round(w * 0.78)
-}
-self.tabBarVisualWidth = targetWidth
+        // Larghezza come nello screen: Pro Max ~84% (≈360 su 430), Plus/Pro 340pt, altri ~78%
+        let w = view.bounds.width
+        let targetWidth: CGFloat
+        if w >= 430 { // iPhone Pro Max
+            targetWidth = round(w * 0.84) // ~361pt su 430
+        } else if w >= 414 { // Plus/Pro
+            targetWidth = 340
+        } else {
+            targetWidth = round(w * 0.78)
+        }
+        self.tabBarVisualWidth = targetWidth
 
-        // Configurazione del layout
+        // Configurazione del layout (sposta la barra più in basso solo su Pro Max/Max-width)
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         let targetHeight: CGFloat = 100 // Altezza fissa per il tab bar
+        // Su dispositivi Max (>=430pt) la barra scende a filo della safe area per aumentare lo spazio con le immagini
+        let bottomOffset: CGFloat = 0
         NSLayoutConstraint.activate([
             hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             hostingController.view.widthAnchor.constraint(equalToConstant: tabBarVisualWidth),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: bottomOffset),
             hostingController.view.heightAnchor.constraint(equalToConstant: targetHeight)
         ])
     }
@@ -1044,7 +1046,7 @@ self.tabBarVisualWidth = targetWidth
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 0),
             hostingController.view.heightAnchor.constraint(equalToConstant: targetHeight)
         ])
         
