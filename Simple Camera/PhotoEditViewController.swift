@@ -1619,9 +1619,9 @@ private var useMetalPreview: Bool = true
             let verticalVelocity = abs(velocity.y)
             
             // Soglie più alte per evitare confusione
-            let minHorizontalDistance: CGFloat = 40
+            let minHorizontalDistance: CGFloat = 60
             let minVerticalDistance: CGFloat = 30
-            let directionRatio: CGFloat = 2.0 // La direzione principale deve essere almeno 2x più forte
+            let directionRatio: CGFloat = 2.5 // La direzione principale deve essere almeno 2.5x più forte
             
             // Movimenti orizzontali per cambiare tipo di grana
             if horizontalDistance > minHorizontalDistance && 
@@ -1629,7 +1629,7 @@ private var useMetalPreview: Bool = true
                horizontalVelocity > verticalVelocity {
                 
                 let currentIndex = FilmGrainType.allCases.firstIndex(of: selectedGrainType) ?? 0
-                let sensitivity: CGFloat = 100 // Pixel necessari per cambiare tipo
+                let sensitivity: CGFloat = 180 // Pixel necessari per cambiare tipo (aumentato da 100 a 180)
                 let indexChange = Int(translation.x / sensitivity)
                 
                 let newIndex = max(0, min(FilmGrainType.allCases.count - 1, currentIndex - indexChange))
@@ -1645,7 +1645,9 @@ private var useMetalPreview: Bool = true
                     let generator = UIImpactFeedbackGenerator(style: .medium)
                     generator.impactOccurred()
                     
-                    gesture.setTranslation(.zero, in: gesture.view)
+                    // Reset translation solo parziale per evitare salti
+                    let remainingTranslation = CGPoint(x: translation.x.truncatingRemainder(dividingBy: sensitivity), y: translation.y)
+                    gesture.setTranslation(remainingTranslation, in: gesture.view)
                 }
             }
             // Movimenti verticali per controllare l'intensità
@@ -1658,7 +1660,7 @@ private var useMetalPreview: Bool = true
                 let intensityChange = -translation.y / sensitivity // Negativo perché su = aumento intensità
                 let newIntensity = max(0.0, min(1.0, grainIntensity + intensityChange))
                 
-                if abs(newIntensity - grainIntensity) > 0.03 { // Soglia minima per evitare micro-cambiamenti
+                if abs(newIntensity - grainIntensity) > 0.05 { // Soglia minima aumentata per evitare micro-cambiamenti
                     grainIntensity = newIntensity
                     applyGrainEffect()
                     updateGrainIntensityLabel()
@@ -1667,7 +1669,9 @@ private var useMetalPreview: Bool = true
                     let generator = UIImpactFeedbackGenerator(style: .light)
                     generator.impactOccurred()
                     
-                    gesture.setTranslation(.zero, in: gesture.view)
+                    // Reset translation più dolce per l'intensità
+                    let remainingTranslation = CGPoint(x: translation.x, y: translation.y.truncatingRemainder(dividingBy: sensitivity))
+                    gesture.setTranslation(remainingTranslation, in: gesture.view)
                 }
             }
             
@@ -2992,18 +2996,10 @@ extension PhotoEditViewController {
         
         container.translatesAutoresizingMaskIntoConstraints = false
         
-        // Calcola la posizione dinamica sotto l'immagine
-        let imageBottom = imageView.frame.maxY + 20 // 20 punti sotto l'immagine
-        let availableHeight = view.safeAreaInsets.bottom > 0 ? 
-                             view.bounds.height - view.safeAreaInsets.bottom - 60 : 
-                             view.bounds.height - 140 // Space for bottom controls
-        
-        // Usa la posizione più appropriata tra sotto l'immagine o posizione fissa
-        let preferredY = min(imageBottom, availableHeight)
-        
+        // Posiziona i pallini sotto l'immagine con constraint appropriati
         NSLayoutConstraint.activate([
             container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            container.topAnchor.constraint(equalTo: view.topAnchor, constant: preferredY),
+            container.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 20),
             container.heightAnchor.constraint(equalToConstant: 16),
             container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 24))
         ])
