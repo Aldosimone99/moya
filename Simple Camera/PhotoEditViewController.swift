@@ -344,9 +344,44 @@ private var useMetalPreview: Bool = true
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         
-    // Blocco rimosso: reset zoom e offset scrollView
+        // Riconfigura il frame dell'immagine e gli zoom scale se necessario
+        if let image = imageView?.image, scrollView != nil {
+            let imageSize = image.size
+            let scrollViewSize = scrollView.bounds.size
+            
+            // Ricalcola gli zoom scale per la nuova dimensione dello scroll view
+            let widthScale = scrollViewSize.width / imageSize.width
+            let heightScale = scrollViewSize.height / imageSize.height
+            let minScale = min(widthScale, heightScale)
+            let maxScale = max(3.0, minScale * 3.0)
+            
+            // Salva il vecchio stato di zoom
+            let wasAtMinimum = abs(scrollView.zoomScale - scrollView.minimumZoomScale) < 0.01
+            
+            // Aggiorna gli zoom scale se sono cambiati
+            if abs(scrollView.minimumZoomScale - minScale) > 0.001 {
+                scrollView.minimumZoomScale = minScale
+                scrollView.maximumZoomScale = maxScale
+                
+                // Se eravamo al minimo zoom, torna al nuovo minimo 
+                if wasAtMinimum {
+                    scrollView.zoomScale = minScale
+                    // Ripristina immediatamente la posizione corretta
+                    DispatchQueue.main.async { [weak self] in
+                        self?.resetToOriginalPosition()
+                    }
+                }
+                
+                minimumZoomScale = minScale
+                maximumZoomScale = maxScale
+            } else if wasAtMinimum {
+                // Se siamo al minimo ma non ci sono stati cambi di scale, assicurati che la posizione sia corretta
+                DispatchQueue.main.async { [weak self] in
+                    self?.centerImageAfterZoom()
+                }
+            }
+        }
         
-    if let _ = scrollView { centerImageAfterZoom() }
         // Keep Metal preview aligned with imageView
         if let v = mtkPreviewView {
             v.frame = imageView.frame
@@ -375,8 +410,9 @@ private var useMetalPreview: Bool = true
         // Cancella tutte le operazioni in corso quando il controller sta per scomparire
         cancelAllOperations()
         
-        if scrollView != nil && scrollView.zoomScale != minimumZoomScale {
-            scrollView.setZoomScale(minimumZoomScale, animated: false)
+        // Reset zoom al minimo quando usciamo dalla vista
+        if scrollView != nil && scrollView.zoomScale != scrollView.minimumZoomScale {
+            scrollView.setZoomScale(scrollView.minimumZoomScale, animated: false)
             scrollView.contentOffset = .zero
         }
     }
@@ -1021,25 +1057,22 @@ private var useMetalPreview: Bool = true
         scrollView = UIScrollView(frame: view.bounds)
         scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         scrollView.delegate = self
-        scrollView.minimumZoomScale = minimumZoomScale
-        scrollView.maximumZoomScale = maximumZoomScale
         scrollView.showsVerticalScrollIndicator = false
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.clipsToBounds = true
         scrollView.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416
-        scrollView.zoomScale = minimumZoomScale
-        scrollView.bouncesZoom = false
+        scrollView.bouncesZoom = true // Abilita bounce per comportamento naturale
         scrollView.alwaysBounceVertical = false
         scrollView.alwaysBounceHorizontal = false
-        scrollView.bounces = false
+        scrollView.bounces = true // Abilita bounce generale
+        scrollView.decelerationRate = UIScrollView.DecelerationRate.fast
         view.addSubview(scrollView)
         
         imageView = UIImageView(image: currentImage)
-        // Aggiorna subito l'immagine, così non c'è flash blu
         imageView.image = currentImage
         imageView.contentMode = .scaleAspectFit
-        imageView.clipsToBounds = true
+        imageView.clipsToBounds = false // Importante per zoom naturale
         imageView.isUserInteractionEnabled = true
         imageView.layer.minificationFilter = .trilinear
         imageView.layer.magnificationFilter = .trilinear
@@ -1053,6 +1086,9 @@ private var useMetalPreview: Bool = true
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        
+        // Configura content inset adjustment per evitare sovrapposizioni
+        scrollView.contentInsetAdjustmentBehavior = .never
         
         setupInitialImageFrame()
         
@@ -1077,26 +1113,27 @@ private var useMetalPreview: Bool = true
     }
     
     private func setupInitialImageFrame() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self = self, let currentImg = self.imageView.image else { return }
 
-            let imgSize = currentImg.size
-            let aspect = imgSize.width / imgSize.height
-
+            let imageSize = currentImg.size
+            
+            // Usa il metodo originale per calcolare il frame corretto
+            let aspect = imageSize.width / imageSize.height
             let safeTop = self.view.safeAreaInsets.top
             let safeBottom = self.view.safeAreaInsets.bottom
-
+            
             // Spazio riservato in alto: safe area + margini (6) + altezza bottoni (50) + margine inferiore (6)
             let topReserved: CGFloat = safeTop + 6 + 50 + 6
-
+            
             // Spazio riservato in basso: se la filters bar esiste, 100pt di altezza + 16pt di gap + safe area
             let hasFiltersBar = (self.filtersBarHostingController != nil)
             let bottomReserved: CGFloat = safeBottom + 16 + (hasFiltersBar ? 100 : 0)
-
+            
             // Area utile
             let availableH = max(0, self.view.bounds.height - topReserved - bottomReserved)
             let availableW = max(0, self.view.bounds.width - 24) // 12pt padding per lato
-
+            
             // Calcolo dimensioni preview mantenendo l'aspect ratio
             var pw: CGFloat
             var ph: CGFloat
@@ -1107,20 +1144,43 @@ private var useMetalPreview: Bool = true
                 ph = availableH
                 pw = availableH * aspect
             }
-
+            
             // Centra nell'area utile
             let px = (self.view.bounds.width - pw) / 2
             let py = topReserved + (availableH - ph) / 2
-
+            
             let frame = CGRect(x: px, y: py, width: pw, height: ph)
             self.imageView.frame = frame
+            
+            // Calcola zoom scales basati sulle dimensioni reali per zoom naturale
+            let scrollViewSize = self.scrollView.bounds.size
+            let widthScale = scrollViewSize.width / imageSize.width
+            let heightScale = scrollViewSize.height / imageSize.height
+            let minScale = min(widthScale, heightScale)
+            let maxScale = max(3.0, minScale * 3.0)
+            
+            // Imposta zoom scales
+            self.scrollView.minimumZoomScale = minScale
+            self.scrollView.maximumZoomScale = maxScale
+            self.scrollView.zoomScale = minScale
+            self.minimumZoomScale = minScale
+            self.maximumZoomScale = maxScale
+            
+            // Imposta il content size per permettere lo scroll quando zoomata
             self.scrollView.contentSize = frame.size
             self.scrollView.contentInset = .zero
             self.scrollView.contentOffset = .zero
+            
+            // Configura scroll indicator insets per evitare sovrapposizioni
+            var inset = UIEdgeInsets.zero
+            inset.bottom = hasFiltersBar ? (16 + 100 + safeBottom) : safeBottom
+            self.scrollView.scrollIndicatorInsets = inset
+            
             self.prepareGrainSession(scale: 1.0)
             self.renderGrainPreview(alpha: self.grainIntensity)
-
+            
             print("🖼️ Nuovo frame preview (fit-in-safe): \(frame)")
+            print("� Zoom scales - Min: \(minScale), Max: \(maxScale)")
         }
     }
     
@@ -1486,12 +1546,19 @@ private var useMetalPreview: Bool = true
     }
     
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
-        if scrollView.zoomScale > minimumZoomScale {
-            scrollView.setZoomScale(minimumZoomScale, animated: true)
-        } else {
+        let currentScale = scrollView.zoomScale
+        let minScale = scrollView.minimumZoomScale
+        let maxScale = scrollView.maximumZoomScale
+        
+        if currentScale == minScale {
+            // Se siamo al minimo, zoom al punto toccato con una scala intermedia
             let location = gesture.location(in: imageView)
-            let zoomRect = calculateZoomRectForScale(scrollView.maximumZoomScale / 2, withCenter: location)
+            let targetScale = min(maxScale, minScale * 2.5)
+            let zoomRect = calculateZoomRectForScale(targetScale, withCenter: location)
             scrollView.zoom(to: zoomRect, animated: true)
+        } else {
+            // Se siamo zoomati, torna al minimo (fit to screen)
+            scrollView.setZoomScale(minScale, animated: true)
         }
     }
 
@@ -1611,12 +1678,18 @@ private var useMetalPreview: Bool = true
     }
     
     private func calculateZoomRectForScale(_ scale: CGFloat, withCenter center: CGPoint) -> CGRect {
-        var zoomRect = CGRect.zero
-        zoomRect.size.width = scrollView.frame.size.width / scale
-        zoomRect.size.height = scrollView.frame.size.height / scale
-        zoomRect.origin.x = center.x - (zoomRect.size.width / 2)
-        zoomRect.origin.y = center.y - (zoomRect.size.height / 2)
-        return zoomRect
+        // Converti il centro dall'immagine allo scroll view
+        let scrollViewSize = scrollView.bounds.size
+        
+        // Calcola la dimensione del rettangolo di zoom
+        let zoomWidth = scrollViewSize.width / scale
+        let zoomHeight = scrollViewSize.height / scale
+        
+        // Centra il rettangolo sul punto toccato
+        let zoomX = center.x - (zoomWidth / 2)
+        let zoomY = center.y - (zoomHeight / 2)
+        
+        return CGRect(x: zoomX, y: zoomY, width: zoomWidth, height: zoomHeight)
     }
     
     private func showToast(message: String) {
@@ -2523,25 +2596,34 @@ extension PhotoEditViewController {
     }
 
     private func centerImageAfterZoom() {
-        guard let scrollView = scrollView else { return }
-        let imageSize = imageView.frame.size
+        guard let scrollView = scrollView, let imageView = imageView else { return }
+        
+        let zoomScale = scrollView.zoomScale
         let scrollSize = scrollView.bounds.size
+        
+        // Se siamo al zoom minimo, non fare nulla - lascio che resetToOriginalPosition() gestisca
+        if abs(zoomScale - scrollView.minimumZoomScale) < 0.01 {
+            return
+        }
+        
+        // Durante il zoom, centra normalmente ma evita sovrapposizione con filters bar
+        let imageSize = imageView.frame.size
+        let hPad = max(0, (scrollSize.width - imageSize.width) / 2)
         let vPad = max(0, (scrollSize.height - imageSize.height) / 2)
-        let hPad = max(0, (scrollSize.width  - imageSize.width)  / 2)
-
-        var inset = scrollView.contentInset
-        inset.top = vPad
-        inset.left = hPad
-        inset.right = hPad
-
-        // Spazio per la Filter Bar se visibile
+        
+        var inset = UIEdgeInsets(top: vPad, left: hPad, bottom: vPad, right: hPad)
+        
+        // Durante il zoom, proteggi sempre dalla filters bar
         let safeB = view.safeAreaInsets.bottom
         let barVisible = (filtersBarHostingController?.view?.alpha ?? 0) > 0.01 && !(filtersBarHostingController?.view?.isHidden ?? false)
-        let bottomChrome = barVisible ? (filtersBarGap + filtersBarHeight + safeB) : safeB
-        inset.bottom = max(bottomChrome, vPad)
-
+        if barVisible {
+            let bottomProtection = filtersBarGap + filtersBarHeight + safeB + 20 // +20 margine extra
+            inset.bottom = max(bottomProtection, vPad)
+        }
+        
         scrollView.contentInset = inset
         scrollView.scrollIndicatorInsets = inset
+        scrollView.contentSize = imageSize
     }
 }
 
@@ -2553,14 +2635,60 @@ extension PhotoEditViewController: UIScrollViewDelegate {
     }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
-        setFiltersBarHidden(true)
-        applyContentInsetsForChrome(hidden: true)
+        // Nascondi le UI durante il zoom per esperienza più pulita
+        setFiltersBarHidden(true, animated: true)
     }
 
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
-        setFiltersBarHidden(false)
-        applyContentInsetsForChrome(hidden: false)
-        centerImageAfterZoom()
+        // Rimostra le UI dopo il zoom
+        setFiltersBarHidden(false, animated: true)
+        
+        // Se siamo tornati al zoom minimo, ripristina immediatamente la posizione originale
+        if abs(scale - scrollView.minimumZoomScale) < 0.01 {
+            // Reset immediato senza animazione per evitare scatti
+            resetToOriginalPosition()
+        } else {
+            centerImageAfterZoom()
+        }
+    }
+    
+    /// Reset completo alla posizione originale dell'immagine
+    private func resetToOriginalPosition() {
+        guard let currentImg = imageView.image else { return }
+        
+        let imageSize = currentImg.size
+        let aspect = imageSize.width / imageSize.height
+        let safeTop = view.safeAreaInsets.top
+        let safeBottom = view.safeAreaInsets.bottom
+        
+        // Calcola esattamente come nel setup iniziale
+        let topReserved: CGFloat = safeTop + 6 + 50 + 6
+        let hasFiltersBar = (filtersBarHostingController != nil)
+        let bottomReserved: CGFloat = safeBottom + 16 + (hasFiltersBar ? 100 : 0)
+        
+        let availableH = max(0, view.bounds.height - topReserved - bottomReserved)
+        let availableW = max(0, view.bounds.width - 24)
+        
+        var pw: CGFloat
+        var ph: CGFloat
+        if availableW / aspect <= availableH {
+            pw = availableW
+            ph = availableW / aspect
+        } else {
+            ph = availableH
+            pw = availableH * aspect
+        }
+        
+        let px = (view.bounds.width - pw) / 2
+        let py = topReserved + (availableH - ph) / 2
+        
+        // Reset immediato senza animazione per evitare scatti
+        scrollView.contentInset = .zero
+        scrollView.contentOffset = .zero
+        scrollView.contentSize = CGSize(width: pw, height: ph)
+        imageView.frame = CGRect(x: px, y: py, width: pw, height: ph)
+        
+        print("🔄 Reset to original position: \(CGRect(x: px, y: py, width: pw, height: ph))")
     }
     
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
@@ -2571,22 +2699,6 @@ extension PhotoEditViewController: UIScrollViewDelegate {
         // Nascondi la label "Originale" se l'utente inizia a scrollare/zoomare
         if isShowingOriginal {
             hideOriginalImage()
-        }
-        
-        let imageViewSize = imageView.frame.size
-        let scrollViewSize = scrollView.bounds.size
-        
-        guard imageViewSize.width > 0 && imageViewSize.height > 0 else { return }
-        
-        let maxOffsetX = max(0, imageViewSize.width - scrollViewSize.width)
-        let maxOffsetY = max(0, imageViewSize.height - scrollViewSize.height)
-        
-        let currentOffset = scrollView.contentOffset
-        let limitedOffsetX = max(0, min(currentOffset.x, maxOffsetX))
-        let limitedOffsetY = max(0, min(currentOffset.y, maxOffsetY))
-        
-        if abs(currentOffset.x - limitedOffsetX) > 1 || abs(currentOffset.y - limitedOffsetY) > 1 {
-            scrollView.contentOffset = CGPoint(x: limitedOffsetX, y: limitedOffsetY)
         }
     }
 }
