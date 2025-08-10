@@ -344,27 +344,9 @@ private var useMetalPreview: Bool = true
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         
-        if scrollView != nil && scrollView.zoomScale != minimumZoomScale {
-            scrollView.setZoomScale(minimumZoomScale, animated: false)
-            scrollView.contentOffset = .zero
-        }
+    // Blocco rimosso: reset zoom e offset scrollView
         
-        if let scrollView = scrollView {
-            let imageViewSize = imageView.frame.size
-            let scrollViewSize = scrollView.bounds.size
-            
-            let verticalPadding = imageViewSize.height < scrollViewSize.height ?
-                (scrollViewSize.height - imageViewSize.height) / 2 : 0
-            let horizontalPadding = imageViewSize.width < scrollViewSize.width ?
-                (scrollViewSize.width - imageViewSize.width) / 2 : 0
-            
-            scrollView.contentInset = UIEdgeInsets(
-                top: verticalPadding,
-                left: horizontalPadding,
-                bottom: verticalPadding,
-                right: horizontalPadding
-            )
-        }
+    if let _ = scrollView { centerImageAfterZoom() }
         // Keep Metal preview aligned with imageView
         if let v = mtkPreviewView {
             v.frame = imageView.frame
@@ -2516,48 +2498,73 @@ private var useMetalPreview: Bool = true
     }
 }
 
+// MARK: - Zoom & Chrome helpers
+extension PhotoEditViewController {
+    private var filtersBarHeight: CGFloat { 100 }
+    private var filtersBarGap: CGFloat { 16 }
+
+    private func setFiltersBarHidden(_ hidden: Bool, animated: Bool = true) {
+        guard let bar = filtersBarHostingController?.view else { return }
+        let changes = {
+            bar.alpha = hidden ? 0 : 1
+            bar.isUserInteractionEnabled = !hidden
+        }
+        animated ? UIView.animate(withDuration: 0.2, animations: changes) : changes()
+    }
+
+    private func applyContentInsetsForChrome(hidden: Bool) {
+        guard let scrollView = scrollView else { return }
+        let safeB = view.safeAreaInsets.bottom
+        let bottom = hidden ? safeB : (safeB + filtersBarGap + filtersBarHeight)
+        var inset = scrollView.contentInset
+        inset.bottom = max(inset.top, bottom)
+        scrollView.contentInset = inset
+        scrollView.scrollIndicatorInsets = inset
+    }
+
+    private func centerImageAfterZoom() {
+        guard let scrollView = scrollView else { return }
+        let imageSize = imageView.frame.size
+        let scrollSize = scrollView.bounds.size
+        let vPad = max(0, (scrollSize.height - imageSize.height) / 2)
+        let hPad = max(0, (scrollSize.width  - imageSize.width)  / 2)
+
+        var inset = scrollView.contentInset
+        inset.top = vPad
+        inset.left = hPad
+        inset.right = hPad
+
+        // Spazio per la Filter Bar se visibile
+        let safeB = view.safeAreaInsets.bottom
+        let barVisible = (filtersBarHostingController?.view?.alpha ?? 0) > 0.01 && !(filtersBarHostingController?.view?.isHidden ?? false)
+        let bottomChrome = barVisible ? (filtersBarGap + filtersBarHeight + safeB) : safeB
+        inset.bottom = max(bottomChrome, vPad)
+
+        scrollView.contentInset = inset
+        scrollView.scrollIndicatorInsets = inset
+    }
+}
+
 // MARK: - UIScrollViewDelegate
 
 extension PhotoEditViewController: UIScrollViewDelegate {
     func viewForZooming(in scrollView: UIScrollView) -> UIView? {
         return imageView
     }
+
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        setFiltersBarHidden(true)
+        applyContentInsetsForChrome(hidden: true)
+    }
+
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        setFiltersBarHidden(false)
+        applyContentInsetsForChrome(hidden: false)
+        centerImageAfterZoom()
+    }
     
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
-        let imageViewSize = imageView.frame.size
-        let scrollViewSize = scrollView.bounds.size
-        
-        guard imageViewSize.width > 0 && imageViewSize.height > 0 &&
-              scrollViewSize.width > 0 && scrollViewSize.height > 0 else {
-            print("⚠️ Dimensioni non valide durante lo zoom")
-            return
-        }
-        
-        let verticalPadding = imageViewSize.height < scrollViewSize.height ?
-            (scrollViewSize.height - imageViewSize.height) / 2 : 0
-        let horizontalPadding = imageViewSize.width < scrollViewSize.width ?
-            (scrollViewSize.width - imageViewSize.width) / 2 : 0
-        
-        scrollView.contentInset = UIEdgeInsets(
-            top: verticalPadding,
-            left: horizontalPadding,
-            bottom: verticalPadding,
-            right: horizontalPadding
-        )
-        
-        let maxOffsetX = max(0, imageViewSize.width - scrollViewSize.width)
-        let maxOffsetY = max(0, imageViewSize.height - scrollViewSize.height)
-        
-        let currentOffset = scrollView.contentOffset
-        let limitedOffsetX = max(0, min(currentOffset.x, maxOffsetX))
-        let limitedOffsetY = max(0, min(currentOffset.y, maxOffsetY))
-        
-        if currentOffset.x != limitedOffsetX || currentOffset.y != limitedOffsetY {
-            scrollView.contentOffset = CGPoint(x: limitedOffsetX, y: limitedOffsetY)
-        }
-        
-        print("🔍 Zoom: \(scrollView.zoomScale), ImageView size: \(imageViewSize), ScrollView size: \(scrollViewSize)")
-        print("🔍 ContentOffset limitato: \(scrollView.contentOffset), Max offset: (\(maxOffsetX), \(maxOffsetY))")
+        centerImageAfterZoom()
     }
     
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
