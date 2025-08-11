@@ -86,12 +86,15 @@ private var useMetalPreview: Bool = true
     private var grainIntensity: CGFloat = 0.5
     private var isShowingGrainMode = false
     private var grainViewHostingController: UIHostingController<AnyView>?
+    private var isDraggingGrain = false // Traccia se stiamo trascinando per regolare la grana
     
     // Proprietà per gli indicatori di grana
     private var grainIndicatorsContainer: UIView?
     private var grainIndicators: [UIView] = []
-    private var grainIntensityLabel: UILabel?
-    private var grainIntensityTimer: Timer? // Timer per nascondere automaticamente il popup intensità
+    
+    // Barra di intensità della grana
+    private var grainIntensityBarHostingController: UIHostingController<GrainIntensityBarView>?
+    private var isGrainIntensityBarVisible = false
     
     // Proprietà per gli strumenti di editing
     private var brightness: CGFloat = 0.0
@@ -213,7 +216,6 @@ private var useMetalPreview: Bool = true
         cancelAllOperations()
         
         adjustmentTimer?.invalidate()
-        grainIntensityTimer?.invalidate() // Cancella anche il timer della grana
         
         performFinalCleanup()
         print("🗑️ PhotoEditViewController: Cleanup completo")
@@ -1028,7 +1030,9 @@ private var useMetalPreview: Bool = true
     // API da collegare alla UI (slider/segment)
     func setGrainType(_ type: FilmGrainType) {
         selectedGrainType = type
-        prepareGrainSession(scale: previewGrainSession == nil ? 1.0 : previewScaleForCurrentImage())
+        // Usa scala preview se stiamo trascinando, altrimenti piena risoluzione
+        let scale = isDraggingGrain ? previewScaleForCurrentImage() : 1.0
+        prepareGrainSession(scale: scale)
         renderGrainPreview(alpha: grainIntensity)
     }
 
@@ -1611,6 +1615,10 @@ private var useMetalPreview: Bool = true
             let generator = UISelectionFeedbackGenerator()
             generator.selectionChanged()
             
+            // Prepara sessione di anteprima per prestazioni ottimali durante il trascinamento
+            isDraggingGrain = true
+            prepareGrainSession(scale: previewScaleForCurrentImage())
+            
         case .changed:
             // Determina la direzione principale basandoti su velocità e distanza
             let horizontalDistance = abs(translation.x)
@@ -1618,28 +1626,29 @@ private var useMetalPreview: Bool = true
             let horizontalVelocity = abs(velocity.x)
             let verticalVelocity = abs(velocity.y)
             
-            // Soglie più alte per evitare confusione
+            // Soglie per movimenti orizzontali (solo per cambiare tipo di grana)
             let minHorizontalDistance: CGFloat = 60
-            let minVerticalDistance: CGFloat = 30
-            let directionRatio: CGFloat = 2.5 // La direzione principale deve essere almeno 2.5x più forte
             
-            // Movimenti orizzontali per cambiare tipo di grana
-            if horizontalDistance > minHorizontalDistance && 
-               horizontalDistance > verticalDistance * directionRatio &&
-               horizontalVelocity > verticalVelocity {
+            // Solo movimenti orizzontali per cambiare tipo di grana
+            if horizontalDistance > minHorizontalDistance && horizontalVelocity > verticalVelocity {
                 
                 let currentIndex = FilmGrainType.allCases.firstIndex(of: selectedGrainType) ?? 0
-                let sensitivity: CGFloat = 180 // Pixel necessari per cambiare tipo (aumentato da 100 a 180)
-                let indexChange = Int(translation.x / sensitivity)
+                let sensitivity: CGFloat = 250 // Pixel necessari per cambiare tipo
+                let rawIndexChange = translation.x / sensitivity
+                
+                // Applica dampening per movimento naturale e controllato
+                let dampening: CGFloat = 0.35
+                let smoothIndexChange = rawIndexChange * dampening
+                let indexChange = Int(smoothIndexChange)
                 
                 let newIndex = max(0, min(FilmGrainType.allCases.count - 1, currentIndex - indexChange))
                 let newType = FilmGrainType.allCases[newIndex]
                 
                 if newType != selectedGrainType {
                     selectedGrainType = newType
-                    applyGrainEffect()
+                    // Usa rendering live per cambio tipo immediato
+                    setGrainType(newType)
                     updateGrainIndicators()
-                    updateGrainIntensityLabel()
                     
                     // Feedback per cambio tipo
                     let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -1650,32 +1659,17 @@ private var useMetalPreview: Bool = true
                     gesture.setTranslation(remainingTranslation, in: gesture.view)
                 }
             }
-            // Movimenti verticali per controllare l'intensità
-            else if verticalDistance > minVerticalDistance && 
-                    verticalDistance > horizontalDistance * directionRatio &&
-                    verticalVelocity > horizontalVelocity &&
-                    selectedGrainType != .none {
-                
-                let sensitivity: CGFloat = 250 // Pixel per variazione completa
-                let intensityChange = -translation.y / sensitivity // Negativo perché su = aumento intensità
-                let newIntensity = max(0.0, min(1.0, grainIntensity + intensityChange))
-                
-                if abs(newIntensity - grainIntensity) > 0.05 { // Soglia minima aumentata per evitare micro-cambiamenti
-                    grainIntensity = newIntensity
-                    applyGrainEffect()
-                    updateGrainIntensityLabel()
-                    
-                    // Feedback più leggero per intensità
-                    let generator = UIImpactFeedbackGenerator(style: .light)
-                    generator.impactOccurred()
-                    
-                    // Reset translation più dolce per l'intensità
-                    let remainingTranslation = CGPoint(x: translation.x, y: translation.y.truncatingRemainder(dividingBy: sensitivity))
-                    gesture.setTranslation(remainingTranslation, in: gesture.view)
-                }
-            }
             
         case .ended, .cancelled:
+            // Fine del trascinamento - ripristina qualità completa
+            isDraggingGrain = false
+            prepareGrainSession(scale: 1.0)
+            
+            // Applica il risultato finale all'immagine solo alla fine del gesto
+            if selectedGrainType != .none {
+                applyGrainEffect()
+            }
+            
             // Feedback finale
             let generator = UIImpactFeedbackGenerator(style: .medium)
             generator.impactOccurred()
@@ -2822,9 +2816,12 @@ extension PhotoEditViewController {
             // Nascondi la barra dei filtri per evitare sovrapposizioni
             filtersBarHostingController?.view.isHidden = true
             
+            // Prepara sessione di rendering live per performance ottimali
+            prepareGrainSession(scale: 1.0)
+            
             showGrainIndicators()
+            showGrainIntensityBar() // Mostra la nuova barra di intensità
             // Non mostrare automaticamente il popup intensità - solo durante i gesture
-            showGrainModeHint()
         } else {
             // Disattiva modalità grana
             grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
@@ -2835,69 +2832,10 @@ extension PhotoEditViewController {
             }
             
             hideGrainIndicators()
-            hideGrainIntensityLabel()
-            hideGrainModeHint()
+            hideGrainIntensityBar() // Nascondi la barra di intensità
         }
     }
     
-    private func showGrainModeHint() {
-        // Mostra un hint che spiega come usare la modalità grana - più largo
-        let hintLabel = UILabel()
-        hintLabel.text = "Scorri orizzontalmente per cambiare tipo\nVerticalmente per regolare intensità"
-        hintLabel.textColor = MOYAColors.mainText
-        hintLabel.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.95)
-        hintLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
-        hintLabel.textAlignment = .center
-        hintLabel.layer.cornerRadius = 14
-        hintLabel.clipsToBounds = true
-        hintLabel.numberOfLines = 2
-        hintLabel.tag = 999 // Tag per identificare il label
-        
-        // Bordo più scuro stile MOYA
-        hintLabel.layer.borderWidth = 2
-        hintLabel.layer.borderColor = MOYAColors.uiElements.cgColor
-        
-        // Ombra più marcata stile MOYA
-        hintLabel.layer.shadowColor = MOYAColors.mainText.cgColor
-        hintLabel.layer.shadowOffset = CGSize(width: 0, height: 4)
-        hintLabel.layer.shadowRadius = 8
-        hintLabel.layer.shadowOpacity = 0.3
-        
-        view.addSubview(hintLabel)
-        hintLabel.translatesAutoresizingMaskIntoConstraints = false
-        
-        NSLayoutConstraint.activate([
-            hintLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            hintLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -25),
-            hintLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16), // Popup più largo
-            hintLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16), // Popup più largo
-            hintLabel.heightAnchor.constraint(equalToConstant: 60)
-        ])
-        
-        // Animazione di fade in elegante
-        hintLabel.alpha = 0
-        hintLabel.transform = CGAffineTransform(translationX: 0, y: 20)
-        UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
-            hintLabel.alpha = 1
-            hintLabel.transform = .identity
-        })
-        
-        // Auto-hide dopo 4 secondi (più tempo per leggere)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
-            self.hideGrainModeHint()
-        }
-    }
-    
-    private func hideGrainModeHint() {
-        if let hintLabel = view.viewWithTag(999) {
-            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseIn], animations: {
-                hintLabel.alpha = 0
-                hintLabel.transform = CGAffineTransform(translationX: 0, y: 20)
-            }) { _ in
-                hintLabel.removeFromSuperview()
-            }
-        }
-    }
     
     private func showGrainTypeIndicator() {
         // Rimuove il precedente indicatore se presente
@@ -3080,116 +3018,79 @@ extension PhotoEditViewController {
         }
     }
     
-    private func showGrainIntensityLabel() {
-        hideGrainIntensityLabel() // Rimuovi eventuali label esistenti
+    
+    // MARK: - Grain Intensity Bar
+    
+    private func setupGrainIntensityBar() {
+        guard grainIntensityBarHostingController == nil else { return }
         
-        let label = UILabel()
-        
-        // Mostra "No Grain" se il tipo è .none, altrimenti mostra l'intensità
-        if selectedGrainType == .none {
-            label.text = "No Grain"
-            label.textColor = MOYAColors.mainText
-        } else {
-            label.text = "Intensità: \(Int(grainIntensity * 100))%"
-            label.textColor = MOYAColors.mainText
+        let intensityBarView = GrainIntensityBarView(
+            intensity: Binding(
+                get: { [weak self] in self?.grainIntensity ?? 0.5 },
+                set: { [weak self] newValue in self?.handleGrainIntensityBarChange(newValue) }
+            ),
+            isVisible: Binding(
+                get: { [weak self] in self?.isGrainIntensityBarVisible ?? false },
+                set: { _ in }
+            )
+        ) { [weak self] newIntensity in
+            self?.handleGrainIntensityBarChange(newIntensity)
         }
         
-        label.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.95)
-        label.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        label.textAlignment = .center
-        label.layer.cornerRadius = 14
-        label.clipsToBounds = true
-        label.numberOfLines = 1
+        let hostingController = UIHostingController(rootView: intensityBarView)
+        grainIntensityBarHostingController = hostingController
         
-        // Bordo più scuro nello stile MOYA
-        label.layer.borderWidth = 1.5
-        label.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.8).cgColor
+        hostingController.view.backgroundColor = UIColor.clear
+        hostingController.view.isHidden = true
         
-        // Ombra leggera
-        label.layer.shadowColor = MOYAColors.mainText.cgColor
-        label.layer.shadowOffset = CGSize(width: 0, height: 2)
-        label.layer.shadowRadius = 4
-        label.layer.shadowOpacity = 0.1
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
         
-        view.addSubview(label)
-        grainIntensityLabel = label
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         
-        label.translatesAutoresizingMaskIntoConstraints = false
+        // Posiziona la barra sotto i pallini della grana (sotto lo scrollView con più spazio)
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 60), // Spazio per i pallini (20) + gap (40)
+            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+        ])
         
-        // Posizionamento intelligente: sopra ai pallini se presenti, altrimenti sopra al carosello
-        if let indicatorsContainer = grainIndicatorsContainer {
-            NSLayoutConstraint.activate([
-                label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                label.bottomAnchor.constraint(equalTo: indicatorsContainer.topAnchor, constant: -15),
-                label.heightAnchor.constraint(equalToConstant: 36),
-                label.widthAnchor.constraint(equalToConstant: 140)
-            ])
-        } else {
-            NSLayoutConstraint.activate([
-                label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                label.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -85), // Sopra i pallini quando non presenti
-                label.heightAnchor.constraint(equalToConstant: 36),
-                label.widthAnchor.constraint(equalToConstant: 140)
-            ])
-        }
-        
-        // Animazione di fade in elegante
-        label.alpha = 0
-        label.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
-            label.alpha = 1
-            label.transform = .identity
-        })
+        print("✅ Barra intensità grana configurata sotto i pallini")
     }
     
-    private func hideGrainIntensityLabel() {
-        // Annulla timer se presente
-        grainIntensityTimer?.invalidate()
-        grainIntensityTimer = nil
+    private func showGrainIntensityBar() {
+        setupGrainIntensityBar()
         
-        guard let label = grainIntensityLabel else { return }
+        guard let hostingController = grainIntensityBarHostingController else { return }
         
-        UIView.animate(withDuration: 0.3, animations: {
-            label.alpha = 0
-        }) { _ in
-            label.removeFromSuperview()
-            self.grainIntensityLabel = nil
-        }
+        isGrainIntensityBarVisible = true
+        hostingController.view.isHidden = false
+        
+        print("📊 Barra intensità grana mostrata")
     }
     
-    private func updateGrainIntensityLabel() {
-        // Annulla timer precedente
-        grainIntensityTimer?.invalidate()
+    private func hideGrainIntensityBar() {
+        guard let hostingController = grainIntensityBarHostingController else { return }
         
-        // Se non c'è un label, lo crea automaticamente
-        if grainIntensityLabel == nil {
-            showGrainIntensityLabel()
+        isGrainIntensityBarVisible = false
+        
+        // Nascondi completamente dopo l'animazione
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            hostingController.view.isHidden = true
         }
         
-        guard let label = grainIntensityLabel else { return }
+        print("📊 Barra intensità grana nascosta")
+    }
+    
+    private func handleGrainIntensityBarChange(_ newIntensity: CGFloat) {
+        grainIntensity = newIntensity
+        updateGrainIntensity(newIntensity)
         
-        // Aggiorna il testo e il colore in base al tipo di grana
-        if selectedGrainType == .none {
-            label.text = "No Grain"
-            label.textColor = MOYAColors.mainText
-        } else {
-            label.text = "Intensità: \(Int(grainIntensity * 100))%"
-            label.textColor = MOYAColors.mainText
-        }
-        
-        // Animazione di pulsazione elegante per indicare il cambiamento
-        UIView.animate(withDuration: 0.15, animations: {
-            label.transform = CGAffineTransform(scaleX: 1.05, y: 1.05)
-        }) { _ in
-            UIView.animate(withDuration: 0.15) {
-                label.transform = .identity
-            }
-        }
-        
-        // Programma la scomparsa automatica dopo 2 secondi
-        grainIntensityTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: false) { [weak self] _ in
-            self?.hideGrainIntensityLabel()
-        }
+        // Feedback aptico leggero per il cambio di intensità
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
     }
 }
 
