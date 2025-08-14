@@ -29,21 +29,19 @@ struct GrainIntensityBarView: View {
     var body: some View {
         VStack(spacing: 0) {
             if isVisible {
-                // New capsule-style divider above intensity bar
-                HStack {
-                    Spacer()
-                    Capsule()
-                        .fill(Color(red: 0.843, green: 0.655, blue: 0.627)) // MOYAColors.buttons
-                        .frame(width: 60, height: 3)
-                    Spacer()
-                }
-                .padding(.vertical, 6)
-                
                 VStack(spacing: 12) {
-                    // Label intensità stile MOYA
-                    Text("Intensità: \(Int(intensity * 100))%")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(MOYASwiftUIColors.mainText)
+                    // Label intensità – stile coerente con i bottoni (bianco)
+                    HStack(spacing: 8) {
+                        Image(systemName: "sparkles")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundColor(.white)
+                        Text("Intensità")
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                            .shadow(color: Color.black.opacity(0.45), radius: 1, x: 0, y: 1)
+                    }
+                    .padding(.vertical, 2)
+                    .accessibilityAddTraits(.isHeader)
                     
                     // Barra di intensità personalizzata stile MOYA
                     GeometryReader { geometry in
@@ -58,22 +56,64 @@ struct GrainIntensityBarView: View {
                         ZStack(alignment: .leading) {
                             // Track scuro minimale
                             RoundedRectangle(cornerRadius: 3)
-                                .fill(MOYASwiftUIColors.mainText.opacity(0.18))
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(0.16),
+                                            Color.white.opacity(0.12)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 3)
-                                        .stroke(MOYASwiftUIColors.mainText.opacity(0.28), lineWidth: 1)
+                                        .stroke(Color.white.opacity(0.28), lineWidth: 1)
                                 )
                                 .frame(height: trackH)
 
                             // Thumb (solo lui, niente progress-bar)
                             Circle()
-                                .fill(MOYASwiftUIColors.background)
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            MOYASwiftUIColors.background,
+                                            Color.white.opacity(0.68)
+                                        ],
+                                        center: .center,
+                                        startRadius: 0,
+                                        endRadius: thumb
+                                    )
+                                )
                                 .frame(width: thumb, height: thumb)
                                 .overlay(
-                                    Circle().stroke(MOYASwiftUIColors.uiElements, lineWidth: 2)
+                                    Circle()
+                                        .stroke(MOYASwiftUIColors.buttons, lineWidth: isDragging ? 2.5 : 2)
                                 )
-                                .shadow(color: MOYASwiftUIColors.mainText.opacity(0.25), radius: 3, x: 0, y: 2)
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.white.opacity(0.35), lineWidth: 1)
+                                        .blur(radius: 0.7)
+                                        .offset(y: -0.5)
+                                        .mask(Circle())
+                                )
+                                .compositingGroup()
+                                .shadow(color: Color.black.opacity(0.22), radius: 6, x: 0, y: 3)
                                 .offset(x: centerX - thumb/2)
+                            if isDragging {
+                                Text("\(Int(intensity * 100))%")
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                                    .overlay(
+                                        Capsule().stroke(MOYASwiftUIColors.uiElements.opacity(0.6), lineWidth: 1)
+                                    )
+                                    .foregroundColor(MOYASwiftUIColors.mainText.opacity(0.9))
+                                    .offset(x: centerX - 24, y: -28)
+                                    .transition(.opacity.combined(with: .scale))
+                            }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -104,31 +144,58 @@ struct GrainIntensityBarView: View {
                                     onIntensityChanged(intensity)
                                 }
                         )
-                        .clipped()
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("Intensità grana"))
+                        .accessibilityValue(Text("\(Int(intensity * 100)) percento"))
+                        .accessibilityAdjustableAction { direction in
+                            switch direction {
+                            case .increment:
+                                intensity = min(intensity + 0.05, 1)
+                                onIntensityChanged(intensity)
+                            case .decrement:
+                                intensity = max(intensity - 0.05, 0)
+                                onIntensityChanged(intensity)
+                            default:
+                                break
+                            }
+                        }
+                        .onTapGesture(count: 2) {
+                            intensity = 0.5
+                            onIntensityChanged(intensity)
+                        }
                     }
                     .frame(height: 28)
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
                 .background(
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(MOYASwiftUIColors.background.opacity(0.4))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 20)
-                                .stroke(
-                                    LinearGradient(
-                                        colors: [
-                                            MOYASwiftUIColors.uiElements.opacity(0.3),
-                                            MOYASwiftUIColors.buttons.opacity(0.2)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 1
-                                )
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    MOYASwiftUIColors.uiElements.opacity(0.55),
+                                    MOYASwiftUIColors.uiElements.opacity(0.40)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                         )
-                        .shadow(color: MOYASwiftUIColors.mainText.opacity(0.1), radius: 6, x: 0, y: 3)
                 )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(MOYASwiftUIColors.buttons.opacity(0.60), lineWidth: 1)
+                )
+                .overlay(
+                    // Subtle inner shadow for depth
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Color.black.opacity(0.10), lineWidth: 1)
+                        .blur(radius: 1.2)
+                        .mask(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+                        )
+                )
+                .shadow(color: Color.black.opacity(0.28), radius: 16, x: 0, y: 10)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 10) // Padding inferiore per ancorarla in basso
             }

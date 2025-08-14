@@ -160,7 +160,9 @@ class GalleryViewController: UIViewController,
             allAlbums.append(collection)
         }
         // Filtra solo album con almeno una foto
-        self.albums = allAlbums.filter { PHAsset.fetchAssets(in: $0, options: nil).count > 0 }
+        let imageOnlyOptions = PHFetchOptions()
+        imageOnlyOptions.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        self.albums = allAlbums.filter { PHAsset.fetchAssets(in: $0, options: imageOnlyOptions).count > 0 }
         // Seleziona "Rullino foto" o il primo album
         if let cameraRoll = self.albums.first(where: { $0.assetCollectionSubtype == .smartAlbumUserLibrary }) {
             self.selectedAlbum = cameraRoll
@@ -176,6 +178,7 @@ class GalleryViewController: UIViewController,
 
     private func loadPhotoAssets() {
         let fetchOptions = PHFetchOptions()
+        fetchOptions.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
         fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         var fetchResult: PHFetchResult<PHAsset>
         if let album = selectedAlbum {
