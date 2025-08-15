@@ -169,9 +169,6 @@ private var useMetalPreview: Bool = true
     private let notificationFeedback = UINotificationFeedbackGenerator()
 
     
-    // Tracks whether the UI chrome is hidden
-    private var controlsAreHidden: Bool = false
-    
     // Riferimento per l'alert controller corrente
     private var currentAlertController: UIViewController?
     
@@ -905,7 +902,7 @@ private var useMetalPreview: Bool = true
         if selectedGrainType != .none {
             // Bottone attivo - mostra che la grana è applicata
             grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.8)
-            grainButton.setTitle("\(selectedGrainType.displayName)".loc, for: .normal)
+            grainButton.setTitle("Grana".loc, for: .normal) // Mantieni sempre "Grana" invece del nome specifico
             grainButton.layer.borderColor = UIColor.white.withAlphaComponent(0.6).cgColor
         } else {
             // Bottone normale
@@ -1116,12 +1113,6 @@ private var useMetalPreview: Bool = true
         let doubleTapGesture = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         doubleTapGesture.numberOfTapsRequired = 2
         imageView.addGestureRecognizer(doubleTapGesture)
-
-        // Single tap toggles UI chrome
-        let singleTapGesture = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap(_:)))
-        singleTapGesture.numberOfTapsRequired = 1
-        singleTapGesture.require(toFail: doubleTapGesture)
-        scrollView.addGestureRecognizer(singleTapGesture)
         
         // Long press per mostrare l'immagine originale
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
@@ -1586,10 +1577,6 @@ private var useMetalPreview: Bool = true
             scrollView.setZoomScale(minScale, animated: true)
         }
     }
-
-    @objc private func handleSingleTap(_ gesture: UITapGestureRecognizer) {
-        toggleControlsVisibility()
-    }
     
     @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
         switch gesture.state {
@@ -1717,26 +1704,6 @@ private var useMetalPreview: Bool = true
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             alert.dismiss(animated: true)
-        }
-    }
-
-    // MARK: - Chrome Visibility
-    private func toggleControlsVisibility() {
-        controlsAreHidden.toggle()
-        
-        let targets: [UIView?] = [
-            cancelButton,
-            applyButton,
-            grainButton,
-            filtersBarHostingController?.view,
-            toolsBarHostingController?.view,
-            originalPreviewLabel
-        ]
-        
-        UIView.animate(withDuration: 0.25) {
-            targets.compactMap { $0 }.forEach { v in
-                v.alpha = self.controlsAreHidden ? 0.0 : 1.0
-            }
         }
     }
 
@@ -2826,14 +2793,47 @@ extension PhotoEditViewController {
             // Disattiva modalità grana
             grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
             
-            // Mostra di nuovo la barra dei filtri se siamo in modalità filtri
-            if currentEditMode == .filters {
-                filtersBarHostingController?.view.isHidden = false
-            }
-            
             hideGrainIndicators()
-            hideGrainIntensityBar() // Nascondi la barra di intensità
+            hideGrainIntensityBar() // Nascondi la barra di intensità senza sovrapposizioni
+            
+            // Rimuovi il fallback immediato per evitare sovrapposizioni
+            // La filters bar verrà mostrata automaticamente da hideGrainIntensityBar() al momento giusto
         }
+    }
+    
+    @objc private func grainIndicatorTapped(_ gesture: UITapGestureRecognizer) {
+        guard let tappedIndicator = gesture.view else { return }
+        let tappedIndex = tappedIndicator.tag
+        
+        // Verifica che l'indice sia valido
+        guard tappedIndex >= 0 && tappedIndex < FilmGrainType.allCases.count else { return }
+        
+        let newGrainType = FilmGrainType.allCases[tappedIndex]
+        
+        // Aggiorna il tipo di grana selezionato
+        selectedGrainType = newGrainType
+        
+        // Aggiorna visivamente gli indicatori
+        updateGrainIndicators()
+        
+        // Aggiorna l'aspetto del bottone grana
+        updateGrainButtonAppearance()
+        
+        // Applica l'effetto grana
+        setGrainType(newGrainType)
+        
+        // Feedback aptico
+        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        impactFeedback.impactOccurred()
+        
+        // Se la grana è attiva e non è "none", mostra la barra dell'intensità
+        if newGrainType != .none {
+            showGrainIntensityBar()
+        } else {
+            hideGrainIntensityBar()
+        }
+        
+        print("🎯 Grana selezionata tramite tap: \(newGrainType.displayName)")
     }
     
     
@@ -2934,54 +2934,139 @@ extension PhotoEditViewController {
         
         container.translatesAutoresizingMaskIntoConstraints = false
         
-        // Posiziona i pallini sotto l'immagine con constraint appropriati
+        // Posiziona gli indicatori sotto l'immagine con constraint appropriati
         NSLayoutConstraint.activate([
             container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             container.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 20),
-            container.heightAnchor.constraint(equalToConstant: 16),
-            container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 24))
+            container.heightAnchor.constraint(equalToConstant: 32),
+            container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
         ])
         
-        // Crea i pallini per ogni tipo di grana
+        // Crea gli indicatori personalizzati per ogni tipo di grana
         grainIndicators.removeAll()
         for (index, grainType) in FilmGrainType.allCases.enumerated() {
-            let indicator = UIView()
+            let indicatorContainer = UIView()
+            indicatorContainer.backgroundColor = UIColor.clear
+            container.addSubview(indicatorContainer)
             
-            // Colori MOYA più scuri per i pallini
-            if grainType == selectedGrainType {
-                indicator.backgroundColor = MOYAColors.uiElements // Marrone scuro per la selezione
+            let isSelected = grainType == selectedGrainType
+            
+            // Crea l'indicatore specifico per tipo
+            if grainType == .none {
+                // Indicatore speciale per "Nessuna grana" - cerchio barrato
+                let circleView = UIView()
+                circleView.layer.cornerRadius = 12
+                circleView.layer.borderWidth = 2.5
+                circleView.backgroundColor = UIColor.clear
+                
+                // Linea diagonale per indicare "disabilitato"
+                let lineView = UIView()
+                lineView.backgroundColor = isSelected ? MOYAColors.uiElements : UIColor.white.withAlphaComponent(0.6)
+                lineView.layer.cornerRadius = 1
+                lineView.transform = CGAffineTransform(rotationAngle: .pi / 4)
+                
+                if isSelected {
+                    circleView.layer.borderColor = MOYAColors.uiElements.cgColor
+                    circleView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.2)
+                } else {
+                    circleView.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
+                }
+                
+                indicatorContainer.addSubview(circleView)
+                indicatorContainer.addSubview(lineView)
+                
+                circleView.translatesAutoresizingMaskIntoConstraints = false
+                lineView.translatesAutoresizingMaskIntoConstraints = false
+                
+                NSLayoutConstraint.activate([
+                    circleView.widthAnchor.constraint(equalToConstant: 24),
+                    circleView.heightAnchor.constraint(equalToConstant: 24),
+                    circleView.centerXAnchor.constraint(equalTo: indicatorContainer.centerXAnchor),
+                    circleView.centerYAnchor.constraint(equalTo: indicatorContainer.centerYAnchor),
+                    
+                    lineView.widthAnchor.constraint(equalToConstant: 18),
+                    lineView.heightAnchor.constraint(equalToConstant: 2),
+                    lineView.centerXAnchor.constraint(equalTo: circleView.centerXAnchor),
+                    lineView.centerYAnchor.constraint(equalTo: circleView.centerYAnchor)
+                ])
+                
             } else {
-                indicator.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.4) // Nero/grigio scuro per gli altri
+                // Indicatori per i diversi tipi di grana - cerchi con pattern
+                let baseCircle = UIView()
+                baseCircle.layer.cornerRadius = 12
+                baseCircle.layer.borderWidth = 2
+                
+                if isSelected {
+                    baseCircle.backgroundColor = MOYAColors.uiElements
+                    baseCircle.layer.borderColor = MOYAColors.buttons.cgColor
+                } else {
+                    baseCircle.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.3)
+                    baseCircle.layer.borderColor = UIColor.white.withAlphaComponent(0.4).cgColor
+                }
+                
+                // Aggiungi pattern di punti per simulare la grana
+                let dotCount = grainType == .ex1 || grainType == .og1 ? 3 : 5
+                for i in 0..<dotCount {
+                    let dot = UIView()
+                    dot.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.5)
+                    dot.layer.cornerRadius = 1
+                    baseCircle.addSubview(dot)
+                    
+                    dot.translatesAutoresizingMaskIntoConstraints = false
+                    
+                    // Posiziona i punti in modo casuale ma coerente
+                    let angle = Double(i) * (2.0 * Double.pi / Double(dotCount))
+                    let radius: CGFloat = grainType == .ex1 || grainType == .og1 ? 4 : 6
+                    let offsetX = cos(angle) * Double(radius)
+                    let offsetY = sin(angle) * Double(radius)
+                    
+                    NSLayoutConstraint.activate([
+                        dot.widthAnchor.constraint(equalToConstant: 2),
+                        dot.heightAnchor.constraint(equalToConstant: 2),
+                        dot.centerXAnchor.constraint(equalTo: baseCircle.centerXAnchor, constant: CGFloat(offsetX)),
+                        dot.centerYAnchor.constraint(equalTo: baseCircle.centerYAnchor, constant: CGFloat(offsetY))
+                    ])
+                }
+                
+                indicatorContainer.addSubview(baseCircle)
+                
+                baseCircle.translatesAutoresizingMaskIntoConstraints = false
+                NSLayoutConstraint.activate([
+                    baseCircle.widthAnchor.constraint(equalToConstant: 24),
+                    baseCircle.heightAnchor.constraint(equalToConstant: 24),
+                    baseCircle.centerXAnchor.constraint(equalTo: indicatorContainer.centerXAnchor),
+                    baseCircle.centerYAnchor.constraint(equalTo: indicatorContainer.centerYAnchor)
+                ])
             }
             
-            indicator.layer.cornerRadius = 6
+            // Ombra elegante
+            indicatorContainer.layer.shadowColor = UIColor.black.cgColor
+            indicatorContainer.layer.shadowOffset = CGSize(width: 0, height: 2)
+            indicatorContainer.layer.shadowRadius = 4
+            indicatorContainer.layer.shadowOpacity = isSelected ? 0.3 : 0.15
             
-            // Bordo più scuro e visibile
-            indicator.layer.borderWidth = 2
-            indicator.layer.borderColor = MOYAColors.mainText.withAlphaComponent(0.6).cgColor
+            // Aggiungi gesture recognizer per il tap
+            let tapGesture = UITapGestureRecognizer(target: self, action: #selector(grainIndicatorTapped(_:)))
+            indicatorContainer.addGestureRecognizer(tapGesture)
+            indicatorContainer.isUserInteractionEnabled = true
+            indicatorContainer.tag = index // Usa il tag per identificare quale indicatore è stato tappato
             
-            // Ombra stile MOYA
-            indicator.layer.shadowColor = MOYAColors.mainText.cgColor
-            indicator.layer.shadowOffset = CGSize(width: 0, height: 1)
-            indicator.layer.shadowRadius = 3
-            indicator.layer.shadowOpacity = 0.15
+            grainIndicators.append(indicatorContainer)
             
-            container.addSubview(indicator)
-            grainIndicators.append(indicator)
-            
-            indicator.translatesAutoresizingMaskIntoConstraints = false
+            indicatorContainer.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
-                indicator.widthAnchor.constraint(equalToConstant: 12),
-                indicator.heightAnchor.constraint(equalToConstant: 12),
-                indicator.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-                indicator.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: CGFloat(index * 24))
+                indicatorContainer.widthAnchor.constraint(equalToConstant: 32),
+                indicatorContainer.heightAnchor.constraint(equalToConstant: 32),
+                indicatorContainer.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                indicatorContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: CGFloat(index * 40))
             ])
         }
         
         // Animazione di fade in elegante
         container.alpha = 0
-        container.transform = CGAffineTransform(translationX: 0, y: 10)
-        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+        container.transform = CGAffineTransform(translationX: 0, y: 15)
+        
+        UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.3, options: [.curveEaseOut], animations: {
             container.alpha = 1
             container.transform = .identity
         })
@@ -3000,19 +3085,53 @@ extension PhotoEditViewController {
     }
     
     private func updateGrainIndicators() {
-        for (index, indicator) in grainIndicators.enumerated() {
+        for (index, indicatorContainer) in grainIndicators.enumerated() {
             let grainType = FilmGrainType.allCases[index]
             let isSelected = grainType == selectedGrainType
             
-            UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.4, options: [.curveEaseOut], animations: {
+                // Scala l'indicatore selezionato
                 if isSelected {
-                    indicator.backgroundColor = MOYAColors.uiElements // Marrone scuro per la selezione
-                    indicator.transform = CGAffineTransform(scaleX: 1.2, y: 1.2)
-                    indicator.layer.borderColor = MOYAColors.mainText.cgColor
+                    indicatorContainer.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
+                    indicatorContainer.layer.shadowOpacity = 0.3
                 } else {
-                    indicator.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.4) // Nero/grigio scuro
-                    indicator.transform = .identity
-                    indicator.layer.borderColor = MOYAColors.mainText.withAlphaComponent(0.6).cgColor
+                    indicatorContainer.transform = .identity
+                    indicatorContainer.layer.shadowOpacity = 0.15
+                }
+                
+                // Aggiorna i colori dei componenti interni
+                if grainType == .none {
+                    // Aggiorna l'indicatore "Nessuna grana"
+                    if let circleView = indicatorContainer.subviews.first {
+                        if isSelected {
+                            circleView.layer.borderColor = MOYAColors.uiElements.cgColor
+                            circleView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.2)
+                        } else {
+                            circleView.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
+                            circleView.backgroundColor = UIColor.clear
+                        }
+                    }
+                    
+                    // Aggiorna la linea diagonale
+                    if indicatorContainer.subviews.count > 1, let lineView = indicatorContainer.subviews[1] as? UIView {
+                        lineView.backgroundColor = isSelected ? MOYAColors.uiElements : UIColor.white.withAlphaComponent(0.6)
+                    }
+                } else {
+                    // Aggiorna gli indicatori con pattern di grana
+                    if let baseCircle = indicatorContainer.subviews.first {
+                        if isSelected {
+                            baseCircle.backgroundColor = MOYAColors.uiElements
+                            baseCircle.layer.borderColor = MOYAColors.buttons.cgColor
+                        } else {
+                            baseCircle.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.3)
+                            baseCircle.layer.borderColor = UIColor.white.withAlphaComponent(0.4).cgColor
+                        }
+                        
+                        // Aggiorna i punti della grana
+                        for dotView in baseCircle.subviews {
+                            dotView.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.5)
+                        }
+                    }
                 }
             })
         }
@@ -3065,10 +3184,30 @@ extension PhotoEditViewController {
         
         guard let hostingController = grainIntensityBarHostingController else { return }
         
+        // Transizione fluida e coordinata usando animazioni UIKit
+        // Prima nascondi la filters bar se presente
+        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+                filtersBar.alpha = 0
+            } completion: { _ in
+                filtersBar.isHidden = true
+                filtersBar.alpha = 1 // Reset per uso futuro
+            }
+        }
+        
+        // Mostra la grain bar con fade in fluido
         isGrainIntensityBarVisible = true
         hostingController.view.isHidden = false
+        hostingController.view.alpha = 0
         
-        print("📊 Barra intensità grana mostrata")
+        // Assicurati che la grain intensity bar sia sopra tutto
+        view.bringSubviewToFront(hostingController.view)
+        
+        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
+            hostingController.view.alpha = 1
+        }
+        
+        print("📊 Barra intensità grana mostrata con transizione fluida UIKit")
     }
     
     private func hideGrainIntensityBar() {
@@ -3076,12 +3215,32 @@ extension PhotoEditViewController {
         
         isGrainIntensityBarVisible = false
         
-        // Nascondi completamente dopo l'animazione
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        // Transizione fluida e coordinata usando animazioni UIKit
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+            // Fade out immediato della grain bar
+            hostingController.view.alpha = 0
+        } completion: { _ in
+            // Nasconde completamente la grain bar
             hostingController.view.isHidden = true
+            hostingController.view.alpha = 1 // Reset per uso futuro
+            
+            // Mostra immediatamente la filters bar con animazione fluida
+            if self.currentEditMode == .filters {
+                self.filtersBarHostingController?.view.isHidden = false
+                self.filtersBarHostingController?.view.alpha = 0
+                
+                if let barView = self.filtersBarHostingController?.view {
+                    self.view.bringSubviewToFront(barView)
+                }
+                
+                // Fade in della filters bar
+                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+                    self.filtersBarHostingController?.view.alpha = 1
+                }
+            }
         }
         
-        print("📊 Barra intensità grana nascosta")
+        print("📊 Barra intensità grana nascosta con transizione fluida UIKit")
     }
     
     private func handleGrainIntensityBarChange(_ newIntensity: CGFloat) {

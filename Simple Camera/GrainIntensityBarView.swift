@@ -29,188 +29,188 @@ struct GrainIntensityBarView: View {
     var body: some View {
         VStack(spacing: 0) {
             if isVisible {
-                VStack(spacing: 12) {
-                    // Label intensità – stile coerente con i bottoni (bianco)
-                    HStack(spacing: 8) {
-                        Image(systemName: "sparkles")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundColor(.white)
-                        Text("Intensità")
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                            .shadow(color: Color.black.opacity(0.45), radius: 1, x: 0, y: 1)
-                    }
-                    .padding(.vertical, 2)
-                    .accessibilityAddTraits(.isHeader)
-                    
-                    // Barra di intensità personalizzata stile MOYA
-                    GeometryReader { geometry in
-                        let trackH: CGFloat = 6
-                        let thumb: CGFloat = 22
-                        let width = geometry.size.width
-                        let left = thumb / 2
-                        let right = max(left, width - thumb / 2)
-                        let range = max(1, right - left)
-                        let centerX = left + range * intensity
-
-                        ZStack(alignment: .leading) {
-                            // Track scuro minimale
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            Color.white.opacity(0.16),
-                                            Color.white.opacity(0.12)
-                                        ],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .stroke(Color.white.opacity(0.28), lineWidth: 1)
-                                )
-                                .frame(height: trackH)
-
-                            // Thumb (solo lui, niente progress-bar)
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [
-                                            MOYASwiftUIColors.background,
-                                            Color.white.opacity(0.68)
-                                        ],
-                                        center: .center,
-                                        startRadius: 0,
-                                        endRadius: thumb
-                                    )
-                                )
-                                .frame(width: thumb, height: thumb)
-                                .overlay(
-                                    Circle()
-                                        .stroke(MOYASwiftUIColors.buttons, lineWidth: isDragging ? 2.5 : 2)
-                                )
-                                .overlay(
-                                    Circle()
-                                        .stroke(Color.white.opacity(0.35), lineWidth: 1)
-                                        .blur(radius: 0.7)
-                                        .offset(y: -0.5)
-                                        .mask(Circle())
-                                )
-                                .compositingGroup()
-                                .shadow(color: Color.black.opacity(0.22), radius: 6, x: 0, y: 3)
-                                .offset(x: centerX - thumb/2)
-                            if isDragging {
-                                Text("\(Int(intensity * 100))%")
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    .monospacedDigit()
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(.ultraThinMaterial, in: Capsule())
-                                    .overlay(
-                                        Capsule().stroke(MOYASwiftUIColors.uiElements.opacity(0.6), lineWidth: 1)
-                                    )
-                                    .foregroundColor(MOYASwiftUIColors.mainText.opacity(0.9))
-                                    .offset(x: centerX - 24, y: -28)
-                                    .transition(.opacity.combined(with: .scale))
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    if !isDragging {
-                                        isDragging = true
-                                        let currentCenter = left + range * intensity
-                                        draggingThumb = abs(value.startLocation.x - currentCenter) <= (thumb/2 + thumbHitSlop)
-                                        dragGrabOffset = draggingThumb ? (value.startLocation.x - currentCenter) : 0
-                                        #if canImport(UIKit)
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        #endif
-                                    }
-                                    let proposedCenter = draggingThumb ? (value.location.x - dragGrabOffset) : value.location.x
-                                    let clampedCenter = min(max(proposedCenter, left), right)
-                                    let new = (clampedCenter - left) / range
-                                    intensity = new
-                                    coalescedCallback(new)
-                                }
-                                .onEnded { _ in
-                                    #if canImport(UIKit)
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                    #endif
-                                    isDragging = false
-                                    draggingThumb = false
-                                    onIntensityChanged(intensity)
-                                }
-                        )
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text("Intensità grana"))
-                        .accessibilityValue(Text("\(Int(intensity * 100)) percento"))
-                        .accessibilityAdjustableAction { direction in
-                            switch direction {
-                            case .increment:
-                                intensity = min(intensity + 0.05, 1)
-                                onIntensityChanged(intensity)
-                            case .decrement:
-                                intensity = max(intensity - 0.05, 0)
-                                onIntensityChanged(intensity)
-                            default:
-                                break
-                            }
-                        }
-                        .onTapGesture(count: 2) {
-                            intensity = 0.5
-                            onIntensityChanged(intensity)
-                        }
-                    }
-                    .frame(height: 28)
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 16)
-                .background(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    MOYASwiftUIColors.uiElements.opacity(0.55),
-                                    MOYASwiftUIColors.uiElements.opacity(0.40)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(MOYASwiftUIColors.buttons.opacity(0.60), lineWidth: 1)
-                )
-                .overlay(
-                    // Subtle inner shadow for depth
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Color.black.opacity(0.10), lineWidth: 1)
-                        .blur(radius: 1.2)
-                        .mask(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.28), radius: 16, x: 0, y: 10)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 10) // Padding inferiore per ancorarla in basso
+                grainIntensityContent
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .background(
-            LinearGradient(
-                gradient: Gradient(colors: [
-                    Color.clear,
-                    Color(red: 0.08, green: 0.08, blue: 0.09)
-                ]),
-                startPoint: .top,
-                endPoint: .bottom
+        .background(backgroundGradient)
+        .animation(.easeOut(duration: 0.2), value: isVisible)
+    }
+    
+    private var grainIntensityContent: some View {
+        VStack(spacing: 8) { // Ridotto da 12 a 8 per un design più compatto
+            intensityHeaderView
+            intensitySliderView
+        }
+        .padding(.horizontal, 20) // Ridotto da 24 a 20
+        .padding(.vertical, 12) // Ridotto da 16 a 12
+        .background(containerBackground)
+        .overlay(containerBorder)
+        .shadow(color: Color.black.opacity(0.35), radius: 12, x: 0, y: 6) // Ombra più moderna
+        .padding(.horizontal, 20)
+        .padding(.bottom, -30) // Rimosso completamente il padding per posizionarla al bordo
+    }
+    
+    private var intensityHeaderView: some View {
+        HStack(spacing: 6) { // Ridotto da 8 a 6
+            Image(systemName: "sparkles")
+                .font(.system(size: 14, weight: .medium)) // Font più piccolo e peso ridotto
+                .foregroundColor(.white.opacity(0.9))
+            Text("Intensità")
+                .font(.system(size: 15, weight: .semibold, design: .rounded)) // Font più piccolo
+                .foregroundColor(.white.opacity(0.95))
+        }
+        .padding(.vertical, 1) // Ridotto padding
+        .accessibilityAddTraits(.isHeader)
+    }
+    
+    private var intensitySliderView: some View {
+        GeometryReader { geometry in
+            let trackH: CGFloat = 6
+            let thumb: CGFloat = 22
+            let width = geometry.size.width
+            let left = thumb / 2
+            let right = max(left, width - thumb / 2)
+            let range = max(1, right - left)
+            let centerX = left + range * intensity
+
+            ZStack(alignment: .leading) {
+                sliderTrack(height: trackH)
+                sliderThumb(size: thumb, centerX: centerX)
+                if isDragging {
+                    intensityLabel(centerX: centerX)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(sliderGesture(left: left, right: right, range: range, thumb: thumb))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Intensità grana"))
+            .accessibilityValue(Text("\(Int(intensity * 100)) percento"))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment:
+                    intensity = min(intensity + 0.05, 1)
+                    onIntensityChanged(intensity)
+                case .decrement:
+                    intensity = max(intensity - 0.05, 0)
+                    onIntensityChanged(intensity)
+                default:
+                    break
+                }
+            }
+            .onTapGesture(count: 2) {
+                intensity = 0.5
+                onIntensityChanged(intensity)
+            }
+        }
+        .frame(height: 28)
+    }
+    
+    private func sliderTrack(height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: height/2)
+            .fill(Color.white.opacity(0.2)) // Più semplice e pulito
+            .frame(height: height)
+    }
+    
+    private func sliderThumb(size: CGFloat, centerX: CGFloat) -> some View {
+        Circle()
+            .fill(
+                RadialGradient(
+                    colors: [
+                        Color.white,
+                        Color.white.opacity(0.95)
+                    ],
+                    center: .center,
+                    startRadius: 0,
+                    endRadius: size/2
+                )
             )
+            .frame(width: size, height: size)
+            .overlay(
+                Circle()
+                    .stroke(Color.black.opacity(0.2), lineWidth: isDragging ? 2 : 1.5) // Bordo più sottile
+            )
+            .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2) // Ombra più sottile
+            .scaleEffect(isDragging ? 1.1 : 1.0) // Effetto scala durante il drag
+            .offset(x: centerX - size/2)
+            .animation(.easeInOut(duration: 0.2), value: isDragging)
+    }
+    
+    private func intensityLabel(centerX: CGFloat) -> some View {
+        Text("\(Int(intensity * 100))%")
+            .font(.system(size: 12, weight: .semibold, design: .rounded)) // Font più piccolo
+            .monospacedDigit()
+            .padding(.horizontal, 6) // Padding ridotto
+            .padding(.vertical, 3)
+            .background(
+                Capsule()
+                    .fill(Color.black.opacity(0.8))
+                    .overlay(
+                        Capsule().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                    )
+            )
+            .foregroundColor(.white)
+            .offset(x: centerX - 18, y: -26) // Posizione leggermente più vicina
+            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+    }
+    
+    private func sliderGesture(left: CGFloat, right: CGFloat, range: CGFloat, thumb: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                if !isDragging {
+                    isDragging = true
+                    let currentCenter = left + range * intensity
+                    draggingThumb = abs(value.startLocation.x - currentCenter) <= (thumb/2 + thumbHitSlop)
+                    dragGrabOffset = draggingThumb ? (value.startLocation.x - currentCenter) : 0
+                    #if canImport(UIKit)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    #endif
+                }
+                let proposedCenter = draggingThumb ? (value.location.x - dragGrabOffset) : value.location.x
+                let clampedCenter = min(max(proposedCenter, left), right)
+                let new = (clampedCenter - left) / range
+                intensity = new
+                coalescedCallback(new)
+            }
+            .onEnded { _ in
+                #if canImport(UIKit)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                #endif
+                isDragging = false
+                draggingThumb = false
+                onIntensityChanged(intensity)
+            }
+    }
+    
+    private var containerBackground: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous) // Ridotto da 20 a 16
+            .fill(
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(0.75), // Più scuro e minimalista
+                        Color.black.opacity(0.65)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+    }
+    
+    private var containerBorder: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous) // Ridotto da 20 a 16
+            .stroke(Color.white.opacity(0.15), lineWidth: 1) // Bordo più sottile e elegante
+    }
+    
+    private var backgroundGradient: some View {
+        LinearGradient(
+            gradient: Gradient(colors: [
+                Color.clear,
+                Color(red: 0.08, green: 0.08, blue: 0.09)
+            ]),
+            startPoint: .top,
+            endPoint: .bottom
         )
-        .animation(.easeInOut(duration: 0.4), value: isVisible)
     }
     
     private func clamped(_ v: CGFloat) -> CGFloat { max(0, min(1, v)) }
