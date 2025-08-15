@@ -114,6 +114,13 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     private var zoomPillCenterX: CGFloat? = nil
     // Funzione per calcolare la posizione Y della pillola zoom in modo coerente
     private func calculateZoomButtonsY(zoomButtonsHeight: CGFloat) -> CGFloat {
+        // 🛡️ SICUREZZA: Verifica che cameraView sia inizializzato
+        guard let cameraView = cameraView else {
+            // Fallback: usa una posizione standard se cameraView non è ancora disponibile
+            let screenHeight = UIScreen.main.bounds.height
+            return screenHeight * 0.65 // Posizione circa a 2/3 dello schermo
+        }
+        
         if isMaxDevice {
             return cameraView.frame.maxY + 32
         } else {
@@ -190,7 +197,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var videoOutput: AVCaptureVideoDataOutput!
     var photoOutput: AVCapturePhotoOutput!
     
-    var previewLayer: AVCaptureVideoPreviewLayer!
+    // Note: previewLayer removed - we use cameraView (UIImageView) for display instead
     
     var cameraView: UIImageView!
     
@@ -418,7 +425,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // Aggiungi il blur overlay come subview permanente (nascosto)
         blurOverlayView.frame = view.bounds
         view.addSubview(blurOverlayView)
-        setupCamera()
+        
+        // 🚀 OTTIMIZZAZIONE: Setup fotocamera in background per migliorare i tempi di avvio
+        setupCameraAsync()
         
         // --- AGGIUNGI: Bottone per tornare alla home con stile MOYA ---
         let backButton = UIButton(type: .system)
@@ -616,8 +625,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                                   y: previewY,
                                   width: previewWidth,
                                   height: previewHeight)
-        cameraView.frame = previewFrame
-        previewLayer?.frame = cameraView.bounds
+        
+        // 🛡️ SICUREZZA: Verifica che cameraView sia inizializzato prima di modificarne il frame
+        if let cameraView = cameraView {
+            cameraView.frame = previewFrame
+        }
+        // Note: previewLayer is not used in this architecture - we use cameraView (UIImageView) instead
 
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
         // Calcola dimensioni proporzionate per la pillola zoom
@@ -856,19 +869,90 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         dismiss(animated: true)
     }
 
-    func setupCamera() {
-        captureSession = AVCaptureSession()
+    /// 🚀 Setup fotocamera ottimizzato: configurazione in background per prestazioni migliori
+    func setupCameraAsync() {
+        // Mostra un indicatore di caricamento leggero mentre la camera si inizializza
+        DispatchQueue.main.async { [weak self] in
+            self?.showLightLoadingIndicator()
+        }
+        
+        // Ottieni i parametri della view sul main thread prima di andare in background
+        let viewBounds = view.bounds
+        let safeAreaMinY = view.safeAreaLayoutGuide.layoutFrame.minY
+        let screenHeight = UIScreen.main.bounds.height
+        
+        // Esegui la configurazione pesante della fotocamera in background
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            
+            // Prepara la configurazione hardware (può essere fatto in background)
+            let cameraConfig = self.prepareCameraConfiguration(viewBounds: viewBounds, safeAreaMinY: safeAreaMinY, screenHeight: screenHeight)
+            
+            // Una volta completato, torna al main thread per aggiornare l'UI
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                
+                // Applica la configurazione e crea l'UI sul main thread
+                self.applyCameraConfiguration(cameraConfig)
+                self.hideLightLoadingIndicator()
+                print("✅ Fotocamera configurata e pronta")
+            }
+        }
+    }
+    
+    /// Indicatore di caricamento minimale durante l'inizializzazione
+    private var loadingIndicator: UIActivityIndicatorView?
+    
+    /// Struttura per contenere la configurazione della fotocamera
+    private struct CameraConfiguration {
+        let captureSession: AVCaptureSession
+        let availableCameras: [AVCaptureDevice]
+        let backCamera: AVCaptureDevice?
+        let availableZoomFactors: [CGFloat]
+        let currentZoomIndex: Int
+        let currentCameraIndex: Int
+        let previewFrame: CGRect
+        let zoomButtonsY: CGFloat
+        let zoomButtonsHeight: CGFloat
+        let zoomButtonsWidth: CGFloat
+        let isSimulator: Bool
+    }
+    
+    private func showLightLoadingIndicator() {
+        let indicator = UIActivityIndicatorView(style: .large)
+        indicator.color = .white
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(indicator)
+        
+        NSLayoutConstraint.activate([
+            indicator.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            indicator.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+        ])
+        
+        indicator.startAnimating()
+        loadingIndicator = indicator
+    }
+    
+    private func hideLightLoadingIndicator() {
+        loadingIndicator?.stopAnimating()
+        loadingIndicator?.removeFromSuperview()
+        loadingIndicator = nil
+    }
+    
+    /// Prepara la configurazione della fotocamera in background (solo logica, nessuna UI)
+    private func prepareCameraConfiguration(viewBounds: CGRect, safeAreaMinY: CGFloat, screenHeight: CGFloat) -> CameraConfiguration {
+        let session = AVCaptureSession()
         
         // CORRETTO: Usa .photo per la massima risoluzione invece di preset predefiniti
-        if captureSession.canSetSessionPreset(.photo) {
-            captureSession.sessionPreset = .photo
+        if session.canSetSessionPreset(.photo) {
+            session.sessionPreset = .photo
             print("✅ Preset foto impostato per massima risoluzione")
         } else {
             // Fallback ai preset di alta qualità
-            if captureSession.canSetSessionPreset(.hd4K3840x2160) {
-                captureSession.sessionPreset = .hd4K3840x2160
-            } else if captureSession.canSetSessionPreset(.high) {
-                captureSession.sessionPreset = .high
+            if session.canSetSessionPreset(.hd4K3840x2160) {
+                session.sessionPreset = .hd4K3840x2160
+            } else if session.canSetSessionPreset(.high) {
+                session.sessionPreset = .high
             }
             print("⚠️ Preset foto non disponibile, usando fallback")
         }
@@ -893,276 +977,281 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         )
 
         // Ottieni le fotocamere disponibili
-        availableCameras = discoverySession.devices
+        let cameras = discoverySession.devices
         
         // DEBUG: Stampa le camere disponibili
         print("📱 Camere disponibili:")
-        for (index, camera) in availableCameras.enumerated() {
+        for (index, camera) in cameras.enumerated() {
             print("  \(index): \(camera.deviceType.rawValue)")
+        }
+
+        // Calcola le dimensioni della preview usando i parametri passati
+        let previewAspect: CGFloat = 3.0 / 4.0   // width / height
+        let screenHeightLocal = screenHeight
+        var previewWidth  = viewBounds.width * 0.9   // default: 90 % larghezza schermo
+        var previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // default offset
+        // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
+        if screenHeightLocal <= 667 {
+            previewWidth = viewBounds.width * 0.78 // più stretta
+            previewYOffset = 150 // ancora più in basso
+        }
+        let previewHeight = previewWidth / previewAspect
+        let previewY = safeAreaMinY + previewYOffset
+        let previewFrame = CGRect(x: (viewBounds.width - previewWidth) / 2,
+                                  y: previewY,
+                                  width: previewWidth,
+                                  height: previewHeight)
+        
+        let zoomButtonsHeight: CGFloat = max(40, min(screenHeightLocal * 0.08, 60))
+        let zoomButtonsY = previewFrame.maxY + 32  // Calcolo semplificato senza cameraView
+        let zoomButtonsWidth = calculateOptimalPillWidth(for: zoomButtonsHeight)
+
+        var cameraIndex = currentCameraIndex
+        var backCam: AVCaptureDevice?
+        var zoomFactors: [CGFloat] = []
+        var zoomIndex = 0
+        
+        guard !cameras.isEmpty else {
+            print("⚠️ No camera available at position: \(position)")
+            
+            // Fallback: simula le lenti in base al modello simulato
+            let screenWidth = viewBounds.width
+            if screenHeightLocal >= 926 { // iPhone 14/15 Pro Max
+                zoomFactors = [0.5, 1.0, 5.0]
+                print("📱 Simulatore: pillola 0.5x, 1x, 5x (Pro Max)")
+            } else if screenHeightLocal >= 844 { // iPhone 14/15 Pro
+                zoomFactors = [0.5, 1.0, 3.0]
+                print("📱 Simulatore: pillola 0.5x, 1x, 3x (Pro)")
+            } else if screenHeightLocal >= 812 { // iPhone 11/12/13/14
+                zoomFactors = [0.5, 1.0]
+                print("📱 Simulatore: pillola 0.5x, 1x (Dual Wide)")
+            } else if screenHeightLocal >= 736 { // iPhone 8 Plus
+                zoomFactors = [1.0, 2.0]
+                print("📱 Simulatore: pillola 1x, 2x (Wide + Tele)")
+            } else {
+                zoomFactors = [1.0]
+                print("📱 Simulatore: pillola 1x (Solo Wide)")
+            }
+            zoomIndex = zoomFactors.firstIndex(of: 1.0) ?? 0
+            
+            return CameraConfiguration(
+                captureSession: session,
+                availableCameras: cameras,
+                backCamera: backCam,
+                availableZoomFactors: zoomFactors,
+                currentZoomIndex: zoomIndex,
+                currentCameraIndex: cameraIndex,
+                previewFrame: previewFrame,
+                zoomButtonsY: zoomButtonsY,
+                zoomButtonsHeight: zoomButtonsHeight,
+                zoomButtonsWidth: zoomButtonsWidth,
+                isSimulator: true
+            )
         }
 
         // Se è la prima volta, forza la wide camera (1×) come default
         if !isFrontCamera {
-            if let wideIndex = availableCameras.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) {
-                currentCameraIndex = wideIndex
+            if let wideIndex = cameras.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) {
+                cameraIndex = wideIndex
             }
-        }
-
-        guard !availableCameras.isEmpty else {
-            print("⚠️ No camera available at position: \(position)")
-            // Fallback: crea una cameraView vuota per evitare crash nel simulatore
-            let previewAspect: CGFloat = 3.0 / 4.0   // width / height
-            let screenHeightLocal = UIScreen.main.bounds.height
-            var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
-            var previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // default offset
-            // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
-            if screenHeightLocal <= 667 {
-                previewWidth = view.bounds.width * 0.78 // più stretta
-                previewYOffset = 150 // ancora più in basso
-            }
-            let previewHeight = previewWidth / previewAspect
-            let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
-            let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
-                                      y: previewY,
-                                      width: previewWidth,
-                                      height: previewHeight)
-            cameraView = UIImageView(frame: previewFrame)
-            cameraView.contentMode = .scaleAspectFill
-            cameraView.isUserInteractionEnabled = true
-            cameraView.transform = .identity
-            cameraView.layer.cornerRadius = 20
-            cameraView.layer.masksToBounds = true
-            cameraView.layer.borderWidth = 2
-            cameraView.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
-            view.addSubview(cameraView)
-            view.sendSubviewToBack(cameraView)
-
-            // Fallback: simula le lenti in base al modello simulato
-            // Usa UIDevice.current.model, UIDevice.current.name, oppure dimensioni schermo per dedurre il modello
-            let screenWidth = UIScreen.main.bounds.width
-            // Esempio: iPhone 14 Pro Max (simulatore) ha screenHeight ~932, screenWidth ~430 (pt)
-            // Puoi aggiungere altri modelli se vuoi
-            if screenHeightLocal >= 926 { // iPhone 14/15 Pro Max
-                availableZoomFactors = [0.5, 1.0, 5.0]
-                print("📱 Simulatore: pillola 0.5x, 1x, 5x (Pro Max)")
-            } else if screenHeightLocal >= 844 { // iPhone 14/15 Pro
-                availableZoomFactors = [0.5, 1.0, 3.0]
-                print("📱 Simulatore: pillola 0.5x, 1x, 3x (Pro)")
-            } else if screenHeightLocal >= 812 { // iPhone 11/12/13/14
-                availableZoomFactors = [0.5, 1.0]
-                print("📱 Simulatore: pillola 0.5x, 1x (Dual Wide)")
-            } else if screenHeightLocal >= 736 { // iPhone 8 Plus
-                availableZoomFactors = [1.0, 2.0]
-                print("📱 Simulatore: pillola 1x, 2x (Wide + Tele)")
-            } else {
-                availableZoomFactors = [1.0]
-                print("📱 Simulatore: pillola 1x (Solo Wide)")
-            }
-            currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
-            let zoomButtonsHeight: CGFloat = max(40, min(screenHeightLocal * 0.08, 60))
-            let zoomButtonsY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
-            // CORRETTO: Usa calcolo dinamico anche nel simulatore
-            let zoomButtonsWidth = calculateOptimalPillWidth(for: zoomButtonsHeight)
-            createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
-            // Forza la visibilità della pillola zoom nel simulatore
-            zoomContainerView?.isHidden = false
-            for zoomButton in zoomButtons { zoomButton.isHidden = false }
-            return
         }
         
-        let backCamera = availableCameras[currentCameraIndex]
-        self.backCamera = backCamera
+        backCam = cameras[cameraIndex]
 
         // --- Determina i fattori di zoom disponibili basati sulle lenti fisiche ---
-        availableZoomFactors = []
         if isFrontCamera {
             // La fotocamera frontale ha generalmente solo 1x
-            availableZoomFactors = [1.0]
-            currentZoomIndex = 0
+            zoomFactors = [1.0]
+            zoomIndex = 0
         } else {
-            // Per la fotocamera posteriore
+            // Analizza le fotocamere disponibili per determinare i fattori di zoom
             var hasUltraWide = false
             var hasWide = false
             var hasTelephoto = false
             var telephotoMaxZoom: CGFloat = 0.0
-            var dualWide = false
-            var dualCamera = false
-            var tripleCamera = false
-            for camera in availableCameras {
+            
+            for camera in cameras {
                 switch camera.deviceType {
-                case .builtInTripleCamera:
-                    tripleCamera = true
-                case .builtInDualWideCamera:
-                    dualWide = true
-                case .builtInDualCamera:
-                    dualCamera = true
                 case .builtInUltraWideCamera:
                     hasUltraWide = true
                 case .builtInWideAngleCamera:
                     hasWide = true
                 case .builtInTelephotoCamera:
                     hasTelephoto = true
-                    telephotoMaxZoom = max(telephotoMaxZoom, camera.activeFormat.videoMaxZoomFactor)
+                    telephotoMaxZoom = max(telephotoMaxZoom, camera.maxAvailableVideoZoomFactor)
+                case .builtInTripleCamera:
+                    hasUltraWide = true
+                    hasWide = true  
+                    hasTelephoto = true
+                    telephotoMaxZoom = max(telephotoMaxZoom, camera.maxAvailableVideoZoomFactor)
+                case .builtInDualWideCamera:
+                    hasUltraWide = true
+                    hasWide = true
+                case .builtInDualCamera:
+                    hasWide = true
+                    hasTelephoto = true
+                    telephotoMaxZoom = max(telephotoMaxZoom, camera.maxAvailableVideoZoomFactor)
                 default:
                     break
                 }
             }
-            // Triple camera: 0.5x, 1x, 5x
-            if tripleCamera {
-                availableZoomFactors = [0.5, 1.0, 5.0]
-                print("📱 Triple camera: pillola 0.5x, 1x, 5x")
-            }
-            // Dual wide camera: 0.5x, 1x
-            else if dualWide {
-                availableZoomFactors = [0.5, 1.0]
-                print("📱 Dual wide camera: pillola 0.5x, 1x")
-            }
-            // Dual camera: 1x, 2x (o 1x, 5x se la tele è 5x)
-            else if dualCamera {
-                if telephotoMaxZoom >= 4.5 {
-                    availableZoomFactors = [1.0, 5.0]
-                    print("📱 Dual camera: pillola 1x, 5x")
-                } else {
-                    availableZoomFactors = [1.0, 2.0]
-                    print("📱 Dual camera: pillola 1x, 2x")
+            
+            // Costruisci l'array dei fattori di zoom
+            if hasUltraWide { zoomFactors.append(0.5) }
+            if hasWide { zoomFactors.append(1.0) }
+            if hasTelephoto {
+                if telephotoMaxZoom >= 5.0 {
+                    zoomFactors.append(5.0)
+                } else if telephotoMaxZoom >= 3.0 {
+                    zoomFactors.append(3.0)
+                } else if telephotoMaxZoom >= 2.0 {
+                    zoomFactors.append(2.0)
                 }
             }
-            // Solo wide + telephoto: 1x, 2x/5x
-            else if hasWide && hasTelephoto {
-                if telephotoMaxZoom >= 4.5 {
-                    availableZoomFactors = [1.0, 5.0]
-                    print("📱 Wide + telephoto: pillola 1x, 5x")
-                } else {
-                    availableZoomFactors = [1.0, 2.0]
-                    print("📱 Wide + telephoto: pillola 1x, 2x")
-                }
-            }
-            // Solo wide: 1x
-            else if hasWide {
-                availableZoomFactors = [1.0]
-                print("📱 Solo wide: pillola 1x")
-            }
-            // UltraWide + Wide: 0.5x, 1x
-            else if hasUltraWide && hasWide {
-                availableZoomFactors = [0.5, 1.0]
-                print("📱 UltraWide + Wide: pillola 0.5x, 1x")
-            }
-            // DEBUG
-            print("📱 Fattori zoom finali: \(availableZoomFactors)")
-            currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
+            
+            zoomIndex = zoomFactors.firstIndex(of: 1.0) ?? 0
         }
         
-        // Aggiorna il testo del bottone zoom
+        return CameraConfiguration(
+            captureSession: session,
+            availableCameras: cameras,
+            backCamera: backCam,
+            availableZoomFactors: zoomFactors,
+            currentZoomIndex: zoomIndex,
+            currentCameraIndex: cameraIndex,
+            previewFrame: previewFrame,
+            zoomButtonsY: zoomButtonsY,
+            zoomButtonsHeight: zoomButtonsHeight,
+            zoomButtonsWidth: zoomButtonsWidth,
+            isSimulator: false
+        )
+    }
+    
+    /// Applica la configurazione della fotocamera e crea l'UI (deve essere chiamata dal main thread)
+    private func applyCameraConfiguration(_ config: CameraConfiguration) {
+        // Assegna i valori di configurazione alle proprietà dell'istanza
+        self.captureSession = config.captureSession
+        self.availableCameras = config.availableCameras
+        self.backCamera = config.backCamera
+        self.availableZoomFactors = config.availableZoomFactors
+        self.currentZoomIndex = config.currentZoomIndex
+        self.currentCameraIndex = config.currentCameraIndex
+        
+        // Crea la cameraView (questo DEVE essere fatto sul main thread)
+        cameraView = UIImageView(frame: config.previewFrame)
+        cameraView.contentMode = .scaleAspectFill
+        cameraView.isUserInteractionEnabled = true
+        cameraView.transform = .identity
+        cameraView.layer.cornerRadius = 20
+        cameraView.layer.masksToBounds = true
+        cameraView.layer.borderWidth = 2
+        cameraView.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
+        view.addSubview(cameraView)
+        view.sendSubviewToBack(cameraView)
+        
+        // Crea i bottoni zoom (questo DEVE essere fatto sul main thread)
+        createMainZoomButton(y: config.zoomButtonsY, height: config.zoomButtonsHeight, width: config.zoomButtonsWidth)
+        
+        if config.isSimulator {
+            // Forza la visibilità della pillola zoom nel simulatore
+            zoomContainerView?.isHidden = false
+            for zoomButton in zoomButtons { zoomButton.isHidden = false }
+            return
+        }
+        
+        // Continua con il setup della sessione di cattura per dispositivi reali
+        guard let camera = config.backCamera else { return }
+        
+        do {
+            let input = try AVCaptureDeviceInput(device: camera)
+            if captureSession.canAddInput(input) {
+                captureSession.addInput(input)
+            }
+        } catch {
+            print("Error setting up camera input: \(error)")
+            return
+        }
+        
+        // Setup video output
+        videoOutput = AVCaptureVideoDataOutput()
+        videoOutput.setSampleBufferDelegate(self, queue: DispatchQueue(label: "videoQueue"))
+        
+        if captureSession.canAddOutput(videoOutput) {
+            captureSession.addOutput(videoOutput)
+        }
+        
+        // Setup photo output for high-resolution capture
+        photoOutput = AVCapturePhotoOutput()
+        
+        // NUOVO: Configurazione avanzata per massima qualità
+        if #available(iOS 13.0, *) {
+            photoOutput.maxPhotoQualityPrioritization = .quality
+            print("✅ Priorità qualità massima impostata")
+        }
+        
+        if captureSession.canAddOutput(photoOutput) {
+            captureSession.addOutput(photoOutput)
+            
+            // NUOVO: Abilita la cattura ad alta risoluzione DOPO aver aggiunto l'output
+            if #available(iOS 16.0, *) {
+                // iOS 16+: Usa maxPhotoDimensions per la massima risoluzione
+                let maxDimensions = camera.activeFormat.supportedMaxPhotoDimensions.max { $0.width * $0.height < $1.width * $1.height }
+                if let maxDimensions = maxDimensions {
+                    photoOutput.maxPhotoDimensions = maxDimensions
+                    print("✅ Dimensioni foto massime impostate: \(maxDimensions.width)x\(maxDimensions.height)")
+                }
+            } else {
+                // iOS 15 e precedenti: Usa il metodo deprecato
+                if photoOutput.isHighResolutionCaptureEnabled {
+                    photoOutput.isHighResolutionCaptureEnabled = true
+                    print("✅ Cattura ad alta risoluzione abilitata")
+                }
+            }
+        }
+        
+        // Aggiungi gesture recognizer alla cameraView
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
+        cameraView.addGestureRecognizer(tapGesture)
+
+        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
+        cameraView.addGestureRecognizer(panGesture)
+
+        let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+        cameraView.addGestureRecognizer(pinchGesture)
+        
+        // Porta la focusView sempre in primo piano sopra la cameraView (NON crearla qui!)
+        if let focusView = self.focusView {
+            view.bringSubviewToFront(focusView)
+        }
+
+        // Imposta l'orientamento della connessione video in portrait
+        if let connection = videoOutput.connection(with: .video) {
+            if connection.isVideoOrientationSupported {
+                connection.videoOrientation = .portrait
+            }
+        }
+        
+        // Aggiorna il testo del bottone zoom se presente
         if let zoomButton = zoomSwitchButton {
             zoomButton.setTitle("\(availableZoomFactors[currentZoomIndex].clean)x", for: .normal)
             zoomButton.isEnabled = !isFrontCamera && availableZoomFactors.count > 1
         }
 
-        // --- Rimuovi la preview precedente se presente ---
-        cameraView?.removeFromSuperview()
-
-        do {
-            // Rimuovi input/output precedenti se presenti
-            for input in captureSession.inputs { captureSession.removeInput(input) }
-            for output in captureSession.outputs { captureSession.removeOutput(output) }
-            let input = try AVCaptureDeviceInput(device: backCamera)
-            if captureSession.canAddInput(input) { captureSession.addInput(input) }
-            
-            videoOutput = AVCaptureVideoDataOutput()
-            videoOutput.setSampleBufferDelegate(self, queue: DispatchQueue(label: "videoQueue"))
-            if captureSession.canAddOutput(videoOutput) { captureSession.addOutput(videoOutput) }
-            
-            photoOutput = AVCapturePhotoOutput()
-            
-            // NUOVO: Configurazione avanzata per massima qualità
-            if #available(iOS 13.0, *) {
-                photoOutput.maxPhotoQualityPrioritization = .quality
-                print("✅ Priorità qualità massima impostata")
-            }
-            
-            if captureSession.canAddOutput(photoOutput) {
-                captureSession.addOutput(photoOutput)
-                
-                // NUOVO: Abilita la cattura ad alta risoluzione DOPO aver aggiunto l'output
-                if #available(iOS 16.0, *) {
-                    // iOS 16+: Usa maxPhotoDimensions per la massima risoluzione
-                    let maxDimensions = backCamera.activeFormat.supportedMaxPhotoDimensions.max { $0.width * $0.height < $1.width * $1.height }
-                    if let maxDimensions = maxDimensions {
-                        photoOutput.maxPhotoDimensions = maxDimensions
-                        print("✅ Dimensioni foto massime impostate: \(maxDimensions.width)x\(maxDimensions.height)")
-                    }
-                } else {
-                    // iOS 15 e precedenti: Usa il metodo deprecato
-                    if photoOutput.isHighResolutionCaptureEnabled {
-                        photoOutput.isHighResolutionCaptureEnabled = true
-                        print("✅ Cattura ad alta risoluzione abilitata")
-                    }
-                }
-            }
-            
-            // Calcola frame 4:3 con "letterbox" laterale (bordi neri)
-            let previewAspect: CGFloat = 3.0 / 4.0   // width / height
-            let screenHeightLocal = UIScreen.main.bounds.height
-            var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
-            var previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // default offset
-            // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
-            if screenHeightLocal <= 667 {
-                previewWidth = view.bounds.width * 0.78 // più stretta
-                previewYOffset = 100 // molto più in basso
-            }
-            let previewHeight = previewWidth / previewAspect
-            let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
-            let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
-                                      y: previewY,
-                                      width: previewWidth,
-                                      height: previewHeight)
-
-            cameraView = UIImageView(frame: previewFrame)
-            cameraView.contentMode = .scaleAspectFill
-            cameraView.isUserInteractionEnabled = true   // necessario per ricevere tap/pan per focus & esposizione
-            cameraView.transform = .identity // Nessuna rotazione
-            // Aggiungi bordi smussati per un aspetto moderno
-            cameraView.layer.cornerRadius = 20
-            cameraView.layer.masksToBounds = true
-            // Aggiungi un sottile bordo per definire meglio i contorni
-            cameraView.layer.borderWidth = 2
-            cameraView.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
-            view.addSubview(cameraView)
-            // (Ri)aggiungi gesture recognizer su ogni nuova cameraView creata
-            let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
-            cameraView.addGestureRecognizer(tapGesture)
-
-            let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
-            cameraView.addGestureRecognizer(panGesture)
-
-            let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
-            cameraView.addGestureRecognizer(pinchGesture)
-            view.sendSubviewToBack(cameraView)
-
-            // Porta la focusView sempre in primo piano sopra la cameraView (NON crearla qui!)
-            if let focusView = self.focusView {
-                view.bringSubviewToFront(focusView)
-            }
-
-            // Imposta l'orientamento della connessione video in portrait
-            if let connection = videoOutput.connection(with: .video) {
-                if connection.isVideoOrientationSupported {
-                    connection.videoOrientation = .portrait
-                }
-            }
-
-            // Applica lo zoom appropriato
-            applyZoomFactor(availableZoomFactors[currentZoomIndex])
-
-            captureSession.startRunning()
-        } catch {
-            print("⚠️ Error setting up camera: \(error)")
+        // Applica lo zoom appropriato
+        applyZoomFactor(availableZoomFactors[currentZoomIndex])
+        
+        // Aggiorna l'UI della pillola zoom
+        updateZoomButtonsLayout()
+        
+        // Start the session
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self?.captureSession.startRunning()
         }
-
-            // Aggiorna l'UI della pillola zoom
-            self.updateZoomButtonsLayout()
     }
 
+    // NOTA: setupCamera() è stato sostituito da prepareCameraConfiguration() e applyCameraConfiguration()
+    // per risolvere i problemi di threading dell'UI
+    
     /// Ri‑configura la `captureSession` sostituendo l'input video con quello della fotocamera corrente (`isFrontCamera`)
     private func reconfigureSessionForCurrentCamera() {
         guard let session = captureSession else { return }
@@ -1247,7 +1336,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
-                self.previewLayer?.isHidden = self.isApplyingLUT
+                // Note: previewLayer is not used in this architecture
             }
             
             // Se la camera è frontale, applica SEMPRE il flip orizzontale per la preview (sia con che senza filtro)
@@ -1263,8 +1352,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 autoreleasepool {
-                    if let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent) {
-                        self.cameraView.image = UIImage(cgImage: cgImage)
+                    if let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent),
+                       let cameraView = self.cameraView {
+                        cameraView.image = UIImage(cgImage: cgImage)
                     }
                 }
             }

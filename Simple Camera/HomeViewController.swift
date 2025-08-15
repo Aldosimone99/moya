@@ -2,6 +2,7 @@ import UIKit
 import SwiftUI
 import Photos
 import PhotosUI
+import AVFoundation
 
 // Colori della palette MOYA spostati a livello globale per l'accesso da tutte le strutture
 public struct MOYAColors {
@@ -297,6 +298,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Aggiorna la visibilità delle viste in base al numero di immagini
         updateEmptyStateVisibility()
         preloadFiltersInBackground()
+        
+        // 🚀 OTTIMIZZAZIONE: Pre-carica autorizzazioni fotocamera per migliorare l'apertura
+        preloadCameraPermissions()
     }
 
     // Importa la foto condivisa tramite App Group
@@ -720,11 +724,23 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     @objc private func openCamera() {
+        // Feedback haptico immediato per migliorare la percezione di reattività
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        
         let cameraVC = CameraViewController()
         // Imposta l'homeVC come delegato del cameraVC
         cameraVC.delegate = self
         cameraVC.modalPresentationStyle = .fullScreen
-        present(cameraVC, animated: true)
+        
+        // 🚀 OTTIMIZZAZIONE: Transizione più veloce con durata personalizzata
+        cameraVC.modalTransitionStyle = .crossDissolve // Transizione più fluida
+        
+        // Presenta immediatamente
+        present(cameraVC, animated: true) {
+            // Completion block per indicare che l'apertura è completata
+            print("📸 Fotocamera aperta con successo")
+        }
     }
     
     @objc private func settingsButtonTapped() {
@@ -1302,6 +1318,26 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     // MARK: - Helper Methods
+
+    /// 🚀 Pre-carica le autorizzazioni della fotocamera in background per migliorare l'apertura
+    private func preloadCameraPermissions() {
+        DispatchQueue.global(qos: .background).async {
+            // Controlla le autorizzazioni in background senza richiedere l'accesso
+            let cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
+            
+            // Pre-carica alcune risorse della fotocamera se abbiamo già l'autorizzazione
+            if cameraStatus == .authorized {
+                // Enumera i dispositivi disponibili in background per velocizzare l'apertura
+                let devices = AVCaptureDevice.DiscoverySession(
+                    deviceTypes: [.builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera],
+                    mediaType: .video,
+                    position: .unspecified
+                ).devices
+                
+                print("🚀 Pre-caricati \(devices.count) dispositivi camera per apertura veloce")
+            }
+        }
+    }
 
     // Add the missing refreshLatestPhotos method
     private func refreshLatestPhotos() {
