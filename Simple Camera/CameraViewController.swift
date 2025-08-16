@@ -1328,27 +1328,34 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             return
         }
 
+        print("📷 DEBUG Foto catturata:")
+        print("   📐 Dimensioni originali: \(uiImage.size)")
+        print("   🔄 Orientamento originale: \(uiImage.imageOrientation.rawValue)")
+
         var finalImage = uiImage
 
-        // Se la camera è frontale, applica flip orizzontale e ruota di 180° antiorario
+        // SEMPLIFICATO: Solo correzione orientamento per camera frontale
         if isFrontCamera {
+            // Per la camera frontale, applica solo flip orizzontale senza rotazioni complesse
             if let cgImage = finalImage.cgImage {
                 let ciImage = CIImage(cgImage: cgImage)
                 // Flip orizzontale
                 let flipped = ciImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -ciImage.extent.width, y: 0))
-                // Rotazione di 180° antiorario (pi radianti)
-                let rotated = flipped.transformed(by: CGAffineTransform(rotationAngle: .pi))
-                if let rotatedCG = CIContext().createCGImage(rotated, from: rotated.extent) {
-                    finalImage = UIImage(cgImage: rotatedCG, scale: finalImage.scale, orientation: uiImage.imageOrientation)
+                if let flippedCG = CIContext().createCGImage(flipped, from: flipped.extent) {
+                    finalImage = UIImage(cgImage: flippedCG, scale: finalImage.scale, orientation: .up)
                 }
             }
+        } else {
+            // Per la camera posteriore, normalizza l'orientamento 
+            finalImage = normalizeImageOrientation(uiImage)
         }
-
-        // Se la camera è frontale, NON applicare nessun flip o rotazione: lascia l'immagine così com'è
-        // (La preview è già specchiata live, la foto deve essere salvata come acquisita)
 
         // CORRETTO: Applica SOLO il crop per la risoluzione selezionata
         finalImage = cropPhotoForCurrentResolution(finalImage)
+        
+        print("📷 DEBUG Dopo elaborazione:")
+        print("   📐 Dimensioni finali: \(finalImage.size)")
+        print("   🔄 Orientamento finale: \(finalImage.imageOrientation.rawValue)")
 
         // Applica il filtro solo se il nome filtro è valido
         if isApplyingLUT, let filterName = cameraSelectedFilterName, !filterName.isEmpty {
@@ -2767,6 +2774,11 @@ private func configureCircularButton(_ button: UIButton,
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
 
+        // DEBUG: Controlla l'immagine prima di passarla
+        print("📷 DEBUG savePhotoFromPreview:")
+        print("   📐 Dimensioni: \(image.size)")
+        print("   🔄 Orientamento: \(image.imageOrientation.rawValue)")
+
         // CORRETTO: Salva prima nell'app invece che direttamente nella galleria
         delegate?.didCaptureImage(image)
         print("✅ Foto salvata nell'app con successo!")
@@ -2791,6 +2803,18 @@ private func configureCircularButton(_ button: UIButton,
                 self.dismissCamera()
             }
         })
+    }
+    
+    // Metodo helper per normalizzare l'orientamento dell'immagine
+    private func normalizeImageOrientation(_ image: UIImage) -> UIImage {
+        guard image.imageOrientation != .up else { return image }
+        
+        UIGraphicsBeginImageContextWithOptions(image.size, false, image.scale)
+        image.draw(in: CGRect(origin: .zero, size: image.size))
+        let normalizedImage = UIGraphicsGetImageFromCurrentImageContext() ?? image
+        UIGraphicsEndImageContext()
+        
+        return normalizedImage
     }
 
     private func showAllCameraControls(animated: Bool) {

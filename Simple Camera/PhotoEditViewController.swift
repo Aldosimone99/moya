@@ -179,23 +179,49 @@ private var useMetalPreview: Bool = true
     // MARK: - Initialization
 
     init(image: UIImage) {
-        self.originalImage = image
-        self.currentImage = image
+        // DEBUG: Log delle informazioni dell'immagine in ingresso
+        print("🔍 DEBUG PhotoEditViewController.init:")
+        print("   📷 Image size: \(image.size)")
+        print("   🔄 Image orientation: \(image.imageOrientation.rawValue)")
+        print("   💾 Estimated memory: \(Int(image.size.width * image.size.height * 4 / 1024 / 1024))MB")
+        
+        // Se l'immagine è troppo grande, riduciamola per evitare problemi di memoria
+        let maxDimension: CGFloat = 2048
+        let scaledImage: UIImage
+        
+        if max(image.size.width, image.size.height) > maxDimension {
+            let scale = maxDimension / max(image.size.width, image.size.height)
+            let newSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            
+            UIGraphicsBeginImageContextWithOptions(newSize, false, 1.0)
+            image.draw(in: CGRect(origin: .zero, size: newSize))
+            scaledImage = UIGraphicsGetImageFromCurrentImageContext() ?? image
+            UIGraphicsEndImageContext()
+            
+            print("📐 Immagine ridimensionata da \(image.size) a \(scaledImage.size)")
+        } else {
+            scaledImage = image
+        }
+        
+        self.originalImage = scaledImage
+        self.currentImage = scaledImage
         
         super.init(nibName: nil, bundle: nil)
         
-        self.originalImageOrientation = image.imageOrientation
+        self.originalImageOrientation = scaledImage.imageOrientation
         
         // Inizializza CIImage per GPU performance
-        self.originalCIImage = CIImage(image: image)
+        self.originalCIImage = CIImage(image: scaledImage)
         self.currentCIImage = self.originalCIImage
         
-        if let cgImage = image.cgImage {
+        if let cgImage = scaledImage.cgImage {
             self.baseImageForAdjustment = CIImage(cgImage: cgImage)
         }
         
         // Inizializza preloader GPU per cache ottimizzata
-        self.preloader = PhotoEditPreloader(image: image)
+        self.preloader = PhotoEditPreloader(image: scaledImage)
+        
+        print("✅ PhotoEditViewController inizializzato con immagine ottimizzata")
         
         // Rimuovo temporaneamente per evitare crash - sarà chiamato in viewDidLoad
         // checkForSavedEdits()
@@ -419,8 +445,22 @@ private var useMetalPreview: Bool = true
             updateUIForCurrentMode()
         }
 
+        // DEBUG: Controlla stato immagini
+        print("🔍 DEBUG viewDidAppear:")
+        print("   📷 Original image: \(originalImage.size), orientation: \(originalImage.imageOrientation.rawValue)")
+        print("   🎯 Current image: \(currentImage.size), orientation: \(currentImage.imageOrientation.rawValue)")
+        print("   🖼️ ImageView frame: \(imageView?.frame ?? CGRect.zero)")
+        print("   🎛️ ImageView image: \(imageView?.image != nil ? "✅ Presente" : "❌ Mancante")")
+
         // Mostra sempre l'immagine corrente (modificata se esiste, altrimenti originale)
         self.imageView.image = self.currentImage
+        
+        // FORZA aggiornamento visuale
+        DispatchQueue.main.async { [weak self] in
+            self?.imageView.setNeedsDisplay()
+            self?.scrollView.setNeedsLayout()
+            self?.view.setNeedsLayout()
+        }
         
         print("🎯 Interfaccia pronta - immagine corrente mostrata")
     }
@@ -1091,6 +1131,11 @@ private var useMetalPreview: Bool = true
         scrollView.decelerationRate = UIScrollView.DecelerationRate.fast
         view.addSubview(scrollView)
         
+        // DEBUG: Controlla l'immagine prima di creare imageView
+        print("🔍 DEBUG setupScrollViewForZoom:")
+        print("   📷 Current image size: \(currentImage.size)")
+        print("   🎯 Current image orientation: \(currentImage.imageOrientation.rawValue)")
+        
         imageView = UIImageView(image: currentImage)
         imageView.image = currentImage
         imageView.contentMode = .scaleAspectFit
@@ -1098,6 +1143,10 @@ private var useMetalPreview: Bool = true
         imageView.isUserInteractionEnabled = true
         imageView.layer.minificationFilter = .trilinear
         imageView.layer.magnificationFilter = .trilinear
+        
+        // DEBUG: Controlla imageView dopo creazione
+        print("   🖼️ ImageView created with image: \(imageView.image != nil ? "✅" : "❌")")
+        print("   📐 ImageView frame: \(imageView.frame)")
         
         scrollView.addSubview(imageView)
         

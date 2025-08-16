@@ -1105,12 +1105,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         let editingIndex = index
         let imagePath = selectedImages[index].imagePath
 
-        // Estrai l'identificatore univoco dalla stringa del percorso (rimuovendo l'estensione .jpg)
+        // Per le foto scattate dall'app, usa l'imagePath senza estensione come identificatore
         let identifier = imagePath.replacingOccurrences(of: ".jpg", with: "")
-        print("🔑 Aprendo editor per foto con ID: \(identifier)")
+        print("🔑 Aprendo editor per foto con ID: \(identifier), path: \(imagePath)")
 
-        // Crea un controller per l'editing delle foto con l'identificatore corretto
-        let editVC = PhotoEditViewController(image: image, identifier: identifier)
+        // Crea un controller per l'editing delle foto - SENZA identificatore per evitare problemi di caricamento
+        // Per le foto scattate dall'app, l'immagine è già caricata correttamente
+        let editVC = PhotoEditViewController(image: image)
 
         // Configura il callback per quando l'immagine viene modificata
         editVC.onImageEdited = { [weak self] editedImage in
