@@ -1,15 +1,9 @@
 import SwiftUI
+import Foundation
 
 #if canImport(UIKit)
 import UIKit
 #endif
-
-// Estensione per la localizzazione in SwiftUI
-extension String {
-    var loc: String {
-        return NSLocalizedString(self, comment: "")
-    }
-}
 
 // Definizione colori MOYA per SwiftUI (evita conflitti con UIKit)
 struct MOYASwiftUIColors {

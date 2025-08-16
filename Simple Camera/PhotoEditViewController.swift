@@ -7,13 +7,6 @@ import MobileCoreServices
 import Foundation
 import MetalKit
 
-// Extension for localization
-extension String {
-    var loc: String {
-        return NSLocalizedString(self, comment: "")
-    }
-}
-
 class PhotoEditViewController: UIViewController {
     
     // MARK: - Properties

@@ -114,14 +114,16 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     private var zoomPillCenterX: CGFloat? = nil
     // Funzione per calcolare la posizione Y della pillola zoom in modo coerente
     private func calculateZoomButtonsY(zoomButtonsHeight: CGFloat) -> CGFloat {
-        if isMaxDevice {
-            return cameraView.frame.maxY + 32
-        } else {
-            let previewBottom = cameraView.frame.maxY
-            let captureTop = captureButton?.frame.minY ?? 0
-            // Sposta la pillola poco più in alto (0.55 invece di 2/3)
-            return previewBottom + (captureTop - previewBottom) * 0.55 - (zoomButtonsHeight / 2)
+        // Posiziona la pillola zoom sempre sopra il bottone di scatto
+        guard let captureButton = self.captureButton else {
+            // Fallback se il bottone di scatto non esiste ancora
+            return view.bounds.height - 200
         }
+        
+        let captureButtonTop = captureButton.frame.minY
+        let spacing: CGFloat = isMaxDevice ? 25 : 20
+        
+        return captureButtonTop - zoomButtonsHeight - spacing
     }
 
     // NUOVO: Funzione per calcolare la larghezza ottimale della pillola in base al numero di telecamere
@@ -263,9 +265,21 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     /// Pulsante di scatto
     var captureButton: UIButton?
 
-    // NUOVO: Proprietà per il controllo flash
-    var flashButton: UIButton?
+    // NUOVO: Proprietà per il menu camera
+    var menuButton: UIButton?
     var currentFlashMode: AVCaptureDevice.FlashMode = .off
+    var isGridEnabled: Bool = false
+    var currentResolutionIndex: Int = 0
+    
+    // Menu overlay e controlli
+    var menuOverlay: UIView?
+    var gridOverlayView: UIView?
+    
+    // Available resolution options
+    let availableResolutions = [
+        "3:4 (12MP)", 
+        "9:16 (9MP)"
+    ]
 
     // NUOVO: Overlay per mostrare la foto scattata
     var photoPreviewOverlay: UIView?
@@ -439,24 +453,24 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(backButton)
         self.backButton = backButton
 
-        // --- AGGIUNGI: Bottone flash con stile MOYA ---
-        let flashButton = UIButton(type: .system)
-        flashButton.translatesAutoresizingMaskIntoConstraints = false
-        flashButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
-        flashButton.layer.cornerRadius = 25
-        flashButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        flashButton.layer.borderWidth = 1
-        let flashIcon = UIImage(systemName: "bolt.fill")
-        flashButton.setImage(flashIcon, for: .normal)
-        flashButton.tintColor = .white
-        flashButton.addTarget(self, action: #selector(toggleFlashMode), for: .touchUpInside)
+        // --- AGGIUNGI: Bottone menu con stile MOYA ---
+        let menuButton = UIButton(type: .system)
+        menuButton.translatesAutoresizingMaskIntoConstraints = false
+        menuButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
+        menuButton.layer.cornerRadius = 25
+        menuButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        menuButton.layer.borderWidth = 1
+        let menuIcon = UIImage(systemName: "ellipsis.circle")
+        menuButton.setImage(menuIcon, for: .normal)
+        menuButton.tintColor = .white
+        menuButton.addTarget(self, action: #selector(toggleCameraMenu), for: .touchUpInside)
         // Aggiungi ombra per migliorare la visibilità
-        flashButton.layer.shadowColor = UIColor.black.cgColor
-        flashButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        flashButton.layer.shadowRadius = 4
-        flashButton.layer.shadowOpacity = 0.25
-        view.addSubview(flashButton)
-        self.flashButton = flashButton
+        menuButton.layer.shadowColor = UIColor.black.cgColor
+        menuButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        menuButton.layer.shadowRadius = 4
+        menuButton.layer.shadowOpacity = 0.25
+        view.addSubview(menuButton)
+        self.menuButton = menuButton
 
         // Constraints per allineamento perfetto dei bottoni superiori
         NSLayoutConstraint.activate([
@@ -466,11 +480,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             backButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             backButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
             
-            // Bottone flash - destra, STESSO topAnchor del bottone back
-            flashButton.widthAnchor.constraint(equalToConstant: 50),
-            flashButton.heightAnchor.constraint(equalToConstant: 50),
-            flashButton.topAnchor.constraint(equalTo: backButton.topAnchor), // ALLINEATO al bottone back
-            flashButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20)
+            // Bottone menu - destra, STESSO topAnchor del bottone back
+            menuButton.widthAnchor.constraint(equalToConstant: 50),
+            menuButton.heightAnchor.constraint(equalToConstant: 50),
+            menuButton.topAnchor.constraint(equalTo: backButton.topAnchor), // ALLINEATO al bottone back
+            menuButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20)
         ])
 
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
@@ -600,15 +614,15 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.bringSubviewToFront(backButton)
         
         // --- RICOLLOCA LA PREVIEW CREATA DA setupCamera() ---
-        // MODIFICATO: Mantieni rapporto 4:3, posizionato nella parte superiore dello schermo
-        let previewAspect: CGFloat = 3.0 / 4.0   // width / height
+        // MODIFICATO: Mantieni rapporto 3:4, posizionato più in alto per evitare sovrapposizioni
+        let previewAspect: CGFloat = 4.0 / 3.0   // width / height
         let screenHeightLocal = UIScreen.main.bounds.height
         var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
-        var previewYOffset: CGFloat = isMaxDevice ? 150 : 140 // default offset
+        var previewYOffset: CGFloat = isMaxDevice ? 100 : 90 // RIDOTTO: offset più piccolo per spostare in alto
         // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
         if screenHeightLocal <= 667 {
             previewWidth = view.bounds.width * 0.78 // più stretta
-            previewYOffset = 100 // molto più in basso
+            previewYOffset = 60 // RIDOTTO: molto più in alto per dispositivi piccoli
         }
         let previewHeight = previewWidth / previewAspect
         let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
@@ -617,7 +631,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                                   width: previewWidth,
                                   height: previewHeight)
         cameraView.frame = previewFrame
-        previewLayer?.frame = cameraView.bounds
+        
+        // NUOVO: Configura il previewLayer per mostrare quello che verrà effettivamente salvato
+        if let previewLayer = self.previewLayer {
+            previewLayer.frame = cameraView.bounds
+            previewLayer.videoGravity = .resizeAspectFill
+        }
 
         // --- CREA: Container per i bottoni di zoom con stile MOYA ---
         // Calcola dimensioni proporzionate per la pillola zoom
@@ -699,6 +718,14 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
                 self.showCameraFilterBar()
                 self.isApplyingLUT = true
             }
+        }
+        
+        // Inizializza componenti del menu
+        DispatchQueue.main.async {
+            self.createGridOverlay()
+            self.updateMenuButtonAppearance()
+            // NUOVO: Applica il formato 3:4 all'avvio
+            self.applyResolutionChange()
         }
     }
 
@@ -911,7 +938,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         guard !availableCameras.isEmpty else {
             print("⚠️ No camera available at position: \(position)")
             // Fallback: crea una cameraView vuota per evitare crash nel simulatore
-            let previewAspect: CGFloat = 3.0 / 4.0   // width / height
+            let previewAspect: CGFloat = 4.0 / 3.0   // width / height
             let screenHeightLocal = UIScreen.main.bounds.height
             var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
             var previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // default offset
@@ -1100,8 +1127,8 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 }
             }
             
-            // Calcola frame 4:3 con "letterbox" laterale (bordi neri)
-            let previewAspect: CGFloat = 3.0 / 4.0   // width / height
+            // Calcola frame 3:4 con "letterbox" laterale (bordi neri)
+            let previewAspect: CGFloat = 4.0 / 3.0   // width / height
             let screenHeightLocal = UIScreen.main.bounds.height
             var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
             var previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // default offset
@@ -1320,6 +1347,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         // Se la camera è frontale, NON applicare nessun flip o rotazione: lascia l'immagine così com'è
         // (La preview è già specchiata live, la foto deve essere salvata come acquisita)
 
+        // CORRETTO: Applica SOLO il crop per la risoluzione selezionata
+        finalImage = cropPhotoForCurrentResolution(finalImage)
+
         // Applica il filtro solo se il nome filtro è valido
         if isApplyingLUT, let filterName = cameraSelectedFilterName, !filterName.isEmpty {
             guard let ciImage = CIImage(image: finalImage) else {
@@ -1446,7 +1476,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     self.captureButton?.isHidden = true
     self.switchCameraButton?.isHidden = true
     self.backButton?.isHidden = true
-    self.flashButton?.isHidden = true
+    self.menuButton?.isHidden = true
     self.zoomContainerView?.isHidden = true
     self.showFiltersButton?.isHidden = true
 }
@@ -1487,7 +1517,7 @@ private func configureCircularButton(_ button: UIButton,
     // NUOVO: Metodo per croppare la foto in modo che corrisponda alla preview
     private func cropPhotoToMatchPreview(_ image: UIImage) -> UIImage {
         // Calcola le dimensioni della preview
-        let previewAspect: CGFloat = 3.0 / 4.0 // width / height della preview
+        let previewAspect: CGFloat = 4.0 / 3.0 // width / height della preview
         
         let imageSize = image.size
         let imageAspect = imageSize.width / imageSize.height
@@ -1516,7 +1546,58 @@ private func configureCircularButton(_ button: UIButton,
         }
         
         let croppedImage = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-        print("✅ Foto croppata per corrispondere alla preview (solo aspetto 4:3)")
+        print("✅ Foto croppata per corrispondere alla preview (solo aspetto 3:4)")
+        return croppedImage
+    }
+
+    // NUOVO: Metodo per croppare la foto in base alla risoluzione selezionata
+    private func cropPhotoForCurrentResolution(_ image: UIImage) -> UIImage {
+        let imageSize = image.size
+        let imageAspect = imageSize.width / imageSize.height
+        
+        var targetAspect: CGFloat
+        var cropRect: CGRect
+        
+        // Determina l'aspect ratio target in base alla risoluzione selezionata
+        switch currentResolutionIndex {
+        case 0: // 3:4 (12MP) - Portrait format
+            targetAspect = 3.0 / 4.0  // 0.75 - più alto che largo (portrait)
+        case 1: // 9:16 (9MP) - Portrait video format
+            targetAspect = 9.0 / 16.0 // 0.5625 - molto più alto che largo (portrait)
+        default:
+            targetAspect = 3.0 / 4.0
+        }
+        
+        // CORREZIONE: Usa una tolleranza per evitare crop inutili su aspect ratio molto simili
+        let tolerance: CGFloat = 0.01
+        if abs(imageAspect - targetAspect) < tolerance {
+            print("🔍 DEBUG Crop: Aspect ratio già corretto (diff: \(abs(imageAspect - targetAspect)))")
+            return image
+        }
+        
+        // Calcola il crop necessario
+        if imageAspect > targetAspect {
+            // L'immagine è più larga del target - croppa i lati
+            let targetWidth = imageSize.height * targetAspect
+            let cropX = (imageSize.width - targetWidth) / 2
+            cropRect = CGRect(x: cropX, y: 0, width: targetWidth, height: imageSize.height)
+        } else {
+            // L'immagine è più alta del target - croppa sopra e sotto
+            let targetHeight = imageSize.width / targetAspect
+            let cropY = (imageSize.height - targetHeight) / 2
+            cropRect = CGRect(x: 0, y: cropY, width: imageSize.width, height: targetHeight)
+        }
+        
+        print("🔍 DEBUG Crop risoluzione: \(availableResolutions[currentResolutionIndex]) - ImageAspect: \(String(format: "%.3f", imageAspect)), TargetAspect: \(String(format: "%.3f", targetAspect)), crop: \(cropRect)")
+        
+        // Applica il crop
+        guard let cgImage = image.cgImage?.cropping(to: cropRect) else {
+            print("⚠️ Impossibile applicare crop alla foto per risoluzione")
+            return image
+        }
+        
+        let croppedImage = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+        print("✅ Foto croppata per risoluzione \(availableResolutions[currentResolutionIndex])")
         return croppedImage
     }
 
@@ -2152,7 +2233,7 @@ private func configureCircularButton(_ button: UIButton,
 
         // Lista di tutti i controlli da ruotare
         let viewsToRotate: [UIView?] = [
-            backButton, flashButton, captureButton, showFiltersButton, switchCameraButton
+            backButton, menuButton, captureButton, showFiltersButton, switchCameraButton
         ] + zoomButtons + [savePhotoActionButton, discardPhotoButton]
 
         UIView.animate(withDuration: 0.25) {
@@ -2178,7 +2259,440 @@ private func configureCircularButton(_ button: UIButton,
             currentFlashMode = .off
         }
         
-        updateFlashButtonAppearance()
+        updateMenuButtonAppearance()
+    }
+    
+    // MARK: - Camera Menu Toggle
+    @objc private func toggleCameraMenu() {
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
+        if menuOverlay?.isHidden == false {
+            hideCameraMenu()
+        } else {
+            showCameraMenu()
+        }
+    }
+    
+    private func showCameraMenu() {
+        // Se il menu overlay non esiste, crealo
+        if menuOverlay == nil {
+            createCameraMenuPill()
+        }
+        
+        guard let overlay = menuOverlay else { return }
+        
+        overlay.isHidden = false
+        overlay.alpha = 0
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            overlay.alpha = 1
+        })
+        
+        // Nascondi temporaneamente la pillola zoom
+        zoomContainerView?.isHidden = true
+    }
+    
+    private func hideCameraMenu() {
+        guard let overlay = menuOverlay else { return }
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            overlay.alpha = 0
+        }) { _ in
+            overlay.isHidden = true
+        }
+        
+        // Mostra nuovamente la pillola zoom
+        zoomContainerView?.isHidden = false
+    }
+    
+    private func createCameraMenuPill() {
+        // Container trasparente per posizionamento
+        let overlay = UIView(frame: view.bounds)
+        overlay.backgroundColor = .clear
+        overlay.isHidden = true
+        overlay.tag = 9998 // Tag per identificarlo
+        
+        // Gesture per chiudere toccando fuori dal menu
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(hideCameraMenuFromTap))
+        overlay.addGestureRecognizer(tapGesture)
+        
+        view.addSubview(overlay)
+        menuOverlay = overlay
+        
+        // Calcola dimensioni per la pillola menu
+        let isMax = self.isMaxDevice
+        let pillHeight: CGFloat = isMax ? 60 : 50
+        let buttonSize: CGFloat = isMax ? 50 : 40
+        let spacing: CGFloat = isMax ? 20 : 15
+        let padding: CGFloat = isMax ? 15 : 10
+        
+        // Calcola larghezza totale (3 bottoni + spaziature + padding)
+        let totalWidth = (buttonSize * 3) + (spacing * 2) + (padding * 2)
+        
+        // NUOVO: Posiziona la pillola menu nella stessa posizione della pillola zoom
+        let pillY = calculateZoomButtonsY(zoomButtonsHeight: pillHeight)
+        
+        // Container pillola con stile MOYA
+        let menuPill = UIView()
+        menuPill.tag = 9999 // Tag per identificarlo
+        menuPill.frame = CGRect(
+            x: (view.bounds.width - totalWidth) / 2,
+            y: pillY,
+            width: totalWidth,
+            height: pillHeight
+        )
+        menuPill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        menuPill.layer.cornerRadius = pillHeight / 2
+        menuPill.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        menuPill.layer.borderWidth = 1
+        menuPill.layer.shadowColor = UIColor.black.cgColor
+        menuPill.layer.shadowOffset = CGSize(width: 0, height: 2)
+        menuPill.layer.shadowRadius = 4
+        menuPill.layer.shadowOpacity = 0.25
+        
+        overlay.addSubview(menuPill)
+        
+        // Crea i bottoni orizzontali con tag per identificarli
+        let flashButton = createMenuPillButton(
+            icon: getFlashIconName(),
+            tintColor: currentFlashMode == .off ? .white : .systemYellow,
+            size: buttonSize,
+            action: #selector(toggleFlashFromPill)
+        )
+        flashButton.tag = 1001
+        
+        let gridButton = createMenuPillButton(
+            icon: "grid",
+            tintColor: isGridEnabled ? .systemYellow : .white,
+            size: buttonSize,
+            action: #selector(toggleGridFromPill)
+        )
+        gridButton.tag = 1002
+        
+        let resolutionButton = createMenuPillButton(
+            icon: "camera.aperture",
+            tintColor: .white,
+            size: buttonSize,
+            action: #selector(toggleResolutionFromPill)
+        )
+        resolutionButton.tag = 1003
+        
+        // Posiziona i bottoni orizzontalmente
+        let startX = padding
+        
+        flashButton.frame = CGRect(
+            x: startX,
+            y: (pillHeight - buttonSize) / 2,
+            width: buttonSize,
+            height: buttonSize
+        )
+        
+        gridButton.frame = CGRect(
+            x: startX + buttonSize + spacing,
+            y: (pillHeight - buttonSize) / 2,
+            width: buttonSize,
+            height: buttonSize
+        )
+        
+        resolutionButton.frame = CGRect(
+            x: startX + (buttonSize + spacing) * 2,
+            y: (pillHeight - buttonSize) / 2,
+            width: buttonSize,
+            height: buttonSize
+        )
+        
+        menuPill.addSubview(flashButton)
+        menuPill.addSubview(gridButton)
+        menuPill.addSubview(resolutionButton)
+    }
+    
+    private func createMenuPillButton(icon: String, tintColor: UIColor, size: CGFloat, action: Selector) -> UIButton {
+        let button = UIButton(type: .system)
+        button.backgroundColor = .clear
+        button.layer.cornerRadius = size / 2
+        
+        let iconImage = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.4, weight: .medium))
+        button.setImage(iconImage, for: .normal)
+        button.tintColor = tintColor
+        button.addTarget(self, action: action, for: .touchUpInside)
+        
+        // Effetto highlight
+        button.addTarget(self, action: #selector(menuPillButtonTouchDown(_:)), for: .touchDown)
+        button.addTarget(self, action: #selector(menuPillButtonTouchUp(_:)), for: [.touchUpInside, .touchDragExit, .touchCancel])
+        
+        return button
+    }
+    
+    private func getFlashIconName() -> String {
+        switch currentFlashMode {
+        case .off: return "bolt.slash.fill"
+        case .auto: return "bolt.badge.a.fill"
+        case .on: return "bolt.fill"
+        @unknown default: return "bolt.fill"
+        }
+    }
+    
+    @objc private func menuPillButtonTouchDown(_ sender: UIButton) {
+        sender.backgroundColor = UIColor.white.withAlphaComponent(0.2)
+    }
+    
+    @objc private func menuPillButtonTouchUp(_ sender: UIButton) {
+        sender.backgroundColor = .clear
+    }
+    
+    @objc private func toggleFlashFromPill() {
+        toggleFlashMode()
+        updateMenuPillButtons()
+    }
+    
+    @objc private func toggleGridFromPill() {
+        isGridEnabled.toggle()
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        updateGridOverlay()
+        updateMenuPillButtons()
+    }
+    
+    @objc private func toggleResolutionFromPill() {
+        currentResolutionIndex = (currentResolutionIndex + 1) % availableResolutions.count
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        applyResolutionChange()
+        showResolutionFeedback()
+    }
+    
+    private func updateMenuPillButtons() {
+        // Trova i bottoni esistenti e aggiorna solo i loro colori/icone
+        guard let menuOverlay = self.menuOverlay,
+              let menuPill = menuOverlay.viewWithTag(9999) else { return }
+        
+        // Aggiorna bottone flash
+        if let flashButton = menuPill.viewWithTag(1001) as? UIButton {
+            let flashIcon = UIImage(systemName: getFlashIconName(), withConfiguration: UIImage.SymbolConfiguration(pointSize: flashButton.bounds.width * 0.4, weight: .medium))
+            flashButton.setImage(flashIcon, for: .normal)
+            flashButton.tintColor = currentFlashMode == .off ? .white : .systemYellow
+        }
+        
+        // Aggiorna bottone griglia
+        if let gridButton = menuPill.viewWithTag(1002) as? UIButton {
+            gridButton.tintColor = isGridEnabled ? .systemYellow : .white
+        }
+    }
+    
+    private func showResolutionFeedback() {
+        // Crea un piccolo label temporaneo per mostrare la risoluzione attuale
+        let feedbackLabel = UILabel()
+        feedbackLabel.text = availableResolutions[currentResolutionIndex]
+        feedbackLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        feedbackLabel.textColor = .white
+        feedbackLabel.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
+        feedbackLabel.textAlignment = .center
+        feedbackLabel.layer.cornerRadius = 8
+        feedbackLabel.clipsToBounds = true
+        feedbackLabel.alpha = 0
+        
+        let labelWidth: CGFloat = 120
+        let labelHeight: CGFloat = 30
+        feedbackLabel.frame = CGRect(
+            x: (view.bounds.width - labelWidth) / 2,
+            y: view.safeAreaLayoutGuide.layoutFrame.minY + 80,
+            width: labelWidth,
+            height: labelHeight
+        )
+        
+        view.addSubview(feedbackLabel)
+        
+        // Animazione di apparizione e scomparsa
+        UIView.animate(withDuration: 0.2, animations: {
+            feedbackLabel.alpha = 1
+        }) { _ in
+            UIView.animate(withDuration: 0.2, delay: 1.5, animations: {
+                feedbackLabel.alpha = 0
+            }) { _ in
+                feedbackLabel.removeFromSuperview()
+            }
+        }
+    }
+    
+    @objc private func hideCameraMenuFromTap() {
+        hideCameraMenu()
+    }
+    
+    private func updateGridOverlay() {
+        if isGridEnabled {
+            // Ricrea sempre la griglia per assicurarsi che abbia le dimensioni corrette
+            createGridOverlay()
+            showGridOverlay()
+        } else {
+            hideGridOverlay()
+        }
+    }
+    
+    private func showGridOverlay() {
+        if gridOverlayView == nil {
+            createGridOverlay()
+        }
+        gridOverlayView?.isHidden = false
+    }
+    
+    private func hideGridOverlay() {
+        gridOverlayView?.isHidden = true
+    }
+    
+    private func createGridOverlay() {
+        guard let cameraView = self.cameraView else { return }
+        
+        // Rimuovi griglia esistente se presente
+        gridOverlayView?.removeFromSuperview()
+        
+        let gridView = UIView(frame: cameraView.bounds)
+        gridView.backgroundColor = .clear
+        gridView.isUserInteractionEnabled = false
+        
+        // Linee verticali
+        for i in 1...2 {
+            let line = UIView()
+            line.backgroundColor = UIColor.white.withAlphaComponent(0.5)
+            line.frame = CGRect(
+                x: CGFloat(i) * gridView.bounds.width / 3,
+                y: 0,
+                width: 1,
+                height: gridView.bounds.height
+            )
+            gridView.addSubview(line)
+        }
+        
+        // Linee orizzontali
+        for i in 1...2 {
+            let line = UIView()
+            line.backgroundColor = UIColor.white.withAlphaComponent(0.5)
+            line.frame = CGRect(
+                x: 0,
+                y: CGFloat(i) * gridView.bounds.height / 3,
+                width: gridView.bounds.width,
+                height: 1
+            )
+            gridView.addSubview(line)
+        }
+        
+        cameraView.addSubview(gridView)
+        gridOverlayView = gridView
+        gridView.isHidden = !isGridEnabled
+    }
+    
+    private func applyResolutionChange() {
+        // Qui implementiamo il cambio effettivo della risoluzione e dimensioni preview
+        print("📸 Risoluzione cambiata a: \(availableResolutions[currentResolutionIndex])")
+        
+        guard let session = captureSession else { return }
+        
+        session.beginConfiguration()
+        
+        // Cambia il preset della sessione in base alla risoluzione selezionata
+        switch currentResolutionIndex {
+        case 0: // 3:4 (12MP) - Portrait format
+            if session.canSetSessionPreset(.photo) {
+                session.sessionPreset = .photo
+            }
+            updatePreviewForAspectRatio(3.0/4.0, label: "3:4")
+            
+        case 1: // 9:16 (9MP) - Portrait video format
+            if session.canSetSessionPreset(.hd1920x1080) {
+                session.sessionPreset = .hd1920x1080
+            }
+            updatePreviewForAspectRatio(9.0/16.0, label: "9:16")
+            
+        default:
+            break
+        }
+        
+        session.commitConfiguration()
+    }
+    
+    private func updatePreviewForAspectRatio(_ aspectRatio: CGFloat, label: String) {
+        guard let cameraView = self.cameraView else { return }
+        
+        // OTTIMIZZATO: Calcola dimensioni e posizione in base al formato specifico
+        let screenWidth = view.bounds.width * 0.9
+        let screenHeight = view.bounds.height
+        let isMax = self.isMaxDevice
+        let safeAreaTop = view.safeAreaLayoutGuide.layoutFrame.minY
+        
+        var newWidth: CGFloat
+        var newHeight: CGFloat
+        var newY: CGFloat
+        
+        if aspectRatio < 0.7 {
+            // FORMATO 9:16 - Ingrandito per modelli Max, normale per altri
+            let maxWidth = isMax ? screenWidth * 0.9 : screenWidth * 0.75 // Più grande nei Max
+            let maxHeight = isMax ? screenHeight * 0.6 : screenHeight * 0.5 // Più alto nei Max
+            newWidth = maxWidth
+            newHeight = maxWidth / aspectRatio
+            if newHeight > maxHeight {
+                newHeight = maxHeight
+                newWidth = newHeight * aspectRatio
+            }
+            // Posiziona più in alto, sopra la pillola zoom
+            newY = safeAreaTop + (isMax ? 70 : 60)
+            
+        } else {
+            // FORMATO 3:4 - Dimensioni normali
+            newWidth = screenWidth
+            newHeight = screenWidth / aspectRatio
+            let maxHeight = screenHeight * 0.55
+            if newHeight > maxHeight {
+                newHeight = maxHeight
+                newWidth = newHeight * aspectRatio
+            }
+            newY = safeAreaTop + (isMax ? 90 : 80)
+        }
+        
+        // Adattamenti per dispositivi piccoli
+        let screenHeightLocal = UIScreen.main.bounds.height
+        if screenHeightLocal <= 667 {
+            newWidth *= 0.92
+            newHeight *= 0.92
+            newY = safeAreaTop + 45
+        }
+        
+        let newX = (view.bounds.width - newWidth) / 2
+        
+        // Anima il cambio di dimensioni
+        UIView.animate(withDuration: 0.3, animations: {
+            cameraView.frame = CGRect(x: newX, y: newY, width: newWidth, height: newHeight)
+            
+            // CORREZIONE: Configura il previewLayer per mostrare esattamente quello che verrà salvato
+            if let previewLayer = self.previewLayer {
+                previewLayer.frame = cameraView.bounds
+                // IMPORTANTE: Usa resizeAspect per vedere esattamente la porzione che verrà croppata
+                // Questo significa che vedrai delle bande nere, ma quello che vedi è quello che otterrai
+                previewLayer.videoGravity = .resizeAspect
+            }
+            
+            // Riposiziona la griglia se è attiva
+            if let gridView = self.gridOverlayView {
+                gridView.frame = cameraView.bounds
+            }
+        })
+        
+        print("📸 Preview aggiornata per \(label): \(Int(newWidth))x\(Int(newHeight)) (ratio: \(String(format: "%.2f", aspectRatio))), Y: \(Int(newY))")
+    }
+    
+    private func repositionZoomPill() {
+        // Riposiziona la pillola zoom dopo il cambio di dimensioni della preview
+        guard let cameraView = self.cameraView,
+              let zoomContainer = self.zoomContainerView else { return }
+        
+        let screenHeight = UIScreen.main.bounds.height
+        let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+        let newY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+        
+        UIView.animate(withDuration: 0.3) {
+            zoomContainer.frame.origin.y = newY
+        }
     }
 
     // MARK: - Capture Button Animations
@@ -2198,34 +2712,18 @@ private func configureCircularButton(_ button: UIButton,
         photoOutput.capturePhoto(with: settings, delegate: self)
     }
 
-    // MARK: - Flash Button Appearance
-    private func updateFlashButtonAppearance() {
-        guard let button = flashButton else { return }
-        var iconName: String
-        var tintColor: UIColor
+    // MARK: - Menu Button Appearance
+    private func updateMenuButtonAppearance() {
+        guard let button = menuButton else { return }
         
-        // UNIFICATO: Stesso colore di background per tutti i bottoni
-        let backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-
-        switch currentFlashMode {
-        case .off:
-            iconName = "bolt.slash.fill"
-            tintColor = .white
-        case .auto:
-            iconName = "bolt.badge.a.fill"
-            tintColor = .systemYellow
-        case .on:
-            iconName = "bolt.fill"
-            tintColor = .systemYellow
-        @unknown default:
-            iconName = "bolt.fill"
-            tintColor = .white
-        }
-
-        let flashIcon = UIImage(systemName: iconName)
-        button.setImage(flashIcon, for: .normal)
+        // Il bottone menu mantiene sempre lo stesso aspetto
+        // ma può cambiare colore se ci sono impostazioni attive
+        let hasActiveSettings = currentFlashMode != .off || isGridEnabled
+        let tintColor: UIColor = hasActiveSettings ? .systemYellow : .white
+        
+        let menuIcon = UIImage(systemName: "ellipsis.circle")
+        button.setImage(menuIcon, for: .normal)
         button.tintColor = tintColor
-        button.backgroundColor = backgroundColor
     }
 
     // MARK: - Photo Preview Overlay
@@ -2297,7 +2795,7 @@ private func configureCircularButton(_ button: UIButton,
 
     private func showAllCameraControls(animated: Bool) {
         let viewsToShow: [UIView?] = [
-            backButton, flashButton, captureButton, showFiltersButton, switchCameraButton
+            backButton, menuButton, captureButton, showFiltersButton, switchCameraButton
         ] + zoomButtons
 
         let alpha: CGFloat = 1
