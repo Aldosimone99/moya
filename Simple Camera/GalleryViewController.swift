@@ -14,6 +14,9 @@ class GalleryViewController: UIViewController,
     private var selectedAssets: Set<PHAsset> = []
     var onImagesImported: (([UIImage]) -> Void)?
     private var importButton: UIButton!
+    
+    // Larghezza visiva effettiva della Tab Bar (come in HomeViewController)
+    private var tabBarVisualWidth: CGFloat = 340
 
     // Album selection
     private var albums: [PHAssetCollection] = []
@@ -124,12 +127,28 @@ class GalleryViewController: UIViewController,
         addChild(hostingController)
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
+
+        // Larghezza come in HomeViewController: Pro Max ~84% (≈360 su 430), Plus/Pro 340pt, altri ~78%
+        let w = view.bounds.width
+        let targetWidth: CGFloat
+        if w >= 430 { // iPhone Pro Max
+            targetWidth = round(w * 0.84) // ~361pt su 430
+        } else if w >= 414 { // Plus/Pro
+            targetWidth = 340
+        } else {
+            targetWidth = round(w * 0.78)
+        }
+        self.tabBarVisualWidth = targetWidth
+
+        // Configurazione del layout come in HomeViewController
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        let targetHeight: CGFloat = 100 // Altezza fissa per il tab bar (identica alla HomeViewController)
+        let bottomOffset: CGFloat = 0 // Su dispositivi Max la barra scende a filo della safe area
         NSLayoutConstraint.activate([
             hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            hostingController.view.widthAnchor.constraint(equalToConstant: 340), // larghezza aumentata
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 95)
+            hostingController.view.widthAnchor.constraint(equalToConstant: tabBarVisualWidth),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: bottomOffset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: targetHeight)
         ])
     }
     
@@ -265,11 +284,15 @@ class GalleryViewController: UIViewController,
             }
         }
         view.addSubview(collectionView)
+        
+        // Usa l'offset fisso identico alla HomeViewController
+        let collectionBottomOffset: CGFloat = -110 // Identico alla HomeViewController
+        
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: albumButton.bottomAnchor, constant: 16),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            collectionView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -110)
+            collectionView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: collectionBottomOffset)
         ])
 
         // Aggiungi gesture long press
