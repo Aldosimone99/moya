@@ -176,6 +176,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // iPhone Max hanno larghezza schermo ≥ 428pt in portrait (include 12/13/14/15 Pro Max)
         return UIScreen.main.bounds.width >= 428
     }
+    // MARK: - Debug Mode
+    private let isDebugLayoutMode = true // 🔧 DEBUG: Mostra sempre il contorno della pillola per layout
+    
     // MARK: - Orientation Lock
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         return .portrait
@@ -947,6 +950,33 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         // Ottieni le fotocamere disponibili
         availableCameras = discoverySession.devices
         
+        // SIMULATORE: Aggiungi fotocamere fittizie se non ci sono fotocamere reali
+        #if targetEnvironment(simulator)
+        if availableCameras.isEmpty {
+            // Crea array di fotocamere fittizie per il simulatore
+            print("📱 SIMULATORE: Aggiunta fotocamere fittizie per debug layout")
+            // Per il simulatore, creiamo un array di zoom factors fittizi
+            if !isFrontCamera {
+                availableZoomFactors = [0.5, 1.0, 2.0, 5.0] // Camera posteriore: ultra-wide, wide, tele, super-tele
+            } else {
+                availableZoomFactors = [1.0] // Camera frontale: solo wide
+            }
+            
+            // Forza la creazione dell'interfaccia zoom anche senza fotocamere reali
+            DispatchQueue.main.async {
+                let screenHeight = UIScreen.main.bounds.height
+                let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+                let zoomButtonsY = self.calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+                let zoomButtonsWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
+                self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
+            }
+            
+            // Crea una preview fittizia per il simulatore
+            self.createSimulatorPreview()
+            return
+        }
+        #endif
+        
         // DEBUG: Stampa le camere disponibili
         print("📱 Camere disponibili:")
         for (index, camera) in availableCameras.enumerated() {
@@ -1282,6 +1312,88 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         } catch {
             print("❌ Errore switch input camera: \(error)")
         }
+    }
+    
+    // NUOVO: Crea preview fittizia per il simulatore
+    private func createSimulatorPreview() {
+        // Rimuovi la preview precedente se presente
+        cameraView?.removeFromSuperview()
+        
+        // Crea una UIImageView fittizia con un'immagine di placeholder
+        let simulatorImageView = UIImageView()
+        simulatorImageView.backgroundColor = UIColor.systemGray5
+        simulatorImageView.contentMode = .scaleAspectFill
+        simulatorImageView.clipsToBounds = true
+        
+        // Aggiungi testo di placeholder
+        let placeholderLabel = UILabel()
+        placeholderLabel.text = "📷 SIMULATOR\nCAMERA PREVIEW"
+        placeholderLabel.textAlignment = .center
+        placeholderLabel.numberOfLines = 0
+        placeholderLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        placeholderLabel.textColor = UIColor.systemGray
+        placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
+        simulatorImageView.addSubview(placeholderLabel)
+        
+        // Centra il testo
+        NSLayoutConstraint.activate([
+            placeholderLabel.centerXAnchor.constraint(equalTo: simulatorImageView.centerXAnchor),
+            placeholderLabel.centerYAnchor.constraint(equalTo: simulatorImageView.centerYAnchor)
+        ])
+        
+        // Posiziona la preview fittizia con le stesse dimensioni della preview reale
+        // SIMULATORE: Applica il formato corrente (default 3:4)
+        let currentAspectRatio: CGFloat = 4.0 / 3.0   // default 3:4
+        let screenWidthLocal = view.bounds.width
+        let screenHeightLocal = view.bounds.height
+        let safeAreaTop = view.safeAreaLayoutGuide.layoutFrame.minY
+        
+        var previewWidth: CGFloat
+        var previewHeight: CGFloat
+        var previewYOffset: CGFloat
+        
+        // Usa la stessa logica della preview reale
+        if currentResolutionIndex == 1 { // 9:16
+            let isMax = self.isMaxDevice
+            let maxWidth = isMax ? screenWidthLocal * 0.9 * 1.05 : screenWidthLocal * 0.9 * 0.95
+            let maxHeight = isMax ? screenHeightLocal * 0.65 : screenHeightLocal * 0.6
+            previewWidth = maxWidth
+            previewHeight = maxWidth / (9.0/16.0)
+            if previewHeight > maxHeight {
+                previewHeight = maxHeight
+                previewWidth = previewHeight * (9.0/16.0)
+            }
+            // SIMULATORE: Stesso offset della preview reale
+            previewYOffset = isMax ? 80 : 70 // SPOSTATA PIÙ IN BASSO (era 60/50)
+        } else { // 3:4
+            previewWidth = screenWidthLocal * 0.9
+            previewHeight = previewWidth / currentAspectRatio
+            previewYOffset = isMaxDevice ? 90 : 80
+        }
+        
+        // Adattamenti per dispositivi piccoli
+        if screenHeightLocal <= 667 {
+            previewWidth *= 0.92
+            previewHeight *= 0.92
+            previewYOffset = 45
+        }
+        
+        let previewY = safeAreaTop + previewYOffset
+        let previewFrame = CGRect(x: (screenWidthLocal - previewWidth) / 2,
+                                  y: previewY,
+                                  width: previewWidth,
+                                  height: previewHeight)
+        simulatorImageView.frame = previewFrame
+        
+        view.addSubview(simulatorImageView)
+        self.cameraView = simulatorImageView
+        
+        // Aggiungi gesture per focus (simulato)
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
+        simulatorImageView.addGestureRecognizer(tapGesture)
+        simulatorImageView.isUserInteractionEnabled = true
+        
+        print("📱 SIMULATORE: Preview fittizia creata - Frame: \(previewFrame)")
     }
     
     // Sostituisci con riferimento al nuovo bottone toggle (se serve in futuro)
@@ -1965,19 +2077,33 @@ private func configureCircularButton(_ button: UIButton,
                 
                 // CORRETTO: Non ricreare la pillola, solo mostrarla se esiste
                 if availableZoomFactors.count > 1 {
-                    self.zoomContainerView?.isHidden = false
-                    for button in self.zoomButtons {
-                        button.isHidden = false
+                    // In modalità debug, mostra sempre almeno il contorno
+                    if isDebugLayoutMode {
+                        self.zoomContainerView?.isHidden = false
+                        self.zoomContainerView?.alpha = 1.0
+                    } else {
+                        self.zoomContainerView?.isHidden = false
+                        for button in self.zoomButtons {
+                            button.isHidden = false
+                        }
                     }
                 }
             } else {
                 button.tintColor = .systemYellow // Solo l'icona cambia colore per indicare lo stato attivo
                 
                 // Nasconda la pillola zoom quando la barra filtri è visibile
-                for zoomButton in zoomButtons {
-                    zoomButton.isHidden = true
+                // In modalità debug, mantieni sempre il contorno visibile
+                if isDebugLayoutMode {
+                    // Nascondi solo i bottoni ma mantieni il contorno
+                    for zoomButton in zoomButtons {
+                        zoomButton.isHidden = true
+                    }
+                } else {
+                    for zoomButton in zoomButtons {
+                        zoomButton.isHidden = true
+                    }
+                    zoomContainerView?.isHidden = true
                 }
-                zoomContainerView?.isHidden = true
             }
         }
     }
@@ -2086,17 +2212,50 @@ private func configureCircularButton(_ button: UIButton,
         )
 
         let container = UIView(frame: containerFrame)
-        container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
-        container.layer.cornerRadius = containerHeight / 2
-        container.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        container.layer.borderWidth = 1
-        // AGGIUNTO: Stessa ombra degli altri bottoni
-        container.layer.shadowColor = UIColor.black.cgColor
-        container.layer.shadowOffset = CGSize(width: 0, height: 2)
-        container.layer.shadowRadius = 4
-        container.layer.shadowOpacity = 0.25
+        
+        // MODALITÀ DEBUG: Mostra sempre il contorno per orientamento layout
+        if isDebugLayoutMode {
+            container.backgroundColor = UIColor.clear
+            // Contorno tratteggiato arancione per distinguere dalla modalità normale
+            let dashBorder = CAShapeLayer()
+            dashBorder.strokeColor = UIColor.systemOrange.withAlphaComponent(0.7).cgColor
+            dashBorder.lineDashPattern = [6, 4] // Linea tratteggiata
+            dashBorder.frame = CGRect(x: 0, y: 0, width: containerFrame.width, height: containerFrame.height)
+            dashBorder.fillColor = nil
+            dashBorder.lineWidth = 2
+            dashBorder.path = UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: containerFrame.width, height: containerFrame.height), 
+                                         cornerRadius: containerHeight / 2).cgPath
+            container.layer.addSublayer(dashBorder)
+        } else {
+            container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
+            container.layer.cornerRadius = containerHeight / 2
+            container.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+            container.layer.borderWidth = 1
+            // AGGIUNTO: Stessa ombra degli altri bottoni
+            container.layer.shadowColor = UIColor.black.cgColor
+            container.layer.shadowOffset = CGSize(width: 0, height: 2)
+            container.layer.shadowRadius = 4
+            container.layer.shadowOpacity = 0.25
+        }
         view.addSubview(container)
         zoomContainerView = container
+        
+        // MODALITÀ DEBUG: Aggiungi etichetta con dimensioni per debug layout
+        if isDebugLayoutMode {
+            let debugLabel = UILabel()
+            debugLabel.text = "\(Int(containerWidth))×\(Int(containerHeight))"
+            debugLabel.font = UIFont.monospacedSystemFont(ofSize: 10, weight: .medium)
+            debugLabel.textColor = UIColor.systemOrange
+            debugLabel.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+            debugLabel.textAlignment = .center
+            debugLabel.layer.cornerRadius = 4
+            debugLabel.clipsToBounds = true
+            debugLabel.sizeToFit()
+            debugLabel.frame.size.width += 8 // Padding orizzontale
+            debugLabel.frame.size.height += 4 // Padding verticale
+            debugLabel.center = CGPoint(x: containerWidth / 2, y: -15) // Sopra la pillola
+            container.addSubview(debugLabel)
+        }
         
         // CORRETTO: Distribuisci i bottoni uniformemente all'interno della pillola
         let availableWidth = containerWidth - (containerPadding * 2)
@@ -2780,17 +2939,17 @@ private func configureCircularButton(_ button: UIButton,
         var newY: CGFloat
         
         if aspectRatio < 0.7 {
-            // FORMATO 9:16 - Ingrandito per modelli Max, normale per altri
-            let maxWidth = isMax ? screenWidth * 0.9 : screenWidth * 0.75 // Più grande nei Max
-            let maxHeight = isMax ? screenHeight * 0.6 : screenHeight * 0.5 // Più alto nei Max
+            // FORMATO 9:16 - INGRANDITO SIGNIFICATIVAMENTE per dispositivi moderni
+            let maxWidth = isMax ? screenWidth * 1.05 : screenWidth * 0.95 // MOLTO PIÙ GRANDE (era 0.9/0.75)
+            let maxHeight = isMax ? screenHeight * 0.65 : screenHeight * 0.6 // PIÙ ALTO (era 0.6/0.5)
             newWidth = maxWidth
             newHeight = maxWidth / aspectRatio
             if newHeight > maxHeight {
                 newHeight = maxHeight
                 newWidth = newHeight * aspectRatio
             }
-            // Posiziona più in alto, sopra la pillola zoom
-            newY = safeAreaTop + (isMax ? 70 : 60)
+            // SPOSTATA PIÙ IN BASSO per dispositivi moderni
+            newY = safeAreaTop + (isMax ? 80 : 70) // PIÙ IN BASSO (era 60/50)
             
         } else {
             // FORMATO 3:4 - Dimensioni normali
