@@ -185,23 +185,12 @@ private var useMetalPreview: Bool = true
         print("   🔄 Image orientation: \(image.imageOrientation.rawValue)")
         print("   💾 Estimated memory: \(Int(image.size.width * image.size.height * 4 / 1024 / 1024))MB")
         
-        // Se l'immagine è troppo grande, riduciamola per evitare problemi di memoria
-        let maxDimension: CGFloat = 2048
-        let scaledImage: UIImage
+        // Mantieni l'immagine alla risoluzione originale per editing ad alta qualità
+        // Rimuoviamo il ridimensionamento automatico per preservare la qualità delle foto 48MP
+        let scaledImage: UIImage = image
         
-        if max(image.size.width, image.size.height) > maxDimension {
-            let scale = maxDimension / max(image.size.width, image.size.height)
-            let newSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            
-            UIGraphicsBeginImageContextWithOptions(newSize, false, 1.0)
-            image.draw(in: CGRect(origin: .zero, size: newSize))
-            scaledImage = UIGraphicsGetImageFromCurrentImageContext() ?? image
-            UIGraphicsEndImageContext()
-            
-            print("📐 Immagine ridimensionata da \(image.size) a \(scaledImage.size)")
-        } else {
-            scaledImage = image
-        }
+        print("📐 Immagine mantenuta alla risoluzione originale: \(image.size)")
+        print("💾 Memoria stimata: \(Int(image.size.width * image.size.height * 4 / 1024 / 1024))MB")
         
         self.originalImage = scaledImage
         self.currentImage = scaledImage
