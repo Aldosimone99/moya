@@ -1371,11 +1371,18 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             previewYOffset = isMaxDevice ? 90 : 80
         }
         
-        // Adattamenti per dispositivi piccoli
+        // Adattamenti per dispositivi piccoli (iPhone SE, 8, 7, 6s con bottone Home)
         if screenHeightLocal <= 667 {
-            previewWidth *= 0.92
-            previewHeight *= 0.92
-            previewYOffset = 45
+            if currentResolutionIndex == 1 { // 9:16 su dispositivi con bottone Home
+                // SIMULATORE: INGRANDISCI ANCORA DI PIÙ e SPOSTA PIÙ IN BASSO (come nella preview reale)
+                previewWidth *= 1.05  // MOLTO PIÙ GRANDE (era 0.98)
+                previewHeight *= 1.05  // MOLTO PIÙ GRANDE (era 0.98)
+                previewYOffset = 80  // SPOSTATO MOLTO PIÙ IN BASSO (era 60)
+            } else { // 3:4 su dispositivi con bottone Home
+                previewWidth *= 1.05  // INGRANDITO (era 0.92)
+                previewHeight *= 1.05  // INGRANDITO (era 0.92)
+                previewYOffset = 100  // SPOSTATO ANCORA PIÙ IN BASSO (era 70)
+            }
         }
         
         let previewY = safeAreaTop + previewYOffset
@@ -2113,6 +2120,22 @@ private func configureCircularButton(_ button: UIButton,
         print("🔍 DEBUG: createMainZoomButton chiamato - Y:\(y), H:\(height), W:\(width)")
         print("🔍 DEBUG: Stack trace:")
         Thread.callStackSymbols.prefix(5).forEach { print("  \($0)") }
+        
+        // NASCONDI pillola sui dispositivi con tasto Home (iPhone SE, 8, 7, 6s)
+        let screenHeightLocal = UIScreen.main.bounds.height
+        if screenHeightLocal <= 667 {
+            print("🔍 DEBUG: Dispositivo con tasto Home rilevato - Nascondendo pillola delle fotocamere")
+            // Rimuovi eventuali bottoni esistenti
+            for button in zoomButtons {
+                button.removeFromSuperview()
+            }
+            zoomButtons.removeAll()
+            mainZoomButton?.removeFromSuperview()
+            mainZoomButton = nil
+            zoomContainerView?.removeFromSuperview()
+            zoomContainerView = nil
+            return
+        }
         
         // OTTIMIZZAZIONE: Evita ricreazione se la pillola esiste già con le stesse dimensioni
         if let existingContainer = zoomContainerView,
@@ -2963,12 +2986,20 @@ private func configureCircularButton(_ button: UIButton,
             newY = safeAreaTop + (isMax ? 90 : 80)
         }
         
-        // Adattamenti per dispositivi piccoli
+        // Adattamenti per dispositivi piccoli (iPhone SE, 8, 7, 6s con bottone Home)
         let screenHeightLocal = UIScreen.main.bounds.height
         if screenHeightLocal <= 667 {
-            newWidth *= 0.92
-            newHeight *= 0.92
-            newY = safeAreaTop + 45
+            if aspectRatio < 0.7 {
+                // FORMATO 9:16 su dispositivi con bottone Home: INGRANDISCI ANCORA DI PIÙ e SPOSTA PIÙ IN BASSO
+                newWidth *= 1.05  // MOLTO PIÙ GRANDE (era 0.98)
+                newHeight *= 1.05  // MOLTO PIÙ GRANDE (era 0.98) 
+                newY = safeAreaTop + 80  // SPOSTATO MOLTO PIÙ IN BASSO (era 60)
+            } else {
+                // FORMATO 3:4 su dispositivi con bottone Home: INGRANDISCI E SPOSTA ANCORA PIÙ IN BASSO
+                newWidth *= 1.05  // INGRANDITO (era 0.92)
+                newHeight *= 1.05  // INGRANDITO (era 0.92)
+                newY = safeAreaTop + 100  // SPOSTATO ANCORA PIÙ IN BASSO (era 70)
+            }
         }
         
         let newX = (view.bounds.width - newWidth) / 2
