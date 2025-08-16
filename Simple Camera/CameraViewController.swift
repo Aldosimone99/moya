@@ -278,7 +278,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Available resolution options
     let availableResolutions = [
         "3:4 (12MP)", 
-        "9:16 (9MP)"
+        "9:16 (Max Quality)"
     ]
 
     // NUOVO: Overlay per mostrare la foto scattata
@@ -1557,22 +1557,26 @@ private func configureCircularButton(_ button: UIButton,
         return croppedImage
     }
 
-    // NUOVO: Metodo per croppare la foto in base alla risoluzione selezionata
+    // NUOVO: Metodo per croppare la foto in base alla risoluzione selezionata con ottimizzazione qualità
     private func cropPhotoForCurrentResolution(_ image: UIImage) -> UIImage {
         let imageSize = image.size
         let imageAspect = imageSize.width / imageSize.height
         
         var targetAspect: CGFloat
         var cropRect: CGRect
+        var resolutionLabel: String
         
-        // Determina l'aspect ratio target in base alla risoluzione selezionata
+        // Determina l'aspect ratio target e la strategia di crop per massima risoluzione
         switch currentResolutionIndex {
         case 0: // 3:4 (12MP) - Portrait format
             targetAspect = 3.0 / 4.0  // 0.75 - più alto che largo (portrait)
-        case 1: // 9:16 (9MP) - Portrait video format
+            resolutionLabel = "3:4 (12MP)"
+        case 1: // 9:16 - Portrait video format (OTTIMIZZATO per massima risoluzione)
             targetAspect = 9.0 / 16.0 // 0.5625 - molto più alto che largo (portrait)
+            resolutionLabel = "9:16 (Max Quality)"
         default:
             targetAspect = 3.0 / 4.0
+            resolutionLabel = "3:4 (12MP)"
         }
         
         // CORREZIONE: Usa una tolleranza per evitare crop inutili su aspect ratio molto simili
@@ -1582,20 +1586,29 @@ private func configureCircularButton(_ button: UIButton,
             return image
         }
         
-        // Calcola il crop necessario
+        // Calcola il crop necessario ottimizzando per massima risoluzione
         if imageAspect > targetAspect {
-            // L'immagine è più larga del target - croppa i lati
+            // L'immagine è più larga del target - croppa i lati mantenendo massima altezza
             let targetWidth = imageSize.height * targetAspect
             let cropX = (imageSize.width - targetWidth) / 2
             cropRect = CGRect(x: cropX, y: 0, width: targetWidth, height: imageSize.height)
         } else {
-            // L'immagine è più alta del target - croppa sopra e sotto
+            // L'immagine è più alta del target - croppa sopra e sotto mantenendo massima larghezza
             let targetHeight = imageSize.width / targetAspect
             let cropY = (imageSize.height - targetHeight) / 2
             cropRect = CGRect(x: 0, y: cropY, width: imageSize.width, height: targetHeight)
         }
         
-        print("🔍 DEBUG Crop risoluzione: \(availableResolutions[currentResolutionIndex]) - ImageAspect: \(String(format: "%.3f", imageAspect)), TargetAspect: \(String(format: "%.3f", targetAspect)), crop: \(cropRect)")
+        // NUOVO: Calcola la risoluzione finale in megapixel
+        let finalWidth = cropRect.width
+        let finalHeight = cropRect.height
+        let finalMegapixels = (finalWidth * finalHeight) / 1_000_000
+        
+        print("🔍 DEBUG Crop \(resolutionLabel):")
+        print("   📐 Originale: \(Int(imageSize.width))x\(Int(imageSize.height)) (\(String(format: "%.1f", (imageSize.width * imageSize.height) / 1_000_000))MP)")
+        print("   📐 Finale: \(Int(finalWidth))x\(Int(finalHeight)) (\(String(format: "%.1f", finalMegapixels))MP)")
+        print("   🎯 AspectRatio: \(String(format: "%.3f", imageAspect)) → \(String(format: "%.3f", targetAspect))")
+        print("   📍 CropRect: \(cropRect)")
         
         // Applica il crop
         guard let cgImage = image.cgImage?.cropping(to: cropRect) else {
@@ -1604,7 +1617,7 @@ private func configureCircularButton(_ button: UIButton,
         }
         
         let croppedImage = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-        print("✅ Foto croppata per risoluzione \(availableResolutions[currentResolutionIndex])")
+        print("✅ Foto croppata per \(resolutionLabel) - Risoluzione finale: \(String(format: "%.1f", finalMegapixels))MP")
         return croppedImage
     }
 
@@ -2716,6 +2729,31 @@ private func configureCircularButton(_ button: UIButton,
     @objc private func capturePhoto() {
         let settings = AVCapturePhotoSettings()
         settings.flashMode = currentFlashMode
+        
+        // NUOVO: Configura per massima risoluzione disponibile
+        if #available(iOS 16.0, *) {
+            // Per iOS 16+, usa maxPhotoDimensions se disponibili
+            let maxDimensions = photoOutput.maxPhotoDimensions
+            if maxDimensions.width > 0 && maxDimensions.height > 0 {
+                settings.maxPhotoDimensions = maxDimensions
+                print("📷 DEBUG: Usando dimensioni massime iOS 16+: \(maxDimensions.width)x\(maxDimensions.height)")
+            }
+        }
+        
+        // Abilita alta risoluzione se supportata (compatibilità iOS 15-)
+        if #available(iOS 16.0, *) {
+            // iOS 16+ usa maxPhotoDimensions sopra
+        } else if photoOutput.isHighResolutionCaptureEnabled {
+            settings.isHighResolutionPhotoEnabled = true
+            print("📷 DEBUG: Alta risoluzione abilitata (iOS 15-)")
+        }
+        
+        // Prioritizza la qualità sulla velocità
+        if #available(iOS 13.0, *) {
+            settings.photoQualityPrioritization = .quality
+        }
+        
+        print("📷 DEBUG: Configurazione scatto per massima qualità")
         photoOutput.capturePhoto(with: settings, delegate: self)
     }
 
