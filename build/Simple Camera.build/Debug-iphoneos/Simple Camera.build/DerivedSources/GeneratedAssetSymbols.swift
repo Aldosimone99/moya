@@ -214,6 +214,9 @@ extension ImageResource {
     /// The "placeholder" asset catalog image resource.
     static let placeholder = ImageResource(name: "placeholder", bundle: resourceBundle)
 
+    /// The "premium_bg" asset catalog image resource.
+    static let premiumBg = ImageResource(name: "premium_bg", bundle: resourceBundle)
+
     /// The "sicilianmood" asset catalog image resource.
     static let sicilianmood = ImageResource(name: "sicilianmood", bundle: resourceBundle)
 
@@ -833,6 +836,15 @@ extension AppKit.NSImage {
     static var placeholder: AppKit.NSImage {
 #if !targetEnvironment(macCatalyst)
         .init(resource: .placeholder)
+#else
+        .init()
+#endif
+    }
+
+    /// The "premium_bg" asset catalog image.
+    static var premiumBg: AppKit.NSImage {
+#if !targetEnvironment(macCatalyst)
+        .init(resource: .premiumBg)
 #else
         .init()
 #endif
@@ -1498,6 +1510,15 @@ extension UIKit.UIImage {
     static var placeholder: UIKit.UIImage {
 #if !os(watchOS)
         .init(resource: .placeholder)
+#else
+        .init()
+#endif
+    }
+
+    /// The "premium_bg" asset catalog image.
+    static var premiumBg: UIKit.UIImage {
+#if !os(watchOS)
+        .init(resource: .premiumBg)
 #else
         .init()
 #endif

@@ -271,14 +271,18 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var isGridEnabled: Bool = false
     var currentResolutionIndex: Int = 0
     
+    // NUOVO: Gestione megapixel
+    var currentMegapixelIndex: Int = 0
+    let availableMegapixels = ["12MP", "24MP", "48MP"]
+    
     // Menu overlay e controlli
     var menuOverlay: UIView?
     var gridOverlayView: UIView?
     
     // Available resolution options
     let availableResolutions = [
-        "3:4 (12MP)", 
-        "9:16 (Max Quality)"
+        "3:4", 
+        "9:16"
     ]
 
     // NUOVO: Overlay per mostrare la foto scattata
@@ -1603,8 +1607,9 @@ private func configureCircularButton(_ button: UIButton,
         let finalWidth = cropRect.width
         let finalHeight = cropRect.height
         let finalMegapixels = (finalWidth * finalHeight) / 1_000_000
+        let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
         
-        print("🔍 DEBUG Crop \(resolutionLabel):")
+        print("🔍 DEBUG Crop \(resolutionLabel) (\(selectedMegapixel)):")
         print("   📐 Originale: \(Int(imageSize.width))x\(Int(imageSize.height)) (\(String(format: "%.1f", (imageSize.width * imageSize.height) / 1_000_000))MP)")
         print("   📐 Finale: \(Int(finalWidth))x\(Int(finalHeight)) (\(String(format: "%.1f", finalMegapixels))MP)")
         print("   🎯 AspectRatio: \(String(format: "%.3f", imageAspect)) → \(String(format: "%.3f", targetAspect))")
@@ -2347,8 +2352,8 @@ private func configureCircularButton(_ button: UIButton,
         let spacing: CGFloat = isMax ? 20 : 15
         let padding: CGFloat = isMax ? 15 : 10
         
-        // Calcola larghezza totale (3 bottoni + spaziature + padding)
-        let totalWidth = (buttonSize * 3) + (spacing * 2) + (padding * 2)
+        // Calcola larghezza totale (4 bottoni + spaziature + padding)
+        let totalWidth = (buttonSize * 4) + (spacing * 3) + (padding * 2)
         
         // NUOVO: Posiziona la pillola menu nella stessa posizione della pillola zoom
         let pillY = calculateZoomButtonsY(zoomButtonsHeight: pillHeight)
@@ -2398,6 +2403,15 @@ private func configureCircularButton(_ button: UIButton,
         )
         resolutionButton.tag = 1003
         
+        // NUOVO: Bottone per megapixel
+        let megapixelButton = createMenuPillButton(
+            icon: "square.3.layers.3d",
+            tintColor: .white,
+            size: buttonSize,
+            action: #selector(toggleMegapixelFromPill)
+        )
+        megapixelButton.tag = 1004
+        
         // Posiziona i bottoni orizzontalmente
         let startX = padding
         
@@ -2422,9 +2436,17 @@ private func configureCircularButton(_ button: UIButton,
             height: buttonSize
         )
         
+        megapixelButton.frame = CGRect(
+            x: startX + (buttonSize + spacing) * 3,
+            y: (pillHeight - buttonSize) / 2,
+            width: buttonSize,
+            height: buttonSize
+        )
+        
         menuPill.addSubview(flashButton)
         menuPill.addSubview(gridButton)
         menuPill.addSubview(resolutionButton)
+        menuPill.addSubview(megapixelButton)
     }
     
     private func createMenuPillButton(icon: String, tintColor: UIColor, size: CGFloat, action: Selector) -> UIButton {
@@ -2484,6 +2506,15 @@ private func configureCircularButton(_ button: UIButton,
         showResolutionFeedback()
     }
     
+    @objc private func toggleMegapixelFromPill() {
+        currentMegapixelIndex = (currentMegapixelIndex + 1) % availableMegapixels.count
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        // Mostra feedback per megapixel selezionato
+        showMegapixelFeedback()
+    }
+    
     private func updateMenuPillButtons() {
         // Trova i bottoni esistenti e aggiorna solo i loro colori/icone
         guard let menuOverlay = self.menuOverlay,
@@ -2499,6 +2530,11 @@ private func configureCircularButton(_ button: UIButton,
         // Aggiorna bottone griglia
         if let gridButton = menuPill.viewWithTag(1002) as? UIButton {
             gridButton.tintColor = isGridEnabled ? .systemYellow : .white
+        }
+        
+        // NUOVO: Aggiorna bottone megapixel (sempre bianco poiché non ha stato attivo/inattivo)
+        if let megapixelButton = menuPill.viewWithTag(1004) as? UIButton {
+            megapixelButton.tintColor = .white
         }
     }
     
@@ -2519,6 +2555,41 @@ private func configureCircularButton(_ button: UIButton,
         feedbackLabel.frame = CGRect(
             x: (view.bounds.width - labelWidth) / 2,
             y: view.safeAreaLayoutGuide.layoutFrame.minY + 80,
+            width: labelWidth,
+            height: labelHeight
+        )
+        
+        view.addSubview(feedbackLabel)
+        
+        // Animazione di apparizione e scomparsa
+        UIView.animate(withDuration: 0.2, animations: {
+            feedbackLabel.alpha = 1
+        }) { _ in
+            UIView.animate(withDuration: 0.2, delay: 1.5, animations: {
+                feedbackLabel.alpha = 0
+            }) { _ in
+                feedbackLabel.removeFromSuperview()
+            }
+        }
+    }
+    
+    private func showMegapixelFeedback() {
+        // Crea un piccolo label temporaneo per mostrare i megapixel attuali
+        let feedbackLabel = UILabel()
+        feedbackLabel.text = availableMegapixels[currentMegapixelIndex]
+        feedbackLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        feedbackLabel.textColor = .white
+        feedbackLabel.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
+        feedbackLabel.textAlignment = .center
+        feedbackLabel.layer.cornerRadius = 8
+        feedbackLabel.clipsToBounds = true
+        feedbackLabel.alpha = 0
+        
+        let labelWidth: CGFloat = 80
+        let labelHeight: CGFloat = 30
+        feedbackLabel.frame = CGRect(
+            x: (view.bounds.width - labelWidth) / 2,
+            y: view.safeAreaLayoutGuide.layoutFrame.minY + 120, // Più in basso rispetto alla risoluzione
             width: labelWidth,
             height: labelHeight
         )
@@ -2730,22 +2801,47 @@ private func configureCircularButton(_ button: UIButton,
         let settings = AVCapturePhotoSettings()
         settings.flashMode = currentFlashMode
         
-        // NUOVO: Configura per massima risoluzione disponibile
+        // NUOVO: Configura le dimensioni in base alla selezione megapixel
+        let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
+        
         if #available(iOS 16.0, *) {
-            // Per iOS 16+, usa maxPhotoDimensions se disponibili
+            // Per iOS 16+, usa maxPhotoDimensions appropriate per il setting selezionato
             let maxDimensions = photoOutput.maxPhotoDimensions
             if maxDimensions.width > 0 && maxDimensions.height > 0 {
-                settings.maxPhotoDimensions = maxDimensions
-                print("📷 DEBUG: Usando dimensioni massime iOS 16+: \(maxDimensions.width)x\(maxDimensions.height)")
+                var targetDimensions = maxDimensions
+                
+                // Scala le dimensioni in base alla selezione megapixel
+                switch selectedMegapixel {
+                case "12MP":
+                    // Usa dimensioni ridotte per 12MP
+                    let scaleFactor = Float(sqrt(12.0 / 48.0)) // Rapporto tra 12MP e 48MP
+                    targetDimensions = CMVideoDimensions(
+                        width: Int32(Float(maxDimensions.width) * scaleFactor),
+                        height: Int32(Float(maxDimensions.height) * scaleFactor)
+                    )
+                case "24MP":
+                    // Usa dimensioni medie per 24MP
+                    let scaleFactor = Float(sqrt(24.0 / 48.0)) // Rapporto tra 24MP e 48MP
+                    targetDimensions = CMVideoDimensions(
+                        width: Int32(Float(maxDimensions.width) * scaleFactor),
+                        height: Int32(Float(maxDimensions.height) * scaleFactor)
+                    )
+                case "48MP":
+                    // Usa dimensioni massime per 48MP
+                    targetDimensions = maxDimensions
+                default:
+                    targetDimensions = maxDimensions
+                }
+                
+                settings.maxPhotoDimensions = targetDimensions
+                print("📷 DEBUG: Configurazione \(selectedMegapixel) - Dimensioni: \(targetDimensions.width)x\(targetDimensions.height)")
             }
-        }
-        
-        // Abilita alta risoluzione se supportata (compatibilità iOS 15-)
-        if #available(iOS 16.0, *) {
-            // iOS 16+ usa maxPhotoDimensions sopra
-        } else if photoOutput.isHighResolutionCaptureEnabled {
-            settings.isHighResolutionPhotoEnabled = true
-            print("📷 DEBUG: Alta risoluzione abilitata (iOS 15-)")
+        } else {
+            // Per iOS 15-, abilita alta risoluzione solo per 48MP
+            if selectedMegapixel == "48MP" && photoOutput.isHighResolutionCaptureEnabled {
+                settings.isHighResolutionPhotoEnabled = true
+                print("📷 DEBUG: Alta risoluzione abilitata per \(selectedMegapixel) (iOS 15-)")
+            }
         }
         
         // Prioritizza la qualità sulla velocità
@@ -2753,7 +2849,7 @@ private func configureCircularButton(_ button: UIButton,
             settings.photoQualityPrioritization = .quality
         }
         
-        print("📷 DEBUG: Configurazione scatto per massima qualità")
+        print("📷 DEBUG: Configurazione scatto \(selectedMegapixel)")
         photoOutput.capturePhoto(with: settings, delegate: self)
     }
 

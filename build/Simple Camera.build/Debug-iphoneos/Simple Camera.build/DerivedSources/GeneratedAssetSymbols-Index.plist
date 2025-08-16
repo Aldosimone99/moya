@@ -620,6 +620,16 @@
 			<key>catalogPath</key>
 			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
 			<key>objcSymbol</key>
+			<string>ACImageNamePremiumBg</string>
+			<key>relativePath</key>
+			<string>./premium_bg.imageset</string>
+			<key>swiftSymbol</key>
+			<string>premiumBg</string>
+		</dict>
+		<dict>
+			<key>catalogPath</key>
+			<string>/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Assets.xcassets</string>
+			<key>objcSymbol</key>
 			<string>ACImageNameSicilianmood</string>
 			<key>relativePath</key>
 			<string>./sicilianmood.imageset</string>

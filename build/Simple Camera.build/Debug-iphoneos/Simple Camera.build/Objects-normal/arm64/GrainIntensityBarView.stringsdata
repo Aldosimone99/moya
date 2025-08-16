@@ -1,0 +1,24 @@
+{
+  "source": "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/GrainIntensityBarView.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "%lld %@",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 90
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%%",
+        "location": {
+          "startingColumn": 14,
+          "startingLine": 142
+        }
+      }
+    ]
+  },
+  "version": 1
+}

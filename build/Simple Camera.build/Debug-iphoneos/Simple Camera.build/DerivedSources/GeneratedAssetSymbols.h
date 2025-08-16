@@ -189,6 +189,9 @@ static NSString * const ACImageNameNeonpalm AC_SWIFT_PRIVATE = @"neonpalm";
 /// The "placeholder" asset catalog image resource.
 static NSString * const ACImageNamePlaceholder AC_SWIFT_PRIVATE = @"placeholder";
 
+/// The "premium_bg" asset catalog image resource.
+static NSString * const ACImageNamePremiumBg AC_SWIFT_PRIVATE = @"premium_bg";
+
 /// The "sicilianmood" asset catalog image resource.
 static NSString * const ACImageNameSicilianmood AC_SWIFT_PRIVATE = @"sicilianmood";
 
