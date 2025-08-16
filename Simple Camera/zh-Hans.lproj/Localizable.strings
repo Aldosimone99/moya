@@ -108,3 +108,14 @@
 "Premium" = "高级版";
 "Funzionalità Premium in arrivo!" = "高级功能即将推出！";
 
+// 删除图片确认弹窗
+"Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "此操作无法撤销。\n图片将从您的收藏中永久删除。";
+
+// 颗粒强度控制
+"Intensità grana" = "颗粒强度";
+"percento" = "百分比";
+
+// 照片编辑器控制
+"Grana" = "颗粒";
+"Originale" = "原图";
+

@@ -108,3 +108,14 @@
 "Premium" = "Premium";
 "Funzionalità Premium in arrivo!" = "Fonctionnalités Premium à venir !";
 
+// Popup de confirmation de suppression d'image
+"Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "Cette action ne peut pas être annulée.\nL'image sera définitivement supprimée de votre collection.";
+
+// Contrôles d'intensité de grain
+"Intensità grana" = "Intensité du grain";
+"percento" = "pourcent";
+
+// Contrôles de l'éditeur de photos
+"Grana" = "Grain";
+"Originale" = "Original";
+

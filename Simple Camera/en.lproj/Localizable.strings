@@ -87,3 +87,14 @@
 "Continua" = "Continue";
 "Download incompleto" = "Incomplete Download";
 "Importazione parziale" = "Partial Import";
+
+// Delete image confirmation popup
+"Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "This action cannot be undone.\nThe image will be permanently removed from your collection.";
+
+// Grain intensity controls
+"Intensità grana" = "Grain Intensity";
+"percento" = "percent";
+
+// Photo editor controls
+"Grana" = "Grain";
+"Originale" = "Original";

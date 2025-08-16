@@ -108,3 +108,14 @@
 "Premium" = "Premium";
 "Funzionalità Premium in arrivo!" = "Premium-Funktionen kommen bald!";
 
+// Popup zur Bestätigung der Bildlöschung
+"Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Bild wird dauerhaft aus Ihrer Sammlung entfernt.";
+
+// Kornintensitäts-Steuerungen
+"Intensità grana" = "Kornintensität";
+"percento" = "Prozent";
+
+// Foto-Editor-Steuerungen
+"Grana" = "Korn";
+"Originale" = "Original";
+

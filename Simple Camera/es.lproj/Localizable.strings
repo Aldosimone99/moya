@@ -100,3 +100,14 @@
 "Salva" = "Guardar";
 "Annulla" = "Cancelar";
 
+// Popup de confirmación de eliminación de imagen
+"Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "Esta acción no se puede deshacer.\nLa imagen será eliminada permanentemente de tu colección.";
+
+// Controles de intensidad de grano
+"Intensità grana" = "Intensidad del grano";
+"percento" = "por ciento";
+
+// Controles del editor de fotos
+"Grana" = "Grano";
+"Originale" = "Original";
+

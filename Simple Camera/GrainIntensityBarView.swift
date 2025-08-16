@@ -4,6 +4,13 @@ import SwiftUI
 import UIKit
 #endif
 
+// Estensione per la localizzazione in SwiftUI
+extension String {
+    var loc: String {
+        return NSLocalizedString(self, comment: "")
+    }
+}
+
 // Definizione colori MOYA per SwiftUI (evita conflitti con UIKit)
 struct MOYASwiftUIColors {
     static let background = Color(red: 0.957, green: 0.886, blue: 0.812) // #F4E2CF
@@ -56,7 +63,7 @@ struct GrainIntensityBarView: View {
             Image(systemName: "sparkles")
                 .font(.system(size: 14, weight: .medium)) // Font più piccolo e peso ridotto
                 .foregroundColor(.white.opacity(0.9))
-            Text("Intensità")
+            Text("Intensità".loc)
                 .font(.system(size: 15, weight: .semibold, design: .rounded)) // Font più piccolo
                 .foregroundColor(.white.opacity(0.95))
         }
@@ -85,8 +92,8 @@ struct GrainIntensityBarView: View {
             .contentShape(Rectangle())
             .gesture(sliderGesture(left: left, right: right, range: range, thumb: thumb))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Intensità grana"))
-            .accessibilityValue(Text("\(Int(intensity * 100)) percento"))
+            .accessibilityLabel(Text("Intensità grana".loc))
+            .accessibilityValue(Text("\(Int(intensity * 100)) \("percento".loc)"))
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment:
