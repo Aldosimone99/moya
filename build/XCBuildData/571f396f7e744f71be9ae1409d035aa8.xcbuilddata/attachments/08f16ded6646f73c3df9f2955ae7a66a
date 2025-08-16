@@ -685,6 +685,16 @@
     "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GalleryViewController.swiftdeps",
     "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GalleryViewController~partial.swiftmodule"
   },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/GrainIntensityBarView.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GrainIntensityBarView.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GrainIntensityBarView.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GrainIntensityBarView.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GrainIntensityBarView.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GrainIntensityBarView.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GrainIntensityBarView.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GrainIntensityBarView.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/GrainIntensityBarView~partial.swiftmodule"
+  },
   "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/HomeViewController.swift" : {
     "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/HomeViewController.swiftconstvalues",
     "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphoneos/Simple Camera.build/Objects-normal/arm64/HomeViewController.d",

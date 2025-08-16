@@ -278,6 +278,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Menu overlay e controlli
     var menuOverlay: UIView?
     var gridOverlayView: UIView?
+    var isMenuOpen: Bool = false
     
     // Available resolution options
     let availableResolutions = [
@@ -752,8 +753,23 @@ private func updateCameraControlsVisibility(hide: Bool) {
         guard let self = self else { return }
         self.captureButton?.isHidden = hide
         self.switchCameraButton?.isHidden = hide
-        self.zoomContainerView?.isHidden = hide
         self.showFiltersButton?.isHidden = hide
+        
+        // CORRETTO: Gestisci correttamente sia isHidden che alpha per la pillola zoom
+        if hide {
+            self.zoomContainerView?.isHidden = true
+            self.zoomContainerView?.alpha = 0.0
+        } else if !self.isMenuOpen {
+            // Riabilita la pillola zoom solo se il menu non è aperto
+            self.zoomContainerView?.isHidden = false
+            self.zoomContainerView?.alpha = 1.0
+            self.zoomContainerView?.transform = .identity  // Reset del transform
+            
+            // DEBUG: Stampa le dimensioni attuali per verificare
+            if let container = self.zoomContainerView {
+                print("🔍 DEBUG: Pillola zoom riabilitata - Frame: \(container.frame), Alpha: \(container.alpha), Hidden: \(container.isHidden)")
+            }
+        }
     }
 }
 
@@ -845,11 +861,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             button.tintColor = .systemYellow
         }
         
-        // Nascondi la pillola zoom quando la barra filtri è visibile
+        // Nascondi completamente la pillola zoom quando la barra filtri è visibile
         for zoomButton in zoomButtons {
             zoomButton.isHidden = true
         }
         zoomContainerView?.isHidden = true
+        zoomContainerView?.alpha = 0.0
     }
     
     @objc func hideCameraFilterBar() {
@@ -870,11 +887,15 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             button.tintColor = .white
         }
         
-        // CORRETTO: Mostra sempre la pillola zoom quando la barra filtri è nascosta, sia in frontale che in posteriore
-        for zoomButton in zoomButtons {
-            zoomButton.isHidden = false
+        // CORRETTO: Mostra la pillola zoom solo se il menu non è aperto
+        if !isMenuOpen {
+            for zoomButton in zoomButtons {
+                zoomButton.isHidden = false
+            }
+            zoomContainerView?.isHidden = false
+            zoomContainerView?.alpha = 1.0
+            zoomContainerView?.transform = .identity  // Reset del transform
         }
-        zoomContainerView?.isHidden = false
     }
 
     @objc func dismissCamera() {
@@ -1912,35 +1933,38 @@ private func configureCircularButton(_ button: UIButton,
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
         
-        UIView.animate(withDuration: 0.3, animations: {
-            hostingController.view.isHidden.toggle()
-        })
-        if hostingController.view.isHidden {
-            updateCameraControlsVisibility(hide: false)
+        let isFilterBarCurrentlyHidden = hostingController.view.isHidden
+        
+        // Se il menu è aperto, chiudilo prima di aprire la barra filtri
+        if isMenuOpen {
+            hideCameraMenu()
+            // Se la barra filtri è nascosta, aprila dopo aver chiuso il menu
+            if isFilterBarCurrentlyHidden {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    self.showCameraFilterBar()
+                }
+            }
+            return
+        }
+        
+        // Comportamento normale di toggle
+        if isFilterBarCurrentlyHidden {
+            showCameraFilterBar()
         } else {
-            updateCameraControlsVisibility(hide: true)
+            hideCameraFilterBar()
         }
         
         // AGGIORNATO: Mantieni lo stesso colore per tutti i bottoni, cambia solo l'icona
-        let isFilterBarHidden = hostingController.view.isHidden
-        
         if let button = showFiltersButton {
             // UNIFICATO: Stesso colore di background per tutti i bottoni
             button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // Stesso colore di switchCameraButton
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
             
-            if isFilterBarHidden {
+            if isFilterBarCurrentlyHidden {
                 button.tintColor = .white
                 
-                // Mostra la pillola zoom quando la barra filtri è nascosta (per entrambe le camere)
-                // Ricrea la pillola per assicurarsi che sia configurata correttamente per la camera attuale
+                // CORRETTO: Non ricreare la pillola, solo mostrarla se esiste
                 if availableZoomFactors.count > 1 {
-                    let zoomButtonsHeight: CGFloat = self.isMaxDevice ? 50 : 36
-                    let currentY = self.zoomContainerView?.frame.origin.y ?? (self.view.bounds.height - 200)
-                    // CORRETTO: Usa calcolo dinamico della larghezza
-                    let zoomButtonsWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
-                    self.createMainZoomButton(y: currentY + 10, height: zoomButtonsHeight, width: zoomButtonsWidth)
-                    
                     self.zoomContainerView?.isHidden = false
                     for button in self.zoomButtons {
                         button.isHidden = false
@@ -1960,6 +1984,28 @@ private func configureCircularButton(_ button: UIButton,
 
     // --- CREA: Container per i bottoni di zoom con stile MOYA ---
     private func createMainZoomButton(y: CGFloat, height: CGFloat, width: CGFloat) {
+        print("🔍 DEBUG: createMainZoomButton chiamato - Y:\(y), H:\(height), W:\(width)")
+        print("🔍 DEBUG: Stack trace:")
+        Thread.callStackSymbols.prefix(5).forEach { print("  \($0)") }
+        
+        // OTTIMIZZAZIONE: Evita ricreazione se la pillola esiste già con le stesse dimensioni
+        if let existingContainer = zoomContainerView,
+           abs(existingContainer.frame.width - width) < 5,
+           abs(existingContainer.frame.height - height) < 5,
+           abs(existingContainer.frame.minY - y) < 5 {
+            print("🔍 DEBUG: Pillola zoom già esistente con dimensioni corrette - Skip ricreazione")
+            print("🔍 DEBUG: Esistente - W:\(existingContainer.frame.width), H:\(existingContainer.frame.height), Y:\(existingContainer.frame.minY)")
+            return
+        }
+        
+        if let existingContainer = zoomContainerView {
+            print("🔍 DEBUG: Pillola esistente ma dimensioni diverse:")
+            print("   Esistente: W:\(existingContainer.frame.width), H:\(existingContainer.frame.height), Y:\(existingContainer.frame.minY)")
+            print("   Richiesto: W:\(width), H:\(height), Y:\(y)")
+        }
+        
+        print("🔍 DEBUG: Creazione pillola zoom - Y:\(y), H:\(height), W:\(width)")
+        
         // Rimuovi eventuali bottoni esistenti
         for button in zoomButtons {
             button.removeFromSuperview()
@@ -2300,6 +2346,23 @@ private func configureCircularButton(_ button: UIButton,
     }
     
     private func showCameraMenu() {
+        isMenuOpen = true
+        
+        // PRIMO: Chiudi la barra filtri se è visibile
+        let isFilterBarVisible = !(self.cameraFiltersBarHostingController?.view.isHidden ?? true)
+        if isFilterBarVisible {
+            hideCameraFilterBar()
+        }
+        
+        // SECONDO: Nascondi completamente la pillola zoom (sia visibilità che alpha)
+        zoomContainerView?.isHidden = true
+        zoomContainerView?.alpha = 0.0
+        
+        // TERZO: Mostra il menu
+        showMenuOverlay()
+    }
+    
+    private func showMenuOverlay() {
         // Se il menu overlay non esiste, crealo
         if menuOverlay == nil {
             createCameraMenuPill()
@@ -2313,22 +2376,22 @@ private func configureCircularButton(_ button: UIButton,
         UIView.animate(withDuration: 0.3, animations: {
             overlay.alpha = 1
         })
-        
-        // Nascondi temporaneamente la pillola zoom
-        zoomContainerView?.isHidden = true
     }
     
     private func hideCameraMenu() {
+        isMenuOpen = false
+        
         guard let overlay = menuOverlay else { return }
         
         UIView.animate(withDuration: 0.3, animations: {
             overlay.alpha = 0
         }) { _ in
             overlay.isHidden = true
+            // CORRETTO: Riabilita completamente la pillola zoom (visibilità, alpha e transform)
+            self.zoomContainerView?.isHidden = false
+            self.zoomContainerView?.alpha = 1.0
+            self.zoomContainerView?.transform = .identity
         }
-        
-        // Mostra nuovamente la pillola zoom
-        zoomContainerView?.isHidden = false
     }
     
     private func createCameraMenuPill() {
