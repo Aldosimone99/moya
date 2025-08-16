@@ -2787,17 +2787,18 @@ extension PhotoEditViewController {
             prepareGrainSession(scale: 1.0)
             
             showGrainIndicators()
-            showGrainIntensityBar() // Mostra la nuova barra di intensità
+            
+            // Mostra la barra dell'intensità solo se è selezionato un tipo di grana diverso da "none"
+            if selectedGrainType != .none {
+                showGrainIntensityBar()
+            }
             // Non mostrare automaticamente il popup intensità - solo durante i gesture
         } else {
             // Disattiva modalità grana
             grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
             
             hideGrainIndicators()
-            hideGrainIntensityBar() // Nascondi la barra di intensità senza sovrapposizioni
-            
-            // Rimuovi il fallback immediato per evitare sovrapposizioni
-            // La filters bar verrà mostrata automaticamente da hideGrainIntensityBar() al momento giusto
+            hideGrainIntensityBar(showFiltersBar: true) // Nascondi la barra di intensità e mostra quella dei filtri
         }
     }
     
@@ -2826,11 +2827,18 @@ extension PhotoEditViewController {
         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
         impactFeedback.impactOccurred()
         
-        // Se la grana è attiva e non è "none", mostra la barra dell'intensità
+        // Gestisci la barra dell'intensità solo se necessario
         if newGrainType != .none {
-            showGrainIntensityBar()
+            // Mostra la barra dell'intensità solo se non è già visibile
+            if !isGrainIntensityBarVisible {
+                showGrainIntensityBar()
+            }
         } else {
-            hideGrainIntensityBar()
+            // Nascondi la barra dell'intensità solo se è attualmente visibile
+            if isGrainIntensityBarVisible {
+                hideGrainIntensityBar()
+            }
+            // Non mostrare automaticamente la barra dei filtri quando si seleziona "nessuna grana"
         }
         
         print("🎯 Grana selezionata tramite tap: \(newGrainType.displayName)")
@@ -3210,7 +3218,7 @@ extension PhotoEditViewController {
         print("📊 Barra intensità grana mostrata con transizione fluida UIKit")
     }
     
-    private func hideGrainIntensityBar() {
+    private func hideGrainIntensityBar(showFiltersBar: Bool = false) {
         guard let hostingController = grainIntensityBarHostingController else { return }
         
         isGrainIntensityBarVisible = false
@@ -3224,8 +3232,8 @@ extension PhotoEditViewController {
             hostingController.view.isHidden = true
             hostingController.view.alpha = 1 // Reset per uso futuro
             
-            // Mostra immediatamente la filters bar con animazione fluida
-            if self.currentEditMode == .filters {
+            // Mostra la filters bar solo se richiesto esplicitamente
+            if showFiltersBar && self.currentEditMode == .filters {
                 self.filtersBarHostingController?.view.isHidden = false
                 self.filtersBarHostingController?.view.alpha = 0
                 
