@@ -1273,6 +1273,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             // Aggiungi il nuovo input se possibile
             if session.canAddInput(newInput) {
                 session.addInput(newInput)
+                
+                // NUOVO: Aggiorna le dimensioni massime supportate per la nuova fotocamera
+                updatePhotoOutputMaxDimensions(for: newDevice)
             } else {
                 print("❌ Impossibile aggiungere il nuovo input camera")
             }
@@ -1304,6 +1307,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 session.addInput(newInput)
                 backCamera = newDevice
                 print("✅ Camera cambiata a: \(newDevice.deviceType.rawValue)")
+                
+                // NUOVO: Aggiorna le dimensioni massime supportate per la nuova fotocamera
+                updatePhotoOutputMaxDimensions(for: newDevice)
             } else {
                 print("❌ Impossibile aggiungere nuovo input video")
             }
@@ -1316,6 +1322,20 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             }
         } catch {
             print("❌ Errore switch input camera: \(error)")
+        }
+    }
+    
+    /// NUOVO: Aggiorna le dimensioni massime del photoOutput per il dispositivo corrente
+    private func updatePhotoOutputMaxDimensions(for device: AVCaptureDevice) {
+        if #available(iOS 16.0, *) {
+            // Trova le dimensioni massime supportate dal formato attivo della nuova fotocamera
+            let maxDimensions = device.activeFormat.supportedMaxPhotoDimensions.max { $0.width * $0.height < $1.width * $1.height }
+            if let maxDimensions = maxDimensions {
+                photoOutput.maxPhotoDimensions = maxDimensions
+                print("✅ Aggiornate dimensioni foto massime per \(device.deviceType.rawValue): \(maxDimensions.width)x\(maxDimensions.height)")
+            } else {
+                print("⚠️ Nessuna dimensione massima trovata per \(device.deviceType.rawValue)")
+            }
         }
     }
     
@@ -3049,35 +3069,56 @@ private func configureCircularButton(_ button: UIButton,
         
         if #available(iOS 16.0, *) {
             // Per iOS 16+, usa maxPhotoDimensions appropriate per il setting selezionato
-            let maxDimensions = photoOutput.maxPhotoDimensions
-            if maxDimensions.width > 0 && maxDimensions.height > 0 {
-                var targetDimensions = maxDimensions
-                
-                // Scala le dimensioni in base alla selezione megapixel
-                switch selectedMegapixel {
-                case "12MP":
-                    // Usa dimensioni ridotte per 12MP
-                    let scaleFactor = Float(sqrt(12.0 / 48.0)) // Rapporto tra 12MP e 48MP
-                    targetDimensions = CMVideoDimensions(
-                        width: Int32(Float(maxDimensions.width) * scaleFactor),
-                        height: Int32(Float(maxDimensions.height) * scaleFactor)
-                    )
-                case "24MP":
-                    // Usa dimensioni medie per 24MP
-                    let scaleFactor = Float(sqrt(24.0 / 48.0)) // Rapporto tra 24MP e 48MP
-                    targetDimensions = CMVideoDimensions(
-                        width: Int32(Float(maxDimensions.width) * scaleFactor),
-                        height: Int32(Float(maxDimensions.height) * scaleFactor)
-                    )
-                case "48MP":
-                    // Usa dimensioni massime per 48MP
-                    targetDimensions = maxDimensions
-                default:
-                    targetDimensions = maxDimensions
+            guard let currentDevice = backCamera else {
+                print("❌ Nessun dispositivo camera disponibile")
+                return
+            }
+            
+            // Ottieni le dimensioni supportate dal formato attivo corrente
+            let supportedDimensions = currentDevice.activeFormat.supportedMaxPhotoDimensions
+            guard !supportedDimensions.isEmpty else {
+                print("❌ Nessuna dimensione supportata dal formato attivo")
+                return
+            }
+            
+            // Trova la dimensione massima supportata
+            let maxSupportedDimensions = supportedDimensions.max { $0.width * $0.height < $1.width * $1.height }!
+            
+            var targetDimensions = maxSupportedDimensions
+            
+            // Scala le dimensioni in base alla selezione megapixel solo se necessario
+            switch selectedMegapixel {
+            case "12MP":
+                // Cerca la dimensione più vicina a 12MP tra quelle supportate
+                let target12MP = 12_000_000.0
+                if let closest12MP = supportedDimensions.min(by: { abs(Double($0.width * $0.height) - target12MP) < abs(Double($1.width * $1.height) - target12MP) }),
+                   Double(closest12MP.width * closest12MP.height) <= target12MP * 1.5 { // Tolleranza del 50%
+                    targetDimensions = closest12MP
                 }
                 
+            case "24MP":
+                // Cerca la dimensione più vicina a 24MP tra quelle supportate
+                let target24MP = 24_000_000.0
+                if let closest24MP = supportedDimensions.min(by: { abs(Double($0.width * $0.height) - target24MP) < abs(Double($1.width * $1.height) - target24MP) }),
+                   Double(closest24MP.width * closest24MP.height) <= target24MP * 1.5 { // Tolleranza del 50%
+                    targetDimensions = closest24MP
+                }
+                
+            case "48MP":
+                // Usa sempre la dimensione massima supportata per 48MP
+                targetDimensions = maxSupportedDimensions
+                
+            default:
+                targetDimensions = maxSupportedDimensions
+            }
+            
+            // Verifica che le dimensioni target siano effettivamente supportate
+            if supportedDimensions.contains(where: { $0.width == targetDimensions.width && $0.height == targetDimensions.height }) {
                 settings.maxPhotoDimensions = targetDimensions
-                print("📷 DEBUG: Configurazione \(selectedMegapixel) - Dimensioni: \(targetDimensions.width)x\(targetDimensions.height)")
+                print("📷 DEBUG: Configurazione \(selectedMegapixel) - Dimensioni: \(targetDimensions.width)x\(targetDimensions.height) (\(String(format: "%.1f", Double(targetDimensions.width * targetDimensions.height) / 1_000_000))MP)")
+            } else {
+                print("⚠️ Dimensioni \(targetDimensions.width)x\(targetDimensions.height) non supportate, uso dimensioni massime supportate")
+                settings.maxPhotoDimensions = maxSupportedDimensions
             }
         } else {
             // Per iOS 15-, abilita alta risoluzione solo per 48MP
