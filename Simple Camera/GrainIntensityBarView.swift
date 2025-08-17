@@ -39,36 +39,36 @@ struct GrainIntensityBarView: View {
     }
     
     private var grainIntensityContent: some View {
-        VStack(spacing: 8) { // Ridotto da 12 a 8 per un design più compatto
+        VStack(spacing: 6) { // Ridotto da 8 a 6 per schermi 9:16
             intensityHeaderView
             intensitySliderView
         }
-        .padding(.horizontal, 20) // Ridotto da 24 a 20
-        .padding(.vertical, 12) // Ridotto da 16 a 12
+        .padding(.horizontal, 16) // Ridotto da 20 a 16 per iPhone 16
+        .padding(.vertical, 10) // Ridotto da 12 a 10 per più compattezza
         .background(containerBackground)
         .overlay(containerBorder)
-        .shadow(color: Color.black.opacity(0.35), radius: 12, x: 0, y: 6) // Ombra più moderna
-        .padding(.horizontal, 20)
-        .padding(.bottom, -30) // Rimosso completamente il padding per posizionarla al bordo
+        .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 4) // Ombra più compatta
+        .padding(.horizontal, 16) // Ridotto da 20 a 16
+        .padding(.bottom, -24) // Spostata più in alto per iPhone 16
     }
     
     private var intensityHeaderView: some View {
-        HStack(spacing: 6) { // Ridotto da 8 a 6
+        HStack(spacing: 4) { // Ridotto da 6 a 4 per iPhone 16
             Image(systemName: "sparkles")
-                .font(.system(size: 14, weight: .medium)) // Font più piccolo e peso ridotto
+                .font(.system(size: 13, weight: .medium)) // Ridotto da 14 a 13
                 .foregroundColor(.white.opacity(0.9))
             Text("Intensità".loc)
-                .font(.system(size: 15, weight: .semibold, design: .rounded)) // Font più piccolo
+                .font(.system(size: 14, weight: .semibold, design: .rounded)) // Ridotto da 15 a 14
                 .foregroundColor(.white.opacity(0.95))
         }
-        .padding(.vertical, 1) // Ridotto padding
+        .padding(.vertical, 0) // Rimosso padding verticale per compattezza
         .accessibilityAddTraits(.isHeader)
     }
     
     private var intensitySliderView: some View {
         GeometryReader { geometry in
-            let trackH: CGFloat = 6
-            let thumb: CGFloat = 22
+            let trackH: CGFloat = 5 // Ridotto da 6 a 5 per compattezza
+            let thumb: CGFloat = 20 // Ridotto da 22 a 20 per iPhone 16
             let width = geometry.size.width
             let left = thumb / 2
             let right = max(left, width - thumb / 2)
@@ -105,7 +105,7 @@ struct GrainIntensityBarView: View {
                 onIntensityChanged(intensity)
             }
         }
-        .frame(height: 28)
+        .frame(height: 24) // Ridotto da 28 a 24 per iPhone 16
     }
     
     private func sliderTrack(height: CGFloat) -> some View {
@@ -140,10 +140,10 @@ struct GrainIntensityBarView: View {
     
     private func intensityLabel(centerX: CGFloat) -> some View {
         Text("\(Int(intensity * 100))%")
-            .font(.system(size: 12, weight: .semibold, design: .rounded)) // Font più piccolo
+            .font(.system(size: 11, weight: .semibold, design: .rounded)) // Ridotto da 12 a 11
             .monospacedDigit()
-            .padding(.horizontal, 6) // Padding ridotto
-            .padding(.vertical, 3)
+            .padding(.horizontal, 5) // Ridotto da 6 a 5
+            .padding(.vertical, 2) // Ridotto da 3 a 2
             .background(
                 Capsule()
                     .fill(Color.black.opacity(0.8))
@@ -152,7 +152,7 @@ struct GrainIntensityBarView: View {
                     )
             )
             .foregroundColor(.white)
-            .offset(x: centerX - 18, y: -26) // Posizione leggermente più vicina
+            .offset(x: centerX - 16, y: -22) // Posizione più compatta per iPhone 16
             .transition(.opacity.combined(with: .scale(scale: 0.9)))
     }
     
@@ -185,7 +185,7 @@ struct GrainIntensityBarView: View {
     }
     
     private var containerBackground: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous) // Ridotto da 20 a 16
+        RoundedRectangle(cornerRadius: 14, style: .continuous) // Ridotto da 16 a 14 per compattezza
             .fill(
                 LinearGradient(
                     colors: [
@@ -199,7 +199,7 @@ struct GrainIntensityBarView: View {
     }
     
     private var containerBorder: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous) // Ridotto da 20 a 16
+        RoundedRectangle(cornerRadius: 14, style: .continuous) // Ridotto da 16 a 14 per compattezza
             .stroke(Color.white.opacity(0.15), lineWidth: 1) // Bordo più sottile e elegante
     }
     
