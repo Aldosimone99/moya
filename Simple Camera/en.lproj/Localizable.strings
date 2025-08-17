@@ -98,3 +98,7 @@
 // Photo editor controls
 "Grana" = "Grain";
 "Originale" = "Original";
+"Reset" = "Reset";
+"Ripristina Originale" = "Reset to Original";
+"Vuoi ripristinare l'immagine originale? Tutte le modifiche verranno perse." = "Do you want to reset to the original image? All changes will be lost.";
+"Ripristina" = "Reset";

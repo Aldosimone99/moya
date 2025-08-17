@@ -48,6 +48,10 @@
 "Impossibile aprire impostazioni" = "Impossibile aprire impostazioni";
 "Non è stato possibile aprire le impostazioni di sistema." = "Non è stato possibile aprire le impostazioni di sistema.";
 "Language Changed" = "Lingua Cambiata";
+"Reset" = "Reset";
+"Ripristina Originale" = "Ripristina Originale";
+"Vuoi ripristinare l'immagine originale? Tutte le modifiche verranno perse." = "Vuoi ripristinare l'immagine originale? Tutte le modifiche verranno perse.";
+"Ripristina" = "Ripristina";
 "Restart the app to apply the new language." = "Riavvia l'app per applicare la nuova lingua.";
 "OK" = "OK";
 "Go Premium" = "Passa a Premium";

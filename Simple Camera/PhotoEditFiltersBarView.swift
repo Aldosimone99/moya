@@ -283,9 +283,20 @@ struct PhotoEditFiltersBarView: View {
                                         }
                                     }
                                 } else if let filterIndex = item.filterIndex {
-                                    // Seleziona il nuovo filtro SENZA animazione wrapper
-                                    selectedIndex = filterIndex
-                                    onFilterSelected(filterIndex)
+                                    // Implementa logica di toggle come VSCO:
+                                    // - Se clicchi sullo stesso filtro attivo, lo resetti a "Normale" (index 0)
+                                    // - Se clicchi su un filtro diverso, lo applichi normalmente
+                                    if selectedIndex == filterIndex && filterIndex > 0 {
+                                        // Reset al filtro "Normale"
+                                        selectedIndex = 0
+                                        onFilterSelected(0)
+                                        print("🔄 VSCO-style toggle: filtro \(filterIndex) resettato a Normale")
+                                    } else {
+                                        // Selezione normale
+                                        selectedIndex = filterIndex
+                                        onFilterSelected(filterIndex)
+                                        print("✅ Filtro selezionato: \(filterIndex)")
+                                    }
                                 }
                             }
                         }

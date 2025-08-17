@@ -238,6 +238,12 @@ private var useMetalPreview: Bool = true
         if let id = identifier {
             self.photoIdentifier = id
             print("📷 PhotoEditViewController inizializzato con identificatore: \(id)")
+            
+            // Precarica i parametri per verificare se ci sono modifiche da mostrare
+            let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: id)
+            if filterIndex > 0 || adjustments != nil {
+                print("✅ Foto ha modifiche precedenti che verranno caricate (filtro: \(filterIndex))")
+            }
         } else {
             self.photoIdentifier = UUID().uuidString
             print("📷 PhotoEditViewController inizializzato con nuovo identificatore: \(self.photoIdentifier!)")
@@ -250,15 +256,19 @@ private var useMetalPreview: Bool = true
         super.viewDidLoad()
         debugEditedPhotos()
         
-        // Carica le modifiche salvate dopo aver inizializzato l'UI di base
-        if let identifier = self.photoIdentifier {
-            checkForSavedEdits()
-        }
-        
         setupUI()
         
         // 🚀 INIZIALIZZAZIONE SISTEMI AVANZATI
         initializeAdvancedSystems()
+        
+        // ⚠️ IMPORTANTE: Carica le modifiche salvate DOPO aver configurato l'UI
+        if let identifier = self.photoIdentifier {
+            print("🔍 viewDidLoad: Caricamento modifiche per ID - \(identifier)")
+            checkForSavedEdits()
+        } else {
+            print("⚠️ viewDidLoad: Nessun ID foto - creazione nuovo identificatore")
+            self.photoIdentifier = UUID().uuidString
+        }
         
         // Inizializza preloader GPU in background
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -446,9 +456,34 @@ private var useMetalPreview: Bool = true
         
         // FORZA aggiornamento visuale
         DispatchQueue.main.async { [weak self] in
-            self?.imageView.setNeedsDisplay()
-            self?.scrollView.setNeedsLayout()
-            self?.view.setNeedsLayout()
+            guard let self = self else { return }
+            self.imageView.image = self.currentImage
+            self.imageView.setNeedsDisplay()
+            self.scrollView.setNeedsLayout()
+            self.view.setNeedsLayout()
+            
+            // IMPORTANTE: Verifica e forza l'aggiornamento della UI per foto modificate
+            if self.selectedFilterIndex > 0 {
+                print("🔄 VIEWDIDAPPEAR: Filtro \(self.selectedFilterIndex) rilevato, forzando aggiornamento UI")
+                
+                // Se non esiste la barra filtri, creala
+                if self.filtersBarHostingController == nil {
+                    print("🔧 Creando barra filtri in viewDidAppear")
+                    self.setupFiltersBarWithManager()
+                }
+                
+                // Poi aggiorna la selezione dopo un piccolo delay
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    if self.filtersBarHostingController != nil {
+                        print("🎯 Aggiornamento finale UI filtri in viewDidAppear per indice: \(self.selectedFilterIndex)")
+                        self.refreshFiltersBarUI()
+                    }
+                }
+            } else if self.filtersBarHostingController != nil {
+                // Anche per il filtro "Normale", assicurati che la UI sia corretta
+                print("🔄 Aggiornamento UI per filtro Normale")
+                self.refreshFiltersBarUI()
+            }
         }
         
         print("🎯 Interfaccia pronta - immagine corrente mostrata")
@@ -487,97 +522,193 @@ private var useMetalPreview: Bool = true
     // MARK: - Missing Methods
     
     private func checkForSavedEdits() {
-        if let identifier = self.photoIdentifier {
-            print("🔍 checkForSavedEdits per identifier: \(identifier)")
-            
-            // Carica sempre l'immagine ORIGINALE intatta come base per reset
-            if let originalImageFromDisk = loadOriginalImage(withIdentifier: identifier) {
-                print("✅ Caricata immagine ORIGINALE dal disco per editing")
-                self.originalImage = originalImageFromDisk
-                
-                // Aggiorna anche le referenze per GPU processing
-                self.originalCIImage = CIImage(image: originalImageFromDisk)
-                
-                if let cgImage = originalImageFromDisk.cgImage {
-                    self.baseImageForAdjustment = CIImage(cgImage: cgImage)
-                }
-            }
-            
-            // Cerca se esiste un'immagine già modificata salvata
-            let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            let editedImageURL = documentsDirectory.appendingPathComponent("edited_\(identifier).jpg")
-            
-            if FileManager.default.fileExists(atPath: editedImageURL.path) {
-                // Esiste un'immagine già modificata - mostrala come punto di partenza
-                if let editedImage = UIImage(contentsOfFile: editedImageURL.path) {
-                    print("✅ Caricata immagine MODIFICATA salvata")
-                    self.currentImage = editedImage
-                    
-                    // Aggiorna l'imageView se già esistente
-                    if let imageView = self.imageView {
-                        imageView.image = editedImage
-                    }
-                    
-                    // I parametri di editing vengono caricati ma sono "neutrali" 
-                    // (come se l'immagine modificata fosse il nuovo punto zero)
-                } else {
-                    // Fallback all'originale se c'è errore nel caricamento
-                    self.currentImage = self.originalImage
-                    if let imageView = self.imageView {
-                        imageView.image = self.originalImage
-                    }
-                }
-            } else {
-                // Non esiste immagine modificata - usa l'originale
-                self.currentImage = self.originalImage
-                if let imageView = self.imageView {
-                    imageView.image = self.originalImage
-                }
-            }
-            
-            // Carica i parametri di editing salvati per l'interfaccia
-            // (ma sono "neutrali" rispetto all'immagine mostrata)
-            let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: identifier)
-            
-            print("🔍 filterIndex: \(filterIndex), adjustments type: \(type(of: adjustments))")
-            
-            if filterIndex > 0 {
-                self.selectedFilterIndex = filterIndex
-                print("🔍 selectedFilterIndex impostato a: \(filterIndex)")
-            }
-            
-            // Carica tutti i parametri per l'interfaccia
-            if let adjustments = adjustments {
-                print("🔍 adjustments non-nil, tipo: \(type(of: adjustments))")
-                
-                self.brightness = adjustments["brightness"] as? CGFloat ?? 0.0
-                self.contrast = adjustments["contrast"] as? CGFloat ?? 1.0
-                self.saturation = adjustments["saturation"] as? CGFloat ?? 1.0
-                self.exposure = adjustments["exposure"] as? CGFloat ?? 0.0
-                self.shadows = adjustments["shadows"] as? CGFloat ?? 0.0
-                self.highlights = adjustments["highlights"] as? CGFloat ?? 0.0
-                
-                // Carica i dati della grana cinematografica
-                if let savedGrainTypeString = adjustments["grainType"] as? String,
-                   let savedGrainType = FilmGrainType(rawValue: savedGrainTypeString) {
-                    self.selectedGrainType = savedGrainType
-                    print("🎞️ Tipo grana caricato: \(savedGrainType.displayName)")
-                }
-                
-                if let savedGrainIntensity = adjustments["grainIntensity"] as? CGFloat {
-                    self.grainIntensity = savedGrainIntensity
-                    print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
-                }
-                
-                print("🔍 Parametri caricati per l'interfaccia")
-            } else {
-                print("🔍 adjustments è nil")
-            }
-            
-            print("💡 Foto pronta per editing")
-        } else {
-            print("🔍 photoIdentifier è nil")
+        guard let identifier = self.photoIdentifier else {
+            print("❌ checkForSavedEdits: Nessun identificatore foto")
+            return
         }
+        
+        print("🔍 ===== checkForSavedEdits INIZIO =====")
+        print("🔍 checkForSavedEdits per identifier: \(identifier)")
+        
+        // 1. CARICA L'IMMAGINE ORIGINALE DAL DISCO (se esiste)
+        if let originalImageFromDisk = loadOriginalImage(withIdentifier: identifier) {
+            print("✅ Sostituendo l'immagine del costruttore con l'ORIGINALE dal disco")
+            self.originalImage = originalImageFromDisk
+            self.currentImage = originalImageFromDisk
+            
+            // Aggiorna anche le referenze per GPU processing
+            self.originalCIImage = CIImage(image: originalImageFromDisk)
+            
+            if let cgImage = originalImageFromDisk.cgImage {
+                self.baseImageForAdjustment = CIImage(cgImage: cgImage)
+            }
+            print("📸 Immagine originale caricata dal disco: \(originalImageFromDisk.size)")
+        } else {
+            print("⚠️ Nessuna immagine originale su disco - uso quella corrente")
+        }
+        
+        // 2. CARICA I PARAMETRI SALVATI
+        print("🔍 Caricamento parametri salvati...")
+        let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: identifier)
+        
+        var hasModifications = false
+        
+        // 3. CARICA FILTRO
+        if filterIndex > 0 {
+            print("🎯 Filtro trovato: indice \(filterIndex)")
+            self.selectedFilterIndex = filterIndex
+            hasModifications = true
+            print("✅ selectedFilterIndex aggiornato a: \(self.selectedFilterIndex)")
+        } else {
+            print("ℹ️ Nessun filtro salvato (indice: \(filterIndex))")
+        }
+        
+        // 4. CARICA REGOLAZIONI
+        if let adjustments = adjustments {
+            print("🔧 Regolazioni trovate: \(adjustments.count) parametri")
+            self.brightness = adjustments["brightness"] as? CGFloat ?? 0.0
+            self.contrast = adjustments["contrast"] as? CGFloat ?? 1.0
+            self.saturation = adjustments["saturation"] as? CGFloat ?? 1.0
+            self.exposure = adjustments["exposure"] as? CGFloat ?? 0.0
+            self.shadows = adjustments["shadows"] as? CGFloat ?? 0.0
+            self.highlights = adjustments["highlights"] as? CGFloat ?? 0.0
+            self.temperature = adjustments["temperature"] as? CGFloat ?? 0.0
+            self.tint = adjustments["tint"] as? CGFloat ?? 0.0
+            self.gamma = adjustments["gamma"] as? CGFloat ?? 1.0
+            self.filterGrain = adjustments["filterGrain"] as? CGFloat ?? 0.0
+            self.filterFade = adjustments["filterFade"] as? CGFloat ?? 0.0
+            
+            // Carica grana
+            if let savedGrainTypeString = adjustments["grainType"] as? String,
+               let savedGrainType = FilmGrainType(rawValue: savedGrainTypeString) {
+                self.selectedGrainType = savedGrainType
+                print("🎞️ Grana caricata: \(savedGrainType.displayName)")
+            }
+            
+            if let savedGrainIntensity = adjustments["grainIntensity"] as? CGFloat {
+                self.grainIntensity = savedGrainIntensity
+                print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
+            }
+            
+            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 {
+                hasModifications = true
+                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast)")
+            }
+        } else {
+            print("ℹ️ Nessuna regolazione salvata")
+        }
+        
+        // 5. APPLICA IMMEDIATAMENTE LE MODIFICHE SE PRESENTI
+        if hasModifications {
+            print("🔄 APPLICAZIONE modifiche immediate...")
+            applyAllModifications()
+            
+            // 6. PROGRAMMA L'AGGIORNAMENTO DELL'UI DOPO CHE LA VISTA È CARICATA
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                self.updateUIAfterLoadingSavedEdits()
+            }
+            print("✅ Modifiche applicate e UI programmata")
+        } else {
+            print("ℹ️ Nessuna modifica da applicare")
+        }
+        
+        print("🎯 selectedFilterIndex finale: \(self.selectedFilterIndex)")
+        print("🔍 ===== checkForSavedEdits FINE =====")
+    }
+    
+    /// Applica tutte le modifiche caricate (filtro + regolazioni + grana) sull'immagine originale
+    private func applyAllModifications() {
+        print("🔄 applyAllModifications: ricomponendo immagine con tutte le modifiche")
+        
+        // Inizia sempre dall'originale
+        var workingImage = originalImage
+        
+        // 1. Applica il filtro (se presente)
+        if selectedFilterIndex > 0, let filterName = filterManager.filterName(at: selectedFilterIndex) {
+            print("🎨 Applicando filtro: \(filterName)")
+            if let filteredImage = filterManager.applyFilter(named: filterName, to: workingImage) {
+                workingImage = filteredImage
+                self.filteredImage = filteredImage
+                print("✅ Filtro applicato")
+            }
+        }
+        
+        // 2. Applica le regolazioni (se presenti) sopra il filtro
+        let hasAdjustments = brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || 
+                           exposure != 0.0 || shadows != 0.0 || highlights != 0.0
+        
+        if hasAdjustments {
+            print("🔧 Applicando regolazioni")
+            if let ciImage = CIImage(image: workingImage) {
+                var adjustedImage = ciImage
+                
+                // Color controls
+                if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
+                    let colorControlsFilter = CIFilter(name: "CIColorControls")
+                    colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+                    colorControlsFilter?.setValue(brightness, forKey: kCIInputBrightnessKey)
+                    colorControlsFilter?.setValue(contrast, forKey: kCIInputContrastKey)
+                    colorControlsFilter?.setValue(saturation, forKey: kCIInputSaturationKey)
+                    if let output = colorControlsFilter?.outputImage {
+                        adjustedImage = output
+                    }
+                }
+                
+                // Exposure
+                if exposure != 0.0 {
+                    let exposureFilter = CIFilter(name: "CIExposureAdjust")
+                    exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+                    exposureFilter?.setValue(exposure, forKey: kCIInputEVKey)
+                    if let output = exposureFilter?.outputImage {
+                        adjustedImage = output
+                    }
+                }
+                
+                // Highlights e Shadows
+                if shadows != 0.0 || highlights != 0.0 {
+                    if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
+                        highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
+                        highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
+                        highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
+                        if let output = highlightShadowFilter.outputImage {
+                            adjustedImage = output
+                        }
+                    }
+                }
+                
+                // Converti risultato in UIImage
+                if let cgImage = ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
+                    workingImage = UIImage(cgImage: cgImage, scale: workingImage.scale, orientation: workingImage.imageOrientation)
+                    print("✅ Regolazioni applicate")
+                }
+            }
+        }
+        
+        // 3. Applica la grana (se presente) sopra tutto
+        if selectedGrainType != .none {
+            print("🎞️ Applicando grana: \(selectedGrainType.displayName)")
+            if let grainedImage = FilmGrainManager.shared.applyGrain(
+                to: workingImage,
+                type: selectedGrainType,
+                globalIntensity: grainIntensity
+            ) {
+                workingImage = grainedImage
+                print("✅ Grana applicata")
+            }
+        }
+        
+        // 4. Aggiorna l'immagine corrente
+        self.currentImage = workingImage
+        
+        // 5. Aggiorna l'interfaccia se disponibile
+        DispatchQueue.main.async {
+            if let imageView = self.imageView {
+                imageView.image = workingImage
+                print("🖼️ Immagine aggiornata nell'interfaccia")
+            }
+        }
+        
+        print("🎯 applyAllModifications completato")
     }
     
     /// Ricompone l'immagine finale combinando filtro, regolazioni e grana senza sovrapposizioni
@@ -854,7 +985,7 @@ private var useMetalPreview: Bool = true
         }
         
         // IMPORTANTE: Aggiorna l'interfaccia per mostrare le selezioni caricate
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             self.updateUIAfterLoadingSavedEdits()
         }
     }
@@ -874,12 +1005,28 @@ private var useMetalPreview: Bool = true
         
         // 1. Aggiorna la selezione del filtro nella barra dei filtri
         if selectedFilterIndex > 0 {
-            // Solo se la barra dei filtri esiste
-            if filtersBarHostingController != nil {
-                updateFiltersBarSelection()
-                print("✅ Barra filtri aggiornata per mostrare filtro \(selectedFilterIndex)")
+            // Assicurati che la barra dei filtri sia creata prima di aggiornarla
+            if filtersBarHostingController == nil {
+                print("🔧 Creando barra filtri perché non esiste ancora")
+                setupFiltersBarWithManager()
+                
+                // Aspetta che la barra sia creata, poi aggiorna la selezione
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    if self.filtersBarHostingController != nil {
+                        print("✅ Barra filtri creata, ora aggiornando selezione a indice \(self.selectedFilterIndex)")
+                        self.updateFiltersBarSelection()
+                    }
+                }
             } else {
-                print("⚠️ Barra filtri non ancora creata, salto aggiornamento")
+                // La barra esiste già, aggiorna direttamente
+                print("🔄 Barra filtri esiste già, aggiornando selezione a indice \(selectedFilterIndex)")
+                updateFiltersBarSelection()
+            }
+        } else {
+            // Anche se è 0 (Normale), forza l'aggiornamento se la barra esiste
+            if filtersBarHostingController != nil {
+                print("🔄 Aggiornando barra filtri per filtro Normale (indice 0)")
+                updateFiltersBarSelection()
             }
         }
         
@@ -892,12 +1039,19 @@ private var useMetalPreview: Bool = true
         // 3. Se necessario, aggiorna altri elementi dell'interfaccia
         // (per future estensioni)
         
-        print("🎯 Interfaccia aggiornata con le modifiche caricate")
+        print("🎯 updateUIAfterLoadingSavedEdits completato - forza aggiornamento filtri")
+        
+        // FORZA l'aggiornamento della UI filtri sempre
+        if filtersBarHostingController != nil {
+            print("🔥 FORZA ricreazione vista filtri con selectedIndex: \(selectedFilterIndex)")
+            let newView = createFiltersBarView()
+            filtersBarHostingController!.rootView = AnyView(newView)
+        }
     }
     
     /// Resetta tutte le modifiche e torna all'immagine originale
     private func resetToOriginal() {
-        print("🔄 Reset to original image")
+        print("🔄 Reset completo a immagine originale (stile VSCO)")
         
         // Reset tutti i parametri ai valori di default
         selectedFilterIndex = 0
@@ -907,18 +1061,171 @@ private var useMetalPreview: Bool = true
         exposure = 0.0
         shadows = 0.0
         highlights = 0.0
+        temperature = 0.0
+        tint = 0.0
+        gamma = 1.0
+        filterGrain = 0.0
+        filterFade = 0.0
         selectedGrainType = .none
         grainIntensity = 0.5
         
-        // Reset immagini
+        // Reset immagini - usa sempre l'originale intatta
         currentImage = originalImage
         filteredImage = nil
         imageView.image = originalImage
         
-        // Reset UI
-        updateUIAfterLoadingSavedEdits()
+        // Se esiste un'immagine modificata salvata, cancella i file per un reset completo
+        if let identifier = photoIdentifier {
+            let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+            let editedImageURL = documentsDirectory.appendingPathComponent("edited_\(identifier).jpg")
+            
+            // Rimuovi l'immagine modificata salvata per permettere reset completo
+            if FileManager.default.fileExists(atPath: editedImageURL.path) {
+                do {
+                    try FileManager.default.removeItem(at: editedImageURL)
+                    print("🗑️ Immagine modificata cancellata per reset completo")
+                } catch {
+                    print("⚠️ Errore nella cancellazione dell'immagine modificata: \(error)")
+                }
+            }
+            
+            // Cancella anche i parametri salvati
+            filterManager.saveFilterState(
+                identifier: identifier,
+                filterName: nil,
+                intensity: 1.0,
+                adjustments: nil
+            )
+            print("🗑️ Parametri salvati cancellati per reset completo")
+        }
         
-        print("✅ Reset completato - tornati all'immagine originale")
+        // Feedback aptico per conferma reset
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        
+        // Reset UI per riflettere i valori azzerati
+        refreshFiltersBarUI()
+        
+        // Se c'è la toolbar degli strumenti, la ricrea per mostrare i valori resettati
+        if let toolsBarHostingController = toolsBarHostingController {
+            toolsBarHostingController.view.removeFromSuperview()
+            toolsBarHostingController.removeFromParent()
+            self.toolsBarHostingController = nil
+            setupToolsBar()
+        }
+        
+        print("✅ Reset completo - tutti i parametri azzerati e UI aggiornata")
+    }
+    
+    // MARK: - VSCO-Style Reset & Parameter Control
+    
+    /// Controlla se ci sono modifiche che possono essere resettate
+    private func hasResetableChanges() -> Bool {
+        return selectedFilterIndex > 0 || 
+               hasAnyAdjustments() || 
+               selectedGrainType != .none
+    }
+    
+    /// Mostra feedback visivo per il reset dei parametri (come VSCO)
+    private func showResetFeedback(for resetType: String) {
+        // Feedback aptico
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
+        // Toast rapido per confermare il reset
+        let label = UILabel()
+        label.text = "\(resetType) rimosso"
+        label.textColor = .white
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        label.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        label.textAlignment = .center
+        label.layer.cornerRadius = 16
+        label.clipsToBounds = true
+        label.alpha = 0.0
+        label.translatesAutoresizingMaskIntoConstraints = false
+        
+        view.addSubview(label)
+        
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -100),
+            label.widthAnchor.constraint(equalToConstant: 120),
+            label.heightAnchor.constraint(equalToConstant: 32)
+        ])
+        
+        // Animazione di fade in/out
+        UIView.animate(withDuration: 0.3, animations: {
+            label.alpha = 1.0
+        }) { _ in
+            UIView.animate(withDuration: 0.3, delay: 0.8, animations: {
+                label.alpha = 0.0
+            }) { _ in
+                label.removeFromSuperview()
+            }
+        }
+    }
+    
+    // MARK: - Public Reset Methods (VSCO-style)
+    
+    /// Reset pubblico per permettere reset completo da UI esterna
+    func resetAllEditsToOriginal() {
+        resetToOriginal()
+    }
+    
+    /// Reset solo del filtro corrente (mantiene altre modifiche)
+    func resetCurrentFilter() {
+        if selectedFilterIndex > 0 {
+            let filterName = filters[selectedFilterIndex]
+            selectedFilterIndex = 0
+            refreshCurrentImage()
+            refreshFiltersBarUI()
+            
+            showResetFeedback(for: "Filtro \(filterName)")
+            print("🔄 Reset del filtro - mantenute altre modifiche")
+        }
+    }
+    
+    /// Reset solo degli strumenti (brightness, contrast, etc.)
+    func resetToolsAdjustments() {
+        let hadAdjustments = hasAnyAdjustments()
+        
+        if hadAdjustments {
+            brightness = 0.0
+            contrast = 1.0
+            saturation = 1.0
+            exposure = 0.0
+            shadows = 0.0
+            highlights = 0.0
+            temperature = 0.0
+            tint = 0.0
+            gamma = 1.0
+            
+            refreshCurrentImage()
+            
+            // Se c'è la toolbar degli strumenti, la ricrea
+            if let toolsBarHostingController = toolsBarHostingController {
+                toolsBarHostingController.view.removeFromSuperview()
+                toolsBarHostingController.removeFromParent()
+                self.toolsBarHostingController = nil
+                setupToolsBar()
+            }
+            
+            showResetFeedback(for: "Regolazioni")
+            print("🔄 Reset regolazioni strumenti completato")
+        }
+    }
+    
+    /// Reset solo della grana
+    func resetGrain() {
+        if selectedGrainType != .none {
+            selectedGrainType = .none
+            grainIntensity = 0.5
+            refreshCurrentImage()
+            updateGrainButtonAppearance()
+            
+            showResetFeedback(for: "Grana")
+            print("🔄 Reset grana completato")
+        }
     }
     
     /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
@@ -1305,7 +1612,7 @@ private var useMetalPreview: Bool = true
             cancelButton.widthAnchor.constraint(equalToConstant: 50),
             cancelButton.heightAnchor.constraint(equalToConstant: 50),
             
-            // Grain button - posizionato nella barra superiore tra cancel e apply
+            // Grain button - posizionato al centro della barra superiore
             grainButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             grainButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
             grainButton.heightAnchor.constraint(equalToConstant: 50),
@@ -1553,19 +1860,9 @@ private var useMetalPreview: Bool = true
             print("📁 Immagine originale già esistente, non sovrascritta")
         }
         
-        // Salva l'immagine MODIFICATA come risultato finale
-        let editedImageURL = documentsDirectory.appendingPathComponent("edited_\(identifier).jpg")
-        guard let editedImageData = currentImage.jpegData(compressionQuality: 0.9) else {
-            print("❌ Errore nella conversione dell'immagine modificata in Data")
-            return
-        }
-        
-        do {
-            try editedImageData.write(to: editedImageURL)
-            print("✅ Immagine MODIFICATA salvata su disco: \(editedImageURL.path)")
-        } catch {
-            print("❌ Errore nel salvataggio dell'immagine modificata: \(error)")
-        }
+        // I parametri sono già salvati tramite saveCurrentEdits()
+        // Non salviamo più l'immagine "edited" - le modifiche vengono applicate sempre al volo sull'originale
+        print("✅ Salvataggio completato - parametri memorizzati per riapplicazione successiva")
     }
     
     // Rimosso il metodo shareImage: ora non è più presente il tasto di condivisione
@@ -1972,6 +2269,14 @@ private var useMetalPreview: Bool = true
         case .tools:
             if toolsBarHostingController == nil {
                 setupToolsBar()
+            } else {
+                // Anche se esiste già, potrebbero essere cambiati i parametri
+                // quindi ricreiamola per essere sicuri che mostri i valori corretti
+                toolsBarHostingController?.view.removeFromSuperview()
+                toolsBarHostingController?.removeFromParent()
+                toolsBarHostingController = nil
+                setupToolsBar()
+                print("🔄 Interfaccia strumenti ricreata con parametri aggiornati")
             }
             toolsBarHostingController?.view.isHidden = false
             print("✅ Modalità strumenti attiva")
@@ -2512,6 +2817,7 @@ private var useMetalPreview: Bool = true
             return
         }
         
+        // Salva tutti i parametri di editing per permettere la modifica successiva
         var adjustments: [String: Any] = [:]
         if brightness != 0.0 {
             adjustments["brightness"] = brightness
@@ -2552,42 +2858,7 @@ private var useMetalPreview: Bool = true
             adjustments: adjustments.isEmpty ? nil : adjustments
         )
         
-        print("💾 Modifiche salvate per foto \(identifier)")
-        
-        // Stile VSCO: dopo il salvataggio, l'immagine modificata diventa la nuova base
-        // MA manteniamo sempre l'originale intatta per poter fare reset
-        makeCurrentImageNewBase()
-    }
-    
-    /// Rende l'immagine corrente la nuova base per l'editing (stile VSCO)
-    /// Mantiene sempre l'originale intatta per permettere reset completo
-    private func makeCurrentImageNewBase() {
-        print("🔄 Aggiornamento base editing...")
-        
-        // L'immagine modificata corrente diventa la nuova base visiva
-        // MA non sovrascriviamo l'originale - quello rimane sempre intatto
-        
-        // Reset parametri di editing ai valori di default
-        selectedFilterIndex = 0
-        brightness = 0.0
-        contrast = 1.0
-        saturation = 1.0
-        exposure = 0.0
-        shadows = 0.0
-        highlights = 0.0
-        selectedGrainType = .none
-        grainIntensity = 0.5
-        filteredImage = nil
-        
-        // L'immagine mostrata rimane quella modificata 
-        // (ma i parametri sono resettati per nuove modifiche)
-        
-        // Aggiorna l'interfaccia per riflettere il reset dei parametri
-        DispatchQueue.main.async {
-            self.updateUIAfterLoadingSavedEdits()
-        }
-        
-        print("✅ Base editing aggiornata - parametri resettati")
+        print("💾 Parametri di editing salvati per foto \(identifier)")
     }
     
     // MARK: - Tools Bar Visibility
@@ -2758,20 +3029,20 @@ extension CGRect {
 
 extension PhotoEditViewController {
     private func createFiltersBarView() -> PhotoEditFiltersBarView {
+        print("🏗️ Creando PhotoEditFiltersBarView con selectedFilterIndex: \(selectedFilterIndex)")
         return PhotoEditFiltersBarView(
             selectedIndex: Binding(
                 get: { [weak self] in
                     let currentIndex = self?.selectedFilterIndex ?? 0
-                    print("🔍 PhotoEditFiltersBarView binding get: \(currentIndex)")
+                    print("� PhotoEditFiltersBarView binding GET: \(currentIndex)")
                     return currentIndex
                 },
                 set: { [weak self] newIndex in
                     guard let self = self else { return }
-                    print("🔍 PhotoEditFiltersBarView binding set: \(newIndex)")
-                    self.selectedFilterIndex = newIndex
-                    // Forza l'aggiornamento della vista
-                    DispatchQueue.main.async {
-                        self.filtersBarHostingController?.rootView = AnyView(self.createFiltersBarView())
+                    print("� PhotoEditFiltersBarView binding SET: \(newIndex) (old: \(self.selectedFilterIndex))")
+                    if self.selectedFilterIndex != newIndex {
+                        self.selectedFilterIndex = newIndex
+                        print("✅ selectedFilterIndex aggiornato a: \(self.selectedFilterIndex)")
                     }
                 }
             ),
@@ -2802,10 +3073,31 @@ extension PhotoEditViewController {
         )
     }
     
-    private func updateFiltersBarSelection() {
+    private func refreshFiltersBarUI() {
         guard let filtersBarHostingController = filtersBarHostingController else { return }
+        
+        print("🔄 refreshFiltersBarUI con selectedFilterIndex: \(selectedFilterIndex)")
+        
+        DispatchQueue.main.async {
+            // Ricrea completamente la vista con il nuovo index
+            let newView = self.createFiltersBarView()
+            filtersBarHostingController.rootView = AnyView(newView)
+        }
+    }
+    
+    private func updateFiltersBarSelection() {
+        guard let filtersBarHostingController = filtersBarHostingController else { 
+            print("⚠️ filtersBarHostingController è nil")
+            return 
+        }
         print("🔄 Aggiornamento selezione filtro nella barra: \(selectedFilterIndex)")
-        filtersBarHostingController.rootView = AnyView(createFiltersBarView())
+        
+        // Metodo più semplice e affidabile - ricrea direttamente la vista
+        DispatchQueue.main.async {
+            print("🏗️ Ricreando vista filtri con selectedIndex: \(self.selectedFilterIndex)")
+            filtersBarHostingController.rootView = AnyView(self.createFiltersBarView())
+            print("✅ Vista filtri aggiornata per selectedIndex: \(self.selectedFilterIndex)")
+        }
     }
     
     // MARK: - Grain Management

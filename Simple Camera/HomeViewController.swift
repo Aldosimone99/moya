@@ -1109,9 +1109,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         let identifier = imagePath.replacingOccurrences(of: ".jpg", with: "")
         print("🔑 Aprendo editor per foto con ID: \(identifier), path: \(imagePath)")
 
-        // Crea un controller per l'editing delle foto - SENZA identificatore per evitare problemi di caricamento
-        // Per le foto scattate dall'app, l'immagine è già caricata correttamente
-        let editVC = PhotoEditViewController(image: image)
+        // Crea un controller per l'editing delle foto - CON identificatore per caricare modifiche salvate
+        let editVC = PhotoEditViewController(image: image, identifier: identifier)
 
         // Configura il callback per quando l'immagine viene modificata
         editVC.onImageEdited = { [weak self] editedImage in
