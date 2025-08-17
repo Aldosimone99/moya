@@ -177,7 +177,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         return UIScreen.main.bounds.width >= 428
     }
     // MARK: - Debug Mode
-    private let isDebugLayoutMode = true // 🔧 DEBUG: Mostra sempre il contorno della pillola per layout
+    private let isDebugLayoutMode = false // 🔧 DEBUG: Disabilitato - Non mostra più il contorno della pillola
     
     // MARK: - Orientation Lock
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
@@ -1355,8 +1355,8 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         // Usa la stessa logica della preview reale
         if currentResolutionIndex == 1 { // 9:16
             let isMax = self.isMaxDevice
-            let maxWidth = isMax ? screenWidthLocal * 0.9 * 1.05 : screenWidthLocal * 0.9 * 0.95
-            let maxHeight = isMax ? screenHeightLocal * 0.65 : screenHeightLocal * 0.6
+            let maxWidth = isMax ? screenWidthLocal * 0.9 * 0.95 : screenWidthLocal * 0.9 * 0.95 // RIDOTTO sui Max
+            let maxHeight = isMax ? screenHeightLocal * 0.58 : screenHeightLocal * 0.6 // RIDOTTO sui Max
             previewWidth = maxWidth
             previewHeight = maxWidth / (9.0/16.0)
             if previewHeight > maxHeight {
@@ -2117,14 +2117,9 @@ private func configureCircularButton(_ button: UIButton,
 
     // --- CREA: Container per i bottoni di zoom con stile MOYA ---
     private func createMainZoomButton(y: CGFloat, height: CGFloat, width: CGFloat) {
-        print("🔍 DEBUG: createMainZoomButton chiamato - Y:\(y), H:\(height), W:\(width)")
-        print("🔍 DEBUG: Stack trace:")
-        Thread.callStackSymbols.prefix(5).forEach { print("  \($0)") }
-        
         // NASCONDI pillola sui dispositivi con tasto Home (iPhone SE, 8, 7, 6s)
         let screenHeightLocal = UIScreen.main.bounds.height
         if screenHeightLocal <= 667 {
-            print("🔍 DEBUG: Dispositivo con tasto Home rilevato - Nascondendo pillola delle fotocamere")
             // Rimuovi eventuali bottoni esistenti
             for button in zoomButtons {
                 button.removeFromSuperview()
@@ -2142,18 +2137,8 @@ private func configureCircularButton(_ button: UIButton,
            abs(existingContainer.frame.width - width) < 5,
            abs(existingContainer.frame.height - height) < 5,
            abs(existingContainer.frame.minY - y) < 5 {
-            print("🔍 DEBUG: Pillola zoom già esistente con dimensioni corrette - Skip ricreazione")
-            print("🔍 DEBUG: Esistente - W:\(existingContainer.frame.width), H:\(existingContainer.frame.height), Y:\(existingContainer.frame.minY)")
             return
         }
-        
-        if let existingContainer = zoomContainerView {
-            print("🔍 DEBUG: Pillola esistente ma dimensioni diverse:")
-            print("   Esistente: W:\(existingContainer.frame.width), H:\(existingContainer.frame.height), Y:\(existingContainer.frame.minY)")
-            print("   Richiesto: W:\(width), H:\(height), Y:\(y)")
-        }
-        
-        print("🔍 DEBUG: Creazione pillola zoom - Y:\(y), H:\(height), W:\(width)")
         
         // Rimuovi eventuali bottoni esistenti
         for button in zoomButtons {
@@ -2962,9 +2947,9 @@ private func configureCircularButton(_ button: UIButton,
         var newY: CGFloat
         
         if aspectRatio < 0.7 {
-            // FORMATO 9:16 - INGRANDITO SIGNIFICATIVAMENTE per dispositivi moderni
-            let maxWidth = isMax ? screenWidth * 1.05 : screenWidth * 0.95 // MOLTO PIÙ GRANDE (era 0.9/0.75)
-            let maxHeight = isMax ? screenHeight * 0.65 : screenHeight * 0.6 // PIÙ ALTO (era 0.6/0.5)
+            // FORMATO 9:16 - Ridotto sui dispositivi Max per evitare sovrapposizioni con pillola
+            let maxWidth = isMax ? screenWidth * 0.95 : screenWidth * 0.95 // RIDOTTO sui Max (era 1.05)
+            let maxHeight = isMax ? screenHeight * 0.58 : screenHeight * 0.6 // RIDOTTO sui Max (era 0.65)
             newWidth = maxWidth
             newHeight = maxWidth / aspectRatio
             if newHeight > maxHeight {
