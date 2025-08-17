@@ -819,6 +819,11 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        
+        // Aggiorna la griglia se è attiva, per adattarla a eventuali cambi di layout
+        if isGridEnabled {
+            createGridOverlay()
+        }
 
         // Apply the new glass effect on iOS 26+
         if #available(iOS 26.0, *) {
@@ -3001,9 +3006,9 @@ private func configureCircularButton(_ button: UIButton,
                 previewLayer.videoGravity = .resizeAspect
             }
             
-            // Riposiziona la griglia se è attiva
-            if let gridView = self.gridOverlayView {
-                gridView.frame = cameraView.bounds
+            // Ricrea la griglia se è attiva per adattarla alle nuove dimensioni
+            if self.isGridEnabled {
+                self.createGridOverlay()
             }
         })
         
