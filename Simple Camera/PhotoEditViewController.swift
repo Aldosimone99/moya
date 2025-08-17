@@ -590,9 +590,9 @@ private var useMetalPreview: Bool = true
                 print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
             }
             
-            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 {
+            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.selectedGrainType != .none {
                 hasModifications = true
-                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast)")
+                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast), grana: \(self.selectedGrainType)")
             }
         } else {
             print("ℹ️ Nessuna regolazione salvata")
@@ -1032,8 +1032,25 @@ private var useMetalPreview: Bool = true
         
         // 2. Aggiorna la visualizzazione della grana
         if selectedGrainType != .none {
+            // Attiva visivamente il bottone grana per indicare che c'è una grana applicata
+            isShowingGrainMode = true
+            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.8)
             updateGrainButtonAppearance()
-            print("✅ Aspetto bottone grana aggiornato per tipo: \(selectedGrainType.displayName)")
+            
+            // Nascondi la barra dei filtri perché è attiva la modalità grana
+            filtersBarHostingController?.view.isHidden = true
+            
+            // Prepara la sessione di rendering per la grana
+            prepareGrainSession(scale: 1.0)
+            
+            // Mostra gli indicatori della grana in modo che l'utente possa vederli e modificarli
+            showGrainIndicators()
+            
+            print("✅ Modalità grana attivata per tipo caricato: \(selectedGrainType.displayName)")
+        } else {
+            // Assicurati che la modalità grana sia disattivata se non c'è grana
+            isShowingGrainMode = false
+            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         }
         
         // 3. Se necessario, aggiorna altri elementi dell'interfaccia
@@ -1041,8 +1058,12 @@ private var useMetalPreview: Bool = true
         
         print("🎯 updateUIAfterLoadingSavedEdits completato - forza aggiornamento filtri")
         
-        // FORZA l'aggiornamento della UI filtri sempre
-        if filtersBarHostingController != nil {
+        // FORZA l'aggiornamento della UI appropriata in base allo stato
+        if selectedGrainType != .none {
+            // Se c'è una grana attiva, priorità alla modalità grana
+            print("🔥 PRIORITÀ alla modalità grana - grana attiva: \(selectedGrainType.displayName)")
+            // Non forzare l'aggiornamento dei filtri se siamo in modalità grana
+        } else if filtersBarHostingController != nil {
             print("🔥 FORZA ricreazione vista filtri con selectedIndex: \(selectedFilterIndex)")
             let newView = createFiltersBarView()
             filtersBarHostingController!.rootView = AnyView(newView)
@@ -1363,10 +1384,19 @@ private var useMetalPreview: Bool = true
     // API da collegare alla UI (slider/segment)
     func setGrainType(_ type: FilmGrainType) {
         selectedGrainType = type
-        // Usa scala preview se stiamo trascinando, altrimenti piena risoluzione
-        let scale = isDraggingGrain ? previewScaleForCurrentImage() : 1.0
-        prepareGrainSession(scale: scale)
-        renderGrainPreview(alpha: grainIntensity)
+        
+        if type == .none {
+            // Se si seleziona "nessuna grana", pulisci le sessioni di rendering live
+            grainSession = nil
+            previewGrainSession = nil
+            print("🧹 Grana rimossa - sessioni di rendering pulite")
+        } else {
+            // Usa scala preview se stiamo trascinando, altrimenti piena risoluzione
+            let scale = isDraggingGrain ? previewScaleForCurrentImage() : 1.0
+            prepareGrainSession(scale: scale)
+            renderGrainPreview(alpha: grainIntensity)
+            print("🎞️ Sessione grana preparata per tipo: \(type.displayName)")
+        }
     }
 
     func updateGrainIntensity(_ value: CGFloat) {
@@ -3152,6 +3182,9 @@ extension PhotoEditViewController {
         
         // Applica l'effetto grana
         setGrainType(newGrainType)
+        
+        // IMPORTANTE: Aggiorna l'immagine finale anche per rimuovere la grana quando si seleziona "none"
+        refreshCurrentImage()
         
         // Feedback aptico
         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
