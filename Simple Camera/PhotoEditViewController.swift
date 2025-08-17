@@ -1032,21 +1032,11 @@ private var useMetalPreview: Bool = true
         
         // 2. Aggiorna la visualizzazione della grana
         if selectedGrainType != .none {
-            // Attiva visivamente il bottone grana per indicare che c'è una grana applicata
-            isShowingGrainMode = true
-            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.8)
+            // Aggiorna solo l'aspetto del bottone grana per indicare che c'è una grana applicata
+            // NON attivare la modalità grana - deve rimanere disattivata all'apertura
             updateGrainButtonAppearance()
             
-            // Nascondi la barra dei filtri perché è attiva la modalità grana
-            filtersBarHostingController?.view.isHidden = true
-            
-            // Prepara la sessione di rendering per la grana
-            prepareGrainSession(scale: 1.0)
-            
-            // Mostra gli indicatori della grana in modo che l'utente possa vederli e modificarli
-            showGrainIndicators()
-            
-            print("✅ Modalità grana attivata per tipo caricato: \(selectedGrainType.displayName)")
+            print("✅ Grana caricata: \(selectedGrainType.displayName) - bottone aggiornato senza attivare modalità")
         } else {
             // Assicurati che la modalità grana sia disattivata se non c'è grana
             isShowingGrainMode = false
@@ -1059,11 +1049,8 @@ private var useMetalPreview: Bool = true
         print("🎯 updateUIAfterLoadingSavedEdits completato - forza aggiornamento filtri")
         
         // FORZA l'aggiornamento della UI appropriata in base allo stato
-        if selectedGrainType != .none {
-            // Se c'è una grana attiva, priorità alla modalità grana
-            print("🔥 PRIORITÀ alla modalità grana - grana attiva: \(selectedGrainType.displayName)")
-            // Non forzare l'aggiornamento dei filtri se siamo in modalità grana
-        } else if filtersBarHostingController != nil {
+        // Nota: la presenza di grana non significa che siamo in modalità grana
+        if filtersBarHostingController != nil {
             print("🔥 FORZA ricreazione vista filtri con selectedIndex: \(selectedFilterIndex)")
             let newView = createFiltersBarView()
             filtersBarHostingController!.rootView = AnyView(newView)
@@ -3158,7 +3145,15 @@ extension PhotoEditViewController {
             grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
             
             hideGrainIndicators()
-            hideGrainIntensityBar(showFiltersBar: true) // Nascondi la barra di intensità e mostra quella dei filtri
+            hideGrainIntensityBar() // Prima nascondi la barra intensità (senza parametri)
+            
+            // FORZA la visualizzazione della barra dei filtri quando si esce dalla modalità grana
+            filtersBarHostingController?.view.isHidden = false
+            if let barView = filtersBarHostingController?.view {
+                view.bringSubviewToFront(barView)
+            }
+            
+            print("✅ Modalità grana disattivata - barra filtri ripristinata")
         }
     }
     
