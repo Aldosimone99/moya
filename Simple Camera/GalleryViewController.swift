@@ -55,6 +55,35 @@ class GalleryViewController: UIViewController,
         setupCollectionView()
         requestPhotoLibraryAccess()
         setupTabBar()
+        
+        // Configura il listener per i cambiamenti di tema
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(themeDidChange),
+            name: .themeChanged,
+            object: nil
+        )
+    }
+    
+    deinit {
+        NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
+    }
+    
+    @objc private func themeDidChange() {
+        updateUIForCurrentTheme()
+    }
+    
+    private func updateUIForCurrentTheme() {
+        view.backgroundColor = MOYAColors.background
+        titleLabel.textColor = MOYAColors.titleText
+        importButton.tintColor = MOYAColors.uiElements
+        importButton.backgroundColor = MOYAColors.buttons
+        
+        // Aggiorna l'album button
+        updateAlbumButtonForTheme()
+        
+        // Ricarica la collection view per aggiornare le celle
+        collectionView.reloadData()
     }
 
     private var titleLabel: UILabel!
@@ -220,7 +249,7 @@ class GalleryViewController: UIViewController,
         let title = selectedAlbum?.localizedTitle ?? "Tutti gli album"
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = MOYAColors.buttons
-        config.baseForegroundColor = .white
+        config.baseForegroundColor = MOYAColors.mainText
         config.cornerStyle = .capsule
         config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
 
@@ -234,6 +263,10 @@ class GalleryViewController: UIViewController,
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)
 
         albumButton.configuration = config
+    }
+    
+    private func updateAlbumButtonForTheme() {
+        updateAlbumButtonTitle()
     }
 
     private func buildAlbumMenu() {

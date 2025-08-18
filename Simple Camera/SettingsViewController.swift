@@ -31,11 +31,39 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
     
     private var sections: [SettingsSection] = []
     private var tableView: UITableView!
+    private var titleLabel: UILabel!
+    private var premiumBanner: UIView!
 
     override func viewDidLoad() {
         super.viewDidLoad()
         setupSections()
         setupUI()
+        
+        // Configura il listener per i cambiamenti di tema
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(themeDidChange),
+            name: .themeChanged,
+            object: nil
+        )
+    }
+    
+    deinit {
+        NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
+    }
+    
+    @objc private func themeDidChange() {
+        updateUIForCurrentTheme()
+    }
+    
+    private func updateUIForCurrentTheme() {
+        view.backgroundColor = MOYAColors.background
+        titleLabel.textColor = MOYAColors.titleText
+        tableView.reloadData()
+        
+        // Aggiorna il banner premium se necessario
+        // Il banner premium usa principalmente immagini e colori statici,
+        // ma potresti voler aggiornare anche quello se necessario
     }
     
     private func setupSections() {
@@ -60,7 +88,7 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
         view.backgroundColor = MOYAColors.background
 
         // Titolo principale
-        let titleLabel = UILabel()
+        titleLabel = UILabel()
         titleLabel.text = "Impostazioni".loc
         if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 36) {
             titleLabel.font = playfairFont
@@ -69,14 +97,14 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
         } else {
             titleLabel.font = UIFont(descriptor: UIFontDescriptor.preferredFontDescriptor(withTextStyle: .largeTitle).withSymbolicTraits(.traitBold)!, size: 34)
         }
-        titleLabel.textColor = MOYAColors.uiElements
+        titleLabel.textColor = MOYAColors.titleText
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
 
 
 
         // Banner Premium
-        let premiumBanner = createPremiumBanner()
+        premiumBanner = createPremiumBanner()
         view.addSubview(premiumBanner)
 
         // TableView
@@ -234,6 +262,16 @@ class SettingsCell: UITableViewCell {
             iconImageView.tintColor = MOYAColors.uiElements
         }
         titleLabel.text = item.title
+        
+        // Aggiorna i colori per il tema corrente
+        updateColorsForCurrentTheme()
+    }
+    
+    private func updateColorsForCurrentTheme() {
+        backgroundColor = MOYAColors.texture
+        titleLabel.textColor = MOYAColors.uiElements
+        iconImageView.tintColor = MOYAColors.uiElements
+        arrowImageView.tintColor = MOYAColors.uiElements.withAlphaComponent(0.5)
     }
 }
 

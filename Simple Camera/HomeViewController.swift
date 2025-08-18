@@ -5,13 +5,67 @@ import PhotosUI
 import AVFoundation
 import ObjectiveC
 
-// Colori della palette MOYA spostati a livello globale per l'accesso da tutte le strutture
+// Manager per la gestione della Dark Mode
+public class ThemeManager: ObservableObject {
+    static let shared = ThemeManager()
+    
+    @Published var isDarkMode: Bool {
+        didSet {
+            UserDefaults.standard.set(isDarkMode, forKey: "isDarkMode")
+            NotificationCenter.default.post(name: .themeChanged, object: nil)
+        }
+    }
+    
+    private init() {
+        self.isDarkMode = UserDefaults.standard.bool(forKey: "isDarkMode")
+    }
+}
+
+extension Notification.Name {
+    static let themeChanged = Notification.Name("themeChanged")
+}
+
+// Colori della palette MOYA con supporto per Dark Mode
 public struct MOYAColors {
-    static let background = UIColor(hex: "F4E2CF") // Beige chiaro
-    static let uiElements = UIColor(hex: "7A5C50") // Marrone caldo
-    static let buttons = UIColor(hex: "D7A7A0")    // Rosa polvere
-    static let mainText = UIColor(hex: "1D1D1D")   // Nero vintage
-    static let texture = UIColor(hex: "EFEDE9")    // Grana pellicola
+    // Light Mode Colors
+    private static let lightBackground = UIColor(hex: "F4E2CF") // Beige chiaro
+    private static let lightUIElements = UIColor(hex: "7A5C50") // Marrone caldo
+    private static let lightButtons = UIColor(hex: "D7A7A0")    // Rosa polvere
+    private static let lightMainText = UIColor(hex: "1D1D1D")   // Nero vintage
+    private static let lightTexture = UIColor(hex: "EFEDE9")    // Grana pellicola
+    private static let lightTitleText = UIColor(hex: "5A3E35")  // Marrone scuro per titoli
+    
+    // Dark Mode Colors - Colori più accesi e contrastati
+    private static let darkBackground = UIColor(hex: "121212")  // Nero profondo
+    private static let darkUIElements = UIColor(hex: "E8C4A0")  // Beige molto chiaro e caldo
+    private static let darkButtons = UIColor(hex: "D4A574")     // Arancio dorato più vivace
+    private static let darkMainText = UIColor(hex: "FFFFFF")    // Bianco puro per massimo contrasto
+    private static let darkTexture = UIColor(hex: "1E1E1E")     // Grigio molto scuro
+    private static let darkTitleText = UIColor(hex: "F5D5A8")   // Oro chiaro per titoli
+    
+    static var background: UIColor {
+        return ThemeManager.shared.isDarkMode ? darkBackground : lightBackground
+    }
+    
+    static var uiElements: UIColor {
+        return ThemeManager.shared.isDarkMode ? darkUIElements : lightUIElements
+    }
+    
+    static var buttons: UIColor {
+        return ThemeManager.shared.isDarkMode ? darkButtons : lightButtons
+    }
+    
+    static var mainText: UIColor {
+        return ThemeManager.shared.isDarkMode ? darkMainText : lightMainText
+    }
+    
+    static var texture: UIColor {
+        return ThemeManager.shared.isDarkMode ? darkTexture : lightTexture
+    }
+    
+    static var titleText: UIColor {
+        return ThemeManager.shared.isDarkMode ? darkTitleText : lightTitleText
+    }
 }
 
 // Definizioni delle viste SwiftUI per il tab bar
@@ -76,6 +130,7 @@ public enum TabbedItems: Int, CaseIterable {
 public struct TabBarView: View {
     @Binding var selectedTab: Int
     @Environment(\.colorScheme) var colorScheme
+    @ObservedObject private var themeManager = ThemeManager.shared
 
     var onTabChanged: ((Int) -> Void)?
 
@@ -192,6 +247,12 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private var customTabBarController: UIHostingController<TabBarView>?
     private var actionBarController: UIHostingController<ActionBarView>?
     
+    // Pulsante per la dark mode
+    private var darkModeButton: UIButton!
+    
+    // Riferimento al titolo per aggiornamenti del tema
+    private var titleLabel: UILabel!
+    
     // Modalità di selezione
     private var isSelectionMode = false
     private var selectedImageIndex: Int? = nil
@@ -286,6 +347,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         return false
     }
     
+    deinit {
+        NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
+    }
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         loadSavedImages()
@@ -302,6 +367,14 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // 🚀 OTTIMIZZAZIONE: Pre-carica autorizzazioni fotocamera per migliorare l'apertura
         preloadCameraPermissions()
+        
+        // Configura il listener per i cambiamenti di tema
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(themeDidChange),
+            name: .themeChanged,
+            object: nil
+        )
     }
 
     // Importa la foto condivisa tramite App Group
@@ -328,7 +401,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         view.backgroundColor = MOYAColors.background
         
         // Aggiungi etichetta "Home" in alto a sinistra con Playfair Display
-        let titleLabel = UILabel()
+        titleLabel = UILabel()
         titleLabel.text = "Home".loc
         
         // Tentiamo di usare Playfair Display se disponibile, altrimenti ricadiamo su un font serif
@@ -342,9 +415,17 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             titleLabel.font = UIFont(descriptor: UIFontDescriptor.preferredFontDescriptor(withTextStyle: .largeTitle).withSymbolicTraits(.traitBold)!, size: 34)
         }
         
-        titleLabel.textColor = MOYAColors.uiElements
+        titleLabel.textColor = MOYAColors.titleText
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
+        
+        // Pulsante toggle per la dark mode
+        darkModeButton = UIButton(type: .system)
+        updateDarkModeButtonIcon(darkModeButton)
+        darkModeButton.tintColor = MOYAColors.uiElements
+        darkModeButton.translatesAutoresizingMaskIntoConstraints = false
+        darkModeButton.addTarget(self, action: #selector(darkModeButtonTapped), for: .touchUpInside)
+        view.addSubview(darkModeButton)
         
         // Pulsante ingranaggio per le impostazioni
         let settingsButton = UIButton(type: .system)
@@ -354,7 +435,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         settingsButton.addTarget(self, action: #selector(settingsButtonTapped), for: .touchUpInside)
         view.addSubview(settingsButton)
         
-        // Vincoli per posizionare l'etichetta in alto a sinistra e il pulsante impostazioni in alto a destra
+        // Vincoli per posizionare l'etichetta in alto a sinistra e i pulsanti in alto a destra
         NSLayoutConstraint.activate([
             titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
@@ -362,7 +443,12 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             settingsButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             settingsButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             settingsButton.widthAnchor.constraint(equalToConstant: 32),
-            settingsButton.heightAnchor.constraint(equalToConstant: 32)
+            settingsButton.heightAnchor.constraint(equalToConstant: 32),
+            
+            darkModeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            darkModeButton.trailingAnchor.constraint(equalTo: settingsButton.leadingAnchor, constant: -12),
+            darkModeButton.widthAnchor.constraint(equalToConstant: 32),
+            darkModeButton.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
     
@@ -748,6 +834,59 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         let settingsVC = SettingsViewController()
         settingsVC.modalPresentationStyle = .fullScreen
         present(settingsVC, animated: true)
+    }
+    
+    // MARK: - Dark Mode Methods
+    
+    @objc private func darkModeButtonTapped() {
+        // Animazione di feedback tattile
+        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        impactFeedback.impactOccurred()
+        
+        // Toggle della dark mode
+        ThemeManager.shared.isDarkMode.toggle()
+        
+        // Animazione dell'icona
+        UIView.animate(withDuration: 0.2, animations: {
+            self.darkModeButton.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }) { _ in
+            UIView.animate(withDuration: 0.2) {
+                self.darkModeButton.transform = .identity
+            }
+        }
+    }
+    
+    @objc private func themeDidChange() {
+        // Aggiorna l'interfaccia per il nuovo tema
+        updateUIForCurrentTheme()
+    }
+    
+    private func updateDarkModeButtonIcon(_ button: UIButton) {
+        let iconName = ThemeManager.shared.isDarkMode ? "sun.max.fill" : "moon.fill"
+        button.setImage(UIImage(systemName: iconName), for: .normal)
+    }
+    
+    private func updateUIForCurrentTheme() {
+        // Aggiorna l'icona del pulsante dark mode
+        updateDarkModeButtonIcon(darkModeButton)
+        
+        // Aggiorna i colori dell'interfaccia
+        view.backgroundColor = MOYAColors.background
+        titleLabel.textColor = MOYAColors.titleText
+        darkModeButton.tintColor = MOYAColors.uiElements
+        
+        // Aggiorna i pulsanti delle impostazioni se esistono
+        if let settingsButton = view.subviews.compactMap({ $0 as? UIButton }).first(where: { 
+            ($0.imageView?.image == UIImage(systemName: "gearshape.fill"))
+        }) {
+            settingsButton.tintColor = MOYAColors.uiElements
+        }
+        
+        // Aggiorna la collection view
+        collectionView.reloadData()
+        
+        // Aggiorna le viste personalizzate se necessario
+        updateEmptyStateVisibility()
     }
     
     // Metodo per aprire la galleria
@@ -1758,6 +1897,7 @@ class ImageCell: UICollectionViewCell {
 
 // Vista SwiftUI per la barra delle azioni
 fileprivate struct ActionBarView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     var onEdit: () -> Void
     var onShare: () -> Void
     var onDelete: () -> Void
