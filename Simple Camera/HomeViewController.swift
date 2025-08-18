@@ -253,9 +253,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     // Riferimento al titolo per aggiornamenti del tema
     private var titleLabel: UILabel!
     
-    // Modalità di selezione
+    // Modalità di selezione multipla
     private var isSelectionMode = false
-    private var selectedImageIndex: Int? = nil
+    private var selectedImageIndices = Set<Int>()
     
     // Aggiunta proprietà per la collezione di foto e le immagini selezionate
     private var collectionView: UICollectionView!
@@ -976,11 +976,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             
             // Mostra un alert in caso di errore di salvataggio
             let alert = UIAlertController(
-                title: "Errore di salvataggio",
+                title: "Errore di salvataggio".loc,
                 message: "Non è stato possibile salvare le modifiche. Dettaglio: \(error.localizedDescription)",
                 preferredStyle: .alert
             )
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
             present(alert, animated: true)
         }
     }
@@ -1058,6 +1058,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             }
         }
 
+        // Imposta lo stato di selezione della cella
+        let isSelected = selectedImageIndices.contains(indexPath.item)
+        cell.setSelected(isSelected)
+
         return cell
     }
     // Funzione per ridimensionare l'immagine (thumbnail)
@@ -1100,44 +1104,65 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         guard let image = selectedImages[indexPath.item].image else { return }
         
         if isSelectionMode {
-            // Deseleziona se stai toccando la stessa immagine
-            if selectedImageIndex == indexPath.item {
-                selectedImageIndex = nil
-                isSelectionMode = false
-                updateActionBar(visible: false)
-                collectionView.deselectItem(at: indexPath, animated: true)
+            // Toggle della selezione per l'immagine corrente
+            if selectedImageIndices.contains(indexPath.item) {
+                // Deseleziona l'immagine
+                selectedImageIndices.remove(indexPath.item)
                 if let cell = collectionView.cellForItem(at: indexPath) as? ImageCell {
                     cell.setSelected(false)
                 }
-            } else {
-                // Deseleziona la precedente cella selezionata
-                if let previousIndex = selectedImageIndex,
-                   let previousCell = collectionView.cellForItem(at: IndexPath(item: previousIndex, section: 0)) as? ImageCell {
-                    previousCell.setSelected(false)
-                }
                 
-                // Seleziona la nuova cella
-                selectedImageIndex = indexPath.item
+                // Se non ci sono più immagini selezionate, esci dalla modalità selezione
+                if selectedImageIndices.isEmpty {
+                    isSelectionMode = false
+                    updateActionBar(visible: false)
+                } else {
+                    // Aggiorna solo il contenuto della barra delle azioni senza ricrearla
+                    refreshActionBar()
+                }
+            } else {
+                // Seleziona la nuova immagine
+                selectedImageIndices.insert(indexPath.item)
                 if let cell = collectionView.cellForItem(at: indexPath) as? ImageCell {
                     cell.setSelected(true)
                 }
-                updateActionBar(visible: true)
+                
+                // Se è la prima immagine selezionata, mostra l'action bar
+                if selectedImageIndices.count == 1 {
+                    updateActionBar(visible: true)
+                } else {
+                    // Altrimenti aggiorna solo il contenuto
+                    refreshActionBar()
+                }
             }
         } else {
             // Entra in modalità selezione
             isSelectionMode = true
-            selectedImageIndex = indexPath.item
+            selectedImageIndices.insert(indexPath.item)
             if let cell = collectionView.cellForItem(at: indexPath) as? ImageCell {
                 cell.setSelected(true)
             }
             updateActionBar(visible: true)
+        }
+        
+        // Assicurati che tutte le immagini selezionate rimangano visibilmente selezionate
+        updateSelectedCellsVisibility()
+    }
+    
+    private func updateSelectedCellsVisibility() {
+        // Aggiorna la visualizzazione di tutte le celle selezionate
+        for index in selectedImageIndices {
+            let indexPath = IndexPath(item: index, section: 0)
+            if let cell = collectionView?.cellForItem(at: indexPath) as? ImageCell {
+                cell.setSelected(true)
+            }
         }
     }
     
     // Nuovo metodo per aggiornare la barra delle azioni
     private func updateActionBar(visible: Bool) {
         if visible {
-            showActionBar()
+            showActionBar(recreate: true) // Prima volta che mostra, deve creare
         } else {
             hideActionBar()
         }
@@ -1160,7 +1185,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     // Mostra la barra delle azioni
-    private func showActionBar() {
+    private func showActionBar(recreate: Bool = false) {
+        // Se non è recreate e l'action bar già esiste, aggiorna solo il contenuto
+        if !recreate && actionBarController != nil {
+            refreshActionBar()
+            return
+        }
+        
         // Rimuovi la precedente barra delle azioni se esiste
         actionBarController?.view.removeFromSuperview()
         actionBarController?.removeFromParent()
@@ -1174,11 +1205,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         })
         
         // Crea la barra delle azioni
+        let selectedCount = selectedImageIndices.count
         let actionBar = ActionBarView(
+            selectedCount: selectedCount,
             onEdit: { [weak self] in self?.editSelectedImage() },
-            onShare: { [weak self] in self?.shareSelectedImage() },
-            onDelete: { [weak self] in self?.deleteSelectedImage() },
-            onSave: { [weak self] in self?.saveSelectedImageToGallery() },
+            onShare: { [weak self] in self?.shareSelectedImages() },
+            onDelete: { [weak self] in self?.deleteSelectedImages() },
+            onSave: { [weak self] in self?.saveSelectedImagesToGallery() },
             onCancel: { [weak self] in self?.cancelSelection() }
         )
         
@@ -1213,6 +1246,23 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
     }
     
+    private func refreshActionBar() {
+        // Aggiorna solo il contenuto dell'action bar esistente
+        guard let hostingController = actionBarController else { return }
+        
+        let selectedCount = selectedImageIndices.count
+        let newActionBar = ActionBarView(
+            selectedCount: selectedCount,
+            onEdit: { [weak self] in self?.editSelectedImage() },
+            onShare: { [weak self] in self?.shareSelectedImages() },
+            onDelete: { [weak self] in self?.deleteSelectedImages() },
+            onSave: { [weak self] in self?.saveSelectedImagesToGallery() },
+            onCancel: { [weak self] in self?.cancelSelection() }
+        )
+        
+        hostingController.rootView = newActionBar
+    }
+    
     // Nascondi la barra delle azioni con animazione migliorata
     private func hideActionBar() {
         // Assicurati che la tab bar standard sia nascosta e preparata
@@ -1238,7 +1288,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Azioni per la barra delle azioni
     private func editSelectedImage() {
-        guard let index = selectedImageIndex, let image = selectedImages[index].image else { return }
+        // L'editing è disponibile solo per una singola immagine
+        guard selectedImageIndices.count == 1,
+              let index = selectedImageIndices.first,
+              let image = selectedImages[index].image else { return }
 
         // Salva l'indice in una variabile locale per evitare problemi di cancellazione
         let editingIndex = index
@@ -1277,11 +1330,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             } else {
                 print("❌ Errore nel salvare l'immagine modificata")
                 let alert = UIAlertController(
-                    title: "Errore di salvataggio",
+                    title: "Errore di salvataggio".loc,
                     message: "Non è stato possibile salvare l'immagine modificata.",
                     preferredStyle: .alert
                 )
-                alert.addAction(UIAlertAction(title: "OK", style: .default))
+                alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
                 DispatchQueue.main.async {
                     self.present(alert, animated: true)
                 }
@@ -1293,23 +1346,37 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         present(editVC, animated: true)
     }
     
-    private func shareSelectedImage() {
-        guard let index = selectedImageIndex, let image = selectedImages[index].image else { return }
+    private func shareSelectedImages() {
+        let selectedImagesArray = selectedImageIndices.compactMap { index in
+            selectedImages[index].image
+        }
         
-        // Implementazione della condivisione
-        let activityVC = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        guard !selectedImagesArray.isEmpty else { return }
+        
+        // Implementazione della condivisione per immagini multiple
+        let activityVC = UIActivityViewController(activityItems: selectedImagesArray, applicationActivities: nil)
         present(activityVC, animated: true)
     }
     
-    private func deleteSelectedImage() {
-        guard let index = selectedImageIndex else { return }
+    private func deleteSelectedImages() {
+        guard !selectedImageIndices.isEmpty else { return }
+        
+        let selectedCount = selectedImageIndices.count
+        let messageText = selectedCount == 1 
+            ? "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione."
+            : "Questa azione non può essere annullata.\nLe \(selectedCount) immagini verranno rimosse definitivamente dalla tua collezione."
         
         // Crea il popup personalizzato in stile MOYA
-        showMOYADeleteConfirmation { [weak self] confirmed in
+        showMOYADeleteConfirmation(message: messageText) { [weak self] confirmed in
             guard confirmed, let self = self else { return }
             
-            // Rimuovi l'immagine dall'array
-            self.selectedImages.remove(at: index)
+            // Ordina gli indici in ordine decrescente per rimuovere dal fondo verso l'alto
+            let sortedIndices = self.selectedImageIndices.sorted(by: >)
+            
+            // Rimuovi le immagini dall'array
+            for index in sortedIndices {
+                self.selectedImages.remove(at: index)
+            }
             
             // Salva le modifiche
             self.saveImages()
@@ -1326,24 +1393,44 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func cancelSelection() {
-        // Deseleziona l'immagine corrente
-        if let index = selectedImageIndex,
-           let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? ImageCell {
-            cell.setSelected(false)
+        // Deseleziona tutte le immagini correntemente selezionate
+        for index in selectedImageIndices {
+            if let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? ImageCell {
+                cell.setSelected(false)
+            }
         }
         
         // Resetta lo stato
-        selectedImageIndex = nil
+        selectedImageIndices.removeAll()
         isSelectionMode = false
         
         // Nascondi la barra delle azioni e mostra la tab bar normale
         hideActionBar()
     }
 
-    // Salva l'immagine selezionata nel rullino foto
-    private func saveSelectedImageToGallery() {
-        guard let index = selectedImageIndex, let image = selectedImages[index].image else { return }
-        UIImageWriteToSavedPhotosAlbum(image, self, #selector(image(_:didFinishSavingWithError:contextInfo:)), nil)
+    // Salva le immagini selezionate nel rullino foto
+    private func saveSelectedImagesToGallery() {
+        let selectedImagesArray = selectedImageIndices.compactMap { index in
+            selectedImages[index].image
+        }
+        
+        guard !selectedImagesArray.isEmpty else { return }
+        
+        // Salva ogni immagine nel rullino foto
+        var savedCount = 0
+        let totalCount = selectedImagesArray.count
+        
+        for image in selectedImagesArray {
+            UIImageWriteToSavedPhotosAlbum(image, self, #selector(image(_:didFinishSavingWithError:contextInfo:)), nil)
+            savedCount += 1
+        }
+        
+        // Mostra messaggio di successo
+        let message = totalCount == 1 ? "Immagine salvata nel rullino foto" : "\(totalCount) immagini salvate nel rullino foto"
+        showToast(message: message)
+        
+        // Mostra popup di successo
+        showSuccessPopup()
     }
 
     // Callback per il salvataggio
@@ -1521,7 +1608,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // MARK: - MOYA Style Delete Confirmation Popup
     
-    private func showMOYADeleteConfirmation(completion: @escaping (Bool) -> Void) {
+    private func showMOYADeleteConfirmation(message: String? = nil, completion: @escaping (Bool) -> Void) {
         // Calcola le dimensioni responsive del popup
         let screenWidth = view.bounds.width
         let screenHeight = view.bounds.height
@@ -1621,7 +1708,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Messaggio descrittivo (responsive)
         let messageLabel = UILabel()
-        messageLabel.text = "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione.".loc
+        messageLabel.text = message ?? "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione.".loc
         messageLabel.font = UIFont.systemFont(ofSize: messageFontSize, weight: .medium)
         messageLabel.textColor = MOYAColors.uiElements.withAlphaComponent(0.8)
         messageLabel.textAlignment = .center
@@ -1898,6 +1985,7 @@ class ImageCell: UICollectionViewCell {
 // Vista SwiftUI per la barra delle azioni
 fileprivate struct ActionBarView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
+    let selectedCount: Int
     var onEdit: () -> Void
     var onShare: () -> Void
     var onDelete: () -> Void
@@ -1910,6 +1998,7 @@ fileprivate struct ActionBarView: View {
         let color: Color
         let iconSize: CGFloat
         let fontSize: CGFloat
+        let isEnabled: Bool
         let action: () -> Void
 
         var body: some View {
@@ -1926,8 +2015,9 @@ fileprivate struct ActionBarView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .foregroundColor(color)
+            .foregroundColor(isEnabled ? color : color.opacity(0.3))
             .contentShape(Rectangle())
+            .disabled(!isEnabled)
         }
     }
 
@@ -1947,7 +2037,7 @@ fileprivate struct ActionBarView: View {
             let innerPadding: CGFloat = max(12, min(22, round(width * 0.045))) // 4.5% interno
 
             // Calcola una dimensione font uniforme che entri nello slot di ciascun bottone
-            let titles = ["Annulla", "Modifica", "Condividi", "Salva", "Elimina"]
+            let titles = ["Annulla".loc, "Modifica".loc, "Condividi".loc, "Salva".loc, "Elimina".loc]
             let uiFont = UIFont.systemFont(ofSize: baseFontSize, weight: .medium)
             let maxTitleWidth = titles.map { (s) -> CGFloat in
                 (s as NSString).size(withAttributes: [.font: uiFont]).width
@@ -1965,11 +2055,51 @@ fileprivate struct ActionBarView: View {
 
             ZStack {
                 HStack(spacing: hSpacing) {
-                    ActionItemButton(title: "Annulla", systemName: "xmark.circle", color: Color(MOYAColors.uiElements), iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onCancel)
-                    ActionItemButton(title: "Modifica", systemName: "pencil", color: Color(MOYAColors.uiElements), iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onEdit)
-                    ActionItemButton(title: "Condividi", systemName: "square.and.arrow.up", color: Color(MOYAColors.uiElements), iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onShare)
-                    ActionItemButton(title: "Salva", systemName: "tray.and.arrow.down", color: Color(MOYAColors.uiElements), iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onSave)
-                    ActionItemButton(title: "Elimina", systemName: "trash", color: .red, iconSize: adjustedIconSize, fontSize: uniformFontSize, action: onDelete)
+                    ActionItemButton(
+                        title: "Annulla".loc, 
+                        systemName: "xmark.circle", 
+                        color: Color(MOYAColors.uiElements), 
+                        iconSize: adjustedIconSize, 
+                        fontSize: uniformFontSize, 
+                        isEnabled: true,
+                        action: onCancel
+                    )
+                    ActionItemButton(
+                        title: "Modifica".loc, 
+                        systemName: "pencil", 
+                        color: Color(MOYAColors.uiElements), 
+                        iconSize: adjustedIconSize, 
+                        fontSize: uniformFontSize, 
+                        isEnabled: selectedCount == 1, // Abilita solo per una singola immagine
+                        action: onEdit
+                    )
+                    ActionItemButton(
+                        title: "Condividi".loc, 
+                        systemName: "square.and.arrow.up", 
+                        color: Color(MOYAColors.uiElements), 
+                        iconSize: adjustedIconSize, 
+                        fontSize: uniformFontSize, 
+                        isEnabled: true,
+                        action: onShare
+                    )
+                    ActionItemButton(
+                        title: "Salva".loc, 
+                        systemName: "tray.and.arrow.down", 
+                        color: Color(MOYAColors.uiElements), 
+                        iconSize: adjustedIconSize, 
+                        fontSize: uniformFontSize, 
+                        isEnabled: true,
+                        action: onSave
+                    )
+                    ActionItemButton(
+                        title: "Elimina".loc, 
+                        systemName: "trash", 
+                        color: .red, 
+                        iconSize: adjustedIconSize, 
+                        fontSize: uniformFontSize, 
+                        isEnabled: true,
+                        action: onDelete
+                    )
                 }
                 .padding(.horizontal, innerPadding)
                 .padding(.vertical, max(4, round(6 * s)))
@@ -2002,4 +2132,3 @@ extension UIColor {
         self.init(red: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: CGFloat(a) / 255)
     }
 }
- 

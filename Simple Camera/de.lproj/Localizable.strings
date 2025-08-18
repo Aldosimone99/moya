@@ -107,9 +107,26 @@
 "Impossibile inviare il feedback. Riprova più tardi." = "Feedback konnte nicht gesendet werden. Bitte versuche es später erneut.";
 "Premium" = "Premium";
 "Funzionalità Premium in arrivo!" = "Premium-Funktionen kommen bald!";
+"Errore di salvataggio" = "Speicherfehler";
 
 // Popup zur Bestätigung der Bildlöschung
 "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Bild wird dauerhaft aus Ihrer Sammlung entfernt.";
+
+// Mehrfachauswahl - Löschnachrichten
+"Elimina immagini" = "Bilder löschen";
+"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse definitivamente dalla tua collezione." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Bilder werden dauerhaft aus Ihrer Sammlung entfernt.";
+
+// Mehrfachauswahl - Speicher-Toast-Nachrichten
+"Immagine salvata nel rullino foto" = "Bild in Fotorolle gespeichert";
+"immagini salvate nel rullino foto" = "Bilder in Fotorolle gespeichert";
+
+// Mehrfachauswahl - Fehlermeldungen
+"Non è stato possibile salvare l'immagine modificata." = "Das bearbeitete Bild konnte nicht gespeichert werden.";
+"Errore di salvataggio" = "Speicherfehler";
+"Non è stato possibile salvare le modifiche. Dettaglio: %@" = "Die Änderungen konnten nicht gespeichert werden. Details: %@";
+
+// Share-Erweiterung
+"Foto importata dalla condivisione!" = "Foto aus Freigabe importiert!";
 
 // Kornintensitäts-Steuerungen
 "Intensità grana" = "Kornintensität";

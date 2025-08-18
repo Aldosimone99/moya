@@ -103,6 +103,22 @@
 // Popup de confirmación de eliminación de imagen
 "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "Esta acción no se puede deshacer.\nLa imagen será eliminada permanentemente de tu colección.";
 
+// Selección múltiple - Mensajes de eliminación
+"Elimina immagini" = "Eliminar imágenes";
+"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse definitivamente dalla tua collezione." = "Esta acción no se puede deshacer.\nLas %d imágenes serán eliminadas permanentemente de tu colección.";
+
+// Selección múltiple - Mensajes toast de guardado
+"Immagine salvata nel rullino foto" = "Imagen guardada en el carrete";
+"immagini salvate nel rullino foto" = "imágenes guardadas en el carrete";
+
+// Selección múltiple - Mensajes de error
+"Non è stato possibile salvare l'immagine modificata." = "No se pudo guardar la imagen modificada.";
+"Errore di salvataggio" = "Error de guardado";
+"Non è stato possibile salvare le modifiche. Dettaglio: %@" = "No se pudieron guardar los cambios. Detalles: %@";
+
+// Extensión de compartir
+"Foto importata dalla condivisione!" = "¡Foto importada desde compartir!";
+
 // Controles de intensidad de grano
 "Intensità grana" = "Intensidad del grano";
 "percento" = "por ciento";
@@ -110,4 +126,5 @@
 // Controles del editor de fotos
 "Grana" = "Grano";
 "Originale" = "Original";
+"Errore di salvataggio" = "Error de guardado";
 

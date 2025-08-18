@@ -107,9 +107,26 @@
 "Impossibile inviare il feedback. Riprova più tardi." = "Impossible d'envoyer le retour. Veuillez réessayer plus tard.";
 "Premium" = "Premium";
 "Funzionalità Premium in arrivo!" = "Fonctionnalités Premium à venir !";
+"Errore di salvataggio" = "Erreur de sauvegarde";
 
 // Popup de confirmation de suppression d'image
 "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "Cette action ne peut pas être annulée.\nL'image sera définitivement supprimée de votre collection.";
+
+// Sélection multiple - Messages de suppression
+"Elimina immagini" = "Supprimer les images";
+"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse definitivamente dalla tua collezione." = "Cette action ne peut pas être annulée.\nLes %d images seront définitivement supprimées de votre collection.";
+
+// Sélection multiple - Messages toast de sauvegarde
+"Immagine salvata nel rullino foto" = "Image enregistrée dans la pellicule";
+"immagini salvate nel rullino foto" = "images enregistrées dans la pellicule";
+
+// Sélection multiple - Messages d'erreur
+"Non è stato possibile salvare l'immagine modificata." = "Impossible d'enregistrer l'image modifiée.";
+"Errore di salvataggio" = "Erreur de sauvegarde";
+"Non è stato possibile salvare le modifiche. Dettaglio: %@" = "Impossible d'enregistrer les modifications. Détails : %@";
+
+// Extension de partage
+"Foto importata dalla condivisione!" = "Photo importée depuis le partage !";
 
 // Contrôles d'intensité de grain
 "Intensità grana" = "Intensité du grain";

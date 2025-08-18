@@ -91,6 +91,22 @@
 // Delete image confirmation popup
 "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "This action cannot be undone.\nThe image will be permanently removed from your collection.";
 
+// Multi-selection - Delete messages
+"Elimina immagini" = "Delete Images";
+"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse definitivamente dalla tua collezione." = "This action cannot be undone.\nThe %d images will be permanently removed from your collection.";
+
+// Multi-selection - Save toast messages
+"Immagine salvata nel rullino foto" = "Image saved to photo roll";
+"immagini salvate nel rullino foto" = "images saved to photo roll";
+
+// Multi-selection - Error messages
+"Non è stato possibile salvare l'immagine modificata." = "Could not save the modified image.";
+"Errore di salvataggio" = "Save Error";
+"Non è stato possibile salvare le modifiche. Dettaglio: %@" = "Could not save the changes. Details: %@";
+
+// Share extension
+"Foto importata dalla condivisione!" = "Photo imported from sharing!";
+
 // Grain intensity controls
 "Intensità grana" = "Grain Intensity";
 "percento" = "percent";
@@ -102,3 +118,8 @@
 "Ripristina Originale" = "Reset to Original";
 "Vuoi ripristinare l'immagine originale? Tutte le modifiche verranno perse." = "Do you want to reset to the original image? All changes will be lost.";
 "Ripristina" = "Reset";
+"Salva" = "Save";
+"Condividi" = "Share";
+"Modifica" = "Edit";
+"OK" = "OK";
+"Errore di salvataggio" = "Save Error";
