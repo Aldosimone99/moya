@@ -353,6 +353,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     override func viewDidLoad() {
         super.viewDidLoad()
+        
+        // Non impostiamo più alpha 0 qui, viene gestito dal LaunchScreenViewController
+        
         loadSavedImages()
         setupUI()
         setupTabBar()

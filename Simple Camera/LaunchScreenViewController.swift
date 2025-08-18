@@ -56,7 +56,7 @@ class LaunchScreenViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         
-        // Passa alla schermata principale dopo un breve ritardo
+        // Mostra il launch screen per più tempo prima della transizione
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             if !self.isTransitioning {
                 self.transitionToHomeScreen()
@@ -128,49 +128,62 @@ class LaunchScreenViewController: UIViewController {
         
         // Verifica se siamo stati aggiunti come controller figlio di HomeViewController
         if let homeVC = self.parent as? HomeViewController {
-            // Animazione di dissolvenza fluida
-            UIView.animate(withDuration: 1.0, delay: 0, options: [.curveEaseInOut]) {
+            // Dissolvenza simultanea
+            UIView.animate(withDuration: 0.8, delay: 0, options: [.curveEaseInOut], animations: {
                 self.view.alpha = 0
-            } completion: { _ in
+            }) { _ in
                 // Rimuovi completamente il launch screen dalla gerarchia delle view
                 self.willMove(toParent: nil)
                 self.view.removeFromSuperview()
                 self.removeFromParent()
-                
-                // La HomeViewController è già stata inizializzata nel viewDidLoad(),
-                // non c'è bisogno di chiamare altri metodi
             }
         } else {
-            // Comportamento standard se non siamo un controller figlio
-            // Animazione di dissolvenza fluida
-            UIView.animate(withDuration: 0.8, delay: 0, options: [.curveEaseOut]) {
-                self.view.alpha = 0
-            } completion: { _ in
-                self.presentHomeScreen()
-            }
+            // Comportamento standard con transizione simultanea
+            self.presentHomeScreenWithSimultaneousFade()
         }
     }
     
-    // Nuovo metodo separato per presentare la HomeViewController
-    private func presentHomeScreen() {
-        // Usa un approccio più diretto e sicuro
+    // Nuovo metodo per dissolvenza simultanea
+    private func presentHomeScreenWithSimultaneousFade() {
+        // Pre-carica la HomeViewController
         let homeVC = HomeViewController()
         homeVC.modalPresentationStyle = .fullScreen
-        homeVC.modalTransitionStyle = .crossDissolve
         
-        // Presentalo in modo sicuro
+        // Trova la window corrente
+        var targetWindow: UIWindow? = nil
+        
         if let sceneDelegate = UIApplication.shared.connectedScenes.first?.delegate as? SceneDelegate {
-            sceneDelegate.window?.rootViewController = homeVC
-            sceneDelegate.window?.makeKeyAndVisible()
+            targetWindow = sceneDelegate.window
         } else if let appDelegate = UIApplication.shared.delegate as? AppDelegate {
-            appDelegate.window?.rootViewController = homeVC
-            appDelegate.window?.makeKeyAndVisible()
+            targetWindow = appDelegate.window
         } else {
-            // Fallback se non riusciamo ad accedere alle delegate
+            // Cerca la prima window disponibile
+            targetWindow = UIApplication.shared.windows.first
+        }
+        
+        guard let window = targetWindow else {
+            // Fallback con presentazione standard
             self.present(homeVC, animated: true, completion: {
-                // Assicurati di rilasciare il riferimento circolare
                 self.presentingViewController?.dismiss(animated: false, completion: nil)
             })
+            return
+        }
+        
+        // Imposta alpha 0 per la home view
+        homeVC.view.alpha = 0.0
+        
+        // Aggiungi la home view sopra tutto
+        window.addSubview(homeVC.view)
+        homeVC.view.frame = window.bounds
+        
+        // Ora anima simultaneamente: launch screen fade-out e home screen fade-in
+        UIView.animate(withDuration: 0.8, delay: 0, options: [.curveEaseInOut], animations: {
+            self.view.alpha = 0.0          // Launch screen scompare
+            homeVC.view.alpha = 1.0        // Home screen appare
+        }) { _ in
+            // Solo DOPO l'animazione, cambia il root view controller
+            window.rootViewController = homeVC
+            window.makeKeyAndVisible()
         }
     }
 }
