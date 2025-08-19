@@ -583,11 +583,15 @@ private var useMetalPreview: Bool = true
                let savedGrainType = FilmGrainType(rawValue: savedGrainTypeString) {
                 self.selectedGrainType = savedGrainType
                 print("🎞️ Grana caricata: \(savedGrainType.displayName)")
-            }
-            
-            if let savedGrainIntensity = adjustments["grainIntensity"] as? CGFloat {
-                self.grainIntensity = savedGrainIntensity
-                print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
+                
+                // Carica intensità grana o usa default
+                if let savedGrainIntensity = adjustments["grainIntensity"] as? CGFloat {
+                    self.grainIntensity = savedGrainIntensity
+                    print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
+                } else {
+                    self.grainIntensity = 0.5 // Default se non salvata
+                    print("🔆 Usando intensità grana default: 0.5")
+                }
             }
             
             if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.selectedGrainType != .none {
@@ -1798,6 +1802,18 @@ private var useMetalPreview: Bool = true
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
 
+        // Assicurati che l'immagine corrente sia aggiornata con tutte le modifiche
+        print("💾 Salvataggio: verificando che l'immagine abbia tutte le modifiche...")
+        print("   🎞️ Grana attiva: \(selectedGrainType != .none ? selectedGrainType.displayName : "Nessuna")")
+        print("   🔆 Intensità grana: \(grainIntensity)")
+        print("   🎨 Filtro attivo: \(selectedFilterIndex)")
+        
+        // Se c'è grana ma l'immagine potrebbe non averla, riapplica tutto
+        if selectedGrainType != .none {
+            print("🔄 Riapplicando modifiche finali prima del salvataggio...")
+            refreshCurrentImage()
+        }
+
         saveCurrentEdits()
 
         if let identifier = photoIdentifier {
@@ -2862,9 +2878,8 @@ private var useMetalPreview: Bool = true
         }
         if selectedGrainType != .none {
             adjustments["grainType"] = selectedGrainType.rawValue
-        }
-        if grainIntensity != 0.5 {
-            adjustments["grainIntensity"] = grainIntensity
+            adjustments["grainIntensity"] = grainIntensity // Salva sempre l'intensità quando c'è grana
+            print("💾 Salvando grana tipo: \(selectedGrainType.rawValue) con intensità: \(grainIntensity)")
         }
         
         let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil

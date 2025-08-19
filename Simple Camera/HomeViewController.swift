@@ -1428,11 +1428,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             savedCount += 1
         }
         
-        // Mostra messaggio di successo
-        let message = totalCount == 1 ? "Immagine salvata nel rullino foto" : "\(totalCount) immagini salvate nel rullino foto"
-        showToast(message: message)
-        
-        // Mostra popup di successo
+        // Solo il popup centrale, senza messaggio toast
         showSuccessPopup()
     }
 
@@ -1441,6 +1437,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         if let error = error {
             showToast(message: "Errore nel salvataggio: \(error.localizedDescription)")
         } else {
+            // Mostra solo il popup centrale di successo, senza messaggio toast aggiuntivo
             showSuccessPopup()
         }
     }
@@ -1503,8 +1500,17 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     func openPhotoEditFromGallery(_ image: UIImage) {
-        // Cerca se questa è un'immagine modificata precedentemente
-        let identifier = checkIfPhotoWasEdited(image)
+        // Genera un identificatore univoco per le foto dalla galleria se non ne hanno uno
+        var identifier = checkIfPhotoWasEdited(image)
+        if identifier == nil {
+            // Genera un identificatore basato su hash dell'immagine e timestamp
+            let imageData = image.jpegData(compressionQuality: 0.8) ?? Data()
+            let hash = imageData.hashValue
+            identifier = "gallery_\(hash)_\(Int(Date().timeIntervalSince1970))"
+            print("🆕 Generato nuovo identificatore per foto galleria: \(identifier!)")
+        } else {
+            print("🔍 Foto già modificata, usando identificatore esistente: \(identifier!)")
+        }
         
         let photoEditor = PhotoEditViewController(image: image, identifier: identifier)
         
