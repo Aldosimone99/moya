@@ -408,7 +408,7 @@ extension SettingsViewController {
 
         // Bottone "Scopri"
         let ctaButton = UIButton(type: .system)
-        ctaButton.setTitle("Scopri", for: .normal)
+        ctaButton.setTitle("Scopri".loc, for: .normal)
         ctaButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         ctaButton.setTitleColor(MOYAColors.uiElements, for: .normal)
         ctaButton.backgroundColor = .white

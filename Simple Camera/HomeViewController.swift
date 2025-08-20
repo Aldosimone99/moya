@@ -17,7 +17,8 @@ public class ThemeManager: ObservableObject {
     }
     
     private init() {
-        self.isDarkMode = UserDefaults.standard.bool(forKey: "isDarkMode")
+        // Inizializzazione sicura per evitare crash durante il primo caricamento
+        self.isDarkMode = UserDefaults.standard.object(forKey: "isDarkMode") as? Bool ?? false
     }
 }
 
@@ -44,27 +45,45 @@ public struct MOYAColors {
     private static let darkTitleText = UIColor(hex: "F5D5A8")   // Oro chiaro per titoli
     
     static var background: UIColor {
-        return ThemeManager.shared.isDarkMode ? darkBackground : lightBackground
+        guard let themeManager = ThemeManager.shared as ThemeManager? else {
+            return lightBackground // Fallback per evitare crash
+        }
+        return themeManager.isDarkMode ? darkBackground : lightBackground
     }
     
     static var uiElements: UIColor {
-        return ThemeManager.shared.isDarkMode ? darkUIElements : lightUIElements
+        guard let themeManager = ThemeManager.shared as ThemeManager? else {
+            return lightUIElements // Fallback per evitare crash
+        }
+        return themeManager.isDarkMode ? darkUIElements : lightUIElements
     }
     
     static var buttons: UIColor {
-        return ThemeManager.shared.isDarkMode ? darkButtons : lightButtons
+        guard let themeManager = ThemeManager.shared as ThemeManager? else {
+            return lightButtons // Fallback per evitare crash
+        }
+        return themeManager.isDarkMode ? darkButtons : lightButtons
     }
     
     static var mainText: UIColor {
-        return ThemeManager.shared.isDarkMode ? darkMainText : lightMainText
+        guard let themeManager = ThemeManager.shared as ThemeManager? else {
+            return lightMainText // Fallback per evitare crash
+        }
+        return themeManager.isDarkMode ? darkMainText : lightMainText
     }
     
     static var texture: UIColor {
-        return ThemeManager.shared.isDarkMode ? darkTexture : lightTexture
+        guard let themeManager = ThemeManager.shared as ThemeManager? else {
+            return lightTexture // Fallback per evitare crash
+        }
+        return themeManager.isDarkMode ? darkTexture : lightTexture
     }
     
     static var titleText: UIColor {
-        return ThemeManager.shared.isDarkMode ? darkTitleText : lightTitleText
+        guard let themeManager = ThemeManager.shared as ThemeManager? else {
+            return lightTitleText // Fallback per evitare crash
+        }
+        return themeManager.isDarkMode ? darkTitleText : lightTitleText
     }
 }
 

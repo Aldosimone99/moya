@@ -116,8 +116,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     private func calculateZoomButtonsY(zoomButtonsHeight: CGFloat) -> CGFloat {
         // Posiziona la pillola zoom sempre sopra il bottone di scatto
         guard let captureButton = self.captureButton else {
-            // Fallback se il bottone di scatto non esiste ancora
-            return view.bounds.height - 200
+            // Fallback se il bottone di scatto non esiste ancora - usa dimensioni schermo sicure
+            let screenHeight = UIScreen.main.bounds.height
+            let buttonDiameter: CGFloat = isMaxDevice ? 100 : 80
+            let buttonY = screenHeight - buttonDiameter - 40
+            let spacing: CGFloat = isMaxDevice ? 25 : 20
+            return buttonY - zoomButtonsHeight - spacing
         }
         
         let captureButtonTop = captureButton.frame.minY
@@ -241,6 +245,21 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // NUOVO: Variabile per prevenire processing multipli simultanei
     private var isProcessingFrame = false
     private var isLandscapeDevice = false
+    
+    // NUOVO: Variabile per prevenire scatti multipli simultanei
+    private var isCapturingPhoto = false
+    
+    // NUOVO: Timestamp dell'ultimo scatto per implementare debounce aggressivo
+    private var lastCaptureTime: Date = Date.distantPast
+    
+    // NUOVO: Intervallo minimo tra scatti (in secondi) - configurabile
+    private var minimumCaptureInterval: TimeInterval = 1.0 {
+        didSet {
+            // Limita l'intervallo tra 0.5 e 3.0 secondi per ragioni di usabilità
+            minimumCaptureInterval = max(0.5, min(minimumCaptureInterval, 3.0))
+            print("📷 Intervallo minimo scatti aggiornato a \(minimumCaptureInterval)s")
+        }
+    }
 
     private let previewMaxZoom: CGFloat = 3.0
     
@@ -449,7 +468,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         backButton.layer.cornerRadius = 25
         backButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         backButton.layer.borderWidth = 1
-        let backIcon = UIImage(systemName: "xmark")
+        let backIcon = UIImage(systemName: "xmark") ?? UIImage(systemName: "multiply") ?? UIImage()
         backButton.setImage(backIcon, for: .normal)
         backButton.tintColor = .white
         backButton.addTarget(self, action: #selector(dismissCamera), for: .touchUpInside)
@@ -468,7 +487,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         menuButton.layer.cornerRadius = 25
         menuButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         menuButton.layer.borderWidth = 1
-        let menuIcon = UIImage(systemName: "ellipsis.circle")
+        let menuIcon = UIImage(systemName: "ellipsis.circle") ?? UIImage(systemName: "ellipsis") ?? UIImage()
         menuButton.setImage(menuIcon, for: .normal)
         menuButton.tintColor = .white
         menuButton.addTarget(self, action: #selector(toggleCameraMenu), for: .touchUpInside)
@@ -508,7 +527,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         showFiltersButton.layer.borderWidth = 1
 
         // CORRETTO: Usa un'icona più moderna in stile iOS per i filtri con dimensioni maggiori
-        let filmIcon = UIImage(systemName: "camera.filters", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .semibold))
+        let filmIcon = UIImage(systemName: "camera.filters", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .semibold)) ?? 
+                      UIImage(systemName: "line.horizontal.3.decrease", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .semibold)) ??
+                      UIImage()
         showFiltersButton.setImage(filmIcon, for: .normal)
         showFiltersButton.tintColor = .white
         showFiltersButton.imageView?.contentMode = .scaleAspectFit
@@ -525,8 +546,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Bottone per scattare foto: stile MOYA ripristinato
     // Usa dimensioni diverse per dispositivi non Max
     let buttonDiameter: CGFloat = isMaxDevice ? 100 : 80
-    let buttonY = view.bounds.height - buttonDiameter - 40
-    let buttonX = (view.bounds.width - buttonDiameter) / 2
+    let buttonY = max(UIScreen.main.bounds.height, view.bounds.height) - buttonDiameter - 40
+    let buttonX = (max(UIScreen.main.bounds.width, view.bounds.width) - buttonDiameter) / 2
     let captureButton = UIButton(type: .custom)
     captureButton.frame = CGRect(x: buttonX, y: buttonY, width: buttonDiameter, height: buttonDiameter)
     // RIPRISTINATO: Colore MOYA
@@ -571,6 +592,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     captureButton.layer.shadowRadius = 4
     captureButton.layer.shadowOpacity = 0.25
 
+        // NUOVO: Rimuovi tutti i target esistenti per evitare duplicazioni
+        captureButton.removeTarget(nil, action: nil, for: .allEvents)
+        
+        // Aggiungi i target in ordine specifico
         captureButton.addTarget(self, action: #selector(pressDown(_:)), for: .touchDown)
         captureButton.addTarget(self, action: #selector(pressUp(_:)), for: [.touchUpInside, .touchDragExit, .touchCancel])
         captureButton.addTarget(self, action: #selector(capturePhoto), for: .touchUpInside) // AGGIUNTO: azione per scattare la foto
@@ -579,6 +604,15 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(captureButton)
         self.captureButton = captureButton
         view.bringSubviewToFront(captureButton)
+
+        // --- CREA: Container per i bottoni di zoom con stile MOYA (DOPO aver creato captureButton) ---
+        // Calcola dimensioni proporzionate per la pillola zoom
+        let screenHeight = UIScreen.main.bounds.height
+        let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+        let zoomButtonsY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+        // CORRETTO: Calcola larghezza dinamicamente in base al numero di telecamere
+        let zoomButtonsWidth = calculateOptimalPillWidth(for: zoomButtonsHeight)
+        createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
 
         // SPOSTO QUI: Posiziona il bottone filtri DOPO aver creato il bottone di scatto
         // MODIFICATO: Posiziona a sinistra del bottone di scatto con Auto Layout
@@ -597,7 +631,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         switchButton.layer.cornerRadius = sideButtonSize / 2
         switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         switchButton.layer.borderWidth = 1
-        let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: isMaxDevice ? 20 : 16, weight: .semibold))
+        let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: isMaxDevice ? 20 : 16, weight: .semibold)) ??
+                        UIImage(systemName: "arrow.2.circlepath.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: isMaxDevice ? 20 : 16, weight: .semibold)) ??
+                        UIImage(systemName: "camera.rotate", withConfiguration: UIImage.SymbolConfiguration(pointSize: isMaxDevice ? 20 : 16, weight: .semibold)) ??
+                        UIImage()
         switchButton.setImage(switchIcon, for: .normal)
         switchButton.tintColor = .white
         // Aggiungi ombra per migliorare la visibilità
@@ -625,16 +662,17 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // MODIFICATO: Mantieni rapporto 3:4, posizionato più in alto per evitare sovrapposizioni
         let previewAspect: CGFloat = 4.0 / 3.0   // width / height
         let screenHeightLocal = UIScreen.main.bounds.height
-        var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
+        let screenWidthLocal = UIScreen.main.bounds.width
+        var previewWidth  = max(screenWidthLocal, view.bounds.width) * 0.9   // default: 90 % larghezza schermo
         var previewYOffset: CGFloat = isMaxDevice ? 100 : 90 // RIDOTTO: offset più piccolo per spostare in alto
         // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
         if screenHeightLocal <= 667 {
-            previewWidth = view.bounds.width * 0.78 // più stretta
+            previewWidth = max(screenWidthLocal, view.bounds.width) * 0.78 // più stretta
             previewYOffset = 60 // RIDOTTO: molto più in alto per dispositivi piccoli
         }
         let previewHeight = previewWidth / previewAspect
         let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
-        let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
+        let previewFrame = CGRect(x: (max(screenWidthLocal, view.bounds.width) - previewWidth) / 2,
                                   y: previewY,
                                   width: previewWidth,
                                   height: previewHeight)
@@ -645,15 +683,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             previewLayer.frame = cameraView.bounds
             previewLayer.videoGravity = .resizeAspectFill
         }
-
-        // --- CREA: Container per i bottoni di zoom con stile MOYA ---
-        // Calcola dimensioni proporzionate per la pillola zoom
-        let screenHeight = UIScreen.main.bounds.height
-        let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
-        let zoomButtonsY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
-        // CORRETTO: Calcola larghezza dinamicamente in base al numero di telecamere
-        let zoomButtonsWidth = calculateOptimalPillWidth(for: zoomButtonsHeight)
-        createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
 
 let cameraFiltersBarView = FiltersBarView(
     filters: cameraFilters,
@@ -1488,12 +1517,22 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         if let error = error {
             print("❌ Errore catturando la foto: \(error)")
+            // NUOVO: Ripristina il flag in caso di errore
+            DispatchQueue.main.async {
+                self.isCapturingPhoto = false
+                self.restoreCaptureButtonState()
+            }
             return
         }
 
         guard let photoData = photo.fileDataRepresentation(),
               let uiImage = UIImage(data: photoData) else {
             print("❌ Impossibile convertire i dati della foto")
+            // NUOVO: Ripristina il flag in caso di errore
+            DispatchQueue.main.async {
+                self.isCapturingPhoto = false
+                self.restoreCaptureButtonState()
+            }
             return
         }
 
@@ -1531,6 +1570,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             guard let ciImage = CIImage(image: finalImage) else {
                 capturedPhotoImage = finalImage
                 DispatchQueue.main.async {
+                    // NUOVO: Ripristina il flag dopo aver completato la cattura
+                    self.isCapturingPhoto = false
+                    self.restoreCaptureButtonState()
                     self.showPhotoPreviewOverlay()
                 }
                 return
@@ -1543,7 +1585,20 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
         capturedPhotoImage = finalImage
         DispatchQueue.main.async {
+            // NUOVO: Ripristina il flag dopo aver completato la cattura
+            self.isCapturingPhoto = false
+            self.restoreCaptureButtonState()
             self.showPhotoPreviewOverlay()
+        }
+    }
+    
+    // NUOVO: Helper per ripristinare lo stato del bottone di scatto
+    private func restoreCaptureButtonState() {
+        // Animazione fluida per ripristinare lo stato del bottone
+        UIView.animate(withDuration: 0.2, animations: {
+            self.captureButton?.alpha = 1.0
+        }) { _ in
+            self.captureButton?.isUserInteractionEnabled = true
         }
     }
     
@@ -3051,16 +3106,61 @@ private func configureCircularButton(_ button: UIButton,
 
     // MARK: - Capture Button Animations
     @objc private func pressDown(_ sender: UIButton) {
+        // NUOVO: Blocca animazione se è in corso una cattura
+        guard !isCapturingPhoto else { return }
         sender.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
     }
 
     @objc private func pressUp(_ sender: UIButton) {
+        // NUOVO: Blocca animazione se è in corso una cattura
+        guard !isCapturingPhoto else { return }
         UIView.animate(withDuration: 0.15) {
             sender.transform = .identity
         }
     }
 
     @objc private func capturePhoto() {
+        let currentTime = Date()
+        
+        // NUOVO: Doppio controllo - flag booleano + controllo temporale
+        guard !isCapturingPhoto else {
+            print("⚠️ Scatto già in corso, ignoro richiesta multipla")
+            return
+        }
+        
+        // NUOVO: Controllo intervallo minimo tra scatti
+        let timeSinceLastCapture = currentTime.timeIntervalSince(lastCaptureTime)
+        guard timeSinceLastCapture >= minimumCaptureInterval else {
+            print("⚠️ Scatto troppo veloce, attendi \(String(format: "%.1f", minimumCaptureInterval - timeSinceLastCapture))s")
+            
+            // Feedback haptico e visivo per indicare che lo scatto è stato ignorato
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            
+            // Animazione breve del bottone per indicare il blocco
+            UIView.animate(withDuration: 0.1, animations: {
+                self.captureButton?.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+                self.captureButton?.alpha = 0.5
+            }) { _ in
+                UIView.animate(withDuration: 0.1) {
+                    self.captureButton?.transform = .identity
+                    self.captureButton?.alpha = 1.0
+                }
+            }
+            
+            return
+        }
+        
+        // NUOVO: Imposta immediatamente il flag e il timestamp
+        isCapturingPhoto = true
+        lastCaptureTime = currentTime
+        
+        // NUOVO: Feedback visivo immediato - disabilita il bottone di scatto
+        DispatchQueue.main.async {
+            self.captureButton?.isUserInteractionEnabled = false
+            self.captureButton?.alpha = 0.6
+        }
+        
         let settings = AVCapturePhotoSettings()
         settings.flashMode = currentFlashMode
         
@@ -3135,6 +3235,16 @@ private func configureCircularButton(_ button: UIButton,
         
         print("📷 DEBUG: Configurazione scatto \(selectedMegapixel)")
         photoOutput.capturePhoto(with: settings, delegate: self)
+        
+        // NUOVO: Timeout di sicurezza per ripristinare il flag se il delegate non viene chiamato entro 10 secondi
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in
+            if self?.isCapturingPhoto == true {
+                print("⚠️ Timeout cattura foto - ripristino flag e timestamp")
+                self?.isCapturingPhoto = false
+                self?.lastCaptureTime = Date.distantPast // Reset timestamp per permettere scatti immediati
+                self?.restoreCaptureButtonState()
+            }
+        }
     }
 
     // MARK: - Menu Button Appearance
