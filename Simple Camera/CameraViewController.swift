@@ -67,7 +67,7 @@ extension UIImage {
     }
 }
 
-class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIScrollViewDelegate {
     /// Aggiorna l'UI della pillola zoom (centralizzato)
     func updateZoomButtonsLayout(force: Bool = false) {
         DispatchQueue.main.async {
@@ -201,7 +201,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     var previewLayer: AVCaptureVideoPreviewLayer!
     
-    var cameraView: UIImageView!
+    var cameraView: UIImageView?
     
     var ciContext = CIContext()
     
@@ -261,7 +261,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
     }
 
-    private let previewMaxZoom: CGFloat = 3.0
+    private let previewMaxZoom: CGFloat = 4.0
+    private var previewCurrentZoom: CGFloat = 1.0
+    private var previewInitialCenter: CGPoint = .zero
     
     var availableCameras: [AVCaptureDevice] = []
     var currentCameraIndex: Int = 0
@@ -546,8 +548,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Bottone per scattare foto: stile MOYA ripristinato
     // Usa dimensioni diverse per dispositivi non Max
     let buttonDiameter: CGFloat = isMaxDevice ? 100 : 80
-    let buttonY = max(UIScreen.main.bounds.height, view.bounds.height) - buttonDiameter - 40
-    let buttonX = (max(UIScreen.main.bounds.width, view.bounds.width) - buttonDiameter) / 2
+    let screenBounds = UIScreen.main.bounds
+    let viewBounds = view.bounds.width > 0 && view.bounds.height > 0 ? view.bounds : screenBounds
+    let buttonY = max(screenBounds.height, viewBounds.height) - buttonDiameter - 40
+    let buttonX = (max(screenBounds.width, viewBounds.width) - buttonDiameter) / 2
     let captureButton = UIButton(type: .custom)
     captureButton.frame = CGRect(x: buttonX, y: buttonY, width: buttonDiameter, height: buttonDiameter)
     // RIPRISTINATO: Colore MOYA
@@ -663,23 +667,36 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let previewAspect: CGFloat = 4.0 / 3.0   // width / height
         let screenHeightLocal = UIScreen.main.bounds.height
         let screenWidthLocal = UIScreen.main.bounds.width
-        var previewWidth  = max(screenWidthLocal, view.bounds.width) * 0.9   // default: 90 % larghezza schermo
+        let safeViewBounds = view.bounds.width > 0 && view.bounds.height > 0 ? view.bounds : UIScreen.main.bounds
+        var previewWidth  = max(screenWidthLocal, safeViewBounds.width) * 0.9   // default: 90 % larghezza schermo
         var previewYOffset: CGFloat = isMaxDevice ? 100 : 90 // RIDOTTO: offset più piccolo per spostare in alto
         // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
         if screenHeightLocal <= 667 {
-            previewWidth = max(screenWidthLocal, view.bounds.width) * 0.78 // più stretta
+            previewWidth = max(screenWidthLocal, safeViewBounds.width) * 0.78 // più stretta
             previewYOffset = 60 // RIDOTTO: molto più in alto per dispositivi piccoli
         }
         let previewHeight = previewWidth / previewAspect
         let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
-        let previewFrame = CGRect(x: (max(screenWidthLocal, view.bounds.width) - previewWidth) / 2,
+        let previewFrame = CGRect(x: (max(screenWidthLocal, safeViewBounds.width) - previewWidth) / 2,
                                   y: previewY,
                                   width: previewWidth,
                                   height: previewHeight)
-        cameraView.frame = previewFrame
+        // CORRETTO: Aggiungi controllo nil-safe per cameraView
+        if cameraView == nil {
+            cameraView = UIImageView(frame: previewFrame)
+            cameraView?.backgroundColor = .black
+            cameraView?.contentMode = .scaleAspectFill
+            cameraView?.layer.cornerRadius = 12
+            cameraView?.clipsToBounds = true
+            if let cameraView = cameraView {
+                view.addSubview(cameraView)
+            }
+        } else {
+            cameraView?.frame = previewFrame
+        }
         
         // NUOVO: Configura il previewLayer per mostrare quello che verrà effettivamente salvato
-        if let previewLayer = self.previewLayer {
+        if let previewLayer = self.previewLayer, let cameraView = self.cameraView {
             previewLayer.frame = cameraView.bounds
             previewLayer.videoGravity = .resizeAspectFill
         }
@@ -1043,15 +1060,17 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                                       width: previewWidth,
                                       height: previewHeight)
             cameraView = UIImageView(frame: previewFrame)
-            cameraView.contentMode = .scaleAspectFill
-            cameraView.isUserInteractionEnabled = true
-            cameraView.transform = .identity
-            cameraView.layer.cornerRadius = 20
-            cameraView.layer.masksToBounds = true
-            cameraView.layer.borderWidth = 2
-            cameraView.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
-            view.addSubview(cameraView)
-            view.sendSubviewToBack(cameraView)
+            cameraView?.contentMode = .scaleAspectFill
+            cameraView?.isUserInteractionEnabled = true
+            cameraView?.transform = .identity
+            cameraView?.layer.cornerRadius = 20
+            cameraView?.layer.masksToBounds = true
+            cameraView?.layer.borderWidth = 2
+            cameraView?.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
+            if let cameraView = cameraView {
+                view.addSubview(cameraView)
+                view.sendSubviewToBack(cameraView)
+            }
 
             // Fallback: simula le lenti in base al modello simulato
             // Usa UIDevice.current.model, UIDevice.current.name, oppure dimensioni schermo per dedurre il modello
@@ -1234,26 +1253,28 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                                       height: previewHeight)
 
             cameraView = UIImageView(frame: previewFrame)
-            cameraView.contentMode = .scaleAspectFill
-            cameraView.isUserInteractionEnabled = true   // necessario per ricevere tap/pan per focus & esposizione
-            cameraView.transform = .identity // Nessuna rotazione
+            cameraView?.contentMode = .scaleAspectFill
+            cameraView?.isUserInteractionEnabled = true   // necessario per ricevere tap/pan per focus & esposizione
+            cameraView?.transform = .identity // Nessuna rotazione
             // Aggiungi bordi smussati per un aspetto moderno
-            cameraView.layer.cornerRadius = 20
-            cameraView.layer.masksToBounds = true
+            cameraView?.layer.cornerRadius = 20
+            cameraView?.layer.masksToBounds = true
             // Aggiungi un sottile bordo per definire meglio i contorni
-            cameraView.layer.borderWidth = 2
-            cameraView.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
-            view.addSubview(cameraView)
-            // (Ri)aggiungi gesture recognizer su ogni nuova cameraView creata
-            let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
-            cameraView.addGestureRecognizer(tapGesture)
+            cameraView?.layer.borderWidth = 2
+            cameraView?.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
+            if let cameraView = cameraView {
+                view.addSubview(cameraView)
+                // (Ri)aggiungi gesture recognizer su ogni nuova cameraView creata
+                let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
+                cameraView.addGestureRecognizer(tapGesture)
 
-            let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
-            cameraView.addGestureRecognizer(panGesture)
+                let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
+                cameraView.addGestureRecognizer(panGesture)
 
-            let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
-            cameraView.addGestureRecognizer(pinchGesture)
-            view.sendSubviewToBack(cameraView)
+                let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+                cameraView.addGestureRecognizer(pinchGesture)
+                view.sendSubviewToBack(cameraView)
+            }
 
             // Porta la focusView sempre in primo piano sopra la cameraView (NON crearla qui!)
             if let focusView = self.focusView {
@@ -1489,7 +1510,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 guard let self = self else { return }
                 autoreleasepool {
                     if let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent) {
-                        self.cameraView.image = UIImage(cgImage: cgImage)
+                        self.cameraView?.image = UIImage(cgImage: cgImage)
                     }
                 }
             }
@@ -1606,14 +1627,31 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     private func showPhotoPreviewOverlay() {
         guard let capturedImage = capturedPhotoImage else { return }
 
-        // Overlay sfondo
+        // NUOVO: Nascondi completamente la camera live per evitare interferenze visive
+        hideCameraLiveView()
+
+        // Overlay sfondo - COMPLETAMENTE OPACO per nascondere la camera live
         let overlay = UIView(frame: view.bounds)
-        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.95)
+        overlay.backgroundColor = UIColor.black // CORRETTO: Completamente opaco
         overlay.alpha = 0
         view.addSubview(overlay)
         photoPreviewOverlay = overlay
 
-        // Limiti fissi (la VC resta in portrait)
+        // NUOVO: Usa UIScrollView per zoom naturale come nell'app Foto di iOS
+        let scrollView = UIScrollView()
+        scrollView.delegate = self
+        scrollView.minimumZoomScale = 1.0
+        scrollView.maximumZoomScale = 4.0
+        scrollView.zoomScale = 1.0
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.backgroundColor = UIColor.clear
+        scrollView.layer.cornerRadius = 20
+        scrollView.clipsToBounds = true
+        scrollView.layer.borderWidth = 2
+        scrollView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
+
+        // Calcola le dimensioni del contenitore scroll view
         let maxWidth  = view.bounds.width  * 0.9
         let maxHeight = view.bounds.height * 0.6
         let aspectImg = capturedImage.size.width / capturedImage.size.height
@@ -1628,31 +1666,38 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             }
         }()
 
-        // ImageView anteprima
-        // Abbassa la preview di più su dispositivi non max
+        // Posiziona il ScrollView
         let isMax = self.isMaxDevice
         let previewYOffset: CGFloat = isMax ? -60 : -50
-        let imageView = UIImageView(frame: CGRect(
+        scrollView.frame = CGRect(
             x: (view.bounds.width  - targetSize.w) / 2,
             y: (view.bounds.height - targetSize.h) / 2 + previewYOffset,
             width:  targetSize.w,
             height: targetSize.h
-        ))
+        )
+
+        // ImageView che va dentro il ScrollView
+        let imageView = UIImageView(frame: CGRect(x: 0, y: 0, width: targetSize.w, height: targetSize.h))
         imageView.image = capturedImage
         imageView.contentMode = .scaleAspectFit
-        imageView.layer.cornerRadius = 20
-        imageView.clipsToBounds = true
-        imageView.layer.borderWidth = 2
-        imageView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
-        imageView.transform = .identity // Disabilita la rotazione
         imageView.isUserInteractionEnabled = true
-
-        // ➡️ Pinch-to-zoom
-        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePreviewPinch(_:)))
-        imageView.addGestureRecognizer(pinch)
-
-        overlay.addSubview(imageView)
+        
+        // Aggiungi l'ImageView al ScrollView
+        scrollView.addSubview(imageView)
+        scrollView.contentSize = imageView.frame.size
+        
+        // Aggiungi il ScrollView all'overlay
+        overlay.addSubview(scrollView)
+        
+        // Salva i riferimenti
         photoPreviewImageView = imageView
+        previewInitialCenter = scrollView.center
+        previewCurrentZoom = 1.0
+
+        // NUOVO: Aggiungi doppio tap al ScrollView per zoom automatico
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleScrollViewDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTap)
 
         // --- Bottoni circolari ---
         let buttonSize: CGFloat = 80
@@ -1731,17 +1776,106 @@ private func configureCircularButton(_ button: UIButton,
     button.addTarget(self, action: selector, for: .touchUpInside)
 }
 
-// 4️⃣: Handler pinch-to-zoom (in fondo al file, prima del `}` finale)
-@objc private func handlePreviewPinch(_ gesture: UIPinchGestureRecognizer) {
-    guard let target = gesture.view else { return }
+// 4️⃣: Handlers per zoom fluido e naturale nella preview
 
-    if gesture.state == .began || gesture.state == .changed {
-        let current = target.layer.value(forKeyPath: "transform.scale.x") as? CGFloat ?? 1
-        var newScale = current * gesture.scale
-        newScale = min(max(newScale, 1.0), previewMaxZoom)
-        let ratio = newScale / current
-        target.transform = target.transform.scaledBy(x: ratio, y: ratio)
-        gesture.scale = 1
+// MARK: - UIScrollViewDelegate continuato
+func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+    // Aggiorna il bordo alla fine dello zoom
+    updatePreviewBorder(for: photoPreviewImageView)
+}
+
+@objc private func handleScrollViewDoubleTap(_ gesture: UITapGestureRecognizer) {
+    guard let scrollView = gesture.view as? UIScrollView else { return }
+    
+    if scrollView.zoomScale > 1.0 {
+        // Zoom out
+        scrollView.setZoomScale(1.0, animated: true)
+    } else {
+        // Zoom in al punto tappato
+        let tapPoint = gesture.location(in: scrollView)
+        let zoomScale: CGFloat = 2.5
+        let zoomRect = CGRect(
+            x: tapPoint.x - (scrollView.frame.width / (2 * zoomScale)),
+            y: tapPoint.y - (scrollView.frame.height / (2 * zoomScale)),
+            width: scrollView.frame.width / zoomScale,
+            height: scrollView.frame.height / zoomScale
+        )
+        scrollView.zoom(to: zoomRect, animated: true)
+    }
+}
+
+// MARK: - UIScrollViewDelegate
+func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+    return photoPreviewImageView
+}
+
+func scrollViewDidZoom(_ scrollView: UIScrollView) {
+    previewCurrentZoom = scrollView.zoomScale
+    updatePreviewBorder(for: photoPreviewImageView)
+}
+
+// Helper per aggiornare il bordo dinamicamente
+private func updatePreviewBorder(for imageView: UIImageView?) {
+    guard let imageView = imageView else { return }
+    
+    // Trova il parent ScrollView
+    guard let scrollView = imageView.superview as? UIScrollView else { return }
+    
+    let borderAlpha: CGFloat = previewCurrentZoom > 1.2 ? 0.6 : 0.3
+    let borderWidth: CGFloat = previewCurrentZoom > 1.5 ? 3.0 : 2.0
+    
+    UIView.animate(withDuration: 0.2) {
+        scrollView.layer.borderColor = UIColor.white.withAlphaComponent(borderAlpha).cgColor
+        scrollView.layer.borderWidth = borderWidth
+    }
+}
+
+// Helper per mantenere l'immagine nei limiti visibili
+private func constrainPreviewCenter(_ center: CGPoint, for imageView: UIImageView) -> CGPoint {
+    guard let superview = imageView.superview else { return center }
+    
+    // CORRETTO: Usa le dimensioni originali dell'imageView per calcoli più precisi
+    let originalImageFrame = imageView.frame
+    let superBounds = superview.bounds
+    
+    // Calcola le dimensioni effettive dell'immagine ingrandita
+    let scaledWidth = originalImageFrame.width * previewCurrentZoom
+    let scaledHeight = originalImageFrame.height * previewCurrentZoom
+    
+    // Se l'immagine è più piccola dello schermo, mantienila centrata
+    guard scaledWidth > superBounds.width || scaledHeight > superBounds.height else {
+        return previewInitialCenter
+    }
+    
+    // Calcola i limiti per impedire che l'immagine esca dallo schermo
+    let minX = superBounds.minX + scaledWidth / 2
+    let maxX = superBounds.maxX - scaledWidth / 2
+    let minY = superBounds.minY + scaledHeight / 2
+    let maxY = superBounds.maxY - scaledHeight / 2
+    
+    // Applica i vincoli con margini di sicurezza
+    let constrainedX = scaledWidth <= superBounds.width ? previewInitialCenter.x : min(max(center.x, minX), maxX)
+    let constrainedY = scaledHeight <= superBounds.height ? previewInitialCenter.y : min(max(center.y, minY), maxY)
+    
+    return CGPoint(x: constrainedX, y: constrainedY)
+}
+
+// Anima l'immagine verso una posizione valida
+private func animatePreviewToValidPosition(_ imageView: UIImageView) {
+    let validCenter = constrainPreviewCenter(imageView.center, for: imageView)
+    
+    // Solo se necessario, anima verso la posizione valida
+    if imageView.center != validCenter {
+        UIView.animate(
+            withDuration: 0.3,
+            delay: 0,
+            usingSpringWithDamping: 0.8,
+            initialSpringVelocity: 0.3,
+            options: [.allowUserInteraction, .curveEaseOut],
+            animations: {
+                imageView.center = validCenter
+            }
+        )
     }
 }
 
@@ -1899,9 +2033,10 @@ private func configureCircularButton(_ button: UIButton,
             label.text = ""  // Nasconde i numeri
             
             // Posiziona la barra fissa sulla destra della preview
-            let barX = self.cameraView.frame.maxX - 40 // Sovrapposta di 40pt alla preview (stesso offset di handleExposurePan)
+            guard let cameraView = self.cameraView else { return }
+            let barX = cameraView.frame.maxX - 40 // Sovrapposta di 40pt alla preview (stesso offset di handleExposurePan)
             let barHeight: CGFloat = 150 // Ridotto da 200 a 150 per corrispondere alla nuova dimensione
-            let barY = self.cameraView.center.y - (barHeight / 2) // Centrata verticalmente rispetto alla preview
+            let barY = cameraView.center.y - (barHeight / 2) // Centrata verticalmente rispetto alla preview
             
             bar.frame = CGRect(x: barX, y: barY, width: 50, height: barHeight)
             
@@ -1938,9 +2073,10 @@ private func configureCircularButton(_ button: UIButton,
                 lastExposureTargetBias = realExposure
                 
                 // Posiziona la barra fissa sulla destra della preview
+                guard let cameraView = self.cameraView else { return }
                 let barHeight: CGFloat = 150 // Ridotto da 200 a 150 per corrispondere alla nuova dimensione
-                let barX = self.cameraView.frame.maxX - 40 // Sovrapposta di 40pt alla preview
-                let barY = self.cameraView.center.y - (barHeight / 2) // Centrata verticalmente rispetto alla preview
+                let barX = cameraView.frame.maxX - 40 // Sovrapposta di 40pt alla preview
+                let barY = cameraView.center.y - (barHeight / 2) // Centrata verticalmente rispetto alla preview
                 bar.frame = CGRect(x: barX, y: barY, width: 50, height: barHeight)
                 
                 slider.isHidden = false
@@ -3273,9 +3409,38 @@ private func configureCircularButton(_ button: UIButton,
             self.photoPreviewImageView = nil
             self.savePhotoActionButton = nil
             self.discardPhotoButton = nil
+            
+            // Reset dello zoom per la prossima preview
+            self.resetPreviewZoom()
+            
+            // NUOVO: Ripristina la camera live
+            self.showCameraLiveView()
 
             self.showAllCameraControls(animated: true)
         }
+    }
+    
+    private func resetPreviewZoom() {
+        previewCurrentZoom = 1.0
+        previewInitialCenter = .zero
+        
+        // Se c'è un ScrollView, resetta anche quello
+        if let imageView = photoPreviewImageView,
+           let scrollView = imageView.superview as? UIScrollView {
+            scrollView.setZoomScale(1.0, animated: false)
+        }
+    }
+    
+    // NUOVO: Helper per nascondere completamente la camera live durante la preview
+    private func hideCameraLiveView() {
+        cameraView?.isHidden = true
+        previewLayer?.isHidden = true
+    }
+    
+    // NUOVO: Helper per ripristinare la camera live dopo la preview
+    private func showCameraLiveView() {
+        cameraView?.isHidden = false
+        previewLayer?.isHidden = false
     }
 
     // MARK: - Zoom Handling
@@ -3291,6 +3456,12 @@ private func configureCircularButton(_ button: UIButton,
             self.photoPreviewImageView = nil
             self.savePhotoActionButton = nil
             self.discardPhotoButton = nil
+            
+            // Reset dello zoom per la prossima preview
+            self.resetPreviewZoom()
+            
+            // NUOVO: Ripristina la camera live
+            self.showCameraLiveView()
         })
 
         showAllCameraControls(animated: true)
@@ -3322,6 +3493,12 @@ private func configureCircularButton(_ button: UIButton,
             self.savePhotoActionButton = nil
             self.discardPhotoButton = nil
             self.capturedPhotoImage = nil
+            
+            // Reset dello zoom per la prossima preview
+            self.resetPreviewZoom()
+            
+            // NUOVO: Ripristina la camera live
+            self.showCameraLiveView()
             
             // IMPORTANTE: Ripristina tutti i controlli della camera e torna alla home
             self.showAllCameraControls(animated: false)
