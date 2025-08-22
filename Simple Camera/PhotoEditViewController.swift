@@ -691,11 +691,13 @@ private var useMetalPreview: Bool = true
         // 3. Applica la grana (se presente) sopra tutto
         if selectedGrainType != .none {
             print("🎞️ Applicando grana: \(selectedGrainType.displayName)")
+            print("🔍 DEBUG: Orientamento prima della grana: \(workingImage.imageOrientation.rawValue)")
             if let grainedImage = FilmGrainManager.shared.applyGrain(
                 to: workingImage,
                 type: selectedGrainType,
                 globalIntensity: grainIntensity
             ) {
+                print("🔍 DEBUG: Orientamento dopo la grana: \(grainedImage.imageOrientation.rawValue)")
                 workingImage = grainedImage
                 print("✅ Grana applicata")
             }
@@ -792,12 +794,14 @@ private var useMetalPreview: Bool = true
         // 3. Applica la grana (se presente) sopra tutto
         var finalImage = adjustedImage
         if selectedGrainType != .none {
+            print("🔍 DEBUG refreshCurrentImage: Orientamento prima della grana: \(adjustedImage.imageOrientation.rawValue)")
             let grainManager = FilmGrainManager.shared
             if let grainedImage = grainManager.applyGrain(
                 to: adjustedImage,
                 type: selectedGrainType,
                 globalIntensity: grainIntensity
             ) {
+                print("🔍 DEBUG refreshCurrentImage: Orientamento dopo la grana: \(grainedImage.imageOrientation.rawValue)")
                 finalImage = grainedImage
             }
             print("✅ Grana '\(selectedGrainType.displayName)' applicata con intensità \(grainIntensity)")
@@ -2571,7 +2575,8 @@ private var useMetalPreview: Bool = true
                 guard let self = self, self.currentFilterOperationID == operationID else { return }
                 
                 if let cgImage = self.ciContext.createCGImage(cachedCIImage, from: cachedCIImage.extent) {
-                    let finalImage = UIImage(cgImage: cgImage)
+                    // PRESERVA L'ORIENTAMENTO ORIGINALE per evitare rotazioni indesiderate
+                    let finalImage = UIImage(cgImage: cgImage, scale: self.originalImage.scale, orientation: self.originalImage.imageOrientation)
                     self.displayResult(finalImage)
                     let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
                     print("✅ PRELOADER CACHE HIT: \(String(format: "%.2f", elapsed))ms")
@@ -2616,7 +2621,8 @@ private var useMetalPreview: Bool = true
                     
                     // Render finale
                     if let cgImage = self.ciContext.createCGImage(finalWithGrain, from: finalWithGrain.extent) {
-                        let finalImage = UIImage(cgImage: cgImage)
+                        // PRESERVA L'ORIENTAMENTO ORIGINALE per evitare rotazioni indesiderate
+                        let finalImage = UIImage(cgImage: cgImage, scale: self.originalImage.scale, orientation: self.originalImage.imageOrientation)
                         
                         DispatchQueue.main.async {
                             guard self.currentFilterOperationID == operationID else { return }
