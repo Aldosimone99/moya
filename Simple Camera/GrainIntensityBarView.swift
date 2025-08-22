@@ -57,7 +57,7 @@ struct GrainIntensityBarView: View {
             Image(systemName: "sparkles")
                 .font(.system(size: 13, weight: .medium)) // Ridotto da 14 a 13
                 .foregroundColor(.white.opacity(0.9))
-            Text("Intensità".loc)
+            Text("Intensità")
                 .font(.system(size: 14, weight: .semibold, design: .rounded)) // Ridotto da 15 a 14
                 .foregroundColor(.white.opacity(0.95))
         }
@@ -69,11 +69,13 @@ struct GrainIntensityBarView: View {
         GeometryReader { geometry in
             let trackH: CGFloat = 5 // Ridotto da 6 a 5 per compattezza
             let thumb: CGFloat = 20 // Ridotto da 22 a 20 per iPhone 16
-            let width = geometry.size.width
+            let width = max(20, geometry.size.width) // Protezione contro larghezza troppo piccola
             let left = thumb / 2
             let right = max(left, width - thumb / 2)
             let range = max(1, right - left)
-            let centerX = left + range * intensity
+            // Protezione contro valori non validi che potrebbero causare problemi di animazione
+            let safeIntensity = clamped(intensity)
+            let centerX = left + range * safeIntensity
 
             ZStack(alignment: .leading) {
                 sliderTrack(height: trackH)
@@ -86,8 +88,8 @@ struct GrainIntensityBarView: View {
             .contentShape(Rectangle())
             .gesture(sliderGesture(left: left, right: right, range: range, thumb: thumb))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Intensità grana".loc))
-            .accessibilityValue(Text("\(Int(intensity * 100)) \("percento".loc)"))
+            .accessibilityLabel(Text("Intensità grana"))
+            .accessibilityValue(Text("\(Int(safeIntensity * 100)) percento"))
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment:
@@ -135,7 +137,7 @@ struct GrainIntensityBarView: View {
             .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2) // Ombra più sottile
             .scaleEffect(isDragging ? 1.1 : 1.0) // Effetto scala durante il drag
             .offset(x: centerX - size/2)
-            .animation(.easeInOut(duration: 0.2), value: isDragging)
+            // Rimossa animazione per evitare conflitti durante il drag veloce
     }
     
     private func intensityLabel(centerX: CGFloat) -> some View {
@@ -170,9 +172,13 @@ struct GrainIntensityBarView: View {
                 }
                 let proposedCenter = draggingThumb ? (value.location.x - dragGrabOffset) : value.location.x
                 let clampedCenter = min(max(proposedCenter, left), right)
-                let new = (clampedCenter - left) / range
-                intensity = new
-                coalescedCallback(new)
+                let new = max(0, min(1, (clampedCenter - left) / range)) // Assicura valori validi
+                
+                // Evita aggiornamenti troppo frequenti con differenze minime
+                if abs(new - intensity) > 0.001 {
+                    intensity = new
+                    coalescedCallback(new)
+                }
             }
             .onEnded { _ in
                 #if canImport(UIKit)
@@ -214,13 +220,25 @@ struct GrainIntensityBarView: View {
         )
     }
     
-    private func clamped(_ v: CGFloat) -> CGFloat { max(0, min(1, v)) }
+    private func clamped(_ v: CGFloat) -> CGFloat { 
+        let value = max(0, min(1, v))
+        // Protezione contro NaN e infiniti
+        return value.isFinite ? value : 0.0
+    }
+    
     private func coalescedCallback(_ value: CGFloat) {
         if coalesceScheduled { return }
+        
+        // Verifica che il valore sia valido prima di procedere
+        guard value.isFinite && value >= 0 && value <= 1 else {
+            print("⚠️ GrainIntensityBarView: Valore non valido ignorato: \(value)")
+            return
+        }
+        
         coalesceScheduled = true
         DispatchQueue.main.async {
-            coalesceScheduled = false
-            onIntensityChanged(value)
+            self.coalesceScheduled = false
+            self.onIntensityChanged(value)
         }
     }
     

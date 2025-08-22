@@ -29,20 +29,20 @@ extension Notification.Name {
 // Colori della palette MOYA con supporto per Dark Mode
 public struct MOYAColors {
     // Light Mode Colors
-    private static let lightBackground = UIColor(hex: "F4E2CF") // Beige chiaro
-    private static let lightUIElements = UIColor(hex: "7A5C50") // Marrone caldo
-    private static let lightButtons = UIColor(hex: "D7A7A0")    // Rosa polvere
-    private static let lightMainText = UIColor(hex: "1D1D1D")   // Nero vintage
-    private static let lightTexture = UIColor(hex: "EFEDE9")    // Grana pellicola
-    private static let lightTitleText = UIColor(hex: "5A3E35")  // Marrone scuro per titoli
+    private static let lightBackground = UIColor(red: 244/255, green: 226/255, blue: 207/255, alpha: 1.0) // Beige chiaro
+    private static let lightUIElements = UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 1.0) // Marrone caldo
+    private static let lightButtons = UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 1.0)    // Rosa polvere
+    private static let lightMainText = UIColor(red: 29/255, green: 29/255, blue: 29/255, alpha: 1.0)   // Nero vintage
+    private static let lightTexture = UIColor(red: 239/255, green: 237/255, blue: 233/255, alpha: 1.0)    // Grana pellicola
+    private static let lightTitleText = UIColor(red: 90/255, green: 62/255, blue: 53/255, alpha: 1.0)  // Marrone scuro per titoli
     
     // Dark Mode Colors - Colori più accesi e contrastati
-    private static let darkBackground = UIColor(hex: "121212")  // Nero profondo
-    private static let darkUIElements = UIColor(hex: "E8C4A0")  // Beige molto chiaro e caldo
-    private static let darkButtons = UIColor(hex: "D4A574")     // Arancio dorato più vivace
-    private static let darkMainText = UIColor(hex: "FFFFFF")    // Bianco puro per massimo contrasto
-    private static let darkTexture = UIColor(hex: "1E1E1E")     // Grigio molto scuro
-    private static let darkTitleText = UIColor(hex: "F5D5A8")   // Oro chiaro per titoli
+    private static let darkBackground = UIColor(red: 18/255, green: 18/255, blue: 18/255, alpha: 1.0)  // Nero profondo
+    private static let darkUIElements = UIColor(red: 232/255, green: 196/255, blue: 160/255, alpha: 1.0)  // Beige molto chiaro e caldo
+    private static let darkButtons = UIColor(red: 212/255, green: 165/255, blue: 116/255, alpha: 1.0)     // Arancio dorato più vivace
+    private static let darkMainText = UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)    // Bianco puro per massimo contrasto
+    private static let darkTexture = UIColor(red: 30/255, green: 30/255, blue: 30/255, alpha: 1.0)     // Grigio molto scuro
+    private static let darkTitleText = UIColor(red: 245/255, green: 213/255, blue: 168/255, alpha: 1.0)   // Oro chiaro per titoli
     
     static var background: UIColor {
         guard let themeManager = ThemeManager.shared as ThemeManager? else {
@@ -809,10 +809,41 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         return container
     }
     
-    // Metodo per aggiornare la visibilità della vista vuota
+    // Metodo per aggiornare la visibilità della vista vuota con animazioni eleganti
     private func updateEmptyStateVisibility() {
-        emptyStateView?.isHidden = !selectedImages.isEmpty
-        collectionView.isHidden = selectedImages.isEmpty
+        let shouldShowEmptyState = selectedImages.isEmpty
+        
+        if shouldShowEmptyState != emptyStateView?.isHidden {
+            // Anima la transizione tra empty state e collection view
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.2, options: [.curveEaseInOut], animations: {
+                if shouldShowEmptyState {
+                    // Mostra empty state, nascondi collection view
+                    self.emptyStateView?.isHidden = false
+                    self.emptyStateView?.alpha = 1.0
+                    self.emptyStateView?.transform = .identity
+                    
+                    self.collectionView.alpha = 0.0
+                    self.collectionView.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+                } else {
+                    // Nascondi empty state, mostra collection view
+                    self.emptyStateView?.alpha = 0.0
+                    self.emptyStateView?.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+                    
+                    self.collectionView.isHidden = false
+                    self.collectionView.alpha = 1.0
+                    self.collectionView.transform = .identity
+                }
+            }) { _ in
+                // Completa la transizione nascondendo definitivamente la vista non utilizzata
+                if shouldShowEmptyState {
+                    self.collectionView.isHidden = true
+                    self.collectionView.transform = .identity  // Reset per la prossima volta
+                } else {
+                    self.emptyStateView?.isHidden = true
+                    self.emptyStateView?.transform = .identity  // Reset per la prossima volta
+                }
+            }
+        }
     }
     
     private func tabSelected(index: Int) {
@@ -865,22 +896,25 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
         impactFeedback.impactOccurred()
         
-        // Toggle della dark mode
-        ThemeManager.shared.isDarkMode.toggle()
-        
-        // Animazione dell'icona
-        UIView.animate(withDuration: 0.2, animations: {
-            self.darkModeButton.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        // Animazione semplice e fluida dell'icona del pulsante
+        UIView.animate(withDuration: 0.15, animations: {
+            self.darkModeButton.transform = CGAffineTransform(scaleX: 0.85, y: 0.85)
         }) { _ in
-            UIView.animate(withDuration: 0.2) {
+            UIView.animate(withDuration: 0.15) {
                 self.darkModeButton.transform = .identity
             }
+        }
+        
+        // Esegui l'animazione di transizione fluida
+        performSmoothThemeTransition {
+            // Toggle della dark mode
+            ThemeManager.shared.isDarkMode.toggle()
         }
     }
     
     @objc private func themeDidChange() {
-        // Aggiorna l'interfaccia per il nuovo tema
-        updateUIForCurrentTheme()
+        // Questo metodo ora è principalmente per aggiornamenti aggiuntivi
+        // L'animazione principale viene gestita da performSmoothThemeTransition
     }
     
     private func updateDarkModeButtonIcon(_ button: UIButton) {
@@ -888,27 +922,61 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         button.setImage(UIImage(systemName: iconName), for: .normal)
     }
     
-    private func updateUIForCurrentTheme() {
-        // Aggiorna l'icona del pulsante dark mode
-        updateDarkModeButtonIcon(darkModeButton)
+    // MARK: - Theme Transition Animation
+    
+    private func performSmoothThemeTransition(completion: @escaping () -> Void) {
+        // Cambio tema immediato
+        completion()
         
-        // Aggiorna i colori dell'interfaccia
-        view.backgroundColor = MOYAColors.background
-        titleLabel.textColor = MOYAColors.titleText
-        darkModeButton.tintColor = MOYAColors.uiElements
+        // Animazione fluida e naturale di tutti i colori dell'interfaccia
+        UIView.animate(withDuration: 0.4, delay: 0, options: [.curveEaseInOut, .allowUserInteraction], animations: {
+            // Aggiorna tutti i colori in una singola animazione fluida
+            self.view.backgroundColor = MOYAColors.background
+            self.titleLabel.textColor = MOYAColors.titleText
+            self.darkModeButton.tintColor = MOYAColors.uiElements
+            
+            // Aggiorna l'icona del pulsante dark mode
+            self.updateDarkModeButtonIcon(self.darkModeButton)
+            
+            // Aggiorna i pulsanti delle impostazioni se esistono
+            if let settingsButton = self.view.subviews.compactMap({ $0 as? UIButton }).first(where: { 
+                ($0.imageView?.image == UIImage(systemName: "gearshape.fill"))
+            }) {
+                settingsButton.tintColor = MOYAColors.uiElements
+            }
+            
+        }) { _ in
+            // Aggiorna le celle della collection view con animazione fluida
+            self.updateCollectionViewForTheme()
+            
+            // Aggiorna le viste personalizzate
+            self.updateEmptyStateVisibility()
+        }
+    }
+    
+    private func updateCollectionViewForTheme() {
+        // Aggiorna le celle visibili con un'animazione fluida e graduale
+        let visibleCells = collectionView.visibleCells
         
-        // Aggiorna i pulsanti delle impostazioni se esistono
-        if let settingsButton = view.subviews.compactMap({ $0 as? UIButton }).first(where: { 
-            ($0.imageView?.image == UIImage(systemName: "gearshape.fill"))
-        }) {
-            settingsButton.tintColor = MOYAColors.uiElements
+        for (index, cell) in visibleCells.enumerated() {
+            let delay = Double(index) * 0.03 // Ritardo graduale ridotto per maggiore fluidità
+            
+            UIView.animate(withDuration: 0.25, delay: delay, options: [.curveEaseOut, .allowUserInteraction], animations: {
+                // Animazione sottile per le celle
+                if let imageCell = cell as? ImageCell {
+                    imageCell.alpha = 0.95
+                }
+            }) { _ in
+                UIView.animate(withDuration: 0.15, animations: {
+                    cell.alpha = 1.0
+                })
+            }
         }
         
-        // Aggiorna la collection view
-        collectionView.reloadData()
-        
-        // Aggiorna le viste personalizzate se necessario
-        updateEmptyStateVisibility()
+        // Ricarica i dati dopo un breve ritardo per aggiornare i colori delle nuove celle
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            self.collectionView.reloadData()
+        }
     }
     
     // Metodo per aprire la galleria
@@ -1242,7 +1310,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         actionBarController = hostingController
         
         // Configura il controller
-        hostingController.view.backgroundColor = .clear
+        hostingController.view.backgroundColor = UIColor.clear
         hostingController.view.isOpaque = false
         
         // Aggiungi il controller come figlio
@@ -1364,7 +1432,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
 
         // Presenta il controller di modifica a schermo intero
-        editVC.modalPresentationStyle = .fullScreen
+        editVC.modalPresentationStyle = UIModalPresentationStyle.fullScreen
         present(editVC, animated: true)
     }
     
@@ -1504,16 +1572,43 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Salva le immagini aggiornate in UserDefaults
         saveImages()
         
-        // Aggiorna la collezione di immagini e la visibilità dell'empty state
+        // Aggiorna la collezione di immagini e la visibilità dell'empty state con animazione
         DispatchQueue.main.async {
+            // Prima aggiorna la visibilità con animazione
             self.updateEmptyStateVisibility()
-            self.collectionView.reloadData()
             
-            // Animazione dello scroll all'inizio della collezione (opzionale)
+            // Se era vuoto prima, evita l'animazione di inserimento perché è già gestita da updateEmptyStateVisibility
+            if self.selectedImages.count == 1 {
+                self.collectionView.reloadData()
+            } else {
+                // Animazione di inserimento della nuova immagine in cima
+                self.collectionView.performBatchUpdates({
+                    self.collectionView.insertItems(at: [IndexPath(item: 0, section: 0)])
+                }) { _ in
+                    // Animazione dell'immagine appena inserita
+                    if let cell = self.collectionView.cellForItem(at: IndexPath(item: 0, section: 0)) {
+                        cell.alpha = 0.0
+                        cell.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+                        
+                        UIView.animate(withDuration: 0.5, delay: 0.1, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.3, options: [.curveEaseOut], animations: {
+                            cell.alpha = 1.0
+                            cell.transform = .identity
+                        })
+                        
+                        // Feedback aptico per conferma
+                        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+                        impactFeedback.impactOccurred()
+                    }
+                }
+            }
+            
+            // Scroll fluido all'inizio della collezione
             if !self.selectedImages.isEmpty {
-                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0),
-                                               at: .top,
-                                               animated: true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0),
+                                                   at: .top,
+                                                   animated: true)
+                }
             }
         }
     }
@@ -2007,6 +2102,8 @@ class ImageCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         imageView.image = nil
+        // Reset della trasformazione
+        transform = .identity
     }
 }
 
@@ -2137,26 +2234,5 @@ fileprivate struct ActionBarView: View {
             .cornerRadius(barHeight / 2)
             .padding(.horizontal, sidePadding) // padding esterno
         }
-    }
-}
-
-// Estensione di UIColor per supportare codici esadecimali
-extension UIColor {
-    convenience init(hex: String) {
-        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var int = UInt64()
-        Scanner(string: hex).scanHexInt64(&int)
-        let a, r, g, b: UInt64
-        switch hex.count {
-        case 3: // RGB (12-bit)
-            (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
-        case 6: // RGB (24-bit)
-            (a, r, g, b) = (255, int >> 16, int >> 8 & 0xFF, int & 0xFF)
-        case 8: // ARGB (32-bit)
-            (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
-        default:
-            (a, r, g, b) = (255, 0, 0, 0)
-        }
-        self.init(red: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: CGFloat(a) / 255)
     }
 }
