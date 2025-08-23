@@ -2213,8 +2213,9 @@ private var useMetalPreview: Bool = true
         
         isShowingOriginal = true
         
-        // Mostra l'immagine originale (senza filtri, regolazioni o grana)
-        imageView.image = originalImage
+        // Usa l'immagine base pulita appropriata per l'editing (stesse dimensioni dell'immagine corrente)
+        let cleanBaseImage = getCleanBaseImageForEditing()
+        imageView.image = cleanBaseImage
         
         // Feedback aptico
         let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -2223,7 +2224,7 @@ private var useMetalPreview: Bool = true
         // Mostra la label "Originale"
         showOriginalLabel()
         
-        print("👁️ Mostrando immagine originale")
+        print("👁️ Mostrando immagine originale (versione editing)")
     }
     
     private func hideOriginalImage() {
