@@ -1655,10 +1655,6 @@ private var useMetalPreview: Bool = true
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
         longPressGesture.minimumPressDuration = 0.3
         imageView.addGestureRecognizer(longPressGesture)
-        
-        // Pan gesture per cambiare tipo di grana con swipe orizzontale
-        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handlePanGesture(_:)))
-        imageView.addGestureRecognizer(panGesture)
     }
     
     private func setupInitialImageFrame() {
@@ -1984,7 +1980,10 @@ private var useMetalPreview: Bool = true
             print("   🎨 Filtro attivo: \(selectedFilterIndex)")
             
             // Applica tutte le modifiche all'immagine originale ad alta risoluzione
-            imageToSave = applyAllModificationsToOriginalImage()
+            let highResImage = applyAllModificationsToOriginalImage()
+            // Ottimizza per il salvataggio finale
+            imageToSave = highResImage.optimizedForSaving()
+            print("📊 Immagine finale ottimizzata: \(imageToSave.size)")
         } else {
             print("💾 Salvataggio: verificando che l'immagine abbia tutte le modifiche...")
             print("   🎞️ Grana attiva: \(selectedGrainType != .none ? selectedGrainType.displayName : "Nessuna")")
@@ -1997,7 +1996,8 @@ private var useMetalPreview: Bool = true
                 refreshCurrentImage()
             }
             
-            imageToSave = currentImage
+            // Ottimizza l'immagine corrente per il salvataggio
+            imageToSave = currentImage.optimizedForSaving()
         }
 
         saveCurrentEdits()
@@ -2064,14 +2064,18 @@ private var useMetalPreview: Bool = true
         // Salva sempre l'immagine ORIGINALE intatta (una sola volta)
         let originalImageURL = documentsDirectory.appendingPathComponent("original_\(identifier).jpg")
         if !FileManager.default.fileExists(atPath: originalImageURL.path) {
-            guard let originalImageData = originalImage.jpegData(compressionQuality: 0.95) else {
-                print("❌ Errore nella conversione dell'immagine originale in Data")
+            // Ottimizza l'immagine per il salvataggio (rimuove alpha se non necessario)
+            let optimizedImage = originalImage.optimizedForSaving()
+            
+            guard let originalImageData = optimizedImage.jpegData(compressionQuality: 0.95) else {
+                print("❌ Errore nella conversione dell'immagine originale ottimizzata in Data")
                 return
             }
             
             do {
                 try originalImageData.write(to: originalImageURL)
-                print("✅ Immagine ORIGINALE salvata su disco: \(originalImageURL.path)")
+                print("✅ Immagine ORIGINALE ottimizzata salvata su disco: \(originalImageURL.path)")
+                print("📊 Dimensioni originali: \(originalImage.size), ottimizzate: \(optimizedImage.size)")
             } catch {
                 print("❌ Errore nel salvataggio dell'immagine originale: \(error)")
             }
@@ -2138,85 +2142,6 @@ private var useMetalPreview: Bool = true
             showOriginalImage()
         case .ended, .cancelled:
             hideOriginalImage()
-        default:
-            break
-        }
-    }
-    
-    @objc private func handlePanGesture(_ gesture: UIPanGestureRecognizer) {
-        // Solo se la modalità grana è attiva
-        guard isShowingGrainMode else { return }
-        
-        let translation = gesture.translation(in: gesture.view)
-        let velocity = gesture.velocity(in: gesture.view)
-        
-        switch gesture.state {
-        case .began:
-            // Feedback leggero all'inizio del gesture
-            let generator = UISelectionFeedbackGenerator()
-            generator.selectionChanged()
-            
-            // Prepara sessione di anteprima per prestazioni ottimali durante il trascinamento
-            isDraggingGrain = true
-            prepareGrainSession(scale: previewScaleForCurrentImage())
-            
-        case .changed:
-            // Determina la direzione principale basandoti su velocità e distanza
-            let horizontalDistance = abs(translation.x)
-            let verticalDistance = abs(translation.y)
-            let horizontalVelocity = abs(velocity.x)
-            let verticalVelocity = abs(velocity.y)
-            
-            // Soglie per movimenti orizzontali (solo per cambiare tipo di grana)
-            let minHorizontalDistance: CGFloat = 60
-            
-            // Solo movimenti orizzontali per cambiare tipo di grana
-            if horizontalDistance > minHorizontalDistance && horizontalVelocity > verticalVelocity {
-                
-                let currentIndex = FilmGrainType.allCases.firstIndex(of: selectedGrainType) ?? 0
-                let sensitivity: CGFloat = 250 // Pixel necessari per cambiare tipo
-                let rawIndexChange = translation.x / sensitivity
-                
-                // Applica dampening per movimento naturale e controllato
-                let dampening: CGFloat = 0.35
-                let smoothIndexChange = rawIndexChange * dampening
-                let indexChange = Int(smoothIndexChange)
-                
-                let newIndex = max(0, min(FilmGrainType.allCases.count - 1, currentIndex - indexChange))
-                let newType = FilmGrainType.allCases[newIndex]
-                
-                if newType != selectedGrainType {
-                    selectedGrainType = newType
-                    // Usa rendering live per cambio tipo immediato
-                    setGrainType(newType)
-                    updateGrainIndicators()
-                    
-                    // Feedback per cambio tipo
-                    let generator = UIImpactFeedbackGenerator(style: .medium)
-                    generator.impactOccurred()
-                    
-                    // Reset translation solo parziale per evitare salti
-                    let remainingTranslation = CGPoint(x: translation.x.truncatingRemainder(dividingBy: sensitivity), y: translation.y)
-                    gesture.setTranslation(remainingTranslation, in: gesture.view)
-                }
-            }
-            
-        case .ended, .cancelled:
-            // Fine del trascinamento - ripristina qualità completa
-            isDraggingGrain = false
-            prepareGrainSession(scale: 1.0)
-            
-            // Applica il risultato finale all'immagine solo alla fine del gesto
-            if selectedGrainType != .none {
-                applyGrainEffect()
-            }
-            
-            // Feedback finale
-            let generator = UIImpactFeedbackGenerator(style: .medium)
-            generator.impactOccurred()
-            
-            gesture.setTranslation(.zero, in: gesture.view)
-            
         default:
             break
         }
@@ -3242,11 +3167,57 @@ extension PhotoEditViewController: UIScrollViewDelegate {
 
 extension UIImage {
     func resized(to size: CGSize) -> UIImage? {
-        UIGraphicsBeginImageContextWithOptions(size, false, self.scale)
+        // Per immagini opache (foto normali), usa opaque=true per ottimizzare memoria e prestazioni
+        let isOpaque = !hasAlphaChannel()
+        
+        UIGraphicsBeginImageContextWithOptions(size, isOpaque, self.scale)
         defer { UIGraphicsEndImageContext() }
+        
+        // Se l'immagine è opaca, riempi con bianco per evitare artefatti
+        if isOpaque {
+            UIColor.white.setFill()
+            UIRectFill(CGRect(origin: .zero, size: size))
+        }
         
         draw(in: CGRect(origin: .zero, size: size))
         return UIGraphicsGetImageFromCurrentImageContext()
+    }
+    
+    /// Verifica se l'immagine ha un canale alpha effettivo
+    private func hasAlphaChannel() -> Bool {
+        guard let cgImage = self.cgImage else { return false }
+        
+        let alphaInfo = cgImage.alphaInfo
+        switch alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast:
+            return false
+        case .first, .last, .premultipliedFirst, .premultipliedLast, .alphaOnly:
+            return true
+        @unknown default:
+            return false
+        }
+    }
+    
+    /// Crea una versione ottimizzata per il salvataggio (senza alpha se non necessario)
+    func optimizedForSaving() -> UIImage {
+        // Se l'immagine non ha alpha, restituisci l'originale
+        if !hasAlphaChannel() {
+            return self
+        }
+        
+        // Se ha alpha ma è completamente opaca, crea versione senza alpha
+        let size = self.size
+        UIGraphicsBeginImageContextWithOptions(size, true, self.scale) // opaque = true
+        defer { UIGraphicsEndImageContext() }
+        
+        // Riempi con bianco come background
+        UIColor.white.setFill()
+        UIRectFill(CGRect(origin: .zero, size: size))
+        
+        // Disegna l'immagine sopra
+        draw(in: CGRect(origin: .zero, size: size))
+        
+        return UIGraphicsGetImageFromCurrentImageContext() ?? self
     }
 }
 
