@@ -325,6 +325,8 @@ SWIFT_CLASS("_TtC13Simple_Camera11AppDelegate")
 @class AVCaptureConnection;
 @class AVCapturePhotoOutput;
 @class AVCapturePhoto;
+@class UIScrollView;
+@class UIView;
 @class UITapGestureRecognizer;
 @class UIPanGestureRecognizer;
 @class UISlider;
@@ -334,7 +336,7 @@ SWIFT_CLASS("_TtC13Simple_Camera11AppDelegate")
 @class NSCoder;
 
 SWIFT_CLASS("_TtC13Simple_Camera20CameraViewController")
-@interface CameraViewController : UIViewController <AVCapturePhotoCaptureDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
+@interface CameraViewController : UIViewController <AVCapturePhotoCaptureDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIScrollViewDelegate>
 @property (nonatomic, readonly) UIInterfaceOrientationMask supportedInterfaceOrientations;
 @property (nonatomic, readonly) BOOL shouldAutorotate;
 - (void)traitCollectionDidChange:(UITraitCollection * _Nullable)previousTraitCollection;
@@ -347,6 +349,9 @@ SWIFT_CLASS("_TtC13Simple_Camera20CameraViewController")
 - (void)dismissCamera;
 - (void)captureOutput:(AVCaptureOutput * _Nonnull)output didOutputSampleBuffer:(CMSampleBufferRef _Nonnull)sampleBuffer fromConnection:(AVCaptureConnection * _Nonnull)connection;
 - (void)captureOutput:(AVCapturePhotoOutput * _Nonnull)output didFinishProcessingPhoto:(AVCapturePhoto * _Nonnull)photo error:(NSError * _Nullable)error;
+- (void)scrollViewDidEndZooming:(UIScrollView * _Nonnull)scrollView withView:(UIView * _Nullable)view atScale:(CGFloat)scale;
+- (UIView * _Nullable)viewForZoomingInScrollView:(UIScrollView * _Nonnull)scrollView SWIFT_WARN_UNUSED_RESULT;
+- (void)scrollViewDidZoom:(UIScrollView * _Nonnull)scrollView;
 - (void)handleTapToFocus:(UITapGestureRecognizer * _Nonnull)gesture;
 - (void)handleExposurePan:(UIPanGestureRecognizer * _Nonnull)gesture;
 - (void)exposureSliderChanged:(UISlider * _Nonnull)sender;
@@ -359,6 +364,7 @@ SWIFT_CLASS("_TtC13Simple_Camera20CameraViewController")
 - (nonnull instancetype)initWithNibName:(NSString * _Nullable)nibNameOrNil bundle:(NSBundle * _Nullable)nibBundleOrNil OBJC_DESIGNATED_INITIALIZER;
 - (nullable instancetype)initWithCoder:(NSCoder * _Nonnull)coder OBJC_DESIGNATED_INITIALIZER;
 @end
+
 
 
 SWIFT_CLASS("_TtC13Simple_Camera10FilterCell")
@@ -460,8 +466,6 @@ SWIFT_CLASS("_TtC13Simple_Camera23PhotoEditViewController")
 @end
 
 
-@class UIScrollView;
-@class UIView;
 
 @interface PhotoEditViewController (SWIFT_EXTENSION(Simple_Camera)) <UIScrollViewDelegate>
 - (UIView * _Nullable)viewForZoomingInScrollView:(UIScrollView * _Nonnull)scrollView SWIFT_WARN_UNUSED_RESULT;
@@ -539,7 +543,6 @@ SWIFT_CLASS("_TtC13Simple_Camera22SettingsViewController")
 @interface SettingsViewController (SWIFT_EXTENSION(Simple_Camera))
 @property (nonatomic, readonly) BOOL shouldAutorotate;
 @end
-
 
 
 

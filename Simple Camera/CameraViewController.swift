@@ -334,6 +334,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     private var cameraSelectedFilterName: String? = nil
     private var cameraFilterIntensity: CGFloat = 1.0
     
+    // NUOVO: Flag per evitare animazioni durante la configurazione iniziale
+    private var isCameraFullyConfigured: Bool = false
+    
     // NUOVO: Filtri specifici per camera (senza "Normale" e "LomoChrome 92")
     private let cameraFilters = [
         "Kodak Ektar",
@@ -367,6 +370,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        
+        // NUOVO: Inizializza il flag di configurazione camera
+        isCameraFullyConfigured = false
         
         // NUOVO: Forza modalità scura per tutti i bottoni - ignora le impostazioni di sistema
         if #available(iOS 13.0, *) {
@@ -658,44 +664,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.bringSubviewToFront(switchButton)
         view.bringSubviewToFront(backButton)
         
-        // --- RICOLLOCA LA PREVIEW CREATA DA setupCamera() ---
-        // MODIFICATO: Mantieni rapporto 3:4, posizionato più in alto per evitare sovrapposizioni
-        let previewAspect: CGFloat = 4.0 / 3.0   // width / height
-        let screenHeightLocal = UIScreen.main.bounds.height
-        let screenWidthLocal = UIScreen.main.bounds.width
-        let safeViewBounds = view.bounds.width > 0 && view.bounds.height > 0 ? view.bounds : UIScreen.main.bounds
-        var previewWidth  = max(screenWidthLocal, safeViewBounds.width) * 0.9   // default: 90 % larghezza schermo
-        var previewYOffset: CGFloat = isMaxDevice ? 100 : 90 // RIDOTTO: offset più piccolo per spostare in alto
-        // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
-        if screenHeightLocal <= 667 {
-            previewWidth = max(screenWidthLocal, safeViewBounds.width) * 0.78 // più stretta
-            previewYOffset = 60 // RIDOTTO: molto più in alto per dispositivi piccoli
-        }
-        let previewHeight = previewWidth / previewAspect
-        let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
-        let previewFrame = CGRect(x: (max(screenWidthLocal, safeViewBounds.width) - previewWidth) / 2,
-                                  y: previewY,
-                                  width: previewWidth,
-                                  height: previewHeight)
-        // CORRETTO: Aggiungi controllo nil-safe per cameraView
-        if cameraView == nil {
-            cameraView = UIImageView(frame: previewFrame)
-            cameraView?.backgroundColor = .black
-            cameraView?.contentMode = .scaleAspectFill
-            cameraView?.layer.cornerRadius = 12
-            cameraView?.clipsToBounds = true
-            if let cameraView = cameraView {
-                view.addSubview(cameraView)
-            }
-        } else {
-            cameraView?.frame = previewFrame
-        }
-        
-        // NUOVO: Configura il previewLayer per mostrare quello che verrà effettivamente salvato
-        if let previewLayer = self.previewLayer, let cameraView = self.cameraView {
-            previewLayer.frame = cameraView.bounds
-            previewLayer.videoGravity = .resizeAspectFill
-        }
+        // NUOVO: La preview viene creata solo in setupCameraSession per evitare ridimensionamenti doppi
 
 let cameraFiltersBarView = FiltersBarView(
     filters: cameraFilters,
@@ -745,6 +714,9 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         hostingController.view.backgroundColor = UIColor.black // NERO OLED per eliminare linee bianche
         hostingController.view.isHidden = true
         view.addSubview(hostingController.view)
+        
+        // CORRETTO: Ridefinisci screenHeightLocal per la configurazione filtri
+        let screenHeightLocal = UIScreen.main.bounds.height
         var barHeightFilterBar: CGFloat
         var filterBarBottom: CGFloat
         if screenHeightLocal <= 667 {
@@ -772,9 +744,12 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         
         // Inizializza componenti del menu
         DispatchQueue.main.async {
+            // NUOVO: Forza il layout delle view prima di creare la cameraView
+            self.view.layoutIfNeeded()
+            
             self.createGridOverlay()
             self.updateMenuButtonAppearance()
-            // NUOVO: Applica il formato 3:4 all'avvio
+            // NUOVO: Applica sempre il formato 3:4 all'avvio per sincronizzare tutto
             self.applyResolutionChange()
         }
     }
@@ -847,8 +822,19 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     // Forza il device in portrait quando la camera appare
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        UIDevice.current.setValue(UIInterfaceOrientation.portrait.rawValue, forKey: "orientation")
-        UIViewController.attemptRotationToDeviceOrientation()
+        
+        // CORRETTO: Usa l'API moderna per iOS 16+
+        if #available(iOS 16.0, *) {
+            guard let windowScene = view.window?.windowScene else { return }
+            let geometryRequest = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: .portrait)
+            windowScene.requestGeometryUpdate(geometryRequest) { error in
+                print("⚠️ Errore forzatura orientamento: \(error)")
+            }
+        } else {
+            // Fallback per iOS 15 e precedenti
+            UIDevice.current.setValue(UIInterfaceOrientation.portrait.rawValue, forKey: "orientation")
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -1264,6 +1250,10 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         // --- Rimuovi la preview precedente se presente ---
         cameraView?.removeFromSuperview()
 
+        // NUOVO: Non creare più la cameraView qui - verrà creata in updatePreviewForAspectRatio()
+        // con dimensioni corrette quando view.bounds è disponibile
+        print("📸 Setup camera completato - cameraView verrà creata in applyResolutionChange()")
+        
         do {
             // Rimuovi input/output precedenti se presenti
             for input in captureSession.inputs { captureSession.removeInput(input) }
@@ -1275,74 +1265,54 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             videoOutput.setSampleBufferDelegate(self, queue: DispatchQueue(label: "videoQueue"))
             if captureSession.canAddOutput(videoOutput) { captureSession.addOutput(videoOutput) }
             
+            // NUOVO: Configurazione rapida per iPhone 16 (ottimizzata per velocità)
             photoOutput = AVCapturePhotoOutput()
-            
-            // NUOVO: Configurazione avanzata per massima qualità
-            if #available(iOS 13.0, *) {
-                photoOutput.maxPhotoQualityPrioritization = .quality
-                print("✅ Priorità qualità massima impostata")
-            }
             
             if captureSession.canAddOutput(photoOutput) {
                 captureSession.addOutput(photoOutput)
                 
-                // NUOVO: Abilita la cattura ad alta risoluzione DOPO aver aggiunto l'output
-                if #available(iOS 16.0, *) {
-                    // iOS 16+: Usa maxPhotoDimensions per la massima risoluzione
-                    let maxDimensions = backCamera.activeFormat.supportedMaxPhotoDimensions.max { $0.width * $0.height < $1.width * $1.height }
-                    if let maxDimensions = maxDimensions {
-                        photoOutput.maxPhotoDimensions = maxDimensions
-                        print("✅ Dimensioni foto massime impostate: \(maxDimensions.width)x\(maxDimensions.height)")
+                // NUOVO: Configurazione qualità differita per non rallentare l'avvio
+                DispatchQueue.global(qos: .utility).async { [weak self] in
+                    guard let self = self else { return }
+                    if #available(iOS 13.0, *) {
+                        // Imposta la qualità massima solo se non è già impostata a un valore valido
+                        let currentMaxQuality = self.photoOutput.maxPhotoQualityPrioritization
+                        if currentMaxQuality != .quality {
+                            self.photoOutput.maxPhotoQualityPrioritization = .quality
+                            print("✅ Priorità qualità massima impostata a .quality (era \(currentMaxQuality.rawValue), ora \(self.photoOutput.maxPhotoQualityPrioritization.rawValue)) (differita)")
+                        } else {
+                            print("✅ Priorità qualità massima già impostata correttamente (differita)")
+                        }
                     }
-                } else {
-                    // iOS 15 e precedenti: Usa il metodo deprecato
-                    if photoOutput.isHighResolutionCaptureEnabled {
-                        photoOutput.isHighResolutionCaptureEnabled = true
-                        print("✅ Cattura ad alta risoluzione abilitata")
+                    
+                    if #available(iOS 16.0, *) {
+                        // iOS 16+: Configura maxPhotoDimensions in modo sicuro
+                        if let camera = self.backCamera {
+                            let supportedDimensions = camera.activeFormat.supportedMaxPhotoDimensions
+                            if let maxDimensions = supportedDimensions.max(by: { $0.width * $0.height < $1.width * $1.height }) {
+                                // Verifica che le dimensioni siano valide prima di impostarle
+                                if maxDimensions.width > 0 && maxDimensions.height > 0 {
+                                    self.photoOutput.maxPhotoDimensions = maxDimensions
+                                    print("✅ Dimensioni foto massime impostate: \(maxDimensions.width)x\(maxDimensions.height) (differito)")
+                                } else {
+                                    print("⚠️ Dimensioni massime non valide: \(maxDimensions.width)x\(maxDimensions.height)")
+                                }
+                            } else {
+                                print("⚠️ Nessuna dimensione massima supportata trovata")
+                            }
+                        }
+                    } else {
+                        // iOS 15 e precedenti: Usa il metodo deprecato
+                        if self.photoOutput.isHighResolutionCaptureEnabled {
+                            self.photoOutput.isHighResolutionCaptureEnabled = true
+                            print("✅ Cattura ad alta risoluzione abilitata")
+                        }
                     }
                 }
             }
             
-            // Calcola frame 3:4 con "letterbox" laterale (bordi neri)
-            let previewAspect: CGFloat = 4.0 / 3.0   // width / height
-            let screenHeightLocal = UIScreen.main.bounds.height
-            var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
-            var previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // default offset
-            // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
-            if screenHeightLocal <= 667 {
-                previewWidth = view.bounds.width * 0.78 // più stretta
-                previewYOffset = 100 // molto più in basso
-            }
-            let previewHeight = previewWidth / previewAspect
-            let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
-            let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
-                                      y: previewY,
-                                      width: previewWidth,
-                                      height: previewHeight)
-
-            cameraView = UIImageView(frame: previewFrame)
-            cameraView?.contentMode = .scaleAspectFill
-            cameraView?.isUserInteractionEnabled = true   // necessario per ricevere tap/pan per focus & esposizione
-            cameraView?.transform = .identity // Nessuna rotazione
-            // Aggiungi bordi smussati per un aspetto moderno
-            cameraView?.layer.cornerRadius = 20
-            cameraView?.layer.masksToBounds = true
-            // Aggiungi un sottile bordo per definire meglio i contorni
-            cameraView?.layer.borderWidth = 2
-            cameraView?.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
-            if let cameraView = cameraView {
-                view.addSubview(cameraView)
-                // (Ri)aggiungi gesture recognizer su ogni nuova cameraView creata
-                let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
-                cameraView.addGestureRecognizer(tapGesture)
-
-                let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
-                cameraView.addGestureRecognizer(panGesture)
-
-                let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
-                cameraView.addGestureRecognizer(pinchGesture)
-                view.sendSubviewToBack(cameraView)
-            }
+            // RIMUOVERE: Non ricreare la cameraView qui, è già stata creata sopra con placeholder
+            // La cameraView già esiste con le dimensioni corrette e placeholder nero
 
             // Porta la focusView sempre in primo piano sopra la cameraView (NON crearla qui!)
             if let focusView = self.focusView {
@@ -1356,30 +1326,33 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 }
             }
 
-            // Applica lo zoom appropriato
-            applyZoomFactor(availableZoomFactors[currentZoomIndex])
+            // Applica lo zoom appropriato (differito per non rallentare l'avvio)
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                guard let self = self else { return }
+                self.applyZoomFactor(self.availableZoomFactors[self.currentZoomIndex])
+            }
 
-            // NUOVO: Avvio della sessione con controllo errori migliorato per iPhone 16
+            // NUOVO: Avvio della sessione ottimizzato per massima velocità
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self, let session = self.captureSession else { return }
                 
-                // Verifica che la sessione sia configurabile prima di avviarla
-                if session.canSetSessionPreset(session.sessionPreset) {
-                    session.startRunning()
-                    
-                    // Verifica che la sessione sia effettivamente attiva
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                        if !session.isRunning {
-                            print("❌ La sessione camera non si è avviata correttamente")
-                            self.handleCameraStartupFailure()
-                        } else {
-                            print("✅ Camera avviata con successo")
+                // Avvio immediato della sessione per ridurre il delay
+                session.startRunning()
+                
+                // Verifica rapida che la sessione sia effettivamente attiva (tempo ridotto)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    if !session.isRunning {
+                        print("❌ La sessione camera non si è avviata correttamente")
+                        // Secondo tentativo con configurazione ridotta
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            session.sessionPreset = .medium
+                            session.startRunning()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                print(session.isRunning ? "✅ Camera avviata con preset ridotto" : "❌ Errore critico camera")
+                            }
                         }
-                    }
-                } else {
-                    print("❌ Impossibile impostare il preset della sessione camera")
-                    DispatchQueue.main.async {
-                        self.handleCameraStartupFailure()
+                    } else {
+                        print("✅ Camera avviata velocemente")
                     }
                 }
             }
@@ -1471,10 +1444,20 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     private func updatePhotoOutputMaxDimensions(for device: AVCaptureDevice) {
         if #available(iOS 16.0, *) {
             // Trova le dimensioni massime supportate dal formato attivo della nuova fotocamera
-            let maxDimensions = device.activeFormat.supportedMaxPhotoDimensions.max { $0.width * $0.height < $1.width * $1.height }
-            if let maxDimensions = maxDimensions {
-                photoOutput.maxPhotoDimensions = maxDimensions
-                print("✅ Aggiornate dimensioni foto massime per \(device.deviceType.rawValue): \(maxDimensions.width)x\(maxDimensions.height)")
+            let supportedDimensions = device.activeFormat.supportedMaxPhotoDimensions
+            guard !supportedDimensions.isEmpty else {
+                print("⚠️ Nessuna dimensione supportata per \(device.deviceType.rawValue)")
+                return
+            }
+            
+            if let maxDimensions = supportedDimensions.max(by: { $0.width * $0.height < $1.width * $1.height }) {
+                // Verifica che le dimensioni siano valide
+                if maxDimensions.width > 0 && maxDimensions.height > 0 {
+                    photoOutput.maxPhotoDimensions = maxDimensions
+                    print("✅ Aggiornate dimensioni foto massime per \(device.deviceType.rawValue): \(maxDimensions.width)x\(maxDimensions.height)")
+                } else {
+                    print("⚠️ Dimensioni non valide per \(device.deviceType.rawValue): \(maxDimensions.width)x\(maxDimensions.height)")
+                }
             } else {
                 print("⚠️ Nessuna dimensione massima trovata per \(device.deviceType.rawValue)")
             }
@@ -1600,6 +1583,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
+                
                 autoreleasepool {
                     if let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent) {
                         self.cameraView?.image = UIImage(cgImage: cgImage)
@@ -3241,10 +3225,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         session.commitConfiguration()
     }
     
-    private func updatePreviewForAspectRatio(_ aspectRatio: CGFloat, label: String) {
-        guard let cameraView = self.cameraView else { return }
-        
-        // OTTIMIZZATO: Calcola dimensioni e posizione in base al formato specifico
+    // NUOVO: Funzione helper per calcolare le coordinate della cameraView
+    private func calculateCameraViewFrame(for aspectRatio: CGFloat) -> CGRect {
         let screenWidth = view.bounds.width * 0.9
         let screenHeight = view.bounds.height
         let isMax = self.isMaxDevice
@@ -3256,8 +3238,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         if aspectRatio < 0.7 {
             // FORMATO 9:16 - Ridotto sui dispositivi Max per evitare sovrapposizioni con pillola
-            let maxWidth = isMax ? screenWidth * 0.95 : screenWidth * 0.95 // RIDOTTO sui Max (era 1.05)
-            let maxHeight = isMax ? screenHeight * 0.58 : screenHeight * 0.6 // RIDOTTO sui Max (era 0.65)
+            let maxWidth = isMax ? screenWidth * 0.95 : screenWidth * 0.95 // RIDOTTO sui Max
+            let maxHeight = isMax ? screenHeight * 0.58 : screenHeight * 0.6 // RIDOTTO sui Max
             newWidth = maxWidth
             newHeight = maxWidth / aspectRatio
             if newHeight > maxHeight {
@@ -3265,7 +3247,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 newWidth = newHeight * aspectRatio
             }
             // SPOSTATA PIÙ IN BASSO per dispositivi moderni
-            newY = safeAreaTop + (isMax ? 80 : 70) // PIÙ IN BASSO (era 60/50)
+            newY = safeAreaTop + (isMax ? 80 : 70) // PIÙ IN BASSO
             
         } else {
             // FORMATO 3:4 - Dimensioni normali
@@ -3276,19 +3258,18 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 newHeight = maxHeight
                 newWidth = newHeight * aspectRatio
             }
-            newY = safeAreaTop + (isMax ? 90 : 80)
+            // SPOSTATA PIÙ IN BASSO (era 70)
+            newY = safeAreaTop + (isMax ? 90 : 80) // PIÙ IN BASSO
         }
         
-        // Adattamenti per dispositivi piccoli (iPhone SE, 8, 7, 6s con bottone Home)
+        // Adattamenti per dispositivi piccoli
         let screenHeightLocal = UIScreen.main.bounds.height
         if screenHeightLocal <= 667 {
             if aspectRatio < 0.7 {
-                // FORMATO 9:16 su dispositivi con bottone Home: INGRANDISCI ANCORA DI PIÙ e SPOSTA PIÙ IN BASSO
-                newWidth *= 1.05  // MOLTO PIÙ GRANDE (era 0.98)
-                newHeight *= 1.05  // MOLTO PIÙ GRANDE (era 0.98) 
-                newY = safeAreaTop + 80  // SPOSTATO MOLTO PIÙ IN BASSO (era 60)
+                newWidth *= 1.05  // INGRANDITO (era 0.92)
+                newHeight *= 1.05  // INGRANDITO (era 0.92)
+                newY = safeAreaTop + 80  // SPOSTATO PIÙ IN BASSO (era 50)
             } else {
-                // FORMATO 3:4 su dispositivi con bottone Home: INGRANDISCI E SPOSTA ANCORA PIÙ IN BASSO
                 newWidth *= 1.05  // INGRANDITO (era 0.92)
                 newHeight *= 1.05  // INGRANDITO (era 0.92)
                 newY = safeAreaTop + 100  // SPOSTATO ANCORA PIÙ IN BASSO (era 70)
@@ -3296,28 +3277,118 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         }
         
         let newX = (view.bounds.width - newWidth) / 2
+        return CGRect(x: newX, y: newY, width: newWidth, height: newHeight)
+    }
+
+    private func updatePreviewForAspectRatio(_ aspectRatio: CGFloat, label: String) {
+        // NUOVO: Usa la funzione helper per calcolare le coordinate corrette
+        let newFrame = calculateCameraViewFrame(for: aspectRatio)
         
-        // Anima il cambio di dimensioni
-        UIView.animate(withDuration: 0.3, animations: {
-            cameraView.frame = CGRect(x: newX, y: newY, width: newWidth, height: newHeight)
+        // PRIMO CONTROLLO: Se la cameraView esiste e il frame è già identico, non fare nulla
+        if let cameraView = self.cameraView {
+            let currentFrame = cameraView.frame
+            let frameDistance = sqrt(pow(currentFrame.minX - newFrame.minX, 2) + 
+                                    pow(currentFrame.minY - newFrame.minY, 2))
+            let sizeDistance = abs(currentFrame.width - newFrame.width) + 
+                              abs(currentFrame.height - newFrame.height)
             
-            // CORREZIONE: Configura il previewLayer per mostrare esattamente quello che verrà salvato
+            if frameDistance <= 1.0 && sizeDistance <= 1.0 {
+                print("📸 Preview già in posizione corretta per \(label) - Nessuna operazione necessaria")
+                // Aggiorna solo il previewLayer senza animazioni
+                if let previewLayer = self.previewLayer {
+                    previewLayer.frame = cameraView.bounds
+                    previewLayer.videoGravity = .resizeAspect
+                }
+                return
+            }
+        }
+        
+        // NUOVO: Crea cameraView se non esiste (quando non c'era placeholder)
+        if cameraView == nil {
+            cameraView = UIImageView(frame: newFrame)
+            cameraView?.backgroundColor = UIColor.black
+            cameraView?.contentMode = .scaleAspectFill
+            cameraView?.layer.masksToBounds = true
+            cameraView?.layer.borderWidth = 2
+            cameraView?.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
+            
+            // IMPORTANTE: Aggiungi i bordi arrotondati
+            cameraView?.layer.cornerRadius = 12
+            
+            // IMPORTANTE: Abilita le interazioni utente
+            cameraView?.isUserInteractionEnabled = true
+            
+            if let cameraView = cameraView {
+                view.addSubview(cameraView)
+                view.sendSubviewToBack(cameraView)
+                
+                // NUOVO: Imposta il flag di configurazione completa quando crea la cameraView
+                isCameraFullyConfigured = true
+                
+                // Aggiungi tutti i gesture recognizers necessari
+                let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
+                cameraView.addGestureRecognizer(tapGesture)
+                
+                let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
+                cameraView.addGestureRecognizer(panGesture)
+                
+                let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+                cameraView.addGestureRecognizer(pinchGesture)
+            }
+            
+            print("📸 CameraView creata per \(label): \(Int(newFrame.width))x\(Int(newFrame.height)) (ratio: \(String(format: "%.2f", aspectRatio))), Y: \(Int(newFrame.minY))")
+            return
+        }
+        
+        guard let cameraView = self.cameraView else { return }
+        
+        // CORRETTO: Non animare mai durante la configurazione iniziale
+        if !isCameraFullyConfigured {
+            print("📸 Configurazione iniziale - Posiziona preview senza animazione: \(label)")
+            cameraView.frame = newFrame
             if let previewLayer = self.previewLayer {
                 previewLayer.frame = cameraView.bounds
-                // IMPORTANTE: Usa resizeAspect per vedere esattamente la porzione che verrà croppata
-                // Questo significa che vedrai delle bande nere, ma quello che vedi è quello che otterrai
                 previewLayer.videoGravity = .resizeAspect
             }
-            
-            // Ricrea la griglia se è attiva per adattarla alle nuove dimensioni
-            if self.isGridEnabled {
-                self.createGridOverlay()
-            }
-        })
+            return
+        }
         
-        print("📸 Preview aggiornata per \(label): \(Int(newWidth))x\(Int(newHeight)) (ratio: \(String(format: "%.2f", aspectRatio))), Y: \(Int(newY))")
+        // CORRETTO: Non animare se il frame è già corretto (tolleranza di 1pt)
+        let frameDistance = sqrt(pow(cameraView.frame.minX - newFrame.minX, 2) + 
+                                pow(cameraView.frame.minY - newFrame.minY, 2))
+        let sizeDistance = abs(cameraView.frame.width - newFrame.width) + 
+                          abs(cameraView.frame.height - newFrame.height)
+        
+        if frameDistance > 1.0 || sizeDistance > 1.0 {
+            print("📸 Animazione preview necessaria - Distanza: \(frameDistance.rounded())pt, Differenza size: \(sizeDistance.rounded())pt")
+            UIView.animate(withDuration: 0.3, animations: {
+                cameraView.frame = newFrame
+                
+                // CORREZIONE: Configura il previewLayer per mostrare esattamente quello che verrà salvato
+                if let previewLayer = self.previewLayer {
+                    previewLayer.frame = cameraView.bounds
+                    // IMPORTANTE: Usa resizeAspect per vedere esattamente la porzione che verrà croppata
+                    // Questo significa che vedrai delle bande nere, ma quello che vedi è quello che otterrai
+                    previewLayer.videoGravity = .resizeAspect
+                }
+                
+                // Ricrea la griglia se è attiva per adattarla alle nuove dimensioni
+                if self.isGridEnabled {
+                    self.createGridOverlay()
+                }
+            })
+        } else {
+            print("📸 Preview già in posizione corretta - Nessuna animazione")
+            // Se il frame è già corretto, aggiorna solo il previewLayer senza animazioni
+            if let previewLayer = self.previewLayer {
+                previewLayer.frame = cameraView.bounds
+                previewLayer.videoGravity = .resizeAspect
+            }
+        }
+        
+        print("📸 Preview aggiornata per \(label): \(Int(newFrame.width))x\(Int(newFrame.height)) (ratio: \(String(format: "%.2f", aspectRatio))), Y: \(Int(newFrame.minY))")
     }
-    
+
     private func repositionZoomPill() {
         // Riposiziona la pillola zoom dopo il cambio di dimensioni della preview
         guard let cameraView = self.cameraView,
@@ -3440,13 +3511,18 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 targetDimensions = maxSupportedDimensions
             }
             
-            // Verifica che le dimensioni target siano effettivamente supportate
-            if supportedDimensions.contains(where: { $0.width == targetDimensions.width && $0.height == targetDimensions.height }) {
+            // Verifica che le dimensioni target siano supportate dal photoOutput
+            let photoOutputMaxDimensions = photoOutput.maxPhotoDimensions
+            let canUseTargetDimensions = supportedDimensions.contains(where: { $0.width == targetDimensions.width && $0.height == targetDimensions.height }) &&
+                                       (targetDimensions.width * targetDimensions.height <= photoOutputMaxDimensions.width * photoOutputMaxDimensions.height)
+            
+            if canUseTargetDimensions {
                 settings.maxPhotoDimensions = targetDimensions
                 print("📷 DEBUG: Configurazione \(selectedMegapixel) - Dimensioni: \(targetDimensions.width)x\(targetDimensions.height) (\(String(format: "%.1f", Double(targetDimensions.width * targetDimensions.height) / 1_000_000))MP)")
             } else {
-                print("⚠️ Dimensioni \(targetDimensions.width)x\(targetDimensions.height) non supportate, uso dimensioni massime supportate")
-                settings.maxPhotoDimensions = maxSupportedDimensions
+                // Usa le dimensioni massime del photoOutput come fallback sicuro
+                settings.maxPhotoDimensions = photoOutputMaxDimensions
+                print("⚠️ Dimensioni \(targetDimensions.width)x\(targetDimensions.height) non compatibili con photoOutput (\(photoOutputMaxDimensions.width)x\(photoOutputMaxDimensions.height)), uso dimensioni photoOutput")
             }
         } else {
             // Per iOS 15-, abilita alta risoluzione solo per 48MP
@@ -3456,9 +3532,31 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             }
         }
         
-        // Prioritizza la qualità sulla velocità
+        // Prioritizza la qualità sulla velocità (con controllo di sicurezza)
         if #available(iOS 13.0, *) {
-            settings.photoQualityPrioritization = .quality
+            // Verifica che il photoOutput supporti la qualità richiesta
+            let maxSupportedQuality = photoOutput.maxPhotoQualityPrioritization
+            let desiredQuality: AVCapturePhotoOutput.QualityPrioritization = .quality
+            
+            // Usa il livello più alto supportato senza superare il massimo
+            if desiredQuality.rawValue <= maxSupportedQuality.rawValue {
+                settings.photoQualityPrioritization = desiredQuality
+                print("📷 DEBUG: Qualità impostata a \(desiredQuality.rawValue) (max supportato: \(maxSupportedQuality.rawValue))")
+            } else {
+                settings.photoQualityPrioritization = maxSupportedQuality
+                print("⚠️ Qualità richiesta (\(desiredQuality.rawValue)) superiore al massimo supportato (\(maxSupportedQuality.rawValue)), uso massimo supportato")
+            }
+        }
+        
+        // Controllo di sicurezza finale: verifica compatibilità dimensioni
+        if #available(iOS 16.0, *) {
+            let photoOutputMaxDimensions = photoOutput.maxPhotoDimensions
+            let settingsMaxDimensions = settings.maxPhotoDimensions
+            
+            if settingsMaxDimensions.width * settingsMaxDimensions.height > photoOutputMaxDimensions.width * photoOutputMaxDimensions.height {
+                print("⚠️ SAFETY CHECK: Settings dimensions (\(settingsMaxDimensions.width)x\(settingsMaxDimensions.height)) > PhotoOutput dimensions (\(photoOutputMaxDimensions.width)x\(photoOutputMaxDimensions.height)), correcting...")
+                settings.maxPhotoDimensions = photoOutputMaxDimensions
+            }
         }
         
         print("📷 DEBUG: Configurazione scatto \(selectedMegapixel)")

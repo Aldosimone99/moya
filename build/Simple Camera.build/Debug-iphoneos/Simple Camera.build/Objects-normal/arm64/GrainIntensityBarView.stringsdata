@@ -4,10 +4,26 @@
     "Localizable": [
       {
         "comment": "",
-        "key": "%lld %@",
+        "key": "Intensità",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 60
+        }
+      },
+      {
+        "comment": "",
+        "key": "Intensità grana",
         "location": {
           "startingColumn": 38,
-          "startingLine": 90
+          "startingLine": 91
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld percento",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 92
         }
       },
       {
@@ -15,7 +31,7 @@
         "key": "%lld%%",
         "location": {
           "startingColumn": 14,
-          "startingLine": 142
+          "startingLine": 144
         }
       }
     ]
