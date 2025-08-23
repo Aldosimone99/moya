@@ -1,12 +1,8 @@
-    // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
-    private var isMaxDevice: Bool {
-        // iPhone Max hanno larghezza schermo ≥ 428pt in portrait (include 12/13/14/15 Pro Max)
-        return UIScreen.main.bounds.width >= 428
-    }
 import UIKit
 import AVFoundation
 import CoreImage
 import SwiftUI
+import Darwin.Mach
 
 
 // MARK: - PortraitNavController
@@ -963,20 +959,74 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     }
 
     func setupCamera() {
+        // NUOVO: Controlla prima i permessi della camera
+        let cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
+        
+        switch cameraStatus {
+        case .notDetermined:
+            // Richiedi il permesso se non è mai stato richiesto
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+                DispatchQueue.main.async {
+                    if granted {
+                        self?.setupCameraSession()
+                    } else {
+                        self?.showCameraPermissionAlert()
+                    }
+                }
+            }
+            return
+        case .denied, .restricted:
+            // Permesso negato o limitato
+            showCameraPermissionAlert()
+            return
+        case .authorized:
+            // Permesso già concesso, procedi con la configurazione
+            setupCameraSession()
+        @unknown default:
+            print("⚠️ Stato autorizzazione camera sconosciuto")
+            showCameraPermissionAlert()
+            return
+        }
+    }
+    
+    private func setupCameraSession() {
         captureSession = AVCaptureSession()
         
-        // CORRETTO: Usa .photo per la massima risoluzione invece di preset predefiniti
-        if captureSession.canSetSessionPreset(.photo) {
-            captureSession.sessionPreset = .photo
-            print("✅ Preset foto impostato per massima risoluzione")
-        } else {
-            // Fallback ai preset di alta qualità
-            if captureSession.canSetSessionPreset(.hd4K3840x2160) {
-                captureSession.sessionPreset = .hd4K3840x2160
-            } else if captureSession.canSetSessionPreset(.high) {
+        // OTTIMIZZAZIONE MEMORIA: Usa preset più conservative per iPhone 16 con poca memoria
+        let availableMemory = ProcessInfo.processInfo.physicalMemory
+        let freeMemory = getAvailableMemory()
+        
+        // Scomporre il calcolo per evitare problemi di type-checking
+        let oneGB: UInt64 = 1024 * 1024 * 1024
+        let memoryThreshold: UInt64 = oneGB + (oneGB / 2) // 1.5GB
+        let isLowMemoryDevice = freeMemory < memoryThreshold
+        
+        let freeMemoryMB = freeMemory / (1024 * 1024)
+        print("📱 Memoria disponibile: \(freeMemoryMB)MB, Dispositivo low-memory: \(isLowMemoryDevice)")
+        
+        if isLowMemoryDevice {
+            // Per dispositivi con poca memoria, usa preset più conservativi
+            if captureSession.canSetSessionPreset(.high) {
                 captureSession.sessionPreset = .high
+                print("✅ Preset HIGH per dispositivo low-memory")
+            } else if captureSession.canSetSessionPreset(.medium) {
+                captureSession.sessionPreset = .medium
+                print("✅ Preset MEDIUM per dispositivo low-memory")
             }
-            print("⚠️ Preset foto non disponibile, usando fallback")
+        } else {
+            // CORRETTO: Usa .photo per la massima risoluzione su dispositivi con memoria sufficiente
+            if captureSession.canSetSessionPreset(.photo) {
+                captureSession.sessionPreset = .photo
+                print("✅ Preset foto impostato per massima risoluzione")
+            } else {
+                // Fallback ai preset di alta qualità
+                if captureSession.canSetSessionPreset(.hd4K3840x2160) {
+                    captureSession.sessionPreset = .hd4K3840x2160
+                } else if captureSession.canSetSessionPreset(.high) {
+                    captureSession.sessionPreset = .high
+                }
+                print("⚠️ Preset foto non disponibile, usando fallback")
+            }
         }
 
         // Determina la posizione desiderata della fotocamera (frontale o posteriore)
@@ -984,6 +1034,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
         // Prima cerca se il dispositivo ha una camera "virtuale" (triple / dual)
         var deviceTypes: [AVCaptureDevice.DeviceType] = []
+        
+        // CORREZIONE IPHONE 16: Aggiungi supporto per i nuovi tipi di camera dell'iPhone 16
+        if #available(iOS 17.0, *) {
+            // iPhone 16 Pro ha nuovi tipi di camera
+            deviceTypes.append(contentsOf: [.builtInTripleCamera, .builtInDualWideCamera])
+        }
         if #available(iOS 13.0, *) {
             deviceTypes.append(contentsOf: [.builtInTripleCamera, .builtInDualWideCamera])
         }
@@ -1000,6 +1056,18 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
         // Ottieni le fotocamere disponibili
         availableCameras = discoverySession.devices
+        
+        // NUOVO: Gestione specifica per iPhone 16 - verifica che le camere siano effettivamente utilizzabili
+        availableCameras = availableCameras.filter { device in
+            // Verifica che il dispositivo sia configurabile
+            do {
+                let input = try AVCaptureDeviceInput(device: device)
+                return true
+            } catch {
+                print("⚠️ Camera \(device.deviceType.rawValue) non utilizzabile: \(error.localizedDescription)")
+                return false
+            }
+        }
         
         // SIMULATORE: Aggiungi fotocamere fittizie se non ci sono fotocamere reali
         #if targetEnvironment(simulator)
@@ -1291,9 +1359,33 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             // Applica lo zoom appropriato
             applyZoomFactor(availableZoomFactors[currentZoomIndex])
 
-            captureSession.startRunning()
+            // NUOVO: Avvio della sessione con controllo errori migliorato per iPhone 16
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self, let session = self.captureSession else { return }
+                
+                // Verifica che la sessione sia configurabile prima di avviarla
+                if session.canSetSessionPreset(session.sessionPreset) {
+                    session.startRunning()
+                    
+                    // Verifica che la sessione sia effettivamente attiva
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                        if !session.isRunning {
+                            print("❌ La sessione camera non si è avviata correttamente")
+                            self.handleCameraStartupFailure()
+                        } else {
+                            print("✅ Camera avviata con successo")
+                        }
+                    }
+                } else {
+                    print("❌ Impossibile impostare il preset della sessione camera")
+                    DispatchQueue.main.async {
+                        self.handleCameraStartupFailure()
+                    }
+                }
+            }
         } catch {
-            print("⚠️ Error setting up camera: \(error)")
+            print("⚠️ Error setting up camera: \(error.localizedDescription)")
+            handleCameraStartupFailure()
         }
 
             // Aggiorna l'UI della pillola zoom
@@ -3707,5 +3799,115 @@ private func createBlendedImage(original: CIImage, filtered: CIImage, intensity:
         blendFilter.setValue(maskImage, forKey: kCIInputMaskImageKey)
         
         return blendFilter.outputImage
+    }
+}
+
+// NUOVO: Helper per ottenere la memoria disponibile
+private func getAvailableMemory() -> UInt64 {
+    var info = mach_task_basic_info()
+    var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size)/4
+    
+    let kerr: kern_return_t = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: 1) {
+            task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+        }
+    }
+    
+    if kerr == KERN_SUCCESS {
+        // Stima approssimativa della memoria disponibile
+        let totalMemory = ProcessInfo.processInfo.physicalMemory
+        let usedMemory = UInt64(info.resident_size)
+        return totalMemory - usedMemory
+    }
+    
+    // Fallback: assumi 2GB se non riusciamo a leggere la memoria
+    return 2 * 1024 * 1024 * 1024
+}
+
+// NUOVO: Alert per permessi camera
+extension CameraViewController {
+    private func showCameraPermissionAlert() {
+        DispatchQueue.main.async { [weak self] in
+            let alert = UIAlertController(
+                title: "Accesso alla fotocamera richiesto",
+                message: "L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni.",
+                preferredStyle: .alert
+            )
+            
+            alert.addAction(UIAlertAction(title: "Impostazioni", style: .default) { _ in
+                if let settingsUrl = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(settingsUrl)
+                }
+            })
+            
+            alert.addAction(UIAlertAction(title: "Annulla", style: .cancel) { _ in
+                self?.dismiss(animated: true)
+            })
+            
+            self?.present(alert, animated: true)
+        }
+    }
+    
+    // NUOVO: Gestione fallimenti avvio camera per iPhone 16
+    private func handleCameraStartupFailure() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            
+            // Prova a riavviare con preset più conservativo
+            self.retryWithLowerQuality()
+            
+            // Mostra un messaggio di errore dopo un tentativo fallito
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                if self.captureSession?.isRunning != true {
+                    let alert = UIAlertController(
+                        title: "Errore fotocamera",
+                        message: "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app.",
+                        preferredStyle: .alert
+                    )
+                    
+                    alert.addAction(UIAlertAction(title: "Riprova", style: .default) { _ in
+                        self.setupCamera()
+                    })
+                    
+                    alert.addAction(UIAlertAction(title: "Chiudi", style: .cancel) { _ in
+                        self.dismiss(animated: true)
+                    })
+                    
+                    self.present(alert, animated: true)
+                }
+            }
+        }
+    }
+    
+    // NUOVO: Riprova con qualità inferiore per dispositivi con poca memoria
+    private func retryWithLowerQuality() {
+        guard let session = captureSession else { return }
+        
+        session.beginConfiguration()
+        
+        // Prova con preset progressivamente più bassi
+        let fallbackPresets: [AVCaptureSession.Preset] = [
+            .high,
+            .medium,
+            .low,
+            .cif352x288
+        ]
+        
+        for preset in fallbackPresets {
+            if session.canSetSessionPreset(preset) {
+                session.sessionPreset = preset
+                print("⚠️ Fallback a preset: \(preset.rawValue)")
+                break
+            }
+        }
+        
+        session.commitConfiguration()
+        
+        // Prova ad avviare con il nuovo preset
+        if !session.isRunning {
+            DispatchQueue.global(qos: .userInitiated).async {
+                session.startRunning()
+            }
+        }
     }
 }

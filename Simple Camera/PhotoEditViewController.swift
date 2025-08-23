@@ -2212,51 +2212,64 @@ private var useMetalPreview: Bool = true
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         
+        // Contenitore con padding per simulare contentInsets
+        let containerView = UIView()
+        containerView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.95)
+        containerView.layer.cornerRadius = 20
+        containerView.clipsToBounds = true
+        containerView.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Bordo stile MOYA
+        containerView.layer.borderWidth = 2
+        containerView.layer.borderColor = MOYAColors.uiElements.cgColor
+        
+        // Ombra stile MOYA
+        containerView.layer.shadowColor = MOYAColors.mainText.cgColor
+        containerView.layer.shadowOffset = CGSize(width: 0, height: 3)
+        containerView.layer.shadowRadius = 6
+        containerView.layer.shadowOpacity = 0.25
+        
         let label = UILabel()
         label.text = "Nessuna modifica applicata".loc
         label.textColor = MOYAColors.mainText
-        label.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.95)
-        label.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        label.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
         label.textAlignment = .center
-        label.layer.cornerRadius = 14
-        label.clipsToBounds = true
-        label.numberOfLines = 2
+        label.numberOfLines = 0 // Permette linee illimitate
+        label.lineBreakMode = .byWordWrapping
         label.translatesAutoresizingMaskIntoConstraints = false
         
-        // Bordo stile MOYA
-        label.layer.borderWidth = 2
-        label.layer.borderColor = MOYAColors.uiElements.cgColor
-        
-        // Ombra stile MOYA
-        label.layer.shadowColor = MOYAColors.mainText.cgColor
-        label.layer.shadowOffset = CGSize(width: 0, height: 3)
-        label.layer.shadowRadius = 6
-        label.layer.shadowOpacity = 0.25
-        
-        view.addSubview(label)
+        containerView.addSubview(label)
+        view.addSubview(containerView)
         
         NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 50),
-            label.widthAnchor.constraint(lessThanOrEqualToConstant: 280),
-            label.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20)
+            // Container constraints
+            containerView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            containerView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            containerView.heightAnchor.constraint(greaterThanOrEqualToConstant: 70),
+            containerView.widthAnchor.constraint(lessThanOrEqualToConstant: 320),
+            containerView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 30),
+            containerView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -30),
+            
+            // Label constraints with padding inside container
+            label.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 16),
+            label.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 20),
+            label.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -20),
+            label.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -16)
         ])
         
         // Animazione di entrata e uscita automatica elegante
-        label.alpha = 0.0
-        label.transform = CGAffineTransform(scaleX: 0.8, y: 0.8).translatedBy(x: 0, y: 20)
+        containerView.alpha = 0.0
+        containerView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8).translatedBy(x: 0, y: 20)
         
         UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
-            label.alpha = 1.0
-            label.transform = .identity
+            containerView.alpha = 1.0
+            containerView.transform = .identity
         }) { _ in
             UIView.animate(withDuration: 0.3, delay: 1.2, options: [.curveEaseIn], animations: {
-                label.alpha = 0.0
-                label.transform = CGAffineTransform(scaleX: 0.9, y: 0.9).translatedBy(x: 0, y: -10)
+                containerView.alpha = 0.0
+                containerView.transform = CGAffineTransform(scaleX: 0.9, y: 0.9).translatedBy(x: 0, y: -10)
             }) { _ in
-                label.removeFromSuperview()
+                containerView.removeFromSuperview()
             }
         }
     }
