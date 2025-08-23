@@ -158,6 +158,10 @@ private var useMetalPreview: Bool = true
     private var processingQueue = DispatchQueue(label: "com.editPhoto.processingQueue", qos: .userInteractive)
     private var isCurrentlyProcessing = false
     
+    // Proprietà per il ridimensionamento intelligente
+    private var isImageResizedForEditing = false
+    private var editingScale: CGFloat = 1.0
+    
     // Constraint di bottom dell'imageView
     private var imageViewBottomConstraint: NSLayoutConstraint!
     
@@ -185,15 +189,46 @@ private var useMetalPreview: Bool = true
         print("   🔄 Image orientation: \(image.imageOrientation.rawValue)")
         print("   💾 Estimated memory: \(Int(image.size.width * image.size.height * 4 / 1024 / 1024))MB")
         
-        // Mantieni l'immagine alla risoluzione originale per editing ad alta qualità
-        // Rimuoviamo il ridimensionamento automatico per preservare la qualità delle foto 48MP
-        let scaledImage: UIImage = image
+        // SMART RESIZE: Ottimizza le immagini grandi per editing fluido
+        let originalPixels = image.size.width * image.size.height
+        let maxEditingPixels: CGFloat = 2048 * 1536 // ~3MP per editing fluido (ottimizzato per ProRAW)
         
-        print("📐 Immagine mantenuta alla risoluzione originale: \(image.size)")
-        print("💾 Memoria stimata: \(Int(image.size.width * image.size.height * 4 / 1024 / 1024))MB")
+        let scaledImage: UIImage
+        if originalPixels > maxEditingPixels {
+            // Calcola la scala per ridurre a dimensioni gestibili
+            let scale = sqrt(maxEditingPixels / originalPixels)
+            let targetSize = CGSize(
+                width: image.size.width * scale,
+                height: image.size.height * scale
+            )
+            
+            print("🔧 RESIZE: Immagine troppo grande (\(Int(originalPixels/1000000))MP), ridimensionamento per editing fluido")
+            print("   🎯 Target size: \(targetSize)")
+            print("   📉 Scale factor: \(String(format: "%.2f", scale))")
+            
+            scaledImage = image.resized(to: targetSize) ?? image
+            
+            print("📐 Immagine ridimensionata per editing: \(scaledImage.size)")
+            print("💾 Memoria stimata (editing): \(Int(scaledImage.size.width * scaledImage.size.height * 4 / 1024 / 1024))MB")
+        } else {
+            scaledImage = image
+            print("📐 Immagine mantenuta alla risoluzione originale: \(image.size)")
+            print("💾 Memoria stimata: \(Int(image.size.width * image.size.height * 4 / 1024 / 1024))MB")
+        }
         
-        self.originalImage = scaledImage
-        self.currentImage = scaledImage
+        // IMPORTANTE: Mantieni SEMPRE l'originale intatta per il salvataggio finale
+        self.originalImage = image  // Originale completa (anche 48MP)
+        self.currentImage = scaledImage  // Versione ottimizzata per editing
+        
+        // Traccia se è stato applicato il ridimensionamento
+        self.isImageResizedForEditing = (originalPixels > maxEditingPixels)
+        if self.isImageResizedForEditing {
+            self.editingScale = sqrt(maxEditingPixels / originalPixels)
+            print("⚡ SMART RESIZE: Attivato (scale: \(String(format: "%.2f", self.editingScale)))")
+            print("🧹 CLEAN STATE: currentImage è una versione pulita ridimensionata")
+        } else {
+            print("🧹 CLEAN STATE: currentImage è l'originale pulita")
+        }
         
         super.init(nibName: nil, bundle: nil)
         
@@ -255,6 +290,16 @@ private var useMetalPreview: Bool = true
     override func viewDidLoad() {
         super.viewDidLoad()
         debugEditedPhotos()
+        
+        // SMART RESIZE: Mostra info se l'immagine è stata ottimizzata
+        if isImageResizedForEditing {
+            print("⚡ SMART RESIZE ATTIVO:")
+            print("   📷 Risoluzione originale: \(originalImage.size) (\(Int(originalImage.size.width * originalImage.size.height / 1000000))MP)")
+            print("   🎯 Risoluzione editing: \(currentImage.size) (\(Int(currentImage.size.width * currentImage.size.height / 1000000))MP)")
+            print("   📉 Fattore scala: \(String(format: "%.2f", editingScale))")
+            print("   💾 Riduzione memoria: \(Int((1 - editingScale * editingScale) * 100))%")
+            print("   💡 Il salvataggio finale userà la risoluzione originale completa")
+        }
         
         setupUI()
         
@@ -620,17 +665,22 @@ private var useMetalPreview: Bool = true
         print("🔍 ===== checkForSavedEdits FINE =====")
     }
     
-    /// Applica tutte le modifiche caricate (filtro + regolazioni + grana) sull'immagine originale
+    /// Applica tutte le modifiche caricate (filtro + regolazioni + grana) sull'immagine appropriata per l'editing
     private func applyAllModifications() {
         print("🔄 applyAllModifications: ricomponendo immagine con tutte le modifiche")
         
-        // Inizia sempre dall'originale
-        var workingImage = originalImage
+        // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
+        let cleanBaseImage = getCleanBaseImageForEditing()
+        print("🧹 Usando immagine pulita per applyAllModifications: \(cleanBaseImage.size)")
         
-        // 1. Applica il filtro (se presente)
+        var workingImage = cleanBaseImage
+        
+        // 1. Applica il filtro (se presente) sull'immagine pulita
         if selectedFilterIndex > 0, let filterName = filterManager.filterName(at: selectedFilterIndex) {
             print("🎨 Applicando filtro: \(filterName)")
-            if let filteredImage = filterManager.applyFilter(named: filterName, to: workingImage) {
+            
+            // Applica sempre sull'immagine pulita
+            if let filteredImage = filterManager.applyFilter(named: filterName, to: cleanBaseImage) {
                 workingImage = filteredImage
                 self.filteredImage = filteredImage
                 print("✅ Filtro applicato")
@@ -717,26 +767,133 @@ private var useMetalPreview: Bool = true
         print("🎯 applyAllModifications completato")
     }
     
+    /// Applica tutte le modifiche all'immagine originale ad alta risoluzione (per il salvataggio finale)
+    private func applyAllModificationsToOriginalImage() -> UIImage {
+        print("🔧 applyAllModificationsToOriginalImage: processing high-res version...")
+        
+        // Inizia sempre dall'immagine originale ad alta risoluzione
+        var workingImage = originalImage
+        
+        // 1. Applica il filtro (se presente)
+        if selectedFilterIndex > 0, let filterName = filterManager.filterName(at: selectedFilterIndex) {
+            print("🎨 Applicando filtro ad alta risoluzione: \(filterName)")
+            if let filteredImage = filterManager.applyFilter(named: filterName, to: workingImage) {
+                workingImage = filteredImage
+                print("✅ Filtro ad alta risoluzione applicato")
+            }
+        }
+        
+        // 2. Applica le regolazioni (se presenti) sopra il filtro
+        let hasAdjustments = brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || 
+                           exposure != 0.0 || shadows != 0.0 || highlights != 0.0
+        
+        if hasAdjustments {
+            print("🔧 Applicando regolazioni ad alta risoluzione")
+            if let ciImage = CIImage(image: workingImage) {
+                var adjustedImage = ciImage
+                
+                // Color controls
+                if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
+                    let colorControlsFilter = CIFilter(name: "CIColorControls")
+                    colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+                    colorControlsFilter?.setValue(brightness, forKey: kCIInputBrightnessKey)
+                    colorControlsFilter?.setValue(contrast, forKey: kCIInputContrastKey)
+                    colorControlsFilter?.setValue(saturation, forKey: kCIInputSaturationKey)
+                    if let output = colorControlsFilter?.outputImage {
+                        adjustedImage = output
+                    }
+                }
+                
+                // Exposure
+                if exposure != 0.0 {
+                    let exposureFilter = CIFilter(name: "CIExposureAdjust")
+                    exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
+                    exposureFilter?.setValue(exposure, forKey: kCIInputEVKey)
+                    if let output = exposureFilter?.outputImage {
+                        adjustedImage = output
+                    }
+                }
+                
+                // Highlights e Shadows
+                if shadows != 0.0 || highlights != 0.0 {
+                    if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
+                        highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
+                        highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
+                        highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
+                        if let output = highlightShadowFilter.outputImage {
+                            adjustedImage = output
+                        }
+                    }
+                }
+                
+                // Converti risultato in UIImage
+                if let cgImage = ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
+                    workingImage = UIImage(cgImage: cgImage, scale: workingImage.scale, orientation: workingImage.imageOrientation)
+                    print("✅ Regolazioni ad alta risoluzione applicate")
+                }
+            }
+        }
+        
+        // 3. Applica la grana (se presente) sopra tutto
+        if selectedGrainType != .none {
+            print("🎞️ Applicando grana ad alta risoluzione: \(selectedGrainType.displayName)")
+            if let grainedImage = FilmGrainManager.shared.applyGrain(
+                to: workingImage,
+                type: selectedGrainType,
+                globalIntensity: grainIntensity
+            ) {
+                workingImage = grainedImage
+                print("✅ Grana ad alta risoluzione applicata")
+            }
+        }
+        
+        print("🎯 applyAllModificationsToOriginalImage completato - risoluzione finale: \(workingImage.size)")
+        return workingImage
+    }
+    
+    /// Restituisce l'immagine base pulita appropriata per l'editing (originale o ridimensionata)
+    private func getCleanBaseImageForEditing() -> UIImage {
+        if isImageResizedForEditing {
+            // Ricalcola la versione ridimensionata dell'originale per assicurarsi che sia pulita
+            let originalPixels = originalImage.size.width * originalImage.size.height
+            let maxEditingPixels: CGFloat = 2048 * 1536
+            let scale = sqrt(maxEditingPixels / originalPixels)
+            let targetSize = CGSize(
+                width: originalImage.size.width * scale,
+                height: originalImage.size.height * scale
+            )
+            return originalImage.resized(to: targetSize) ?? originalImage
+        } else {
+            return originalImage
+        }
+    }
+    
     /// Ricompone l'immagine finale combinando filtro, regolazioni e grana senza sovrapposizioni
     private func refreshCurrentImage() {
         print("🔄 refreshCurrentImage: ricomponendo immagine finale")
         
-        // Inizia sempre dall'originale
-        var baseImage = originalImage
+        // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
+        let cleanBaseImage = getCleanBaseImageForEditing()
+        print("🧹 Usando immagine pulita: \(cleanBaseImage.size)")
         
-        // 1. Applica il filtro (se presente)
+        // Inizia sempre dall'immagine pulita
+        var baseImage = cleanBaseImage
+        
+        // 1. Applica il filtro (se presente) sull'immagine pulita
         if selectedFilterIndex > 0 {
             if let filterName = filterManager.filterName(at: selectedFilterIndex) {
-                if let filtered = filterManager.applyFilter(named: filterName, to: originalImage) {
+                print("🎨 Applicando filtro '\(filterName)' sull'immagine pulita")
+                if let filtered = filterManager.applyFilter(named: filterName, to: cleanBaseImage) {
                     baseImage = filtered
                     self.filteredImage = filtered
-                    print("✅ Filtro '\(filterName)' applicato")
+                    print("✅ Filtro '\(filterName)' applicato correttamente")
                 } else {
                     print("⚠️ Errore nell'applicazione del filtro '\(filterName)'")
                 }
             }
         } else {
             self.filteredImage = nil
+            print("🧹 Nessun filtro da applicare - immagine pulita")
         }
         
         // 2. Applica le regolazioni (se presenti) sopra il filtro
@@ -1085,10 +1242,13 @@ private var useMetalPreview: Bool = true
         selectedGrainType = .none
         grainIntensity = 0.5
         
-        // Reset immagini - usa sempre l'originale intatta
-        currentImage = originalImage
+        // Reset immagini - usa l'immagine base pulita appropriata
+        let cleanBaseImage = getCleanBaseImageForEditing()
+        currentImage = cleanBaseImage
         filteredImage = nil
-        imageView.image = originalImage
+        imageView.image = cleanBaseImage
+        
+        print("🧹 Reset: usando immagine pulita (\(cleanBaseImage.size))")
         
         // Se esiste un'immagine modificata salvata, cancella i file per un reset completo
         if let identifier = photoIdentifier {
@@ -1191,13 +1351,15 @@ private var useMetalPreview: Bool = true
     /// Reset solo del filtro corrente (mantiene altre modifiche)
     func resetCurrentFilter() {
         if selectedFilterIndex > 0 {
-            let filterName = filters[selectedFilterIndex]
+            let oldFilterName = filterManager.filterName(at: selectedFilterIndex) ?? "Unknown"
             selectedFilterIndex = 0
+            
+            // IMPORTANT: Ricomponi l'immagine senza filtri per evitare sovrapposizioni
             refreshCurrentImage()
             refreshFiltersBarUI()
             
-            showResetFeedback(for: "Filtro \(filterName)")
-            print("🔄 Reset del filtro - mantenute altre modifiche")
+            showResetFeedback(for: "Filtro \(oldFilterName)")
+            print("🧹 Filtro '\(oldFilterName)' rimosso - immagine ricomposta senza filtri")
         }
     }
     
@@ -1811,16 +1973,31 @@ private var useMetalPreview: Bool = true
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
 
-        // Assicurati che l'immagine corrente sia aggiornata con tutte le modifiche
-        print("💾 Salvataggio: verificando che l'immagine abbia tutte le modifiche...")
-        print("   🎞️ Grana attiva: \(selectedGrainType != .none ? selectedGrainType.displayName : "Nessuna")")
-        print("   🔆 Intensità grana: \(grainIntensity)")
-        print("   🎨 Filtro attivo: \(selectedFilterIndex)")
+        // SMART SAVE: Se l'immagine è stata ridimensionata per l'editing, applica le modifiche all'originale
+        let imageToSave: UIImage
         
-        // Se c'è grana ma l'immagine potrebbe non averla, riapplica tutto
-        if selectedGrainType != .none {
-            print("🔄 Riapplicando modifiche finali prima del salvataggio...")
-            refreshCurrentImage()
+        if isImageResizedForEditing {
+            print("🔧 SMART SAVE: Applicando modifiche all'immagine originale ad alta risoluzione...")
+            print("   📷 Originale: \(originalImage.size)")
+            print("   🎞️ Grana attiva: \(selectedGrainType != .none ? selectedGrainType.displayName : "Nessuna")")
+            print("   🔆 Intensità grana: \(grainIntensity)")
+            print("   🎨 Filtro attivo: \(selectedFilterIndex)")
+            
+            // Applica tutte le modifiche all'immagine originale ad alta risoluzione
+            imageToSave = applyAllModificationsToOriginalImage()
+        } else {
+            print("💾 Salvataggio: verificando che l'immagine abbia tutte le modifiche...")
+            print("   🎞️ Grana attiva: \(selectedGrainType != .none ? selectedGrainType.displayName : "Nessuna")")
+            print("   🔆 Intensità grana: \(grainIntensity)")
+            print("   🎨 Filtro attivo: \(selectedFilterIndex)")
+            
+            // Se c'è grana ma l'immagine potrebbe non averla, riapplica tutto
+            if selectedGrainType != .none {
+                print("🔄 Riapplicando modifiche finali prima del salvataggio...")
+                refreshCurrentImage()
+            }
+            
+            imageToSave = currentImage
         }
 
         saveCurrentEdits()
@@ -1829,7 +2006,7 @@ private var useMetalPreview: Bool = true
             saveOriginalImageToDisk(identifier: identifier)
         }
 
-        onImageEdited?(currentImage)
+        onImageEdited?(imageToSave)
 
         // Imposta il flag per indicare che l'immagine è stata salvata
         hasBeenSaved = true
