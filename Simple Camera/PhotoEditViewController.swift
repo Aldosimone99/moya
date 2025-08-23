@@ -1319,10 +1319,15 @@ private var useMetalPreview: Bool = true
     private func prepareGrainSession(scale: CGFloat = 1.0) {
         guard let ui = imageView.image, let ci = CIImage(image: ui) else { return }
         if scale == 1.0 { FilmGrainManager.shared.clearGrainCaches() }
+        
+        // Passiamo l'orientamento dell'immagine originale alla sessione grana
+        let imageScale = ui.scale
+        let imageOrientation = ui.imageOrientation
+        
         if scale == 1.0 {
-            grainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType)
+            grainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType, originalScale: imageScale, originalOrientation: imageOrientation)
         } else {
-            previewGrainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType, scale: scale)
+            previewGrainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType, scale: scale, originalScale: imageScale, originalOrientation: imageOrientation)
         }
     }
 

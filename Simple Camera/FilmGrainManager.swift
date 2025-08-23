@@ -299,24 +299,28 @@ final class GrainRenderSession {
     private let baseCI: CIImage
     private let scaledGrain: CIImage
     private let context: CIContext
+    private let originalScale: CGFloat
+    private let originalOrientation: UIImage.Orientation
 #if canImport(MetalKit)
     private let commandQueue: MTLCommandQueue?
 #endif
 
     /// Inizializzatore con scala (per anteprime leggere durante il drag dello slider)
-    convenience init?(manager: FilmGrainManager, baseImage: CIImage, type: FilmGrainType, scale: CGFloat) {
+    convenience init?(manager: FilmGrainManager, baseImage: CIImage, type: FilmGrainType, scale: CGFloat, originalScale: CGFloat = 1.0, originalOrientation: UIImage.Orientation = .up) {
         let s = max(0.25, min(1.0, scale))
         let scaledBase = manager.scaledImage(baseImage, scale: s)
         let ctx = (s < 1.0) ? manager.previewContext : manager.gpuContext
-        self.init(manager: manager, baseImage: scaledBase, type: type, context: ctx)
+        self.init(manager: manager, baseImage: scaledBase, type: type, context: ctx, originalScale: originalScale, originalOrientation: originalOrientation)
     }
 
-    init?(manager: FilmGrainManager, baseImage: CIImage, type: FilmGrainType, context: CIContext? = nil) {
+    init?(manager: FilmGrainManager, baseImage: CIImage, type: FilmGrainType, context: CIContext? = nil, originalScale: CGFloat = 1.0, originalOrientation: UIImage.Orientation = .up) {
         guard let grain = manager.scaledGrain(for: baseImage.extent, type: type, parameters: type.parameters) else { return nil }
         self.manager = manager
         self.baseCI = baseImage
         self.scaledGrain = grain
         self.context = context ?? manager.gpuContext
+        self.originalScale = originalScale
+        self.originalOrientation = originalOrientation
 #if canImport(MetalKit)
         self.commandQueue = manager.metalDevice?.makeCommandQueue()
 #endif
@@ -360,20 +364,28 @@ final class GrainRenderSession {
         manager.renderQueue.async { [weak self] in
             guard let self = self else { return }
             let ci = self.manager.applyGrainSoftLightGPU(baseImage: self.baseCI, grain: self.scaledGrain, alpha: a)
-            let ui = UIImage(ciImage: ci)
-            DispatchQueue.main.async { completion(ui) }
+            
+            // CORREZIONE: Conserva l'orientamento e la scala originale
+            if let cgImage = self.context.createCGImage(ci, from: ci.extent) {
+                let ui = UIImage(cgImage: cgImage, scale: self.originalScale, orientation: self.originalOrientation)
+                DispatchQueue.main.async { completion(ui) }
+            } else {
+                // Fallback senza orientamento (solo in caso di errore)
+                let ui = UIImage(ciImage: ci)
+                DispatchQueue.main.async { completion(ui) }
+            }
         }
     }
 }
 
 /// Crea una sessione live per anteprime veloci (riusa grana scalata e contesto)
-func makeSession(for baseImage: CIImage, type: FilmGrainType) -> GrainRenderSession? {
-    return GrainRenderSession(manager: self, baseImage: baseImage, type: type)
+func makeSession(for baseImage: CIImage, type: FilmGrainType, originalScale: CGFloat = 1.0, originalOrientation: UIImage.Orientation = .up) -> GrainRenderSession? {
+    return GrainRenderSession(manager: self, baseImage: baseImage, type: type, originalScale: originalScale, originalOrientation: originalOrientation)
 }
 
 /// Sessione ridotta per anteprime mentre l'utente trascina lo slider (es. scale 0.6)
-func makeSession(for baseImage: CIImage, type: FilmGrainType, scale: CGFloat) -> GrainRenderSession? {
-    return GrainRenderSession(manager: self, baseImage: baseImage, type: type, scale: scale)
+func makeSession(for baseImage: CIImage, type: FilmGrainType, scale: CGFloat, originalScale: CGFloat = 1.0, originalOrientation: UIImage.Orientation = .up) -> GrainRenderSession? {
+    return GrainRenderSession(manager: self, baseImage: baseImage, type: type, scale: scale, originalScale: originalScale, originalOrientation: originalOrientation)
 }
 #endif
 }

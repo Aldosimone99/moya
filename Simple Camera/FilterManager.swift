@@ -609,7 +609,15 @@ class FilterManager {
                 return nil
             }
             
-            let uiImage = UIImage(cgImage: cgImage)
+            // PRESERVA ORIENTAMENTO: Estrae l'orientamento dal CIImage metadata se disponibile
+            let imageOrientation: UIImage.Orientation
+            if let orientationProperty = ciImage.properties[kCGImagePropertyOrientation as String] as? NSNumber {
+                imageOrientation = UIImage.Orientation(rawValue: orientationProperty.intValue) ?? .up
+            } else {
+                imageOrientation = .up
+            }
+            
+            let uiImage = UIImage(cgImage: cgImage, scale: 1.0, orientation: imageOrientation)
             guard let filteredUIImage = applyFilter(named: filterName, to: uiImage),
                   let filteredCIImage = CIImage(image: filteredUIImage) else {
                 return nil

@@ -281,6 +281,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Nuova proprietà per la vista delle frecce quando non ci sono immagini
     private var emptyStateView: UIView?
+    private var emptyStateTitleLabel: UILabel?
+    private var emptyStateSubtitleLabel: UILabel?
+    private var emptyStateArrowLabels: [UILabel] = []
+    private var emptyStateArrowIcons: [UIImageView] = []
     
     // Add missing properties for filters
     private var selectedFilterIndex = 0
@@ -385,6 +389,16 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
         // Aggiorna la visibilità delle viste in base al numero di immagini
         updateEmptyStateVisibility()
+        
+        // Forza l'aggiornamento iniziale se non ci sono immagini
+        if selectedImages.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.emptyStateView?.isHidden = false
+                self.emptyStateView?.alpha = 1.0
+                self.collectionView.isHidden = true
+                self.collectionView.alpha = 0.0
+            }
+        }
         preloadFiltersInBackground()
         
         // 🚀 OTTIMIZZAZIONE: Pre-carica autorizzazioni fotocamera per migliorare l'apertura
@@ -654,6 +668,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Titolo principale
         let titleLabel = UILabel()
+        emptyStateTitleLabel = titleLabel  // Salva il riferimento
         titleLabel.text = "Inizia a catturare i tuoi ricordi".loc
         
         // Applica il font Playfair Display per uno stile MOYA elegante
@@ -666,7 +681,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             titleLabel.font = UIFont(descriptor: UIFontDescriptor.preferredFontDescriptor(withTextStyle: .title1).withSymbolicTraits(.traitBold)!, size: 28)
         }
         
-        titleLabel.textColor = MOYAColors.uiElements
+        titleLabel.textColor = ThemeManager.shared.isDarkMode ? MOYAColors.uiElements : MOYAColors.titleText
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -674,9 +689,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Sottotitolo
         let subtitleLabel = UILabel()
+        emptyStateSubtitleLabel = subtitleLabel  // Salva il riferimento
         subtitleLabel.text = "Scatta una nuova foto o importane una dalla galleria".loc
         subtitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        subtitleLabel.textColor = MOYAColors.uiElements.withAlphaComponent(0.7)
+        subtitleLabel.textColor = ThemeManager.shared.isDarkMode ? MOYAColors.uiElements.withAlphaComponent(0.7) : MOYAColors.titleText.withAlphaComponent(0.8)
         subtitleLabel.textAlignment = .center
         subtitleLabel.numberOfLines = 0
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -757,9 +773,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Testo sopra la freccia
         let label = UILabel()
+        emptyStateArrowLabels.append(label)  // Salva il riferimento
         label.text = text
         label.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
-        label.textColor = MOYAColors.uiElements
+        label.textColor = ThemeManager.shared.isDarkMode ? MOYAColors.uiElements : MOYAColors.titleText.withAlphaComponent(0.9)
         label.textAlignment = .center
         label.numberOfLines = 2
         label.lineBreakMode = .byWordWrapping
@@ -779,9 +796,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Freccia di sistema più grande e visibile
         let arrowImageView = UIImageView()
+        emptyStateArrowIcons.append(arrowImageView)  // Salva il riferimento
         let arrowImageName = direction == .downToLeft ? "arrow.down.left" : "arrow.down.right"
         arrowImageView.image = UIImage(systemName: arrowImageName)
-        arrowImageView.tintColor = MOYAColors.uiElements
+        arrowImageView.tintColor = ThemeManager.shared.isDarkMode ? MOYAColors.uiElements : MOYAColors.titleText
         arrowImageView.contentMode = .scaleAspectFit
         arrowImageView.translatesAutoresizingMaskIntoConstraints = false
         arrowContainer.addSubview(arrowImageView)
@@ -813,7 +831,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private func updateEmptyStateVisibility() {
         let shouldShowEmptyState = selectedImages.isEmpty
         
-        if shouldShowEmptyState != emptyStateView?.isHidden {
+        // Se è la prima volta o lo stato dovrebbe cambiare
+        if shouldShowEmptyState != !(emptyStateView?.isHidden ?? true) {
             // Anima la transizione tra empty state e collection view
             UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.2, options: [.curveEaseInOut], animations: {
                 if shouldShowEmptyState {
@@ -915,6 +934,21 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     @objc private func themeDidChange() {
         // Questo metodo ora è principalmente per aggiornamenti aggiuntivi
         // L'animazione principale viene gestita da performSmoothThemeTransition
+        updateEmptyStateColors()
+    }
+    
+    private func updateEmptyStateColors() {
+        // Aggiorna i colori dell'empty state view quando cambia il tema
+        emptyStateTitleLabel?.textColor = ThemeManager.shared.isDarkMode ? MOYAColors.uiElements : MOYAColors.titleText
+        emptyStateSubtitleLabel?.textColor = ThemeManager.shared.isDarkMode ? MOYAColors.uiElements.withAlphaComponent(0.7) : MOYAColors.titleText.withAlphaComponent(0.8)
+        
+        for label in emptyStateArrowLabels {
+            label.textColor = ThemeManager.shared.isDarkMode ? MOYAColors.uiElements : MOYAColors.titleText.withAlphaComponent(0.9)
+        }
+        
+        for icon in emptyStateArrowIcons {
+            icon.tintColor = ThemeManager.shared.isDarkMode ? MOYAColors.uiElements : MOYAColors.titleText
+        }
     }
     
     private func updateDarkModeButtonIcon(_ button: UIButton) {
@@ -1191,7 +1225,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     // MARK: - UICollectionViewDelegate - Gestione selezione foto
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        guard let image = selectedImages[indexPath.item].image else { return }
+        guard selectedImages[indexPath.item].image != nil else { return }
         
         if isSelectionMode {
             // Toggle della selezione per l'immagine corrente
@@ -1508,7 +1542,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Salva ogni immagine nel rullino foto
         var savedCount = 0
-        let totalCount = selectedImagesArray.count
+        let _ = selectedImagesArray.count
         
         for image in selectedImagesArray {
             UIImageWriteToSavedPhotosAlbum(image, self, #selector(image(_:didFinishSavingWithError:contextInfo:)), nil)
@@ -1641,7 +1675,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private func checkIfPhotoWasEdited(_ image: UIImage) -> String? {
         // Implementazione semplificata: confrontare hash o dati dell'immagine con quelle salvate
         // In una implementazione reale, potrebbe usare i metadati o un algoritmo di confronto immagini
-        let editedPhotos = UserDefaults.standard.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
+        let _ = UserDefaults.standard.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
         // RIMOSSA reference a LomoChrome92Filter
         return nil // Per ora sempre nil (implementazione vera da completare)
     }
@@ -1734,7 +1768,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private func showMOYADeleteConfirmation(message: String? = nil, completion: @escaping (Bool) -> Void) {
         // Calcola le dimensioni responsive del popup
         let screenWidth = view.bounds.width
-        let screenHeight = view.bounds.height
+        let _ = view.bounds.height
         
         // Dimensioni responsive basate sulla larghezza dello schermo
         let popupWidthRatio: CGFloat
