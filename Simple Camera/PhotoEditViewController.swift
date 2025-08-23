@@ -96,6 +96,16 @@ private var useMetalPreview: Bool = true
     private var grainIntensityBarHostingController: UIHostingController<GrainIntensityBarView>?
     private var isGrainIntensityBarVisible = false
     
+    // Proprietà per l'effetto blur vintage
+    private var blurButton: UIButton!
+    private var blurIntensity: CGFloat = 0.0
+    private var isShowingBlurMode = false
+    private var blurIntensityBarHostingController: UIHostingController<BlurIntensityBarView>?
+    private var isBlurIntensityBarVisible = false
+    
+    // Pillola unificata per grana e blur
+    private var effectsPillContainer: UIView!
+    
     // Proprietà per gli strumenti di editing
     private var brightness: CGFloat = 0.0
     private var contrast: CGFloat = 1.0
@@ -639,9 +649,15 @@ private var useMetalPreview: Bool = true
                 }
             }
             
-            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.selectedGrainType != .none {
+            // Carica blur
+            if let savedBlurIntensity = adjustments["blurIntensity"] as? CGFloat {
+                self.blurIntensity = savedBlurIntensity
+                print("🌫️ Blur caricato con intensità: \(savedBlurIntensity)")
+            }
+            
+            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.selectedGrainType != .none || self.blurIntensity > 0.0 {
                 hasModifications = true
-                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast), grana: \(self.selectedGrainType)")
+                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast), grana: \(self.selectedGrainType), blur: \(self.blurIntensity)")
             }
         } else {
             print("ℹ️ Nessuna regolazione salvata")
@@ -753,10 +769,30 @@ private var useMetalPreview: Bool = true
             }
         }
         
-        // 4. Aggiorna l'immagine corrente
+        // 4. Applica il blur vintage (se presente) sopra tutto
+        if blurIntensity > 0.0 {
+            print("🌫️ Applicando blur vintage con intensità: \(blurIntensity)")
+            if let ciImage = CIImage(image: workingImage) {
+                if let blurFilter = CIFilter(name: "CIGaussianBlur") {
+                    let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur
+                    blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
+                    blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
+                    
+                    if let blurredCIImage = blurFilter.outputImage {
+                        let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
+                        if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
+                            workingImage = UIImage(cgImage: cgImage, scale: workingImage.scale, orientation: workingImage.imageOrientation)
+                            print("✅ Blur vintage applicato")
+                        }
+                    }
+                }
+            }
+        }
+        
+        // 5. Aggiorna l'immagine corrente
         self.currentImage = workingImage
         
-        // 5. Aggiorna l'interfaccia se disponibile
+        // 6. Aggiorna l'interfaccia se disponibile
         DispatchQueue.main.async {
             if let imageView = self.imageView {
                 imageView.image = workingImage
@@ -844,6 +880,26 @@ private var useMetalPreview: Bool = true
             ) {
                 workingImage = grainedImage
                 print("✅ Grana ad alta risoluzione applicata")
+            }
+        }
+        
+        // 4. Applica il blur vintage (se presente) sopra tutto
+        if blurIntensity > 0.0 {
+            print("🌫️ Applicando blur ad alta risoluzione con intensità: \(blurIntensity)")
+            if let ciImage = CIImage(image: workingImage) {
+                if let blurFilter = CIFilter(name: "CIGaussianBlur") {
+                    let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur
+                    blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
+                    blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
+                    
+                    if let blurredCIImage = blurFilter.outputImage {
+                        let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
+                        if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
+                            workingImage = UIImage(cgImage: cgImage, scale: workingImage.scale, orientation: workingImage.imageOrientation)
+                            print("✅ Blur vintage ad alta risoluzione applicato")
+                        }
+                    }
+                }
             }
         }
         
@@ -964,7 +1020,30 @@ private var useMetalPreview: Bool = true
             print("✅ Grana '\(selectedGrainType.displayName)' applicata con intensità \(grainIntensity)")
         }
         
-        // 4. Aggiorna l'immagine corrente
+        // 4. Applica il blur vintage (se presente) sopra tutto
+        if blurIntensity > 0.0 {
+            print("🌫️ Applicando blur vintage con intensità: \(blurIntensity)")
+            if let ciImage = CIImage(image: finalImage) {
+                // Usa CIGaussianBlur per un effetto di sfocatura morbida
+                if let blurFilter = CIFilter(name: "CIGaussianBlur") {
+                    let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur per un effetto vintage
+                    blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
+                    blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
+                    
+                    if let blurredCIImage = blurFilter.outputImage {
+                        // Mantieni la dimensione originale per evitare crop
+                        let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
+                        
+                        if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
+                            finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
+                            print("✅ Blur vintage applicato con raggio \(blurRadius)")
+                        }
+                    }
+                }
+            }
+        }
+        
+        // 5. Aggiorna l'immagine corrente
         self.currentImage = finalImage
         self.imageView.image = finalImage
         
@@ -1208,7 +1287,20 @@ private var useMetalPreview: Bool = true
             grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         }
         
-        // 3. Se necessario, aggiorna altri elementi dell'interfaccia
+        // 3. Aggiorna la visualizzazione del blur
+        if blurIntensity > 0.0 {
+            // Aggiorna solo l'aspetto del bottone blur per indicare che c'è blur applicato
+            // NON attivare la modalità blur - deve rimanere disattivata all'apertura
+            updateBlurButtonAppearance()
+            
+            print("✅ Blur caricato: intensità \(blurIntensity) - bottone aggiornato senza attivare modalità")
+        } else {
+            // Assicurati che la modalità blur sia disattivata se non c'è blur
+            isShowingBlurMode = false
+            blurButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        }
+        
+        // 4. Se necessario, aggiorna altri elementi dell'interfaccia
         // (per future estensioni)
         
         print("🎯 updateUIAfterLoadingSavedEdits completato - forza aggiornamento filtri")
@@ -1241,6 +1333,7 @@ private var useMetalPreview: Bool = true
         filterFade = 0.0
         selectedGrainType = .none
         grainIntensity = 0.5
+        blurIntensity = 0.0
         
         // Reset immagini - usa l'immagine base pulita appropriata
         let cleanBaseImage = getCleanBaseImageForEditing()
@@ -1282,6 +1375,10 @@ private var useMetalPreview: Bool = true
         // Reset UI per riflettere i valori azzerati
         refreshFiltersBarUI()
         
+        // Aggiorna l'aspetto dei bottoni
+        updateGrainButtonAppearance()
+        updateBlurButtonAppearance()
+        
         // Se c'è la toolbar degli strumenti, la ricrea per mostrare i valori resettati
         if let toolsBarHostingController = toolsBarHostingController {
             toolsBarHostingController.view.removeFromSuperview()
@@ -1299,7 +1396,8 @@ private var useMetalPreview: Bool = true
     private func hasResetableChanges() -> Bool {
         return selectedFilterIndex > 0 || 
                hasAnyAdjustments() || 
-               selectedGrainType != .none
+               selectedGrainType != .none ||
+               blurIntensity > 0.0
     }
     
     /// Mostra feedback visivo per il reset dei parametri (come VSCO)
@@ -1406,6 +1504,18 @@ private var useMetalPreview: Bool = true
         }
     }
     
+    /// Reset solo del blur
+    func resetBlur() {
+        if blurIntensity > 0.0 {
+            blurIntensity = 0.0
+            refreshCurrentImage()
+            updateBlurButtonAppearance()
+            
+            showResetFeedback(for: "Blur")
+            print("🔄 Reset blur completato")
+        }
+    }
+    
     /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
     private func updateGrainButtonAppearance() {
         guard let grainButton = grainButton else { 
@@ -1413,17 +1523,148 @@ private var useMetalPreview: Bool = true
             return 
         }
         
-        if selectedGrainType != .none {
-            // Bottone attivo - mostra che la grana è applicata
-            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.8)
-            grainButton.setTitle("Grana".loc, for: .normal) // Mantieni sempre "Grana" invece del nome specifico
-            grainButton.layer.borderColor = UIColor.white.withAlphaComponent(0.6).cgColor
-        } else {
-            // Bottone normale
-            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-            grainButton.setTitle("Grana".loc, for: .normal)
-            grainButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        // Rimuovi eventuali overlay esistenti
+        effectsPillContainer?.subviews.filter { $0.tag == 999 }.forEach { $0.removeFromSuperview() }
+        
+        if isShowingGrainMode && selectedGrainType != .none {
+            // Crea overlay di selezione per il lato sinistro della pillola
+            let selectionOverlay = UIView()
+            selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+            selectionOverlay.tag = 999 // Tag per identificarlo
+            selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
+            effectsPillContainer?.addSubview(selectionOverlay)
+            
+            // Posiziona l'overlay esattamente sul pulsante grana
+            NSLayoutConstraint.activate([
+                selectionOverlay.leadingAnchor.constraint(equalTo: effectsPillContainer!.leadingAnchor),
+                selectionOverlay.topAnchor.constraint(equalTo: effectsPillContainer!.topAnchor),
+                selectionOverlay.bottomAnchor.constraint(equalTo: effectsPillContainer!.bottomAnchor),
+                selectionOverlay.trailingAnchor.constraint(equalTo: grainButton.trailingAnchor)
+            ])
+            
+            // L'overlay sarà automaticamente clippato dalla forma arrotondata del container
         }
+        
+        // Reset del pulsante
+        grainButton.backgroundColor = UIColor.clear
+        grainButton.layer.borderWidth = 0
+        grainButton.layer.cornerRadius = 0
+        grainButton.layer.maskedCorners = []
+    }
+    
+    /// Aggiorna l'aspetto del bottone blur per riflettere lo stato corrente
+    private func updateBlurButtonAppearance() {
+        guard let blurButton = blurButton else { 
+            print("⚠️ Bottone blur non ancora disponibile")
+            return 
+        }
+        
+        // Rimuovi eventuali overlay esistenti per blur
+        effectsPillContainer?.subviews.filter { $0.tag == 998 }.forEach { $0.removeFromSuperview() }
+        
+        if isShowingBlurMode && blurIntensity > 0.0 {
+            // Crea overlay di selezione per il lato destro della pillola
+            let selectionOverlay = UIView()
+            selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+            selectionOverlay.tag = 998 // Tag diverso per blur
+            selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
+            effectsPillContainer?.addSubview(selectionOverlay)
+            
+            // Posiziona l'overlay esattamente sul pulsante blur
+            NSLayoutConstraint.activate([
+                selectionOverlay.leadingAnchor.constraint(equalTo: blurButton.leadingAnchor),
+                selectionOverlay.topAnchor.constraint(equalTo: effectsPillContainer!.topAnchor),
+                selectionOverlay.bottomAnchor.constraint(equalTo: effectsPillContainer!.bottomAnchor),
+                selectionOverlay.trailingAnchor.constraint(equalTo: effectsPillContainer!.trailingAnchor)
+            ])
+            
+            // L'overlay sarà automaticamente clippato dalla forma arrotondata del container
+        }
+        
+        // Reset del pulsante
+        blurButton.backgroundColor = UIColor.clear
+        blurButton.layer.borderWidth = 0
+        blurButton.layer.cornerRadius = 0
+        blurButton.layer.maskedCorners = []
+    }
+    
+    /// Configura la pillola unificata contenente i bottoni grana e blur
+    private func setupEffectsPill() {
+        // Container principale della pillola
+        effectsPillContainer = UIView()
+        effectsPillContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        effectsPillContainer.layer.cornerRadius = 25
+        effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        effectsPillContainer.layer.borderWidth = 1
+        effectsPillContainer.layer.shadowColor = UIColor.black.cgColor
+        effectsPillContainer.layer.shadowOffset = CGSize(width: 0, height: 2)
+        effectsPillContainer.layer.shadowRadius = 4
+        effectsPillContainer.layer.shadowOpacity = 0.25
+        effectsPillContainer.clipsToBounds = true // Importante per far funzionare il clipping
+        effectsPillContainer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(effectsPillContainer)
+        
+        // Bottone grana
+        grainButton = UIButton(type: .system)
+        grainButton.setImage(UIImage(systemName: "sparkles")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        grainButton.setTitle("Grana".loc, for: .normal)
+        grainButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        grainButton.tintColor = .white
+        grainButton.setTitleColor(.white, for: .normal)
+        grainButton.backgroundColor = UIColor.clear
+        
+        // Layout bottone grana
+        grainButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        grainButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
+        grainButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        
+        grainButton.addTarget(self, action: #selector(grainButtonTapped), for: .touchUpInside)
+        grainButton.translatesAutoresizingMaskIntoConstraints = false
+        effectsPillContainer.addSubview(grainButton)
+        
+        // Separatore
+        let separatorView = UIView()
+        separatorView.backgroundColor = UIColor.white.withAlphaComponent(0.3)
+        separatorView.translatesAutoresizingMaskIntoConstraints = false
+        effectsPillContainer.addSubview(separatorView)
+        
+        // Bottone blur
+        blurButton = UIButton(type: .system)
+        blurButton.setImage(UIImage(systemName: "camera.filters")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        blurButton.setTitle("Blur".loc, for: .normal)
+        blurButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        blurButton.tintColor = .white
+        blurButton.setTitleColor(.white, for: .normal)
+        blurButton.backgroundColor = UIColor.clear
+        
+        // Layout bottone blur
+        blurButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        blurButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
+        blurButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        
+        blurButton.addTarget(self, action: #selector(blurButtonTapped), for: .touchUpInside)
+        blurButton.translatesAutoresizingMaskIntoConstraints = false
+        effectsPillContainer.addSubview(blurButton)
+        
+        // Constraints interni alla pillola
+        NSLayoutConstraint.activate([
+            // Bottone grana a sinistra
+            grainButton.leadingAnchor.constraint(equalTo: effectsPillContainer.leadingAnchor),
+            grainButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
+            grainButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor),
+            
+            // Separatore
+            separatorView.leadingAnchor.constraint(equalTo: grainButton.trailingAnchor),
+            separatorView.centerYAnchor.constraint(equalTo: effectsPillContainer.centerYAnchor),
+            separatorView.widthAnchor.constraint(equalToConstant: 1),
+            separatorView.heightAnchor.constraint(equalToConstant: 24),
+            
+            // Bottone blur a destra
+            blurButton.leadingAnchor.constraint(equalTo: separatorView.trailingAnchor),
+            blurButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
+            blurButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor),
+            blurButton.trailingAnchor.constraint(equalTo: effectsPillContainer.trailingAnchor)
+        ])
     }
     
     private func applyFilterOnStartup(_ index: Int) {
@@ -1769,30 +2010,8 @@ private var useMetalPreview: Bool = true
         applyButton.addTarget(self, action: #selector(saveButtonTapped), for: .touchUpInside)
         view.addSubview(applyButton)
         
-        // Bottone grana
-        grainButton = UIButton(type: .system)
-        grainButton.setImage(UIImage(systemName: "sparkles")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
-        grainButton.setTitle("Grana".loc, for: .normal)
-        grainButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
-        grainButton.tintColor = .white
-        grainButton.setTitleColor(.white, for: .normal)
-        grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        grainButton.layer.cornerRadius = 25
-        grainButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        grainButton.layer.borderWidth = 1
-        grainButton.layer.shadowColor = UIColor.black.cgColor
-        grainButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        grainButton.layer.shadowRadius = 4
-        grainButton.layer.shadowOpacity = 0.25
-        
-        // Imposta il layout del bottone (icona a sinistra, testo a destra)
-        grainButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: -8)
-        grainButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -8, bottom: 0, right: 8)
-        grainButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
-        
-        grainButton.addTarget(self, action: #selector(grainButtonTapped), for: .touchUpInside)
-        grainButton.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(grainButton)
+        // Pillola unificata per Grana e Blur
+        setupEffectsPill()
         
         NSLayoutConstraint.activate([
             cancelButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
@@ -1800,10 +2019,10 @@ private var useMetalPreview: Bool = true
             cancelButton.widthAnchor.constraint(equalToConstant: 50),
             cancelButton.heightAnchor.constraint(equalToConstant: 50),
             
-            // Grain button - posizionato al centro della barra superiore
-            grainButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            grainButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
-            grainButton.heightAnchor.constraint(equalToConstant: 50),
+            // Pillola effetti centrata
+            effectsPillContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            effectsPillContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            effectsPillContainer.heightAnchor.constraint(equalToConstant: 50),
             
             applyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             applyButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
@@ -1911,13 +2130,17 @@ private var useMetalPreview: Bool = true
         // Controlla se ci sono modifiche della grana
         let hasGrainChanges = selectedGrainType != .none || grainIntensity != 0.5
         
-        let hasChanges = hasFilterChanges || hasToolAdjustments || hasGrainChanges
+        // Controlla se ci sono modifiche del blur
+        let hasBlurChanges = blurIntensity > 0.0
+        
+        let hasChanges = hasFilterChanges || hasToolAdjustments || hasGrainChanges || hasBlurChanges
         
         print("🔍 Controllo modifiche non salvate:")
         print("   - Immagine già salvata: \(hasBeenSaved)")
         print("   - Filtri applicati: \(hasFilterChanges) (indice: \(selectedFilterIndex))")
         print("   - Regolazioni strumenti: \(hasToolAdjustments)")
         print("   - Grana modificata: \(hasGrainChanges) (tipo: \(selectedGrainType), intensità: \(grainIntensity))")
+        print("   - Blur modificato: \(hasBlurChanges) (intensità: \(blurIntensity))")
         print("   - Risultato finale: \(hasChanges)")
         
         return hasChanges
@@ -2630,10 +2853,14 @@ private var useMetalPreview: Bool = true
     }
     
     private func applyGrainEffect() {
-        print("� applyGrainEffect: usando refreshCurrentImage per ricomporre")
+        print("🎞️ applyGrainEffect: usando refreshCurrentImage per ricomporre")
         refreshCurrentImage()
     }
-
+    
+    private func applyBlurEffect() {
+        print("🌫️ applyBlurEffect: usando refreshCurrentImage per ricomporre")
+        refreshCurrentImage()
+    }
     
     // MARK: - GPU Helper Methods
     
@@ -3008,6 +3235,10 @@ private var useMetalPreview: Bool = true
             adjustments["grainIntensity"] = grainIntensity // Salva sempre l'intensità quando c'è grana
             print("💾 Salvando grana tipo: \(selectedGrainType.rawValue) con intensità: \(grainIntensity)")
         }
+        if blurIntensity > 0.0 {
+            adjustments["blurIntensity"] = blurIntensity
+            print("💾 Salvando blur con intensità: \(blurIntensity)")
+        }
         
         let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil
         filterManager.saveFilterState(
@@ -3308,15 +3539,40 @@ extension PhotoEditViewController {
     // MARK: - Grain Management
     
     @objc private func grainButtonTapped() {
-        print("Grain button tapped - enabling grain mode")
-        isShowingGrainMode = !isShowingGrainMode
+        print("Grain button tapped - toggling grain mode")
         
         if isShowingGrainMode {
-            // Attiva modalità grana
-            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.8) // Più visibile quando attivo
+            // Se la modalità grana è già attiva, disattivala
+            isShowingGrainMode = false
             
-            // Nascondi la barra dei filtri per evitare sovrapposizioni
+            // Se grana è attiva, disattivala completamente
+            if selectedGrainType != .none {
+                setGrainType(.none)
+                grainIntensity = 0.0
+            }
+            
+            hideGrainIndicators()
+            hideGrainIntensityBar()
+            
+            // FORZA la visualizzazione della barra dei filtri quando si esce dalla modalità grana
+            filtersBarHostingController?.view.isHidden = false
+            if let barView = filtersBarHostingController?.view {
+                view.bringSubviewToFront(barView)
+            }
+            
+            print("✅ Modalità grana disattivata - effetto rimosso")
+        } else {
+            // Attiva modalità grana
+            isShowingGrainMode = true
+            
+            // Nascondi la barra dei filtri e del blur per evitare sovrapposizioni
             filtersBarHostingController?.view.isHidden = true
+            blurIntensityBarHostingController?.view.isHidden = true
+            
+            // Disattiva la modalità blur se era attiva
+            if isShowingBlurMode {
+                isShowingBlurMode = false
+            }
             
             // Prepara sessione di rendering live per performance ottimali
             prepareGrainSession(scale: 1.0)
@@ -3327,22 +3583,57 @@ extension PhotoEditViewController {
             if selectedGrainType != .none {
                 showGrainIntensityBar()
             }
-            // Non mostrare automaticamente il popup intensità - solo durante i gesture
-        } else {
-            // Disattiva modalità grana
-            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
             
-            hideGrainIndicators()
-            hideGrainIntensityBar() // Prima nascondi la barra intensità (senza parametri)
+            print("✅ Modalità grana attivata")
+        }
+        
+        // Aggiorna l'aspetto di entrambi i pulsanti
+        updateGrainButtonAppearance()
+        updateBlurButtonAppearance()
+    }
+    
+    @objc private func blurButtonTapped() {
+        print("Blur button tapped - toggling blur mode")
+        
+        if isShowingBlurMode {
+            // Se la modalità blur è già attiva, disattivala
+            isShowingBlurMode = false
             
-            // FORZA la visualizzazione della barra dei filtri quando si esce dalla modalità grana
+            // Disattiva completamente l'effetto blur
+            blurIntensity = 0.0
+            applyBlurEffect()
+            
+            hideBlurIntensityBar()
+            
+            // FORZA la visualizzazione della barra dei filtri quando si esce dalla modalità blur
             filtersBarHostingController?.view.isHidden = false
             if let barView = filtersBarHostingController?.view {
                 view.bringSubviewToFront(barView)
             }
             
-            print("✅ Modalità grana disattivata - barra filtri ripristinata")
+            print("✅ Modalità blur disattivata - effetto rimosso")
+        } else {
+            // Attiva modalità blur
+            isShowingBlurMode = true
+            
+            // Nascondi la barra dei filtri e la grana per evitare sovrapposizioni
+            filtersBarHostingController?.view.isHidden = true
+            grainIntensityBarHostingController?.view.isHidden = true
+            
+            // Disattiva la modalità grana se era attiva
+            if isShowingGrainMode {
+                isShowingGrainMode = false
+                hideGrainIndicators()
+            }
+            
+            showBlurIntensityBar()
+            
+            print("✅ Modalità blur attivata")
         }
+        
+        // Aggiorna l'aspetto di entrambi i pulsanti
+        updateGrainButtonAppearance()
+        updateBlurButtonAppearance()
     }
     
     @objc private func grainIndicatorTapped(_ gesture: UITapGestureRecognizer) {
@@ -3804,6 +4095,119 @@ extension PhotoEditViewController {
         // Feedback aptico leggero per il cambio di intensità
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
+    }
+    
+    // MARK: - Blur Intensity Bar
+    
+    private func setupBlurIntensityBar() {
+        // Se già esiste, non ricrearla
+        guard blurIntensityBarHostingController == nil else { return }
+        
+        let blurBarView = BlurIntensityBarView(
+            intensity: Binding(
+                get: { [weak self] in self?.blurIntensity ?? 0.0 },
+                set: { [weak self] newValue in self?.blurIntensity = newValue }
+            ),
+            isVisible: .constant(true)
+        ) { [weak self] newIntensity in
+            self?.handleBlurIntensityBarChange(newIntensity)
+        }
+        
+        let hostingController = UIHostingController(rootView: blurBarView)
+        hostingController.view.backgroundColor = UIColor.clear
+        
+        self.blurIntensityBarHostingController = hostingController
+        
+        // Aggiungi alla vista principale
+        view.addSubview(hostingController.view)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true
+        
+        // Contraint - posiziona sotto lo scrollView con spazio adeguato
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 60),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+        ])
+        
+        print("✅ Barra intensità blur configurata con nuovo sistema")
+    }
+    
+    private func showBlurIntensityBar() {
+        setupBlurIntensityBar()
+        
+        guard let hostingController = blurIntensityBarHostingController else { return }
+        
+        // Transizione fluida e coordinata usando animazioni UIKit
+        // Prima nascondi la filters bar se presente
+        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+                filtersBar.alpha = 0
+            } completion: { _ in
+                filtersBar.isHidden = true
+                filtersBar.alpha = 1 // Reset per uso futuro
+            }
+        }
+        
+        // Mostra la blur bar con fade in fluido
+        isBlurIntensityBarVisible = true
+        hostingController.view.isHidden = false
+        hostingController.view.alpha = 0
+        
+        // Assicurati che la blur intensity bar sia sopra tutto
+        view.bringSubviewToFront(hostingController.view)
+        
+        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
+            hostingController.view.alpha = 1
+        }
+        
+        print("📊 Barra intensità blur mostrata con transizione fluida UIKit")
+    }
+    
+    private func hideBlurIntensityBar(showFiltersBar: Bool = false) {
+        guard let hostingController = blurIntensityBarHostingController else { return }
+        
+        isBlurIntensityBarVisible = false
+        
+        // Transizione fluida e coordinata usando animazioni UIKit
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+            // Fade out immediato della blur bar
+            hostingController.view.alpha = 0
+        } completion: { _ in
+            // Nasconde completamente la blur bar
+            hostingController.view.isHidden = true
+            hostingController.view.alpha = 1 // Reset per uso futuro
+            
+            // Mostra la filters bar solo se richiesto esplicitamente
+            if showFiltersBar && self.currentEditMode == .filters {
+                self.filtersBarHostingController?.view.isHidden = false
+                self.filtersBarHostingController?.view.alpha = 0
+                
+                if let barView = self.filtersBarHostingController?.view {
+                    self.view.bringSubviewToFront(barView)
+                }
+                
+                // Fade in della filters bar
+                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+                    self.filtersBarHostingController?.view.alpha = 1
+                }
+            }
+        }
+        
+        print("📊 Barra intensità blur nascosta con transizione fluida UIKit")
+    }
+    
+    private func handleBlurIntensityBarChange(_ newIntensity: CGFloat) {
+        blurIntensity = newIntensity
+        applyBlurEffect()
+        updateBlurButtonAppearance()
+        
+        // Feedback aptico leggero per il cambio di intensità
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        print("🌫️ Blur intensity aggiornata: \(newIntensity)")
     }
 }
 
