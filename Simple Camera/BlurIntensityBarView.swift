@@ -35,7 +35,7 @@ struct BlurIntensityBarView: View {
             intensitySliderView
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 16)
         .background(containerBackground)
         .overlay(containerBorder)
         .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 4)
@@ -97,7 +97,7 @@ struct BlurIntensityBarView: View {
                 onIntensityChanged(intensity)
             }
         }
-        .frame(height: 24)
+        .frame(height: 32)
     }
     
     private func sliderTrack(height: CGFloat) -> some View {
