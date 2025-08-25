@@ -1523,16 +1523,24 @@ private var useMetalPreview: Bool = true
             return 
         }
         
+        print("🔍 DEBUG updateGrainButtonAppearance:")
+        print("   isShowingGrainMode: \(isShowingGrainMode)")
+        print("   selectedGrainType: \(selectedGrainType)")
+        
         // Rimuovi eventuali overlay esistenti
         effectsPillContainer?.subviews.filter { $0.tag == 999 }.forEach { $0.removeFromSuperview() }
         
         if isShowingGrainMode && selectedGrainType != .none {
+            print("   ✅ Creando overlay grana - modalità attiva")
             // Crea overlay di selezione per il lato sinistro della pillola
             let selectionOverlay = UIView()
             selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.15)
             selectionOverlay.tag = 999 // Tag per identificarlo
             selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
-            effectsPillContainer?.addSubview(selectionOverlay)
+            selectionOverlay.isUserInteractionEnabled = false // IMPORTANTE: Non bloccare i tocchi
+            
+            // Inserisci l'overlay SOTTO il bottone invece che sopra
+            effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
             
             // Posiziona l'overlay esattamente sul pulsante grana
             NSLayoutConstraint.activate([
@@ -1543,6 +1551,8 @@ private var useMetalPreview: Bool = true
             ])
             
             // L'overlay sarà automaticamente clippato dalla forma arrotondata del container
+        } else {
+            print("   🔄 Nessun overlay grana - stato neutro")
         }
         
         // Reset del pulsante
@@ -1559,16 +1569,24 @@ private var useMetalPreview: Bool = true
             return 
         }
         
+        print("🔍 DEBUG updateBlurButtonAppearance:")
+        print("   isShowingBlurMode: \(isShowingBlurMode)")
+        print("   blurIntensity: \(blurIntensity)")
+        
         // Rimuovi eventuali overlay esistenti per blur
         effectsPillContainer?.subviews.filter { $0.tag == 998 }.forEach { $0.removeFromSuperview() }
         
         if isShowingBlurMode && blurIntensity > 0.0 {
+            print("   ✅ Creando overlay blur - modalità attiva")
             // Crea overlay di selezione per il lato destro della pillola
             let selectionOverlay = UIView()
             selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.15)
             selectionOverlay.tag = 998 // Tag diverso per blur
             selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
-            effectsPillContainer?.addSubview(selectionOverlay)
+            selectionOverlay.isUserInteractionEnabled = false // IMPORTANTE: Non bloccare i tocchi
+            
+            // Inserisci l'overlay SOTTO il bottone invece che sopra
+            effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
             
             // Posiziona l'overlay esattamente sul pulsante blur
             NSLayoutConstraint.activate([
@@ -1579,6 +1597,8 @@ private var useMetalPreview: Bool = true
             ])
             
             // L'overlay sarà automaticamente clippato dalla forma arrotondata del container
+        } else {
+            print("   🔄 Nessun overlay blur - stato neutro")
         }
         
         // Reset del pulsante
@@ -1592,7 +1612,7 @@ private var useMetalPreview: Bool = true
     private func setupEffectsPill() {
         // Container principale della pillola
         effectsPillContainer = UIView()
-        effectsPillContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        effectsPillContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // Stesso colore degli altri bottoni
         effectsPillContainer.layer.cornerRadius = 25
         effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         effectsPillContainer.layer.borderWidth = 1
@@ -1620,6 +1640,10 @@ private var useMetalPreview: Bool = true
         
         grainButton.addTarget(self, action: #selector(grainButtonTapped), for: .touchUpInside)
         grainButton.translatesAutoresizingMaskIntoConstraints = false
+        
+        // DEBUG: Controlla che il target sia collegato correttamente
+        print("🔍 DEBUG: Grain button target collegato a grainButtonTapped")
+        
         effectsPillContainer.addSubview(grainButton)
         
         // Separatore
@@ -1644,6 +1668,10 @@ private var useMetalPreview: Bool = true
         
         blurButton.addTarget(self, action: #selector(blurButtonTapped), for: .touchUpInside)
         blurButton.translatesAutoresizingMaskIntoConstraints = false
+        
+        // DEBUG: Controlla che il target sia collegato correttamente
+        print("🔍 DEBUG: Blur button target collegato a blurButtonTapped")
+        
         effectsPillContainer.addSubview(blurButton)
         
         // Constraints interni alla pillola
@@ -1665,6 +1693,12 @@ private var useMetalPreview: Bool = true
             blurButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor),
             blurButton.trailingAnchor.constraint(equalTo: effectsPillContainer.trailingAnchor)
         ])
+        
+        // Assicurati che i bottoni inizino in stato neutro
+        DispatchQueue.main.async { [weak self] in
+            self?.updateGrainButtonAppearance()
+            self?.updateBlurButtonAppearance()
+        }
     }
     
     private func applyFilterOnStartup(_ index: Int) {
@@ -3539,37 +3573,31 @@ extension PhotoEditViewController {
     // MARK: - Grain Management
     
     @objc private func grainButtonTapped() {
-        print("Grain button tapped - toggling grain mode")
+        print("🎯 DEBUG: grainButtonTapped chiamato!")
+        print("Grain button tapped - toggling grain UI mode")
         
-        if isShowingGrainMode {
-            // Se la modalità grana è già attiva, disattivala
+        // Se la modalità grana è attiva O la barra di intensità grana è visibile, esci solo dalla modalità UI
+        if isShowingGrainMode || isGrainIntensityBarVisible {
+            // Disattiva SOLO la modalità UI della grana (NON rimuovere l'effetto)
             isShowingGrainMode = false
             
-            // Se grana è attiva, disattivala completamente
-            if selectedGrainType != .none {
-                setGrainType(.none)
-                grainIntensity = 0.0
-            }
-            
             hideGrainIndicators()
-            hideGrainIntensityBar()
+            hideGrainIntensityBar(showFiltersBar: true)
             
-            // FORZA la visualizzazione della barra dei filtri quando si esce dalla modalità grana
-            filtersBarHostingController?.view.isHidden = false
-            if let barView = filtersBarHostingController?.view {
-                view.bringSubviewToFront(barView)
-            }
-            
-            print("✅ Modalità grana disattivata - effetto rimosso")
+            print("✅ Modalità grana UI disattivata - effetto grana mantenuto")
         } else {
-            // Attiva modalità grana
+            // Attiva modalità grana UI
             isShowingGrainMode = true
             
-            // Nascondi la barra dei filtri e del blur per evitare sovrapposizioni
+            // Nascondi la barra dei filtri per evitare sovrapposizioni
             filtersBarHostingController?.view.isHidden = true
-            blurIntensityBarHostingController?.view.isHidden = true
             
-            // Disattiva la modalità blur se era attiva
+            // Se la barra intensità blur è visibile, nascondila ma NON rimuovere il blur applicato
+            if isBlurIntensityBarVisible {
+                hideBlurIntensityBar(showFiltersBar: false)
+            }
+            
+            // Disattiva la modalità blur (UI) ma mantieni il blur applicato
             if isShowingBlurMode {
                 isShowingBlurMode = false
             }
@@ -3579,12 +3607,12 @@ extension PhotoEditViewController {
             
             showGrainIndicators()
             
-            // Mostra la barra dell'intensità solo se è selezionato un tipo di grana diverso da "none"
+            // Mostra la barra dell'intensità se c'è grana applicata, altrimenti non mostrarla
             if selectedGrainType != .none {
                 showGrainIntensityBar()
             }
             
-            print("✅ Modalità grana attivata")
+            print("✅ Modalità grana UI attivata - blur mantenuto se presente")
         }
         
         // Aggiorna l'aspetto di entrambi i pulsanti
@@ -3593,42 +3621,44 @@ extension PhotoEditViewController {
     }
     
     @objc private func blurButtonTapped() {
-        print("Blur button tapped - toggling blur mode")
+        print("🎯 DEBUG: blurButtonTapped chiamato!")
+        print("Blur button tapped - toggling blur UI mode")
         
-        if isShowingBlurMode {
-            // Se la modalità blur è già attiva, disattivala
+        // Se la modalità blur è attiva O la barra di intensità blur è visibile, esci solo dalla modalità UI
+        if isShowingBlurMode || isBlurIntensityBarVisible {
+            // Disattiva solo la modalità UI del blur (NON rimuovere l'effetto)
             isShowingBlurMode = false
             
-            // Disattiva completamente l'effetto blur
-            blurIntensity = 0.0
-            applyBlurEffect()
+            // Nascondi la barra del blur e mostra sempre quella dei filtri
+            hideBlurIntensityBar(showFiltersBar: true)
             
-            hideBlurIntensityBar()
-            
-            // FORZA la visualizzazione della barra dei filtri quando si esce dalla modalità blur
-            filtersBarHostingController?.view.isHidden = false
-            if let barView = filtersBarHostingController?.view {
-                view.bringSubviewToFront(barView)
-            }
-            
-            print("✅ Modalità blur disattivata - effetto rimosso")
+            print("✅ Modalità blur UI disattivata - effetto blur mantenuto")
         } else {
             // Attiva modalità blur
             isShowingBlurMode = true
             
-            // Nascondi la barra dei filtri e la grana per evitare sovrapposizioni
+            // Nascondi esplicitamente la barra dei filtri per evitare sovrapposizioni
             filtersBarHostingController?.view.isHidden = true
-            grainIntensityBarHostingController?.view.isHidden = true
             
-            // Disattiva la modalità grana se era attiva
+            // Se la barra intensità grana è visibile, nascondila ma NON rimuovere la grana applicata
+            if isGrainIntensityBarVisible {
+                hideGrainIntensityBar(showFiltersBar: false)
+            }
+            
+            // Disattiva la modalità grana (UI) ma mantieni la grana applicata
             if isShowingGrainMode {
                 isShowingGrainMode = false
                 hideGrainIndicators()
             }
             
-            showBlurIntensityBar()
+            // Assicurati che la barra filtri sia nascosta prima di mostrare quella blur
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.filtersBarHostingController?.view.isHidden = true
+                self.showBlurIntensityBar()
+            }
             
-            print("✅ Modalità blur attivata")
+            print("✅ Modalità blur attivata - grana mantenuta se presente")
         }
         
         // Aggiorna l'aspetto di entrambi i pulsanti
@@ -4070,17 +4100,20 @@ extension PhotoEditViewController {
             hostingController.view.alpha = 1 // Reset per uso futuro
             
             // Mostra la filters bar solo se richiesto esplicitamente
-            if showFiltersBar && self.currentEditMode == .filters {
-                self.filtersBarHostingController?.view.isHidden = false
-                self.filtersBarHostingController?.view.alpha = 0
-                
-                if let barView = self.filtersBarHostingController?.view {
-                    self.view.bringSubviewToFront(barView)
-                }
-                
-                // Fade in della filters bar
-                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-                    self.filtersBarHostingController?.view.alpha = 1
+            if showFiltersBar {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.filtersBarHostingController?.view.isHidden = false
+                    self.filtersBarHostingController?.view.alpha = 0
+                    
+                    if let barView = self.filtersBarHostingController?.view {
+                        self.view.bringSubviewToFront(barView)
+                    }
+                    
+                    // Fade in della filters bar
+                    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+                        self.filtersBarHostingController?.view.alpha = 1
+                    }
                 }
             }
         }
@@ -4165,8 +4198,20 @@ extension PhotoEditViewController {
         print("📊 Barra intensità blur mostrata con transizione fluida UIKit")
     }
     
-    private func hideBlurIntensityBar(showFiltersBar: Bool = false) {
-        guard let hostingController = blurIntensityBarHostingController else { return }
+    private func hideBlurIntensityBar(showFiltersBar: Bool = true) {
+        guard let hostingController = blurIntensityBarHostingController else { 
+            // Se non c'è blur bar da nascondere, mostra comunque la filters bar se richiesto
+            if showFiltersBar {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.filtersBarHostingController?.view.isHidden = false
+                    if let barView = self.filtersBarHostingController?.view {
+                        self.view.bringSubviewToFront(barView)
+                    }
+                }
+            }
+            return 
+        }
         
         isBlurIntensityBarVisible = false
         
@@ -4179,23 +4224,26 @@ extension PhotoEditViewController {
             hostingController.view.isHidden = true
             hostingController.view.alpha = 1 // Reset per uso futuro
             
-            // Mostra la filters bar solo se richiesto esplicitamente
-            if showFiltersBar && self.currentEditMode == .filters {
-                self.filtersBarHostingController?.view.isHidden = false
-                self.filtersBarHostingController?.view.alpha = 0
-                
-                if let barView = self.filtersBarHostingController?.view {
-                    self.view.bringSubviewToFront(barView)
-                }
-                
-                // Fade in della filters bar
-                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-                    self.filtersBarHostingController?.view.alpha = 1
+            // Mostra sempre la filters bar quando si nasconde la blur bar (a meno che non sia esplicitamente disabilitato)
+            if showFiltersBar {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.filtersBarHostingController?.view.isHidden = false
+                    self.filtersBarHostingController?.view.alpha = 0
+                    
+                    if let barView = self.filtersBarHostingController?.view {
+                        self.view.bringSubviewToFront(barView)
+                    }
+                    
+                    // Fade in della filters bar
+                    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+                        self.filtersBarHostingController?.view.alpha = 1
+                    }
                 }
             }
         }
         
-        print("📊 Barra intensità blur nascosta con transizione fluida UIKit")
+        print("📊 Barra intensità blur nascosta con transizione fluida UIKit - filters bar: \(showFiltersBar)")
     }
     
     private func handleBlurIntensityBarChange(_ newIntensity: CGFloat) {
@@ -4245,4 +4293,4 @@ extension PhotoEditViewController {
             print("⚠️ METAL GPU: ❌ Non disponibile")
         }
     }
-}
+    }
