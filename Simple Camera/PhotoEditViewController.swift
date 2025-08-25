@@ -4156,11 +4156,11 @@ extension PhotoEditViewController {
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         hostingController.view.isHidden = true
         
-        // Contraint - posiziona sotto lo scrollView con spazio adeguato
+        // Constraint - posiziona la barra del blur in posizione fissa sopra il bottom della schermata
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 60),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -40),
             hostingController.view.heightAnchor.constraint(equalToConstant: 80)
         ])
         
