@@ -84,6 +84,8 @@ private var useMetalPreview: Bool = true
     // Proprietà per la grana cinematografica
     private var selectedGrainType: FilmGrainType = .none
     private var grainIntensity: CGFloat = 0.5
+    // Soglia per considerare l'intensità grana come zero (evita artefatti di floating point)
+    private let grainZeroThreshold: CGFloat = 0.005
     private var isShowingGrainMode = false
     private var grainViewHostingController: UIHostingController<AnyView>?
     private var isDraggingGrain = false // Traccia se stiamo trascinando per regolare la grana
@@ -641,8 +643,14 @@ private var useMetalPreview: Bool = true
                 
                 // Carica intensità grana o usa default
                 if let savedGrainIntensity = adjustments["grainIntensity"] as? CGFloat {
-                    self.grainIntensity = savedGrainIntensity
-                    print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
+                        self.grainIntensity = savedGrainIntensity
+                        // Clamp tiny values to zero to avoid visual artifacts when reloading
+                        if self.grainIntensity <= grainZeroThreshold {
+                            print("ℹ️ Intensità grana \(self.grainIntensity) <= threshold; trattando come zero")
+                            self.grainIntensity = 0.0
+                            self.selectedGrainType = .none
+                        }
+                        print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
                 } else {
                     self.grainIntensity = 0.5 // Default se non salvata
                     print("🔆 Usando intensità grana default: 0.5")
@@ -754,8 +762,8 @@ private var useMetalPreview: Bool = true
             }
         }
         
-        // 3. Applica la grana (se presente) sopra tutto
-        if selectedGrainType != .none {
+    // 3. Applica la grana (se presente) sopra tutto
+    if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
             print("🎞️ Applicando grana: \(selectedGrainType.displayName)")
             print("🔍 DEBUG: Orientamento prima della grana: \(workingImage.imageOrientation.rawValue)")
             if let grainedImage = FilmGrainManager.shared.applyGrain(
@@ -871,7 +879,7 @@ private var useMetalPreview: Bool = true
         }
         
         // 3. Applica la grana (se presente) sopra tutto
-        if selectedGrainType != .none {
+        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
             print("🎞️ Applicando grana ad alta risoluzione: \(selectedGrainType.displayName)")
             if let grainedImage = FilmGrainManager.shared.applyGrain(
                 to: workingImage,
@@ -881,6 +889,8 @@ private var useMetalPreview: Bool = true
                 workingImage = grainedImage
                 print("✅ Grana ad alta risoluzione applicata")
             }
+        } else if selectedGrainType != .none {
+            print("ℹ️ Saltata applicazione grana ad alta risoluzione perché intensità <= soglia (\(grainIntensity))")
         }
         
         // 4. Applica il blur vintage (se presente) sopra tutto
@@ -1006,7 +1016,7 @@ private var useMetalPreview: Bool = true
         
         // 3. Applica la grana (se presente) sopra tutto
         var finalImage = adjustedImage
-        if selectedGrainType != .none {
+        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
             print("🔍 DEBUG refreshCurrentImage: Orientamento prima della grana: \(adjustedImage.imageOrientation.rawValue)")
             let grainManager = FilmGrainManager.shared
             if let grainedImage = grainManager.applyGrain(
@@ -1018,6 +1028,8 @@ private var useMetalPreview: Bool = true
                 finalImage = grainedImage
             }
             print("✅ Grana '\(selectedGrainType.displayName)' applicata con intensità \(grainIntensity)")
+        } else if selectedGrainType != .none {
+            print("ℹ️ Saltata applicazione grana (refresh) perché intensità <= soglia: \(grainIntensity)")
         }
         
         // 4. Applica il blur vintage (se presente) sopra tutto
@@ -1158,6 +1170,11 @@ private var useMetalPreview: Bool = true
             
             if let savedGrainIntensity = adjustments["grainIntensity"] as? CGFloat {
                 self.grainIntensity = savedGrainIntensity
+                if self.grainIntensity <= grainZeroThreshold {
+                    print("ℹ️ Intensità grana \(self.grainIntensity) <= threshold; trattando come zero")
+                    self.grainIntensity = 0.0
+                    self.selectedGrainType = .none
+                }
                 print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
             }
 
@@ -1760,7 +1777,13 @@ private var useMetalPreview: Bool = true
         // Passiamo l'orientamento dell'immagine originale alla sessione grana
         let imageScale = ui.scale
         let imageOrientation = ui.imageOrientation
-        
+        // Se l'intensità è praticamente zero o il tipo è none, non creare sessioni
+        if selectedGrainType == .none || grainIntensity <= grainZeroThreshold {
+            grainSession = nil
+            previewGrainSession = nil
+            return
+        }
+
         if scale == 1.0 {
             grainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType, originalScale: imageScale, originalOrientation: imageOrientation)
         } else {
@@ -1826,19 +1849,43 @@ private var useMetalPreview: Bool = true
             // Se si seleziona "nessuna grana", pulisci le sessioni di rendering live
             grainSession = nil
             previewGrainSession = nil
+            // Se l'intensità è praticamente zero, assicurati che l'immagine corrente non mostri grana
+            if grainIntensity <= grainZeroThreshold {
+                DispatchQueue.main.async { [weak self] in
+                    self?.refreshCurrentImage()
+                }
+            }
             print("🧹 Grana rimossa - sessioni di rendering pulite")
         } else {
             // Usa scala preview se stiamo trascinando, altrimenti piena risoluzione
             let scale = isDraggingGrain ? previewScaleForCurrentImage() : 1.0
-            prepareGrainSession(scale: scale)
-            renderGrainPreview(alpha: grainIntensity)
+            // Se l'intensità è praticamente zero, non preparare sessioni né renderizzare
+            if grainIntensity > grainZeroThreshold {
+                prepareGrainSession(scale: scale)
+                renderGrainPreview(alpha: grainIntensity)
+            } else {
+                // Assicura che non ci siano residui visivi
+                DispatchQueue.main.async { [weak self] in
+                    self?.refreshCurrentImage()
+                }
+            }
             print("🎞️ Sessione grana preparata per tipo: \(type.displayName)")
         }
     }
 
     func updateGrainIntensity(_ value: CGFloat) {
         grainIntensity = value
-        renderGrainPreview(alpha: value)
+        // Se siamo molto vicini a zero consideriamo la grana come rimossa
+        if grainIntensity <= grainZeroThreshold {
+            // Pulisci sessioni di anteprima e fornisci immagine pulita
+            previewGrainSession = nil
+            grainSession = nil
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshCurrentImage()
+            }
+        } else {
+            renderGrainPreview(alpha: value)
+        }
     }
 
     // Notifiche dalla FiltersBar (intensità, tipo, stato editing)
@@ -1865,8 +1912,15 @@ private var useMetalPreview: Bool = true
             mtkPreviewView?.isHidden = true
             imageView.isHidden = false
             previewGrainSession = nil
-            prepareGrainSession(scale: 1.0)
-            renderGrainPreview(alpha: grainIntensity)
+            // Se l'intensità è praticamente zero, non creare sessione full-res e mostra immagine pulita
+            if grainIntensity > grainZeroThreshold && selectedGrainType != .none {
+                prepareGrainSession(scale: 1.0)
+                renderGrainPreview(alpha: grainIntensity)
+            } else {
+                DispatchQueue.main.async { [weak self] in
+                    self?.refreshCurrentImage()
+                }
+            }
         }
     }
 
@@ -3264,10 +3318,12 @@ private var useMetalPreview: Bool = true
         if self.filterFade != 0.0 {
             adjustments["filterFade"] = self.filterFade
         }
-        if selectedGrainType != .none {
+        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
             adjustments["grainType"] = selectedGrainType.rawValue
-            adjustments["grainIntensity"] = grainIntensity // Salva sempre l'intensità quando c'è grana
+            adjustments["grainIntensity"] = grainIntensity
             print("💾 Salvando grana tipo: \(selectedGrainType.rawValue) con intensità: \(grainIntensity)")
+        } else if selectedGrainType != .none {
+            print("ℹ️ Non salvo la grana perché intensità \(grainIntensity) <= soglia")
         }
         if blurIntensity > 0.0 {
             adjustments["blurIntensity"] = blurIntensity
