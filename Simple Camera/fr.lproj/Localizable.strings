@@ -139,3 +139,7 @@
 // Premium banner
 "premium_banner_message" = "✨ Vivez l'expérience MOYA sans limites : passez Premium, supprimez les publicités et débloquez de nouvelles fonctionnalités.";
 
+// Options de tri de la galerie
+"Per data di creazione" = "Par date de création";
+"Per data di aggiunta" = "Par date d'ajout";
+

@@ -119,3 +119,7 @@
 "Grana" = "顆粒";
 "Originale" = "原圖";
 
+// 相冊排序選項
+"Per data di creazione" = "按創建日期";
+"Per data di aggiunta" = "按添加日期";
+

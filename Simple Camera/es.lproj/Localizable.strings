@@ -129,3 +129,7 @@
 "Originale" = "Original";
 "Errore di salvataggio" = "Error de guardado";
 
+// Opciones de ordenamiento de galería
+"Per data di creazione" = "Por fecha de creación";
+"Per data di aggiunta" = "Por fecha de agregado";
+

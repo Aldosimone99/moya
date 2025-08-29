@@ -115,4 +115,8 @@
 "Grana" = "Зерно";
 "Originale" = "Оригинал";
 
+// Опции сортировки галереи
+"Per data di creazione" = "По дате создания";
+"Per data di aggiunta" = "По дате добавления";
+
 

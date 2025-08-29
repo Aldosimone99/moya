@@ -22,6 +22,10 @@ class GalleryViewController: UIViewController,
     private var albums: [PHAssetCollection] = []
     private var selectedAlbum: PHAssetCollection?
     private var albumButton: UIButton!
+    
+    // Sort selection
+    private var sortButton: UIButton!
+    private var sortByCreationDate: Bool = true // true = data di creazione, false = data di aggiunta
 
     private let cachingManager = PHCachingImageManager()
     private let lowResThumbnailSize = CGSize(width: 150, height: 150)
@@ -52,6 +56,7 @@ class GalleryViewController: UIViewController,
         view.backgroundColor = MOYAColors.background
         setupTitleLabelAndImportButton()
         setupAlbumButton()
+        setupSortButton()
         setupCollectionView()
         requestPhotoLibraryAccess()
         setupTabBar()
@@ -81,6 +86,9 @@ class GalleryViewController: UIViewController,
         
         // Aggiorna l'album button
         updateAlbumButtonForTheme()
+        
+        // Aggiorna il sort button
+        updateSortButtonForTheme()
         
         // Ricarica la collection view per aggiornare le celle
         collectionView.reloadData()
@@ -140,6 +148,23 @@ class GalleryViewController: UIViewController,
         // Configure title + chevron and attach the pull‑down menu
         updateAlbumButtonTitle()
         buildAlbumMenu()
+    }
+
+    private func setupSortButton() {
+        sortButton = UIButton(type: .system)
+        sortButton.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(sortButton)
+
+        NSLayoutConstraint.activate([
+            sortButton.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
+            sortButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            sortButton.heightAnchor.constraint(equalToConstant: 36),
+            sortButton.widthAnchor.constraint(equalToConstant: 36)  // Make it square/circular
+        ])
+
+        // Configure title + chevron and attach the pull‑down menu
+        updateSortButtonTitle()
+        buildSortMenu()
     }
     
     private func setupTabBar() {
@@ -219,7 +244,9 @@ class GalleryViewController: UIViewController,
         }
         DispatchQueue.main.async {
             self.updateAlbumButtonTitle()
+            self.updateSortButtonTitle()
             self.buildAlbumMenu()
+            self.buildSortMenu()
             self.loadPhotoAssets()
         }
     }
@@ -227,7 +254,14 @@ class GalleryViewController: UIViewController,
     private func loadPhotoAssets() {
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
-        fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        
+        // Configura l'ordinamento in base alla selezione dell'utente
+        if sortByCreationDate {
+            fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        } else {
+            fetchOptions.sortDescriptors = [NSSortDescriptor(key: "modificationDate", ascending: false)]
+        }
+        
         var fetchResult: PHFetchResult<PHAsset>
         if let album = selectedAlbum {
             fetchResult = PHAsset.fetchAssets(in: album, options: fetchOptions)
@@ -269,6 +303,53 @@ class GalleryViewController: UIViewController,
         updateAlbumButtonTitle()
     }
 
+    private func updateSortButtonTitle() {
+        // Configure circular button with icon only
+        var config = UIButton.Configuration.filled()
+        config.baseBackgroundColor = MOYAColors.buttons
+        config.baseForegroundColor = MOYAColors.mainText
+        config.cornerStyle = .capsule
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
+
+        // Use sort icon - universal for sorting functionality
+        let iconName = "arrow.up.arrow.down"
+        let iconConfig = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+        config.image = UIImage(systemName: iconName, withConfiguration: iconConfig)
+        config.imagePlacement = .all
+        
+        // Remove title text
+        config.title = nil
+        config.attributedTitle = nil
+
+        sortButton.configuration = config
+    }
+    
+    private func updateSortButtonForTheme() {
+        updateSortButtonTitle()
+    }
+
+    private func buildSortMenu() {
+        // Build actions for sort options
+        let creationDateAction = UIAction(title: "Per data di creazione".loc, image: sortByCreationDate ? UIImage(systemName: "checkmark") : nil) { [weak self] _ in
+            guard let self = self else { return }
+            self.sortByCreationDate = true
+            self.updateSortButtonTitle()
+            self.loadPhotoAssets()
+            self.buildSortMenu() // refresh checkmark state
+        }
+        
+        let dateAddedAction = UIAction(title: "Per data di aggiunta".loc, image: !sortByCreationDate ? UIImage(systemName: "checkmark") : nil) { [weak self] _ in
+            guard let self = self else { return }
+            self.sortByCreationDate = false
+            self.updateSortButtonTitle()
+            self.loadPhotoAssets()
+            self.buildSortMenu() // refresh checkmark state
+        }
+        
+        sortButton.menu = UIMenu(title: "", children: [creationDateAction, dateAddedAction])
+        sortButton.showsMenuAsPrimaryAction = true // Tap opens the menu anchored to the pill
+    }
+
     private func buildAlbumMenu() {
         // Build actions from available albums and show them as a pull‑down menu from the pill
         let actions: [UIAction] = albums.map { album in
@@ -278,8 +359,8 @@ class GalleryViewController: UIViewController,
                 guard let self = self else { return }
                 self.selectedAlbum = album
                 self.updateAlbumButtonTitle()
-                self.loadPhotoAssets()
                 self.buildAlbumMenu() // refresh checkmark state
+                self.loadPhotoAssets()
             }
         }
         albumButton.menu = UIMenu(title: "", children: actions)
