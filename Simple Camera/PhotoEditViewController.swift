@@ -676,6 +676,19 @@ private var useMetalPreview: Bool = true
             print("🔄 APPLICAZIONE modifiche immediate...")
             applyAllModifications()
             
+            // 🎞️ IMPORTANTE: Inizializza correttamente le sessioni di grana con i valori caricati
+            if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
+                print("🎞️ GRAIN INIT: Inizializzo sessioni grana con tipo: \(selectedGrainType) intensità: \(grainIntensity)")
+                prepareGrainSession(scale: 1.0) // Prepara sessione full-res
+                // NON renderizzare subito - lasciamo che l'immagine mostri il risultato composito
+                lastRenderedAlpha = grainIntensity // Sincronizza lo stato interno
+            } else {
+                print("🎞️ GRAIN INIT: Nessuna grana da inizializzare")
+                grainSession = nil
+                previewGrainSession = nil
+                lastRenderedAlpha = -1
+            }
+            
             // 6. PROGRAMMA L'AGGIORNAMENTO DELL'UI DOPO CHE LA VISTA È CARICATA
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
                 self.updateUIAfterLoadingSavedEdits()
@@ -1297,6 +1310,9 @@ private var useMetalPreview: Bool = true
             // NON attivare la modalità grana - deve rimanere disattivata all'apertura
             updateGrainButtonAppearance()
             
+            // IMPORTANTE: Sincronizza l'UI della grana senza attivare la modalità editing
+            syncGrainUIWithLoadedValues()
+            
             print("✅ Grana caricata: \(selectedGrainType.displayName) - bottone aggiornato senza attivare modalità")
         } else {
             // Assicurati che la modalità grana sia disattivata se non c'è grana
@@ -1328,6 +1344,38 @@ private var useMetalPreview: Bool = true
             print("🔥 FORZA ricreazione vista filtri con selectedIndex: \(selectedFilterIndex)")
             let newView = createFiltersBarView()
             filtersBarHostingController!.rootView = AnyView(newView)
+        }
+    }
+    
+    /// Sincronizza l'UI della grana con i valori caricati senza attivare la modalità editing
+    private func syncGrainUIWithLoadedValues() {
+        print("🎞️ GRAIN SYNC: Sincronizzazione UI grana - tipo: \(selectedGrainType), intensità: \(grainIntensity)")
+        
+        // Aggiorna l'aspetto del bottone grana
+        updateGrainButtonAppearance()
+        
+        // Se esiste una barra di intensità grana attiva, sincronizzala
+        if let grainIntensityBar = grainIntensityBarHostingController {
+            // Invia notifica per sincronizzare lo slider con il valore caricato
+            print("🔄 Sincronizzazione slider grana con valore: \(grainIntensity)")
+            NotificationCenter.default.post(
+                name: Notification.Name("SyncGrainIntensitySlider"),
+                object: nil,
+                userInfo: ["intensity": grainIntensity]
+            )
+        }
+        
+        // Se c'è una barra filtri attiva e supporta la grana, sincronizzala
+        if let filtersBar = filtersBarHostingController {
+            print("🔄 Sincronizzazione barra filtri con grana")
+            NotificationCenter.default.post(
+                name: Notification.Name("SyncFiltersBarGrain"),
+                object: nil,
+                userInfo: [
+                    "type": selectedGrainType.rawValue,
+                    "intensity": grainIntensity
+                ]
+            )
         }
     }
     
@@ -1770,24 +1818,40 @@ private var useMetalPreview: Bool = true
     }
 
     // Prepara la sessione live della grana (full o preview in base alla scala)
-    private func prepareGrainSession(scale: CGFloat = 1.0) {
-        guard let ui = imageView.image, let ci = CIImage(image: ui) else { return }
+    private func prepareGrainSession(scale: CGFloat = 1.0, forceCreate: Bool = false) {
+        guard let ui = imageView.image, let ci = CIImage(image: ui) else { 
+            print("🎞️ prepareGrainSession: nessuna immagine disponibile")
+            return 
+        }
         if scale == 1.0 { FilmGrainManager.shared.clearGrainCaches() }
         
         // Passiamo l'orientamento dell'immagine originale alla sessione grana
         let imageScale = ui.scale
         let imageOrientation = ui.imageOrientation
-        // Se l'intensità è praticamente zero o il tipo è none, non creare sessioni
-        if selectedGrainType == .none || grainIntensity <= grainZeroThreshold {
+        
+        // Se il tipo è none, pulisci sempre le sessioni
+        if selectedGrainType == .none {
+            print("🎞️ prepareGrainSession: tipo grana none, pulisco sessioni")
+            grainSession = nil
+            previewGrainSession = nil
+            return
+        }
+        
+        // Se l'intensità è praticamente zero e non è forzata la creazione, non creare sessioni
+        if grainIntensity <= grainZeroThreshold && !forceCreate {
+            print("🎞️ prepareGrainSession: intensità \(grainIntensity) <= threshold \(grainZeroThreshold), non creo sessioni")
             grainSession = nil
             previewGrainSession = nil
             return
         }
 
+        print("🎞️ prepareGrainSession: creo sessione per tipo \(selectedGrainType) con scala \(scale)")
         if scale == 1.0 {
             grainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType, originalScale: imageScale, originalOrientation: imageOrientation)
+            print("🎞️ Sessione full-res creata: \(grainSession != nil)")
         } else {
             previewGrainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType, scale: scale, originalScale: imageScale, originalOrientation: imageOrientation)
+            print("🎞️ Sessione preview creata: \(previewGrainSession != nil)")
         }
     }
 
@@ -1812,31 +1876,89 @@ private var useMetalPreview: Bool = true
     // Coalescing: accoda l'ultimo valore, render a 60Hz via DisplayLink
     private func renderGrainPreview(alpha: CGFloat) {
         let a = max(0, min(1, alpha))
-        if abs(a - lastRenderedAlpha) < 0.01 { return } // ignora micro-delta
+        print("🎞️ renderGrainPreview chiamato con alpha: \(a), lastRenderedAlpha: \(lastRenderedAlpha)")
+        
+        // Se l'alpha è praticamente identico al precedente, non renderizzare
+        if abs(a - lastRenderedAlpha) < 0.01 { 
+            print("🎞️ Alpha invariato, skipping render")
+            return 
+        }
+        
+        // Se non abbiamo sessioni e il tipo di grana è valido, creale
+        if selectedGrainType != .none && grainSession == nil && previewGrainSession == nil {
+            print("🎞️ Sessioni mancanti ma grana valida - ricreo sessioni")
+            let scale = isEditingGrain ? previewScaleForCurrentImage() : 1.0
+            prepareGrainSession(scale: scale, forceCreate: true)
+        }
+        
+        // Se siamo appena inizializzati e non abbiamo sessioni pronte, aspetta
+        if lastRenderedAlpha < 0 && (grainSession == nil && previewGrainSession == nil) {
+            print("🎞️ Sessioni non pronte, skipping render iniziale")
+            return
+        }
+        
         queuedAlpha = a
     }
 
     private func renderGrainPreviewNow(alpha: CGFloat) {
         let a = max(0, min(1, alpha))
+        print("🎞️ renderGrainPreviewNow: alpha=\(a), lastRendered=\(lastRenderedAlpha), isEditing=\(isEditingGrain)")
+        
         if isEditingGrain, useMetalPreview, let v = mtkPreviewView, let session = (previewGrainSession ?? grainSession) {
             // Render diretto su MTKView per massima fluidità
             session.renderToMTKView(alpha: a, mtkView: v)
+            lastRenderedAlpha = a
             return
         }
+        
         // Fallback UIImage(ciImage:) per compatibilità
         let sessionToUse = (previewGrainSession != nil ? previewGrainSession : grainSession)
-        guard let session = sessionToUse else { return }
+        guard let session = sessionToUse else { 
+            print("🎞️ Nessuna sessione grana disponibile")
+            // Se non abbiamo sessioni ma dovremmo averne (grana valida e intensità > 0), ricreale
+            if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
+                print("🎞️ Ricreo sessioni mancanti per tipo \(selectedGrainType) con intensità \(grainIntensity)")
+                let scale = isEditingGrain ? previewScaleForCurrentImage() : 1.0
+                prepareGrainSession(scale: scale, forceCreate: true)
+                // Riprova dopo la creazione
+                if let newSession = (previewGrainSession ?? grainSession) {
+                    print("🎞️ Sessioni ricreate, continuo con il render")
+                    grainRenderInFlight = true
+                    newSession.renderAsync(alpha: a) { [weak self] ui in
+                        guard let self = self else { return }
+                        DispatchQueue.main.async {
+                            self.imageView.image = ui
+                            self.lastRenderedAlpha = a
+                            self.grainRenderInFlight = false
+                        }
+                    }
+                    return
+                }
+            }
+            print("🎞️ Skipping render - nessuna sessione disponibile")
+            return 
+        }
 
-        if grainRenderInFlight { pendingGrainAlpha = a; return }
+        if grainRenderInFlight { 
+            print("🎞️ Render già in corso, pendingAlpha: \(a)")
+            pendingGrainAlpha = a
+            return 
+        }
+        
         grainRenderInFlight = true
+        print("🎞️ Avvio render asincrono con alpha: \(a)")
         session.renderAsync(alpha: a) { [weak self] ui in
             guard let self = self else { return }
-            self.imageView.image = ui
-            self.lastRenderedAlpha = a
-            self.grainRenderInFlight = false
-            if let next = self.pendingGrainAlpha {
-                self.pendingGrainAlpha = nil
-                self.renderGrainPreviewNow(alpha: next)
+            DispatchQueue.main.async {
+                self.imageView.image = ui
+                self.lastRenderedAlpha = a
+                self.grainRenderInFlight = false
+                print("🎞️ Render completato con alpha: \(a)")
+                if let next = self.pendingGrainAlpha {
+                    self.pendingGrainAlpha = nil
+                    print("🎞️ Processando alpha pendente: \(next)")
+                    self.renderGrainPreviewNow(alpha: next)
+                }
             }
         }
     }
@@ -1874,17 +1996,40 @@ private var useMetalPreview: Bool = true
     }
 
     func updateGrainIntensity(_ value: CGFloat) {
+        let oldIntensity = grainIntensity
         grainIntensity = value
+        
+        print("🔄 updateGrainIntensity: \(oldIntensity) → \(value)")
+        
         // Se siamo molto vicini a zero consideriamo la grana come rimossa
         if grainIntensity <= grainZeroThreshold {
-            // Pulisci sessioni di anteprima e fornisci immagine pulita
+            print("🧹 Grana intensity sotto threshold: puliamo sessioni e mostriamo immagine composita")
+            // Pulisci sessioni di anteprima ma mantieni l'immagine composita corrente
             previewGrainSession = nil
             grainSession = nil
+            lastRenderedAlpha = -1
+            
+            // Mostra l'immagine composita senza grana
             DispatchQueue.main.async { [weak self] in
                 self?.refreshCurrentImage()
             }
         } else {
-            renderGrainPreview(alpha: value)
+            // Se stavamo a 0 e ora torniamo sopra, ricrea le sessioni
+            let wasAtZero = (oldIntensity <= grainZeroThreshold)
+            if wasAtZero || grainSession == nil {
+                print("🔄 Ricreo sessioni grana perché eravamo a zero o non esistono")
+                // Determina la scala appropriata e forza la creazione anche se l'intensità è bassa
+                let scale = isEditingGrain ? previewScaleForCurrentImage() : 1.0
+                prepareGrainSession(scale: scale, forceCreate: true)
+            }
+            
+            // Solo se c'è un cambiamento significativo, renderizza
+            if abs(grainIntensity - lastRenderedAlpha) > 0.01 {
+                print("🎞️ Rendering grana con intensità: \(value)")
+                renderGrainPreview(alpha: value)
+            } else {
+                print("🎞️ Intensità grana invariata, skipping render")
+            }
         }
     }
 
@@ -1903,20 +2048,29 @@ private var useMetalPreview: Bool = true
     @objc private func onGrainEditingChanged(_ note: Notification) {
         setupMetalPreviewIfNeeded()
         let editing = (note.userInfo?["isEditing"] as? Bool) ?? false
+        print("🎞️ onGrainEditingChanged: editing=\(editing), currentIntensity=\(grainIntensity)")
+        
         isEditingGrain = editing
         if editing {
             mtkPreviewView?.isHidden = false
             imageView.isHidden = true
+            // Quando entriamo in modalità editing, prepara la sessione con l'intensità corrente
             prepareGrainSession(scale: previewScaleForCurrentImage())
+            // Assicurati che la preview parta dall'intensità corretta
+            if grainIntensity > grainZeroThreshold && selectedGrainType != .none {
+                renderGrainPreview(alpha: grainIntensity)
+            }
         } else {
             mtkPreviewView?.isHidden = true
             imageView.isHidden = false
             previewGrainSession = nil
             // Se l'intensità è praticamente zero, non creare sessione full-res e mostra immagine pulita
             if grainIntensity > grainZeroThreshold && selectedGrainType != .none {
+                print("🎞️ Uscendo da editing: preparo sessione full-res con intensità \(grainIntensity)")
                 prepareGrainSession(scale: 1.0)
                 renderGrainPreview(alpha: grainIntensity)
             } else {
+                print("🎞️ Uscendo da editing: nessuna grana da applicare")
                 DispatchQueue.main.async { [weak self] in
                     self?.refreshCurrentImage()
                 }
