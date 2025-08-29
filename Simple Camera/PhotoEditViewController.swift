@@ -363,6 +363,7 @@ private var useMetalPreview: Bool = true
         NotificationCenter.default.addObserver(self, selector: #selector(onGrainIntensityChanged(_:)), name: Notification.Name("MoyaGrainIntensityDidChange"), object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(onGrainTypeChanged(_:)), name: Notification.Name("MoyaGrainTypeDidChange"), object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(onGrainEditingChanged(_:)), name: Notification.Name("MoyaGrainEditingChanged"), object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(onGrainDragChanged(_:)), name: Notification.Name("MoyaGrainDragChanged"), object: nil)
         startGrainDisplayLink()
     }
     
@@ -1976,25 +1977,28 @@ private var useMetalPreview: Bool = true
             // Se si seleziona "nessuna grana", pulisci le sessioni di rendering live
             grainSession = nil
             previewGrainSession = nil
-            // Se l'intensità è praticamente zero, assicurati che l'immagine corrente non mostri grana
-            if grainIntensity <= grainZeroThreshold {
-                DispatchQueue.main.async { [weak self] in
-                    self?.refreshCurrentImage()
-                }
+            // IMPORTANTE: Ricomponi sempre l'immagine partendo dalla base pulita per evitare sovrapposizioni
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshCurrentImage()
             }
             print("🧹 Grana rimossa - sessioni di rendering pulite")
         } else {
+            // IMPORTANTE: Pulisci sempre le sessioni esistenti quando si cambia tipo di grana
+            // per evitare che la nuova grana si applichi sopra la precedente
+            grainSession = nil
+            previewGrainSession = nil
+            
+            // IMPORTANTE: Ricomponi l'immagine partendo dalla base pulita per evitare sovrapposizioni
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshCurrentImage()
+            }
+            
             // Usa scala preview se stiamo trascinando, altrimenti piena risoluzione
             let scale = isDraggingGrain ? previewScaleForCurrentImage() : 1.0
             // Se l'intensità è praticamente zero, non preparare sessioni né renderizzare
             if grainIntensity > grainZeroThreshold {
                 prepareGrainSession(scale: scale)
                 renderGrainPreview(alpha: grainIntensity)
-            } else {
-                // Assicura che non ci siano residui visivi
-                DispatchQueue.main.async { [weak self] in
-                    self?.refreshCurrentImage()
-                }
             }
             print("🎞️ Sessione grana preparata per tipo: \(type.displayName)")
         }
@@ -2028,12 +2032,16 @@ private var useMetalPreview: Bool = true
                 prepareGrainSession(scale: scale, forceCreate: true)
             }
             
-            // Solo se c'è un cambiamento significativo, renderizza
-            if abs(grainIntensity - lastRenderedAlpha) > 0.01 {
-                print("🎞️ Rendering grana con intensità: \(value)")
-                renderGrainPreview(alpha: value)
+            // IMPORTANTE: Durante il trascinamento usa il sistema di preview veloce
+            // Solo quando finisce il drag viene fatto il refresh completo
+            if isDraggingGrain {
+                // Durante il drag, usa il sistema di preview veloce per fluidità
+                renderGrainPreview(alpha: grainIntensity)
             } else {
-                print("🎞️ Intensità grana invariata, skipping render")
+                // Quando non stiamo trascinando, usa il refresh completo per qualità massima
+                DispatchQueue.main.async { [weak self] in
+                    self?.refreshCurrentImage()
+                }
             }
         }
     }
@@ -2079,6 +2087,20 @@ private var useMetalPreview: Bool = true
                 DispatchQueue.main.async { [weak self] in
                     self?.refreshCurrentImage()
                 }
+            }
+        }
+    }
+
+    @objc private func onGrainDragChanged(_ note: Notification) {
+        let dragging = (note.userInfo?["isDragging"] as? Bool) ?? false
+        isDraggingGrain = dragging
+        print("🎞️ onGrainDragChanged: isDragging=\(dragging)")
+        
+        // Quando finiamo di trascinare, fai il refresh completo per qualità finale
+        if !dragging {
+            print("🎞️ Fine trascinamento: refresh completo per qualità finale")
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshCurrentImage()
             }
         }
     }

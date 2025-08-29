@@ -168,6 +168,12 @@ struct GrainIntensityBarView: View {
                     dragGrabOffset = draggingThumb ? (value.startLocation.x - currentCenter) : 0
                     #if canImport(UIKit)
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    // Notifica l'inizio del trascinamento della grana
+                    NotificationCenter.default.post(
+                        name: Notification.Name("MoyaGrainDragChanged"),
+                        object: nil,
+                        userInfo: ["isDragging": true]
+                    )
                     #endif
                 }
                 let proposedCenter = draggingThumb ? (value.location.x - dragGrabOffset) : value.location.x
@@ -183,6 +189,12 @@ struct GrainIntensityBarView: View {
             .onEnded { _ in
                 #if canImport(UIKit)
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                // Notifica la fine del trascinamento della grana
+                NotificationCenter.default.post(
+                    name: Notification.Name("MoyaGrainDragChanged"),
+                    object: nil,
+                    userInfo: ["isDragging": false]
+                )
                 #endif
                 isDragging = false
                 draggingThumb = false
