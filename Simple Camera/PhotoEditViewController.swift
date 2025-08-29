@@ -1324,13 +1324,14 @@ private var useMetalPreview: Bool = true
         if blurIntensity > 0.0 {
             // Aggiorna solo l'aspetto del bottone blur per indicare che c'è blur applicato
             // NON attivare la modalità blur - deve rimanere disattivata all'apertura
+            isShowingBlurMode = false // IMPORTANTE: assicurati che la modalità sia disattivata
             updateBlurButtonAppearance()
             
             print("✅ Blur caricato: intensità \(blurIntensity) - bottone aggiornato senza attivare modalità")
         } else {
             // Assicurati che la modalità blur sia disattivata se non c'è blur
             isShowingBlurMode = false
-            blurButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+            updateBlurButtonAppearance()
         }
         
         // 4. Se necessario, aggiorna altri elementi dell'interfaccia
@@ -1642,7 +1643,7 @@ private var useMetalPreview: Bool = true
         effectsPillContainer?.subviews.filter { $0.tag == 998 }.forEach { $0.removeFromSuperview() }
         
         if isShowingBlurMode && blurIntensity > 0.0 {
-            print("   ✅ Creando overlay blur - modalità attiva")
+            print("   ✅ Creando overlay blur - modalità attiva con intensità \(blurIntensity)")
             // Crea overlay di selezione per il lato destro della pillola
             let selectionOverlay = UIView()
             selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.15)
@@ -1663,7 +1664,7 @@ private var useMetalPreview: Bool = true
             
             // L'overlay sarà automaticamente clippato dalla forma arrotondata del container
         } else {
-            print("   🔄 Nessun overlay blur - stato neutro")
+            print("   🔄 Nessun overlay blur - modalità: \(isShowingBlurMode), intensità: \(blurIntensity)")
         }
         
         // Reset del pulsante
@@ -1761,8 +1762,12 @@ private var useMetalPreview: Bool = true
         
         // Assicurati che i bottoni inizino in stato neutro
         DispatchQueue.main.async { [weak self] in
+            // IMPORTANTE: Forza lo stato iniziale neutro per entrambi i bottoni
+            self?.isShowingGrainMode = false
+            self?.isShowingBlurMode = false
             self?.updateGrainButtonAppearance()
             self?.updateBlurButtonAppearance()
+            print("🔧 Bottoni effects pill inizializzati in stato neutro")
         }
     }
     
