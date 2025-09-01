@@ -89,6 +89,7 @@ private var useMetalPreview: Bool = true
     private var isShowingGrainMode = false
     private var grainViewHostingController: UIHostingController<AnyView>?
     private var isDraggingGrain = false // Traccia se stiamo trascinando per regolare la grana
+    private var isChangingGrainType = false // Traccia se stiamo cambiando tipo di grana per evitare race conditions
     
     // Proprietà per gli indicatori di grana
     private var grainIndicatorsContainer: UIView?
@@ -1971,36 +1972,48 @@ private var useMetalPreview: Bool = true
 
     // API da collegare alla UI (slider/segment)
     func setGrainType(_ type: FilmGrainType) {
+        print("🎞️ setGrainType: cambio da \(selectedGrainType) a \(type)")
+        
+        // Flag per bloccare updateGrainIntensity durante il cambio tipo
+        isChangingGrainType = true
+        
         selectedGrainType = type
         
+        // CRUCIALE: Reset intensità a 0 quando si cambia tipo per eliminare flash
+        // Questo annulla completamente la grana precedente
+        grainIntensity = 0.0
+        
+        // SEMPRE: Pulisci tutte le sessioni e cache di grana prima di applicare il nuovo tipo
+        grainSession = nil
+        previewGrainSession = nil
+        lastRenderedAlpha = -1 // Reset anche l'ultimo alpha renderizzato
+        
+        // CRUCIALE: Pulisci anche la cache del FilmGrainManager per evitare sovrapposizioni
+        FilmGrainManager.shared.clearGrainCaches()
+        
         if type == .none {
-            // Se si seleziona "nessuna grana", pulisci le sessioni di rendering live
-            grainSession = nil
-            previewGrainSession = nil
             // IMPORTANTE: Ricomponi sempre l'immagine partendo dalla base pulita per evitare sovrapposizioni
             DispatchQueue.main.async { [weak self] in
                 self?.refreshCurrentImage()
+                // Reset flag dopo aver completato il cambio
+                self?.isChangingGrainType = false
             }
-            print("🧹 Grana rimossa - sessioni di rendering pulite")
+            print("🧹 Grana rimossa - tutte le sessioni e cache pulite")
         } else {
-            // IMPORTANTE: Pulisci sempre le sessioni esistenti quando si cambia tipo di grana
-            // per evitare che la nuova grana si applichi sopra la precedente
-            grainSession = nil
-            previewGrainSession = nil
-            
-            // IMPORTANTE: Ricomponi l'immagine partendo dalla base pulita per evitare sovrapposizioni
+            // IMPORTANTE: Aggiorna l'UI dello slider per mostrare il reset dell'intensità
             DispatchQueue.main.async { [weak self] in
-                self?.refreshCurrentImage()
+                guard let self = self else { return }
+                
+                // CRUCIALE: Ricreare la barra dell'intensità per forzare l'aggiornamento del binding
+                self.recreateGrainIntensityBar()
+                
+                // Ricomponi l'immagine partendo dalla base pulita (senza grana perché intensità = 0)
+                self.refreshCurrentImage()
+                
+                // Reset flag immediatamente dato che l'intensità è 0 e non serve preparare sessioni
+                self.isChangingGrainType = false
+                print("🎞️ Cambio tipo grana completato per: \(type.displayName) - intensità resettata a 0, barra ricreata")
             }
-            
-            // Usa scala preview se stiamo trascinando, altrimenti piena risoluzione
-            let scale = isDraggingGrain ? previewScaleForCurrentImage() : 1.0
-            // Se l'intensità è praticamente zero, non preparare sessioni né renderizzare
-            if grainIntensity > grainZeroThreshold {
-                prepareGrainSession(scale: scale)
-                renderGrainPreview(alpha: grainIntensity)
-            }
-            print("🎞️ Sessione grana preparata per tipo: \(type.displayName)")
         }
     }
 
@@ -2008,7 +2021,13 @@ private var useMetalPreview: Bool = true
         let oldIntensity = grainIntensity
         grainIntensity = value
         
-        print("🔄 updateGrainIntensity: \(oldIntensity) → \(value)")
+        print("🔄 updateGrainIntensity: \(oldIntensity) → \(value), isChangingType: \(isChangingGrainType)")
+        
+        // Se stiamo cambiando tipo di grana, non fare nulla per evitare race conditions
+        if isChangingGrainType {
+            print("🚫 updateGrainIntensity bloccato durante cambio tipo grana")
+            return
+        }
         
         // Se siamo molto vicini a zero consideriamo la grana come rimossa
         if grainIntensity <= grainZeroThreshold {
@@ -2032,15 +2051,19 @@ private var useMetalPreview: Bool = true
                 prepareGrainSession(scale: scale, forceCreate: true)
             }
             
-            // IMPORTANTE: Durante il trascinamento usa il sistema di preview veloce
-            // Solo quando finisce il drag viene fatto il refresh completo
-            if isDraggingGrain {
-                // Durante il drag, usa il sistema di preview veloce per fluidità
+            // IMPORTANTE: Usa sempre il sistema di preview quando stiamo interagendo con la grana
+            // per evitare flash, indipendentemente dallo stato di dragging
+            if isDraggingGrain || isEditingGrain {
+                // Durante interazione, usa sempre il sistema di preview veloce per fluidità
                 renderGrainPreview(alpha: grainIntensity)
             } else {
-                // Quando non stiamo trascinando, usa il refresh completo per qualità massima
-                DispatchQueue.main.async { [weak self] in
-                    self?.refreshCurrentImage()
+                // Solo quando non stiamo interagendo affatto, usa il refresh completo
+                // Ma con un piccolo ritardo per evitare flash se iniziamo subito a trascinare
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                    // Controlla di nuovo se nel frattempo abbiamo iniziato a interagire
+                    if let self = self, !self.isDraggingGrain && !self.isEditingGrain && !self.isChangingGrainType {
+                        self.refreshCurrentImage()
+                    }
                 }
             }
         }
@@ -2099,6 +2122,7 @@ private var useMetalPreview: Bool = true
         // Quando finiamo di trascinare, fai il refresh completo per qualità finale
         if !dragging {
             print("🎞️ Fine trascinamento: refresh completo per qualità finale")
+            // Refresh diretto senza transizioni per evitare flash dell'immagine originale
             DispatchQueue.main.async { [weak self] in
                 self?.refreshCurrentImage()
             }
@@ -4251,6 +4275,29 @@ extension PhotoEditViewController {
     
     
     // MARK: - Grain Intensity Bar
+    
+    /// Ricrea completamente la barra dell'intensità per forzare l'aggiornamento del binding
+    private func recreateGrainIntensityBar() {
+        // Salva lo stato di visibilità corrente
+        let wasVisible = isGrainIntensityBarVisible
+        
+        // Rimuovi la barra esistente se presente
+        if let hostingController = grainIntensityBarHostingController {
+            hostingController.view.removeFromSuperview()
+            hostingController.removeFromParent()
+            grainIntensityBarHostingController = nil
+        }
+        
+        // Ricrea la barra con i valori aggiornati
+        setupGrainIntensityBar()
+        
+        // Ripristina la visibilità se era visibile prima
+        if wasVisible {
+            showGrainIntensityBar()
+        }
+        
+        print("🔄 Barra intensità grana ricreata con intensità: \(grainIntensity), visibile: \(wasVisible)")
+    }
     
     private func setupGrainIntensityBar() {
         guard grainIntensityBarHostingController == nil else { return }
