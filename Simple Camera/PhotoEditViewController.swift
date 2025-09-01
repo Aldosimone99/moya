@@ -2237,21 +2237,72 @@ private var useMetalPreview: Bool = true
             // L'imageView all'interno dello scrollView inizia a (0,0) con le dimensioni del riquadro
             self.imageView.frame = CGRect(x: 0, y: 0, width: pw, height: ph)
             
-            // Calcola zoom scales basati sulle dimensioni reali per zoom naturale
+            // Calcola zoom scale iniziale
             let widthScale = pw / imageSize.width
             let heightScale = ph / imageSize.height
             let minScale = min(widthScale, heightScale)
-            let maxScale = max(3.0, minScale * 3.0)
+            
+            // OTTIMIZZAZIONE ZOOM PER FOTO ORIZZONTALI
+            // Per foto orizzontali, simula il comportamento delle foto 3:4 per un migliore utilizzo dello spazio
+            var optimizedMinScale = minScale
+            let originalMinScale = minScale
+            var optimizedImageFrame = imageFrame
+            var optimizedImageViewFrame = CGRect(x: 0, y: 0, width: pw, height: ph)
+            
+            // Identifica foto orizzontali (landscape)
+            let isLandscape = aspect > 1.0
+            let isWideScreen = aspect > 1.4  // Foto molto orizzontali (es. 16:9 o simili)
+            
+            if isLandscape {
+                print("📷 OTTIMIZZAZIONE: Foto orizzontale rilevata (aspect: \(aspect))")
+                
+                // Per foto orizzontali, calcola uno zoom iniziale più aggressivo
+                // Simula il comportamento delle foto 3:4: riempi di più l'altezza disponibile
+                let targetAspect: CGFloat = isWideScreen ? 4.0/3.0 : 3.0/2.0  // Aspetto target simulato
+                
+                // Calcola le dimensioni come se fosse una foto con aspect ratio target
+                let simulatedWidth = availableH * targetAspect
+                let simulatedHeight = availableH
+                
+                if simulatedWidth <= availableW {
+                    // La foto "simulata" entra nella larghezza disponibile
+                    let newPw = simulatedWidth
+                    let newPh = simulatedHeight
+                    let newPx = (self.view.bounds.width - newPw) / 2
+                    let newPy = topReserved + (availableH - newPh) / 2
+                    
+                    optimizedImageFrame = CGRect(x: newPx, y: newPy, width: newPw, height: newPh)
+                    optimizedImageViewFrame = CGRect(x: 0, y: 0, width: newPw, height: newPh)
+                    
+                    // Nuovo scale minimo basato sulla simulazione
+                    let newWidthScale = newPw / imageSize.width
+                    let newHeightScale = newPh / imageSize.height
+                    optimizedMinScale = min(newWidthScale, newHeightScale)
+                    
+                    print("🔍 Zoom ottimizzato - Originale: \(originalMinScale), Ottimizzato: \(optimizedMinScale)")
+                    print("📐 Frame ottimizzato: \(optimizedImageFrame)")
+                } else {
+                    print("ℹ️ Ottimizzazione non applicabile - foto troppo orizzontale per l'area")
+                }
+            }
+            
+            // Usa i valori ottimizzati o originali
+            self.scrollView.frame = optimizedImageFrame
+            self.imageView.frame = optimizedImageViewFrame
+            
+            // Calcola zoom scales con il minimo ottimizzato
+            let maxScale = max(5.0, optimizedMinScale * 5.0)  // Zoom massimo più generoso
             
             // Imposta zoom scales
-            self.scrollView.minimumZoomScale = minScale
+            self.scrollView.minimumZoomScale = optimizedMinScale
             self.scrollView.maximumZoomScale = maxScale
-            self.scrollView.zoomScale = minScale
-            self.minimumZoomScale = minScale
+            self.scrollView.zoomScale = optimizedMinScale
+            self.minimumZoomScale = optimizedMinScale
             self.maximumZoomScale = maxScale
             
-            // Content size corrisponde alle dimensioni dell'immagine al zoom minimo
-            self.scrollView.contentSize = CGSize(width: pw, height: ph)
+            // Content size corrisponde alle dimensioni ottimizzate
+            let contentSize = CGSize(width: optimizedImageViewFrame.width, height: optimizedImageViewFrame.height)
+            self.scrollView.contentSize = contentSize
             self.scrollView.contentInset = .zero
             self.scrollView.contentOffset = .zero
             
@@ -2261,9 +2312,68 @@ private var useMetalPreview: Bool = true
             self.prepareGrainSession(scale: 1.0)
             self.renderGrainPreview(alpha: self.grainIntensity)
             
-            print("� ScrollView frame limitato al riquadro: \(imageFrame)")
-            print("📐 ImageView frame: \(CGRect(x: 0, y: 0, width: pw, height: ph))")
-            print("� Zoom scales - Min: \(minScale), Max: \(maxScale)")
+            print("🎯 ScrollView frame ottimizzato: \(optimizedImageFrame)")
+            print("📐 ImageView frame ottimizzato: \(optimizedImageViewFrame)")
+            print("🔍 Zoom scales ottimizzati - Min: \(optimizedMinScale), Max: \(maxScale)")
+            if isLandscape {
+                print("✅ OTTIMIZZAZIONE APPLICATA per foto orizzontale")
+            }
+            
+            print("📱 ScrollView frame limitato al riquadro: \(optimizedImageFrame)")
+            print("📐 ImageView frame: \(optimizedImageViewFrame)")
+            print("🔍 Zoom scales - Min: \(optimizedMinScale), Max: \(maxScale)")
+        }
+    }
+    
+    /// Calcola la posizione di riferimento per la barra della grana e i pallini
+    /// - Per foto 9:16 (verticali): usa la posizione reale dell'immagine
+    /// - Per foto 3:4 e orizzontali: simula sempre una posizione come foto 3:4
+    private func calculateGrainElementsReferencePosition() -> CGFloat {
+        guard let imageSize = imageView?.image?.size else { 
+            return scrollView.frame.maxY 
+        }
+        
+        let aspect = imageSize.width / imageSize.height
+        let isVertical916 = aspect <= (9.0/16.0 + 0.1) && aspect >= (9.0/16.0 - 0.1) // Tolleranza per 9:16
+        
+        if isVertical916 {
+            // Per foto 9:16, usa la posizione reale dell'immagine
+            print("📐 Grain UI: Foto 9:16 rilevata - usando posizione reale dell'immagine")
+            return scrollView.frame.maxY
+        } else {
+            // Per tutte le altre foto (3:4, orizzontali, ecc.), simula posizione fissa 3:4
+            print("📐 Grain UI: Foto non-9:16 rilevata (aspect: \(aspect)) - usando posizione fissa simulata 3:4")
+            
+            // Calcola dove sarebbe il bottom di una foto 3:4 nella stessa area disponibile
+            let safeTop = self.view.safeAreaInsets.top
+            let topReserved: CGFloat = safeTop + 6 + 50 + 6 // Stesso calcolo di setupInitialImageFrame
+            let safeBottom = self.view.safeAreaInsets.bottom
+            let hasFiltersBar = (self.filtersBarHostingController != nil)
+            let bottomReserved: CGFloat = safeBottom + 16 + (hasFiltersBar ? 100 : 0)
+            
+            // Area utile disponibile
+            let availableH = max(0, self.view.bounds.height - topReserved - bottomReserved)
+            let availableW = max(0, self.view.bounds.width - 24)
+            
+            // Simula dimensioni di una foto 3:4
+            let target34Aspect: CGFloat = 3.0/4.0
+            var simulatedWidth: CGFloat
+            var simulatedHeight: CGFloat
+            
+            if availableW / target34Aspect <= availableH {
+                simulatedWidth = availableW
+                simulatedHeight = availableW / target34Aspect
+            } else {
+                simulatedHeight = availableH
+                simulatedWidth = availableH * target34Aspect
+            }
+            
+            // Posizione Y dove finirebbe una foto 3:4
+            let simulatedY = topReserved + (availableH - simulatedHeight) / 2
+            let simulatedBottom = simulatedY + simulatedHeight
+            
+            print("📐 Simulazione 3:4: simulatedBottom=\(simulatedBottom), reale=\(scrollView.frame.maxY)")
+            return simulatedBottom
         }
     }
     
@@ -4070,10 +4180,13 @@ extension PhotoEditViewController {
         
         container.translatesAutoresizingMaskIntoConstraints = false
         
+        // Usa la posizione di riferimento calcolata in base al formato dell'immagine
+        let referenceBottom = calculateGrainElementsReferencePosition()
+        
         // Posiziona gli indicatori sotto l'immagine con constraint appropriati
         NSLayoutConstraint.activate([
             container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            container.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 20),
+            container.topAnchor.constraint(equalTo: view.topAnchor, constant: referenceBottom + 20),
             container.heightAnchor.constraint(equalToConstant: 32),
             container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
         ])
@@ -4327,11 +4440,14 @@ extension PhotoEditViewController {
         
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         
-        // Posiziona la barra sotto i pallini della grana (sotto lo scrollView con più spazio)
+        // Usa la posizione di riferimento calcolata in base al formato dell'immagine
+        let referenceBottom = calculateGrainElementsReferencePosition()
+        
+        // Posiziona la barra sotto i pallini della grana (sotto la posizione di riferimento con più spazio)
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 60), // Spazio per i pallini (20) + gap (40)
+            hostingController.view.topAnchor.constraint(equalTo: view.topAnchor, constant: referenceBottom + 60), // Spazio per i pallini (20) + gap (40)
             hostingController.view.heightAnchor.constraint(equalToConstant: 80)
         ])
         
