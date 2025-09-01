@@ -44,12 +44,12 @@ struct GrainIntensityBarView: View {
             intensitySliderView
         }
         .padding(.horizontal, 16) // Ridotto da 20 a 16 per iPhone 16
-        .padding(.vertical, 10) // Ridotto da 12 a 10 per più compattezza
+        .padding(.vertical, 16) // Standardizzato con blur: 16 invece di 10
         .background(containerBackground)
         .overlay(containerBorder)
         .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 4) // Ombra più compatta
         .padding(.horizontal, 16) // Ridotto da 20 a 16
-        .padding(.bottom, -24) // Spostata più in alto per iPhone 16
+        .padding(.bottom, -24) // Posizione fissa come il blur
     }
     
     private var intensityHeaderView: some View {
@@ -107,7 +107,7 @@ struct GrainIntensityBarView: View {
                 onIntensityChanged(intensity)
             }
         }
-        .frame(height: 24) // Ridotto da 28 a 24 per iPhone 16
+        .frame(height: 32) // Standardizzato con blur: 32 invece di 24
     }
     
     private func sliderTrack(height: CGFloat) -> some View {
