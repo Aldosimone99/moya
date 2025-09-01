@@ -2272,15 +2272,28 @@ private var useMetalPreview: Bool = true
                     let newPy = topReserved + (availableH - newPh) / 2
                     
                     optimizedImageFrame = CGRect(x: newPx, y: newPy, width: newPw, height: newPh)
-                    optimizedImageViewFrame = CGRect(x: 0, y: 0, width: newPw, height: newPh)
                     
-                    // Nuovo scale minimo basato sulla simulazione
-                    let newWidthScale = newPw / imageSize.width
-                    let newHeightScale = newPh / imageSize.height
-                    optimizedMinScale = min(newWidthScale, newHeightScale)
+                    // CRUCIALE: L'imageView deve essere più grande per permettere l'espansione oltre i bordi del frame
+                    // Calcola le dimensioni massime che l'immagine può raggiungere con zoom massimo
+                    let maxZoomScale: CGFloat = 5.0
+                    let maxImageWidth = imageSize.width * maxZoomScale * (newPh / imageSize.height)
+                    let maxImageHeight = imageSize.height * maxZoomScale * (newPh / imageSize.height)
+                    
+                    // L'imageView deve essere abbastanza grande da contenere l'immagine al massimo zoom
+                    optimizedImageViewFrame = CGRect(
+                        x: (newPw - maxImageWidth) / 2,
+                        y: (newPh - maxImageHeight) / 2,
+                        width: maxImageWidth,
+                        height: maxImageHeight
+                    )
+                    
+                    // Il minScale deve riempire l'altezza disponibile (comportamento simile alle foto 3:4)
+                    optimizedMinScale = newPh / imageSize.height
                     
                     print("🔍 Zoom ottimizzato - Originale: \(originalMinScale), Ottimizzato: \(optimizedMinScale)")
                     print("📐 Frame ottimizzato: \(optimizedImageFrame)")
+                    print("🖼️ ImageView ottimizzato: \(optimizedImageViewFrame)")
+                    print("📏 MaxZoom dimensions: \(maxImageWidth) x \(maxImageHeight)")
                 } else {
                     print("ℹ️ Ottimizzazione non applicabile - foto troppo orizzontale per l'area")
                 }
@@ -2289,6 +2302,12 @@ private var useMetalPreview: Bool = true
             // Usa i valori ottimizzati o originali
             self.scrollView.frame = optimizedImageFrame
             self.imageView.frame = optimizedImageViewFrame
+            
+            // Per foto orizzontali ottimizzate, assicurati che l'imageView usi il contentMode corretto
+            if isLandscape && optimizedMinScale > originalMinScale {
+                self.imageView.contentMode = .scaleAspectFit
+                print("🖼️ ContentMode impostato per espansione ottimizzata")
+            }
             
             // Calcola zoom scales con il minimo ottimizzato
             let maxScale = max(5.0, optimizedMinScale * 5.0)  // Zoom massimo più generoso
@@ -2300,8 +2319,18 @@ private var useMetalPreview: Bool = true
             self.minimumZoomScale = optimizedMinScale
             self.maximumZoomScale = maxScale
             
-            // Content size corrisponde alle dimensioni ottimizzate
-            let contentSize = CGSize(width: optimizedImageViewFrame.width, height: optimizedImageViewFrame.height)
+            // Content size deve permettere lo scroll completo dell'immagine ingrandita
+            // Per l'ottimizzazione orizzontale, usa le dimensioni massime possibili
+            let contentSize: CGSize
+            if isLandscape && optimizedMinScale > originalMinScale {
+                // Per foto orizzontali ottimizzate, content size deve essere abbastanza grande 
+                // per contenere l'immagine al massimo zoom
+                contentSize = CGSize(width: optimizedImageViewFrame.width, height: optimizedImageViewFrame.height)
+                print("🔄 Content size ottimizzato per espansione: \(contentSize)")
+            } else {
+                contentSize = CGSize(width: optimizedImageViewFrame.width, height: optimizedImageViewFrame.height)
+            }
+            
             self.scrollView.contentSize = contentSize
             self.scrollView.contentInset = .zero
             self.scrollView.contentOffset = .zero
@@ -3729,14 +3758,10 @@ extension PhotoEditViewController: UIScrollViewDelegate {
     }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
-        // Nascondi le UI durante il zoom per esperienza più pulita
-        setFiltersBarHidden(true, animated: true)
+        // Non nascondere più la barra filtri durante lo zoom
     }
 
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
-        // Rimostra le UI dopo il zoom
-        setFiltersBarHidden(false, animated: true)
-        
         // Se siamo tornati al zoom minimo, ripristina immediatamente la posizione originale
         if abs(scale - scrollView.minimumZoomScale) < 0.01 {
             // Reset immediato senza animazione per evitare scatti
