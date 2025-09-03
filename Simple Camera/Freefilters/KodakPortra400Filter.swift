@@ -156,11 +156,8 @@ class KodakPortra400Filter {
             return applyPortra400FallbackFilter(to: ciImage, originalImage: image)
         }
         
-        // Applica grana ridotta per Portra 400
-        let grainedCIImage = applyGrainToCIImage(outputCIImage, amount: 12)
-        
         // CORREZIONE: Usa le dimensioni originali per il rendering
-        return renderOptimizedImage(from: grainedCIImage, with: image)
+        return renderOptimizedImage(from: outputCIImage, with: image)
     }
     
     // NUOVO: Filtro di fallback per Portra 400
@@ -187,7 +184,6 @@ class KodakPortra400Filter {
             }
         }
         
-        processedImage = applyGrainToCIImage(processedImage, amount: 12)
         return renderOptimizedImage(from: processedImage, with: originalImage)
     }
     
@@ -211,181 +207,6 @@ class KodakPortra400Filter {
         }
         
         return nil
-    }
-    
-    /// Aggiunge un effetto di grana all'immagine
-    /// - Parameters:
-    ///   - image: L'immagine da modificare
-    ///   - amount: La quantità di grana da aggiungere (0.0 - 1.0)
-    /// - Returns: L'immagine con grana aggiunta, o nil in caso di errore
-    func enhanceWithGrain(image: UIImage, amount: Float) -> UIImage? {
-        // Protezione contro valori estremi che potrebbero causare crash
-        if amount <= 0 || amount > 100 {
-            return image
-        }
-        
-        // Autoreleasepool per gestire meglio la memoria
-        return autoreleasepool { () -> UIImage? in
-            // Limitazione delle dimensioni dell'immagine per evitare crash
-            let processedImage: UIImage
-            let maxDimension: CGFloat = 2500.0
-            
-            if max(image.size.width, image.size.height) > maxDimension {
-                let scale = maxDimension / max(image.size.width, image.size.height)
-                let newWidth = image.size.width * scale
-                let newHeight = image.size.height * scale
-                let newSize = CGSize(width: newWidth, height: newHeight)
-                
-                UIGraphicsBeginImageContextWithOptions(newSize, false, 1.0)
-                defer { UIGraphicsEndImageContext() }
-                
-                image.draw(in: CGRect(origin: .zero, size: newSize))
-                if let resizedImage = UIGraphicsGetImageFromCurrentImageContext() {
-                    processedImage = resizedImage
-                } else {
-                    processedImage = image
-                }
-            } else {
-                processedImage = image
-            }
-            
-            // Continua con la creazione della grana
-            guard let ciImage = CIImage(image: processedImage) else {
-                return processedImage
-            }
-            
-            guard let noiseFilter = CIFilter(name: "CIRandomGenerator") else {
-                return processedImage
-            }
-            
-            guard let noise = noiseFilter.outputImage else {
-                return processedImage
-            }
-            
-            // Scala il rumore per ottenere grana di dimensioni appropriate
-            let noiseScale = 1.4 // Più alto = grana più fine
-            let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
-            
-            // Ritaglia il rumore alla dimensione dell'immagine
-            let croppedNoise = scaledNoise.cropped(to: ciImage.extent)
-            
-            // Crea il filtro monocromatico per il rumore (bianco e nero)
-            guard let contrastFilter = CIFilter(name: "CIColorControls") else {
-                return processedImage
-            }
-            
-            contrastFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-            contrastFilter.setValue(0.0, forKey: kCIInputSaturationKey) // B&N
-            contrastFilter.setValue(2.0, forKey: kCIInputContrastKey) // Ridotto per evitare crash
-            
-            guard let contrastedNoise = contrastFilter.outputImage else {
-                return processedImage
-            }
-            
-            // Limita l'intensità della grana per prevenire crash
-            let safeAmount = min(50.0, Float(amount))
-            let grainAlpha = CGFloat(safeAmount / 200.0) // Ridotto per sicurezza
-            
-            guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
-                return processedImage
-            }
-            
-            alphaFilter.setValue(contrastedNoise, forKey: kCIInputImageKey)
-            alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAlpha), forKey: "inputAVector")
-            
-            guard let alphaGrain = alphaFilter.outputImage else {
-                return processedImage
-            }
-            
-            // Usa blend mode più leggero per evitare problemi con immagini grandi
-            guard let blendFilter = CIFilter(name: "CISourceOverCompositing") else {
-                return processedImage
-            }
-            
-            blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
-            blendFilter.setValue(ciImage, forKey: kCIInputBackgroundImageKey)
-            
-            guard let blendOutput = blendFilter.outputImage else {
-                return processedImage
-            }
-            
-            // Render the final image con CIContext ottimizzato
-            let context = CIContext(options: [
-                .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-                .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-                .useSoftwareRenderer: false
-            ])
-            
-            do {
-                guard let cgImage = try? context.createCGImage(blendOutput, from: blendOutput.extent) else {
-                    return processedImage
-                }
-                
-                return UIImage(cgImage: cgImage, scale: processedImage.scale, orientation: processedImage.imageOrientation)
-            } catch {
-                print("⚠️ Errore durante la creazione dell'immagine con grana: \(error)")
-                return processedImage
-            }
-        }
-    }
-    
-    // Metodo helper per applicare la grana direttamente alle CIImage
-    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
-        // Create a random noise generator
-        guard let noiseFilter = CIFilter(name: "CIRandomGenerator"),
-              let noiseImage = noiseFilter.outputImage else {
-            return image
-        }
-        
-        // Grana naturale tipica del Kodak Portra 400
-        let noiseScale = 1.6 // Aumentato da 1.4 per grana più fine
-        let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
-        let croppedNoise = scaledNoise.cropped(to: image.extent)
-        
-        // Regola il contrasto del rumore per una grana visibile ma non eccessiva
-        guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
-            return image
-        }
-        
-        grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-        grayNoiseFilter.setValue(1.8, forKey: kCIInputContrastKey) // Ridotto da 2.4 per grana più sottile
-        grayNoiseFilter.setValue(-0.02, forKey: kCIInputBrightnessKey) // Leggermente più scuro
-        
-        guard let grayNoise = grayNoiseFilter.outputImage else {
-            return image
-        }
-        
-        // Riduzione drastica dell'intensità della grana per Portra 400
-        let grainAmount = max(0.0, min(0.25, CGFloat(amount) / 100.0)) // Ridotto drasticamente
-        
-        guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
-            return image
-        }
-        
-        alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
-        alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
-        
-        guard let alphaGrain = alphaFilter.outputImage else {
-            return image
-        }
-        
-        // Usa SoftLight invece di Overlay per una grana più naturale
-        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
-            return image
-        }
-        
-        blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
-        blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
-        
-        guard let blendedImage = blendFilter.outputImage else {
-            return image
-        }
-        
-        return blendedImage
     }
     
     // MARK: - Helper Methods
@@ -416,3 +237,4 @@ class KodakPortra400Filter {
         return cube
     }
 }
+

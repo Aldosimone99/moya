@@ -228,12 +228,8 @@ class IlfordHP5Filter {
                 // Se il contentrasto è troppo alto, ridurlo
                 let adjustedImage = adjustContrast(outputCIImage, factor: 0.85)
                 
-                // Aggiungi grana direttamente qui - tipica di Ilford HP5
-                let grainIntensity: Float = 0.5
-                let imageWithGrain = applyGrainToCIImage(adjustedImage, amount: grainIntensity)
-                
                 // Render with optimized settings
-                return renderFinalImage(from: imageWithGrain, with: originalImage)
+                return renderFinalImage(from: adjustedImage, with: originalImage)
                 
             } catch {
                 print("❌ Exception during filter application: \(error)")
@@ -293,72 +289,8 @@ class IlfordHP5Filter {
             }
         }
         
-        // 5. Aggiungi grana pronunciata caratteristica dell'Ilford HP5
-        let grainIntensity: Float = 0.6 // Grana più intensa nel fallback per simulare meglio l'HP5
-        processedImage = applyGrainToCIImage(processedImage, amount: grainIntensity)
-        
         // Create the final image
         return renderFinalImage(from: processedImage, with: originalImage)
-    }
-    
-    // Nuovo metodo helper per applicare la grana direttamente alle CIImage
-    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
-        // Create a random noise generator
-        guard let noiseFilter = CIFilter(name: "CIRandomGenerator"),
-              let noiseImage = noiseFilter.outputImage else {
-            return image
-        }
-        
-        // Grana più naturale tipica dell'Ilford HP5
-        let noiseScale = 1.3 // Aumentato per grana più fine e naturale
-        let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
-        let croppedNoise = scaledNoise.cropped(to: image.extent)
-        
-        // Regola il contrasto del rumore per una grana visibile ma non eccessiva
-        guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
-            return image
-        }
-        
-        grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-        grayNoiseFilter.setValue(1.2, forKey: kCIInputContrastKey) // Ridotto per grana più naturale
-        grayNoiseFilter.setValue(-0.05, forKey: kCIInputBrightnessKey) // Meno scuro per un effetto più sottile
-        
-        guard let grayNoise = grayNoiseFilter.outputImage else {
-            return image
-        }
-        
-        // Riduzione dell'intensità della grana per un effetto più naturale
-        let grainAmount = max(0.0, min(0.7, CGFloat(amount) / 3.0)) // Rimosso il boost fisso e ridotto il massimo
-        
-        guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
-            return image
-        }
-        
-        alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
-        alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
-        
-        guard let alphaGrain = alphaFilter.outputImage else {
-            return image
-        }
-        
-        // Usa SoftLight per un effetto grana più sottile e naturale
-        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else { // Cambiato a SoftLight per effetto più naturale
-            return image
-        }
-        
-        blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
-        blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
-        
-        guard let blendedImage = blendFilter.outputImage else {
-            return image
-        }
-        
-        // Rimuovo il secondo passaggio di grana che intensificava troppo l'effetto
-        return blendedImage
     }
     
     // Helper method to render the final image with proper color management
@@ -401,83 +333,5 @@ class IlfordHP5Filter {
             print("⚠️ Error creating CGImage: \(error)")
             return nil
         }
-    }
-
-    // Enhanced grain function for HP5 film - versione con grana più naturale
-    func enhanceWithGrain(image: UIImage, amount: Float) -> UIImage? {
-        guard let ciImage = CIImage(image: image) else {
-            return nil
-        }
-        
-        // Create a random noise generator
-        guard let noiseFilter = CIFilter(name: "CIRandomGenerator") else {
-            return nil
-        }
-        
-        guard let noiseImage = noiseFilter.outputImage else {
-            return nil
-        }
-        
-        // Grana più naturale tipica della Ilford HP5
-        let noiseScale = 1.5 // Aumentato per grana più fine
-        let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
-        let croppedNoise = scaledNoise.cropped(to: ciImage.extent)
-        
-        // Riduzione del contrasto del rumore per un effetto più naturale
-        guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
-            return nil
-        }
-        
-        grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-        grayNoiseFilter.setValue(1.1, forKey: kCIInputContrastKey) // Ridotto per un effetto più naturale
-        grayNoiseFilter.setValue(-0.02, forKey: kCIInputBrightnessKey) // Ridotto per grana meno marcata
-        
-        guard let grayNoise = grayNoiseFilter.outputImage else {
-            return nil
-        }
-        
-        // Riduzione dell'intensità della grana per un effetto più naturale
-        let grainAmount = max(0.0, min(0.7, CGFloat(amount) / 3.0)) // Rimosso il boost fisso e ridotto il massimo
-        
-        // Apply an alpha to the grain
-        guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
-            return nil
-        }
-        
-        alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
-        alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
-        
-        guard let alphaGrain = alphaFilter.outputImage else {
-            return nil
-        }
-        
-        // Usa SoftLight per un effetto grana più sottile e naturale
-        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else { // Cambiato a SoftLight per effetto più naturale
-            return nil
-        }
-        
-        blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
-        blendFilter.setValue(ciImage, forKey: kCIInputBackgroundImageKey)
-        
-        // Ottieni l'immagine risultante dal blend filter (mancava questa riga)
-        guard let blendedImage = blendFilter.outputImage else {
-            return nil
-        }
-        
-        // Render the final image
-        let context = CIContext(options: [
-            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            .highQualityDownsample: true
-        ])
-        
-        guard let outputCGImage = context.createCGImage(blendedImage, from: blendedImage.extent) else {
-            return nil
-        }
-        
-        return UIImage(cgImage: outputCGImage, scale: image.scale, orientation: image.imageOrientation)
     }
 }

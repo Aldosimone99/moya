@@ -185,10 +185,7 @@ class FujiVelviaFilter {
         
         let adjustedImage = adjustVelviaColors(outputCIImage)
         
-        // CORREZIONE: Applica la grana direttamente senza ridimensionamenti
-        let grainedCIImage = applyGrainToCIImage(adjustedImage, amount: 20)
-        
-        return renderFinalImage(from: grainedCIImage, with: originalImage)
+        return renderFinalImage(from: adjustedImage, with: originalImage)
     }
     
     private func hasColorArtifacts(_ image: CIImage) -> Bool {
@@ -344,46 +341,10 @@ class FujiVelviaFilter {
             }
         }
         
-        // Aggiungi la grana al termine delle regolazioni
-        processedImage = applyGrainToCIImage(processedImage, amount: 20)
         if let rendered = renderFinalImage(from: processedImage, with: originalImage) {
             return rendered
         }
         return nil
-    }
-    
-    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
-        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: image.extent) else {
-            return image
-        }
-        
-        let noiseScale: CGFloat = 1.2
-        let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
-        guard let grayNoiseFilter = CIFilter(name: "CIColorControls", parameters: [
-            kCIInputImageKey: scaledNoise,
-            kCIInputSaturationKey: 0,
-            kCIInputContrastKey: 1.5,
-            kCIInputBrightnessKey: 0
-        ])?.outputImage else {
-            return image
-        }
-        // Calcola l'intensità della grana (percentuale, ad esempio amount=20 corrisponde a 0.20)
-        let grainAmount = min(max(CGFloat(amount) / 100.0, 0), 0.7)
-        guard let alphaGrain = CIFilter(name: "CIColorMatrix", parameters: [
-            kCIInputImageKey: grayNoiseFilter,
-            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAmount)
-        ])?.outputImage else {
-            return image
-        }
-        guard let blended = CIFilter(name: "CISoftLightBlendMode", parameters: [
-            kCIInputImageKey: alphaGrain,
-            kCIInputBackgroundImageKey: image
-        ])?.outputImage else {
-            return image
-        }
-        // CORREZIONE: Ritaglia per forzare la stessa extent dell'immagine originale
-        let corrected = blended.cropped(to: image.extent)
-        return corrected
     }
     
     private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {

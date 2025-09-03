@@ -175,9 +175,8 @@ class KodakEktarFilter {
         
         // CORREZIONE: Non ridimensionare - usa le dimensioni originali
         let finalCIImage = adjustedImage
-        let grainedCIImage = applyGrainToCIImage(finalCIImage, amount: 15)
         
-        return renderFinalImage(from: grainedCIImage, with: originalImage)
+        return renderFinalImage(from: finalCIImage, with: originalImage)
     }
     
     // Funzione helper per regolare i colori (ispirata a Portra)
@@ -262,148 +261,7 @@ class KodakEktarFilter {
             }
         }
         
-        processedImage = applyGrainToCIImage(processedImage, amount: 15)
         return renderFinalImage(from: processedImage, with: originalImage)
-    }
-    
-    // Nuova funzione per applicare la grana (copiata da FujiVelviaFilter)
-    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
-        // SICUREZZA: Usa autoreleasepool e protezioni contro crash
-        return autoreleasepool { () -> CIImage in
-            // CORREZIONE: Mantieni l'extent originale
-            let originalExtent = image.extent
-            
-            // SICUREZZA: Verifica che amount sia in un range sicuro
-            let safeAmount = max(0, min(amount, 50)) // Limita a 50 per sicurezza
-            
-            guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: originalExtent) else {
-                return image
-            }
-            
-            let noiseScale: CGFloat = 1.2
-            let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
-            
-            // CORREZIONE: Assicurati che il rumore sia croppato all'extent originale
-            let croppedNoise = scaledNoise.cropped(to: originalExtent)
-            
-            // Converti il rumore in scala di grigi
-            guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
-                return image
-            }
-            grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-            grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-            grayNoiseFilter.setValue(2.0, forKey: kCIInputContrastKey)
-            grayNoiseFilter.setValue(0.0, forKey: kCIInputBrightnessKey)
-            
-            guard let grayNoise = grayNoiseFilter.outputImage else {
-                return image
-            }
-            
-            // Usa direttamente il valore di amount per il grainAmount
-            let grainAmount = max(0.0, min(1.0, CGFloat(safeAmount) / 50.0))
-            
-            // Applica filtro alfa
-            guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
-                return image
-            }
-            
-            alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
-            alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
-            alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
-            alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
-            alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
-            
-            guard let alphaGrain = alphaFilter.outputImage else {
-                return image
-            }
-            
-            // Usa Multiply per fondere la grana con l'immagine originale
-            guard let blendFilter = CIFilter(name: "CIMultiplyBlendMode") else {
-                return image
-            }
-            
-            blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
-            blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
-            
-            guard let blendedImage = blendFilter.outputImage else {
-                return image
-            }
-            
-            // CORREZIONE: Assicurati che il risultato finale mantenga l'extent originale
-            return blendedImage.extent != originalExtent ? blendedImage.cropped(to: originalExtent) : blendedImage
-        }
-    }
-
-    // Improved grain function that minimizes haloing artifacts
-    func enhanceWithGrain(image: UIImage, amount: Float) -> UIImage? {
-        guard let ciImage = CIImage(image: image) else {
-            return nil
-        }
-        
-        // Crea un generatore di rumore
-        guard let noiseFilter = CIFilter(name: "CIRandomGenerator"),
-              let noiseImage = noiseFilter.outputImage else {
-            return nil
-        }
-        
-        // Aumenta ulteriormente la scala del rumore per evidenziare la grana
-        let noiseScale = 5.0 // Aumentato da 4.0 a 5.0
-        let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
-        let croppedNoise = scaledNoise.cropped(to: ciImage.extent)
-        
-        // Converte il rumore in scala di grigi con contrasto ancora maggiore
-        guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
-            return nil
-        }
-        grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
-        grayNoiseFilter.setValue(2.0, forKey: kCIInputContrastKey) // Aumentato da 1.5 a 2.0
-        grayNoiseFilter.setValue(0.0, forKey: kCIInputBrightnessKey)
-        
-        guard let grayNoise = grayNoiseFilter.outputImage else {
-            return nil
-        }
-        
-        // Usa direttamente il valore di amount per il grainAmount
-        let grainAmount = max(0.0, min(1.0, CGFloat(amount)))
-        
-        // Applica filtro alfa
-        guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
-            return nil
-        }
-        
-        alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
-        alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
-        
-        guard let alphaGrain = alphaFilter.outputImage else {
-            return nil
-        }
-        
-        // Usa Multiply per fondere la grana con l'immagine originale
-        guard let blendFilter = CIFilter(name: "CIMultiplyBlendMode") else {
-            return nil
-        }
-        
-        blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
-        blendFilter.setValue(ciImage, forKey: kCIInputBackgroundImageKey)
-        
-        guard let blendedImage = blendFilter.outputImage else {
-            return nil
-        }
-        
-        let context = CIContext(options: [
-            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            .highQualityDownsample: true
-        ])
-        
-        guard let outputCGImage = context.createCGImage(blendedImage, from: blendedImage.extent) else {
-            return nil
-        }
-        
-        return UIImage(cgImage: outputCGImage, scale: image.scale, orientation: image.imageOrientation)
     }
     
     private func isImageAllWhiteOrBlack(_ image: CIImage) -> Bool {

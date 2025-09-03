@@ -190,10 +190,7 @@ class KodakPortra800Filter {
         
         let adjustedImage = adjustPortraColors(outputCIImage)
         
-        // CORREZIONE: Applica la grana direttamente senza ridimensionamenti
-        let grainedCIImage = applyGrainToCIImage(adjustedImage, amount: 25)
-        
-        return renderFinalImage(from: grainedCIImage, with: originalImage)
+        return renderFinalImage(from: adjustedImage, with: originalImage)
     }
     
     private func isImageAllWhiteOrBlack(_ image: CIImage) -> Bool {
@@ -310,54 +307,8 @@ class KodakPortra800Filter {
             processedImage = output
         }
         
-        // 5. Aggiungi grana caratteristica del Portra 800
-        processedImage = applyGrainToCIImage(processedImage, amount: 25) // Grana media per Portra 800
-        
         // Create the final image
         return renderFinalImage(from: processedImage, with: originalImage)
-    }
-    
-    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
-        return autoreleasepool { () -> CIImage in
-            // SICUREZZA: Verifica che amount sia in un range sicuro
-            let safeAmount = max(0, min(amount, 50)) // Limita a 50 per sicurezza
-            
-            guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: image.extent) else {
-                return image
-            }
-            
-            // Rimuovo il ridimensionamento del noise per mantenere l'immagine originale in formato
-            // let noiseScale: CGFloat = 1.2
-            // let scaledNoise = noise.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
-            // Uso direttamente 'noise' al posto di 'scaledNoise'
-            
-            guard let grayNoiseFilter = CIFilter(name: "CIColorControls", parameters: [
-                kCIInputImageKey: noise,
-                kCIInputSaturationKey: 0,
-                kCIInputContrastKey: 1.5,
-                kCIInputBrightnessKey: 0
-            ])?.outputImage else {
-                return image
-            }
-            
-            let grainAmount = min(max(CGFloat(safeAmount) / 100.0, 0), 0.5)
-            
-            guard let alphaGrain = CIFilter(name: "CIColorMatrix", parameters: [
-                kCIInputImageKey: grayNoiseFilter,
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAmount)
-            ])?.outputImage else {
-                return image
-            }
-            
-            guard let blendFilter = CIFilter(name: "CISoftLightBlendMode", parameters: [
-                kCIInputImageKey: alphaGrain,
-                kCIInputBackgroundImageKey: image
-            ])?.outputImage else {
-                return image
-            }
-            
-            return blendFilter
-        }
     }
     
     private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
