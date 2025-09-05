@@ -73,12 +73,21 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             name: .purchaseFailed,
             object: nil
         )
+        
+        // Listener per mostrare premium quando richiesto dalla camera
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(showPremiumFromCameraNotification),
+            name: Notification.Name("ShowPremiumFromCamera"),
+            object: nil
+        )
     }
     
     deinit {
         NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
         NotificationCenter.default.removeObserver(self, name: .purchaseCompleted, object: nil)
         NotificationCenter.default.removeObserver(self, name: .purchaseFailed, object: nil)
+        NotificationCenter.default.removeObserver(self, name: Notification.Name("ShowPremiumFromCamera"), object: nil)
     }
     
     @objc private func themeDidChange() {
@@ -1181,6 +1190,13 @@ extension SettingsViewController {
     @objc private func purchaseFailed(_ notification: Notification) {
         let errorMessage = notification.userInfo?["error"] as? String ?? "Errore sconosciuto".loc
         showAlert(title: "Errore Acquisto".loc, message: errorMessage)
+    }
+    
+    @objc private func showPremiumFromCameraNotification() {
+        // Mostra il popup premium quando richiesto dalla camera
+        DispatchQueue.main.async { [weak self] in
+            self?.showMOYAPremiumPopup()
+        }
     }
     
     // MARK: - Debug Methods

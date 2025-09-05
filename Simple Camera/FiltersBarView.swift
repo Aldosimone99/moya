@@ -15,6 +15,7 @@ struct FiltersBarView: View {
     var onCloseFilters: (() -> Void)?
     var inputImage: UIImage?
     var onFilteredImage: ((UIImage?) -> Void)?
+    var onPremiumRequired: (() -> Void)?
     
     @State private var currentView: ViewMode = .normal
     @State private var internalSelectedIndex: Int = 0
@@ -415,6 +416,15 @@ struct FiltersBarView: View {
     }
     
     private func enterFolder(_ viewMode: ViewMode, scrollProxy: ScrollViewProxy) {
+        // Controlla se l'utente è premium prima di aprire la cartella
+        let isPremium = UserDefaults.standard.bool(forKey: "isPremiumUser")
+        
+        if !isPremium {
+            // Mostra popup premium
+            onPremiumRequired?()
+            return
+        }
+        
         currentView = viewMode
         internalSelectedIndex = 0
         selectedIndex = 0
