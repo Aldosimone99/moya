@@ -426,7 +426,8 @@ struct PhotoEditFiltersBarView: View {
                                 thumbnailName: item.thumbnailName,
                                 isSelected: item.isFolder ? isFilterInFolder(item.folderType) : (selectedIndex == item.filterIndex),
                                 isFolder: item.isFolder,
-                                selectedIndex: selectedIndex
+                                selectedIndex: selectedIndex,
+                                isLocked: item.isFolder ? folderRequiresPremium(item.folderType) : false
                             )
                             .id("\(item.id)-\(selectedIndex)") // ID dinamico per forzare l'aggiornamento
                             .onTapGesture {
@@ -493,6 +494,7 @@ struct FilterThumbnailView: View {
     let isSelected: Bool
     let isFolder: Bool
     let selectedIndex: Int // Parametro per triggare l'animazione
+    let isLocked: Bool // Nuovo parametro per indicare se la cartella è bloccata
     
     @State private var animationOffset: CGFloat = 0.0
     
@@ -537,17 +539,35 @@ struct FilterThumbnailView: View {
                         }
                 } else {
                     // Immagine in miniatura rettangolare
-                    Image(thumbnailName)
-                        .resizable()
-                        .aspectRatio(1.2, contentMode: .fill)
-                        .frame(width: 96, height: 80)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        // RIMOSSO: overlay bordo selezione
-                        .offset(y: animationOffset)
-                        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: animationOffset)
-                        .onAppear {
-                            updateAnimation()
+                    ZStack {
+                        Image(thumbnailName)
+                            .resizable()
+                            .aspectRatio(1.2, contentMode: .fill)
+                            .frame(width: 96, height: 80)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .saturation(isLocked ? 0.3 : 1.0) // Desatura l'immagine se bloccata
+                            .brightness(isLocked ? -0.4 : 0.0) // Scurisci l'immagine se bloccata
+                            .offset(y: animationOffset)
+                            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: animationOffset)
+                            .onAppear {
+                                updateAnimation()
+                            }
+                        
+                        // Overlay per cartelle bloccate
+                        if isLocked {
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.black.opacity(0.2))
+                                .frame(width: 96, height: 80)
+                                .overlay(
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 20, weight: .medium))
+                                        .foregroundColor(.white)
+                                        .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
+                                )
+                                .offset(y: animationOffset)
+                                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: animationOffset)
                         }
+                    }
                 }
             }
             

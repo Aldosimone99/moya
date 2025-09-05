@@ -306,6 +306,9 @@ private var useMetalPreview: Bool = true
     override func viewDidLoad() {
         super.viewDidLoad()
         
+        // Pulisce i timestamp di sblocco scaduti
+        cleanupExpiredUnlocks()
+        
         // Controlla se l'accesso premium tramite pubblicità è ancora valido (5 minuti)
         self.isCurrentPhotoUnlocked = checkIfUnlockStillValid()
         
@@ -5205,15 +5208,21 @@ extension PhotoEditViewController {
     }
     
     private func unlockPremiumFoldersTemporarily() {
-        // Salva il timestamp dello sblocco in UserDefaults per persistenza
+        guard let photoId = photoIdentifier else {
+            print("❌ Errore: photoIdentifier mancante")
+            return
+        }
+        
+        // Salva il timestamp dello sblocco per questa foto specifica
         let unlockTimestamp = Date().timeIntervalSince1970
-        UserDefaults.standard.set(unlockTimestamp, forKey: "lastAdUnlockTimestamp")
+        let key = "adUnlock_\(photoId)"
+        UserDefaults.standard.set(unlockTimestamp, forKey: key)
         UserDefaults.standard.synchronize()
         
         // Sblocca per questa istanza
         self.isCurrentPhotoUnlocked = true
         
-        print("🔓 Cartelle premium sbloccate per 5 minuti (timestamp: \(unlockTimestamp))")
+        print("🔓 Cartelle premium sbloccate per 5 minuti per foto \(photoId) (timestamp: \(unlockTimestamp))")
         
         // Mostra popup di conferma
         showUnlockSuccessPopup()
@@ -5228,8 +5237,14 @@ extension PhotoEditViewController {
             return true
         }
         
-        // Controlla se c'è un timestamp di sblocco salvato
-        let lastUnlockTimestamp = UserDefaults.standard.double(forKey: "lastAdUnlockTimestamp")
+        guard let photoId = photoIdentifier else {
+            print("❌ Errore: photoIdentifier mancante per controllo sblocco")
+            return false
+        }
+        
+        // Controlla se c'è un timestamp di sblocco salvato per questa foto specifica
+        let key = "adUnlock_\(photoId)"
+        let lastUnlockTimestamp = UserDefaults.standard.double(forKey: key)
         
         // Se non c'è timestamp, non è sbloccato
         if lastUnlockTimestamp == 0 {
@@ -5244,16 +5259,39 @@ extension PhotoEditViewController {
         let isStillValid = timePassed < fiveMinutes
         
         if !isStillValid {
-            // Timer scaduto, rimuovi il timestamp
-            UserDefaults.standard.removeObject(forKey: "lastAdUnlockTimestamp")
+            // Timer scaduto, rimuovi il timestamp per questa foto
+            UserDefaults.standard.removeObject(forKey: key)
             UserDefaults.standard.synchronize()
-            print("⏰ Timer di 5 minuti scaduto, accesso premium rimosso")
+            print("⏰ Timer di 5 minuti scaduto per foto \(photoId), accesso premium rimosso")
         } else {
             let remainingTime = Int(fiveMinutes - timePassed)
-            print("✅ Accesso premium ancora valido per \(remainingTime) secondi")
+            print("✅ Accesso premium ancora valido per foto \(photoId) per \(remainingTime) secondi")
         }
         
         return isStillValid
+    }
+    
+    // Pulisce i timestamp scaduti per evitare accumulo di dati
+    private func cleanupExpiredUnlocks() {
+        let userDefaults = UserDefaults.standard
+        let currentTime = Date().timeIntervalSince1970
+        let fiveMinutes: TimeInterval = 300
+        
+        // Trova tutte le chiavi che iniziano con "adUnlock_"
+        let allKeys = userDefaults.dictionaryRepresentation().keys
+        let unlockKeys = allKeys.filter { $0.hasPrefix("adUnlock_") }
+        
+        for key in unlockKeys {
+            let timestamp = userDefaults.double(forKey: key)
+            if timestamp > 0 && (currentTime - timestamp) >= fiveMinutes {
+                userDefaults.removeObject(forKey: key)
+                print("🧹 Rimosso timestamp scaduto: \(key)")
+            }
+        }
+        
+        if !unlockKeys.isEmpty {
+            userDefaults.synchronize()
+        }
     }
     
     private func showUnlockSuccessPopup() {
