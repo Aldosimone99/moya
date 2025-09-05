@@ -284,16 +284,34 @@ struct FiltersBarView: View {
         
         return ForEach(folders, id: \.id) { folder in
             let isSelected = (selectedFolder == folder.viewMode)
+            let isLocked = !UserDefaults.standard.bool(forKey: "isPremiumUser") // Cartella bloccata se non premium
             
             Button(action: {
                 enterFolder(folder.viewMode, scrollProxy: scrollProxy)
             }) {
                 VStack(spacing: 6) { // Ridotto spacing
-                    Image(folder.thumbnailName)
-                        .resizable()
-                        .aspectRatio(1.2, contentMode: .fill)
-                        .frame(width: filterWidth, height: filterHeight)
-                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                    ZStack {
+                        Image(folder.thumbnailName)
+                            .resizable()
+                            .aspectRatio(1.2, contentMode: .fill)
+                            .frame(width: filterWidth, height: filterHeight)
+                            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                            .saturation(isLocked ? 0.3 : 1.0) // Desatura l'immagine se bloccata
+                            .brightness(isLocked ? -0.4 : 0.0) // Scurisci l'immagine se bloccata
+                        
+                        // Overlay per cartelle bloccate
+                        if isLocked {
+                            RoundedRectangle(cornerRadius: cornerRadius)
+                                .fill(Color.black.opacity(0.2))
+                                .frame(width: filterWidth, height: filterHeight)
+                                .overlay(
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 20, weight: .medium))
+                                        .foregroundColor(.white)
+                                        .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
+                                )
+                        }
+                    }
                     
                     Rectangle()
                         .fill(isSelected ? Color.yellow : Color.clear)
