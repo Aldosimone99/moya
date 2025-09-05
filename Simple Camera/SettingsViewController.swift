@@ -384,7 +384,7 @@ extension SettingsViewController {
 
         // Scritta motivazionale ben visibile e centrata
         let promoLabel = UILabel()
-        promoLabel.text = "✨ Vivi l’esperienza MOYA senza limiti: passa a Premium, elimina le pubblicità e sblocca nuove funzioni."
+        promoLabel.text = "premium_banner_message".loc
         if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 22) {
             promoLabel.font = playfairFont
         } else if let playfairFont = UIFont(name: "Playfair Display-Bold", size: 22) {
@@ -408,7 +408,7 @@ extension SettingsViewController {
 
         // Bottone "Scopri"
         let ctaButton = UIButton(type: .system)
-        ctaButton.setTitle("Scopri".loc, for: .normal)
+        ctaButton.setTitle("Discover".loc, for: .normal)
         ctaButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         ctaButton.setTitleColor(MOYAColors.uiElements, for: .normal)
         ctaButton.backgroundColor = .white
