@@ -1,14 +1,151 @@
 import SwiftUI
-import UIKit
 
 struct PhotoEditFiltersBarView: View {
     @Binding var selectedIndex: Int
     let onFilterSelected: (Int) -> Void
+    let onPremiumRequired: (() -> Void)? // Callback per quando serve premium
+    let isCurrentPhotoUnlocked: Bool // Indica se la foto corrente è stata sbloccata tramite pubblicità
     
-    // Usa FilterManager per i dati
-    private let filterManager = FilterManager.shared
-    private var filters: [String] { filterManager.filters }
-    private var filterThumbnailNames: [String] { filterManager.filterThumbnailNames }
+    // Usa dati hardcoded per evitare problemi di scope
+    // var filterManager: FilterManager { FilterManager.shared }
+    
+    private let filters = [
+        "Normale",
+        "Kodak Ektar",
+        "KodakGold200",
+        "KodakPortra400",
+        "KodakPortra800",
+        "CineStill800T",
+        "Ilford HP5",
+        "Fuji Velvia",
+        "Warm Breeze",
+        "Cinetal",
+        // Sicilian Mood Filters
+        "Sicilian Mood 1",
+        "Sicilian Mood 2", 
+        "Sicilian Mood 3",
+        "Sicilian Mood 4",
+        "Sicilian Mood 5",
+        "Sicilian Mood 6",
+        "Sicilian Mood 7",
+        "Sicilian Mood 8",
+        "Sicilian Mood 9",
+        "Sicilian Mood 10",
+        // Cinematic Filters
+        "Cinematic 1",
+        "Cinematic 2",
+        "Cinematic 3",
+        "Cinematic 4",
+        "Cinematic 5",
+        "Cinematic 6",
+        "Cinematic 7",
+        "Cinematic 8",
+        "Cinematic 9",
+        "Cinematic 10",
+        "Cinematic 11",
+        "Cinematic 12",
+        "Cinematic 13",
+        "Cinematic 14",
+        "Cinematic 15",
+        "Cinematic 16",
+        "Cinematic 17",
+        // Expired Filters
+        "Expired 1",
+        "Expired 2",
+        "Expired 3",
+        "Expired 4",
+        "Expired 5",
+        "Expired 6",
+        "Expired 7",
+        "Expired 8",
+        "Expired 9",
+        "Expired 10",
+        "Expired 11",
+        "Expired 12",
+        "Expired 13",
+        "Expired 14",
+        "Expired 15",
+        "Expired 16",
+        "Expired 17",
+        "Expired BW",
+        "Expired Sepia",
+        // Film Filters (Analog Sunlight)
+        "Analog Blue",
+        "Cali Haze",
+        "Cinetal Filter",
+        "Golden Drift",
+        "Muted Teal",
+        "Neon Palm"
+    ]
+    
+    private let filterThumbnailNames = [
+        "normale",
+        "kodakektar",
+        "kodakgold200",
+        "kodakportra400",
+        "kodakportra800",
+        "cinestill800t",
+        "ilfordhp5",
+        "fujivelvia",
+        "warmbreeze",
+        "cinetal",
+        // Sicilian Mood Thumbnails
+        "sicilianmood1",
+        "sicilianmood2",
+        "sicilianmood3",
+        "sicilianmood4",
+        "sicilianmood5",
+        "sicilianmood6",
+        "sicilianmood7",
+        "sicilianmood8",
+        "sicilianmood9",
+        "sicilianmood10",
+        // Cinematic Thumbnails
+        "cinematic1",
+        "cinematic2",
+        "cinematic3",
+        "cinematic4",
+        "cinematic5",
+        "cinematic6",
+        "cinematic7",
+        "cinematic8",
+        "cinematic9",
+        "cinematic10",
+        "cinematic11",
+        "cinematic12",
+        "cinematic13",
+        "cinematic14",
+        "cinematic15",
+        "cinematic16",
+        "cinematic17",
+        // Expired Thumbnails
+        "expired1",
+        "expired2",
+        "expired3",
+        "expired4",
+        "expired5",
+        "expired6",
+        "expired7",
+        "expired8",
+        "expired9",
+        "expired10",
+        "expired11",
+        "expired12",
+        "expired13",
+        "expired14",
+        "expired15",
+        "expired16",
+        "expired17",
+        "expiredbw",
+        "expiredsepia",
+        // Film Filter Thumbnails (Analog Sunlight)
+        "analogblue",
+        "calihaze",
+        "cinetal",
+        "goldendrift",
+        "mutedteal",
+        "neonpalm"
+    ]
     
     @State private var currentView: ViewMode = .normal
     
@@ -209,6 +346,29 @@ struct PhotoEditFiltersBarView: View {
         }
     }
     
+    // Verifica se una cartella richiede premium per essere aperta
+    private func folderRequiresPremium(_ folderType: ViewMode?) -> Bool {
+        guard let folderType = folderType else { return false }
+        
+        switch folderType {
+        case .sicilianMood, .cinematic, .expired, .analogSunlight:
+            // Controlla prima se l'utente è premium
+            if UserDefaults.standard.bool(forKey: "isPremiumUser") {
+                return false
+            }
+            
+            // Se non è premium, controlla se questa specifica foto è stata sbloccata tramite pubblicità
+            if isCurrentPhotoUnlocked {
+                print("🔓 Foto corrente sbloccata tramite pubblicità")
+                return false
+            }
+            
+            return true // Richiede premium o pubblicità
+        case .normal:
+            return false
+        }
+    }
+    
     // Funzione per verificare se il filtro selezionato appartiene a una cartella specifica
     private func isFilterInFolder(_ folderType: ViewMode?) -> Bool {
         guard let folderType = folderType, selectedIndex < filters.count else { return false }
@@ -236,7 +396,7 @@ struct PhotoEditFiltersBarView: View {
             HStack {
                 Spacer()
                 Capsule()
-                    .fill(Color(MOYAColors.buttons))
+                    .fill(Color(red: 0.99, green: 0.46, blue: 0.13))
                     .frame(width: 60, height: 3)
                 Spacer()
             }
@@ -271,6 +431,13 @@ struct PhotoEditFiltersBarView: View {
                             .id("\(item.id)-\(selectedIndex)") // ID dinamico per forzare l'aggiornamento
                             .onTapGesture {
                                 if item.isFolder {
+                                    // Verifica se la cartella richiede premium
+                                    if folderRequiresPremium(item.folderType) {
+                                        // Chiama il callback per mostrare il popup premium
+                                        onPremiumRequired?()
+                                        return
+                                    }
+                                    
                                     // Cambia vista per mostrare i filtri della cartella
                                     if let folderType = item.folderType {
                                         currentView = folderType
@@ -335,7 +502,7 @@ struct FilterThumbnailView: View {
                 if filterName == "Normale" {
                     // Cerchio con freccia indietro per il filtro "Normale" 
                     Circle()
-                        .fill(Color(MOYAColors.uiElements).opacity(0.25))
+                        .fill(Color(red: 0.75, green: 0.75, blue: 0.75).opacity(0.25))
                         .frame(width: 60, height: 60)
                         .overlay(
                             Circle()
@@ -353,7 +520,7 @@ struct FilterThumbnailView: View {
                 } else if filterName == "Indietro" {
                     // Cerchio con freccia sinistra per il bottone "Indietro"
                     Circle()
-                        .fill(Color(MOYAColors.uiElements).opacity(0.25))
+                        .fill(Color(red: 0.75, green: 0.75, blue: 0.75).opacity(0.25))
                         .frame(width: 60, height: 60)
                         .overlay(
                             Circle()
@@ -406,7 +573,9 @@ struct PhotoEditFiltersBarView_Previews: PreviewProvider {
     static var previews: some View {
         PhotoEditFiltersBarView(
             selectedIndex: .constant(0),
-            onFilterSelected: { _ in }
+            onFilterSelected: { _ in },
+            onPremiumRequired: { },
+            isCurrentPhotoUnlocked: false
         )
         .background(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
         .previewLayout(.sizeThatFits)

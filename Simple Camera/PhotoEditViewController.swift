@@ -53,6 +53,9 @@ private var useMetalPreview: Bool = true
     // Proprietà per l'identificatore univoco della foto
     private var photoIdentifier: String?
     
+    // Traccia se la foto corrente è stata sbloccata tramite pubblicità
+    private var isCurrentPhotoUnlocked: Bool = false
+    
     // Timer di debouncing
     private var adjustmentTimer: Timer?
     
@@ -3935,7 +3938,13 @@ extension PhotoEditViewController {
                     // Usa il nuovo metodo per applicare il filtro
                     self.selectFilter(at: index)
                 }
-            }
+            },
+            onPremiumRequired: { [weak self] in
+                guard let self = self else { return }
+                print("💎 PhotoEdit - Richiesto premium per cartella filtri")
+                self.showPremiumRequiredForFoldersAlert()
+            },
+            isCurrentPhotoUnlocked: self.isCurrentPhotoUnlocked
         )
     }
     
@@ -4718,4 +4727,589 @@ extension PhotoEditViewController {
             print("⚠️ METAL GPU: ❌ Non disponibile")
         }
     }
+    
+    // MARK: - Premium Folders Alert
+    
+    private func showPremiumRequiredForFoldersAlert() {
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        // Backdrop con blur
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        backdrop.alpha = 0
+        
+        // Blur effect
+        let blurEffect = UIBlurEffect(style: ThemeManager.shared.isDarkMode ? .systemMaterialDark : .systemMaterial)
+        let blurView = UIVisualEffectView(effect: blurEffect)
+        blurView.frame = backdrop.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        backdrop.addSubview(blurView)
+        
+        view.addSubview(backdrop)
+        
+        // Container del popup
+        let popupContainer = UIView()
+        popupContainer.backgroundColor = MOYAColors.texture
+        popupContainer.layer.cornerRadius = 20
+        popupContainer.layer.shadowColor = UIColor.black.cgColor
+        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 10)
+        popupContainer.layer.shadowRadius = 20
+        popupContainer.layer.shadowOpacity = 0.3
+        popupContainer.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(popupContainer)
+        
+        // Icona premium
+        let premiumIcon = UILabel()
+        premiumIcon.text = "🗂️"
+        premiumIcon.font = UIFont.systemFont(ofSize: 40)
+        premiumIcon.textAlignment = .center
+        premiumIcon.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(premiumIcon)
+        
+        // Titolo
+        let titleLabel = UILabel()
+        titleLabel.text = "Premium Richiesto".loc
+        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 24) {
+            titleLabel.font = playfairFont
+        } else {
+            titleLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
+        }
+        titleLabel.textColor = MOYAColors.titleText
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(titleLabel)
+        
+        // Messaggio
+        let messageLabel = UILabel()
+        messageLabel.text = "Le cartelle dei filtri sono una funzionalità premium. Scegli come sbloccare l'accesso:".loc
+        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        messageLabel.textColor = MOYAColors.uiElements
+        messageLabel.textAlignment = .center
+        messageLabel.numberOfLines = 0
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(messageLabel)
+        
+        // Bottone Scopri Premium
+        let premiumButton = createPremiumButton(
+            title: "🌟 Scopri Premium".loc,
+            subtitle: "Accesso illimitato permanente".loc,
+            isHighlighted: true
+        )
+        premiumButton.tag = 1 // Tag per identificare il bottone premium
+        premiumButton.addTarget(self, action: #selector(premiumFoldersButtonTapped(_:)), for: .touchUpInside)
+        popupContainer.addSubview(premiumButton)
+        
+        // Bottone Guarda Pubblicità
+        let adButton = createPremiumButton(
+            title: "📱 Guarda Pubblicità".loc,
+            subtitle: "Sblocca solo per questa foto".loc,
+            isHighlighted: false
+        )
+        adButton.tag = 2 // Tag per identificare il bottone pubblicità
+        adButton.addTarget(self, action: #selector(premiumFoldersButtonTapped(_:)), for: .touchUpInside)
+        popupContainer.addSubview(adButton)
+        
+        // Bottone Annulla
+        let cancelButton = UIButton(type: .system)
+        cancelButton.setTitle("Annulla".loc, for: .normal)
+        cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
+        cancelButton.setTitleColor(MOYAColors.uiElements.withAlphaComponent(0.7), for: .normal)
+        cancelButton.translatesAutoresizingMaskIntoConstraints = false
+        cancelButton.addTarget(self, action: #selector(dismissPremiumFoldersPopup(_:)), for: .touchUpInside)
+        popupContainer.addSubview(cancelButton)
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            // Popup container
+            popupContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            popupContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
+            popupContainer.widthAnchor.constraint(equalToConstant: 320),
+            
+            // Premium icon
+            premiumIcon.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
+            premiumIcon.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            
+            // Title
+            titleLabel.topAnchor.constraint(equalTo: premiumIcon.bottomAnchor, constant: 8),
+            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Message
+            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+            messageLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            messageLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Premium button
+            premiumButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 24),
+            premiumButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            premiumButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            premiumButton.heightAnchor.constraint(equalToConstant: 56),
+            
+            // Ad button
+            adButton.topAnchor.constraint(equalTo: premiumButton.bottomAnchor, constant: 12),
+            adButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            adButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            adButton.heightAnchor.constraint(equalToConstant: 56),
+            
+            // Cancel button
+            cancelButton.topAnchor.constraint(equalTo: adButton.bottomAnchor, constant: 16),
+            cancelButton.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            cancelButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20),
+            cancelButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        
+        // Animazione di entrata
+        popupContainer.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
+            backdrop.alpha = 1
+            popupContainer.transform = .identity
+        }
+        
+        // Salva il riferimento per la dismissione
+        backdrop.tag = 1001
+        
+        // Tap per chiudere
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissPremiumFoldersPopupGesture))
+        backdrop.addGestureRecognizer(tapGesture)
     }
+    
+    // MARK: - Premium Folders Popup Support Methods
+    
+    private func createPremiumButton(title: String, subtitle: String?, isHighlighted: Bool) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.backgroundColor = isHighlighted ? MOYAColors.buttons : MOYAColors.background
+        button.layer.cornerRadius = 16
+        button.layer.borderWidth = isHighlighted ? 0 : 1.5
+        button.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.3).cgColor
+        button.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Container principale per tutto il contenuto
+        let mainContainer = UIView()
+        mainContainer.isUserInteractionEnabled = false
+        mainContainer.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(mainContainer)
+        
+        // Container per emoji e testo (orizzontale)
+        let contentContainer = UIStackView()
+        contentContainer.axis = .horizontal
+        contentContainer.spacing = 8
+        contentContainer.alignment = .center
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
+        mainContainer.addSubview(contentContainer)
+        
+        // Emoji separata (se presente nel titolo)
+        if title.contains("🌟") || title.contains("📱") || title.contains("🔄") {
+            let emojiLabel = UILabel()
+            let emoji = title.contains("🌟") ? "🌟" : (title.contains("📱") ? "📱" : "🔄")
+            emojiLabel.text = emoji
+            emojiLabel.font = UIFont.systemFont(ofSize: 20)
+            emojiLabel.translatesAutoresizingMaskIntoConstraints = false
+            emojiLabel.widthAnchor.constraint(equalToConstant: 24).isActive = true
+            contentContainer.addArrangedSubview(emojiLabel)
+        }
+        
+        // Container per il testo (verticale)
+        let textStack = UIStackView()
+        textStack.axis = .vertical
+        textStack.spacing = 2
+        textStack.alignment = .leading
+        textStack.translatesAutoresizingMaskIntoConstraints = false
+        contentContainer.addArrangedSubview(textStack)
+        
+        // Titolo principale (senza emoji)
+        let titleLabel = UILabel()
+        let cleanTitle = title.replacingOccurrences(of: "🌟 ", with: "").replacingOccurrences(of: "📱 ", with: "").replacingOccurrences(of: "🔄 ", with: "")
+        titleLabel.text = cleanTitle
+        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        titleLabel.textColor = isHighlighted ? .white : MOYAColors.uiElements
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        textStack.addArrangedSubview(titleLabel)
+        
+        // Sottotitolo se presente
+        if let subtitle = subtitle {
+            let subtitleLabel = UILabel()
+            subtitleLabel.text = subtitle
+            subtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
+            subtitleLabel.textColor = isHighlighted ? UIColor.white.withAlphaComponent(0.9) : MOYAColors.buttons
+            subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
+            textStack.addArrangedSubview(subtitleLabel)
+        }
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            mainContainer.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+            mainContainer.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            contentContainer.topAnchor.constraint(equalTo: mainContainer.topAnchor),
+            contentContainer.leadingAnchor.constraint(equalTo: mainContainer.leadingAnchor),
+            contentContainer.trailingAnchor.constraint(equalTo: mainContainer.trailingAnchor),
+            contentContainer.bottomAnchor.constraint(equalTo: mainContainer.bottomAnchor)
+        ])
+        
+        // Effetto di feedback al tocco
+        button.addTarget(self, action: #selector(buttonTouchDown(_:)), for: .touchDown)
+        button.addTarget(self, action: #selector(buttonTouchUp(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        
+        return button
+    }
+    
+    @objc private func buttonTouchDown(_ sender: UIButton) {
+        UIView.animate(withDuration: 0.1) {
+            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+        }
+    }
+    
+    @objc private func buttonTouchUp(_ sender: UIButton) {
+        UIView.animate(withDuration: 0.1) {
+            sender.transform = .identity
+        }
+    }
+    
+    @objc private func premiumFoldersButtonTapped(_ sender: UIButton) {
+        dismissPremiumFoldersPopupByTag()
+        
+        if sender.tag == 1 {
+            // Bottone Premium premuto
+            showPremiumFromPhotoEdit()
+        } else if sender.tag == 2 {
+            // Bottone Pubblicità premuto
+            showAdToUnlockFolders()
+        }
+    }
+    
+    @objc private func dismissPremiumFoldersPopup(_ sender: UIButton) {
+        dismissPremiumFoldersPopupByTag()
+    }
+    
+    @objc private func dismissPremiumFoldersPopupGesture() {
+        dismissPremiumFoldersPopupByTag()
+    }
+    
+    private func dismissPremiumFoldersPopupByTag() {
+        guard let backdrop = view.subviews.first(where: { $0.tag == 1001 }) else { return }
+        
+        UIView.animate(withDuration: 0.25, animations: {
+            backdrop.alpha = 0
+            backdrop.subviews.last?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }) { _ in
+            backdrop.removeFromSuperview()
+        }
+    }
+    
+    private func showPremiumFromPhotoEdit() {
+        // Cerca il SettingsViewController nella gerarchia
+        if let settingsVC = navigationController?.viewControllers.first(where: { $0 is SettingsViewController }) as? SettingsViewController {
+            navigationController?.popToViewController(settingsVC, animated: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                settingsVC.showPremiumViewController()
+            }
+        } else {
+            // Fallback: torna alla home e poi vai alle impostazioni
+            navigationController?.popToRootViewController(animated: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                NotificationCenter.default.post(name: NSNotification.Name("ShowPremiumFromPhotoEdit"), object: nil)
+            }
+        }
+    }
+    
+    private func showAdToUnlockFolders() {
+        print("🎥 Mostrando pubblicità per sbloccare cartelle filtri")
+        
+        // Simula la visualizzazione di una pubblicità
+        // In un'app reale qui caricheresti AdMob, Unity Ads, etc.
+        showAdLoadingPopup()
+        
+        // Simula il caricamento dell'ad per 2 secondi
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            self.dismissAdLoadingPopup()
+            self.simulateAdViewing()
+        }
+    }
+    
+    private func showAdLoadingPopup() {
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        backdrop.tag = 1002 // Tag diverso per distinguerlo dagli altri popup
+        view.addSubview(backdrop)
+        
+        let container = UIView()
+        container.backgroundColor = MOYAColors.texture
+        container.layer.cornerRadius = 20
+        container.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(container)
+        
+        let loadingLabel = UILabel()
+        loadingLabel.text = "📺 Caricamento pubblicità..."
+        loadingLabel.font = UIFont.systemFont(ofSize: 18, weight: .medium)
+        loadingLabel.textColor = MOYAColors.titleText
+        loadingLabel.textAlignment = .center
+        loadingLabel.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(loadingLabel)
+        
+        let activityIndicator = UIActivityIndicatorView(style: .large)
+        activityIndicator.color = MOYAColors.buttons
+        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
+        activityIndicator.startAnimating()
+        container.addSubview(activityIndicator)
+        
+        NSLayoutConstraint.activate([
+            container.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            container.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
+            container.widthAnchor.constraint(equalToConstant: 280),
+            container.heightAnchor.constraint(equalToConstant: 120),
+            
+            activityIndicator.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            activityIndicator.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
+            
+            loadingLabel.topAnchor.constraint(equalTo: activityIndicator.bottomAnchor, constant: 12),
+            loadingLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            loadingLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            loadingLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20)
+        ])
+        
+        backdrop.alpha = 0
+        UIView.animate(withDuration: 0.3) {
+            backdrop.alpha = 1
+        }
+    }
+    
+    private func dismissAdLoadingPopup() {
+        guard let backdrop = view.subviews.first(where: { $0.tag == 1002 }) else { return }
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            backdrop.alpha = 0
+        }) { _ in
+            backdrop.removeFromSuperview()
+        }
+    }
+    
+    private func simulateAdViewing() {
+        // Simula la visualizzazione di un video pubblicitario
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor.black
+        backdrop.tag = 1003
+        view.addSubview(backdrop)
+        
+        let adContainer = UIView()
+        adContainer.backgroundColor = UIColor.black
+        adContainer.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(adContainer)
+        
+        // Simulazione video pubblicitario
+        let videoPlaceholder = UIView()
+        videoPlaceholder.backgroundColor = UIColor.darkGray
+        videoPlaceholder.layer.cornerRadius = 12
+        videoPlaceholder.translatesAutoresizingMaskIntoConstraints = false
+        adContainer.addSubview(videoPlaceholder)
+        
+        let adLabel = UILabel()
+        adLabel.text = "📺 Pubblicità\n\nGuarda il video per sbloccare\nle cartelle filtri per 1 ora"
+        adLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        adLabel.textColor = .white
+        adLabel.textAlignment = .center
+        adLabel.numberOfLines = 0
+        adLabel.translatesAutoresizingMaskIntoConstraints = false
+        videoPlaceholder.addSubview(adLabel)
+        
+        // Timer e bottone skip
+        let timerLabel = UILabel()
+        timerLabel.text = "5"
+        timerLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
+        timerLabel.textColor = .white
+        timerLabel.backgroundColor = MOYAColors.buttons
+        timerLabel.textAlignment = .center
+        timerLabel.layer.cornerRadius = 25
+        timerLabel.clipsToBounds = true
+        timerLabel.translatesAutoresizingMaskIntoConstraints = false
+        adContainer.addSubview(timerLabel)
+        
+        let skipButton = UIButton(type: .system)
+        skipButton.setTitle("Salta ⟩", for: .normal)
+        skipButton.setTitleColor(.white, for: .normal)
+        skipButton.backgroundColor = UIColor.white.withAlphaComponent(0.3)
+        skipButton.layer.cornerRadius = 20
+        skipButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        skipButton.isEnabled = false
+        skipButton.alpha = 0.5
+        skipButton.translatesAutoresizingMaskIntoConstraints = false
+        skipButton.addTarget(self, action: #selector(skipAdButtonTapped), for: .touchUpInside)
+        adContainer.addSubview(skipButton)
+        
+        NSLayoutConstraint.activate([
+            adContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            adContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
+            adContainer.widthAnchor.constraint(equalToConstant: 320),
+            adContainer.heightAnchor.constraint(equalToConstant: 240),
+            
+            videoPlaceholder.topAnchor.constraint(equalTo: adContainer.topAnchor),
+            videoPlaceholder.leadingAnchor.constraint(equalTo: adContainer.leadingAnchor),
+            videoPlaceholder.trailingAnchor.constraint(equalTo: adContainer.trailingAnchor),
+            videoPlaceholder.heightAnchor.constraint(equalToConstant: 180),
+            
+            adLabel.centerXAnchor.constraint(equalTo: videoPlaceholder.centerXAnchor),
+            adLabel.centerYAnchor.constraint(equalTo: videoPlaceholder.centerYAnchor),
+            
+            timerLabel.topAnchor.constraint(equalTo: adContainer.topAnchor, constant: 16),
+            timerLabel.trailingAnchor.constraint(equalTo: adContainer.trailingAnchor, constant: -16),
+            timerLabel.widthAnchor.constraint(equalToConstant: 50),
+            timerLabel.heightAnchor.constraint(equalToConstant: 50),
+            
+            skipButton.topAnchor.constraint(equalTo: videoPlaceholder.bottomAnchor, constant: 12),
+            skipButton.centerXAnchor.constraint(equalTo: adContainer.centerXAnchor),
+            skipButton.widthAnchor.constraint(equalToConstant: 120),
+            skipButton.heightAnchor.constraint(equalToConstant: 40)
+        ])
+        
+        // Animazione di entrata
+        backdrop.alpha = 0
+        UIView.animate(withDuration: 0.3) {
+            backdrop.alpha = 1
+        }
+        
+        // Countdown timer
+        var countdown = 5
+        Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { timer in
+            countdown -= 1
+            DispatchQueue.main.async {
+                timerLabel.text = "\(countdown)"
+                
+                if countdown <= 0 {
+                    timer.invalidate()
+                    // Abilita il bottone skip
+                    UIView.animate(withDuration: 0.3) {
+                        skipButton.isEnabled = true
+                        skipButton.alpha = 1.0
+                        skipButton.backgroundColor = MOYAColors.buttons
+                    }
+                }
+            }
+        }
+    }
+    
+    @objc private func skipAdButtonTapped() {
+        // Rimuovi il popup dell'ad
+        guard let backdrop = view.subviews.first(where: { $0.tag == 1003 }) else { return }
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            backdrop.alpha = 0
+        }) { _ in
+            backdrop.removeFromSuperview()
+        }
+        
+        // Sblocca temporaneamente le cartelle premium
+        unlockPremiumFoldersTemporarily()
+    }
+    
+    private func unlockPremiumFoldersTemporarily() {
+        // Invece di sbloccare globalmente, sblocchiamo solo per questa istanza di PhotoEdit
+        if photoIdentifier == nil {
+            print("⚠️ Nessun identifier della foto - creo uno temporaneo")
+            self.photoIdentifier = UUID().uuidString
+        }
+        
+        // Sblocca solo per questa foto specifica
+        self.isCurrentPhotoUnlocked = true
+        
+        print("🔓 Cartelle premium sbloccate solo per questa foto: \(photoIdentifier ?? "unknown")")
+        
+        // Mostra popup di conferma
+        showUnlockSuccessPopup()
+        
+        // Aggiorna la UI della barra filtri per riflettere lo sblocco
+        refreshFiltersBarUI()
+    }
+    
+    private func showUnlockSuccessPopup() {
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        backdrop.tag = 1004
+        view.addSubview(backdrop)
+        
+        let container = UIView()
+        container.backgroundColor = MOYAColors.texture
+        container.layer.cornerRadius = 20
+        container.layer.shadowColor = UIColor.black.cgColor
+        container.layer.shadowOffset = CGSize(width: 0, height: 10)
+        container.layer.shadowRadius = 20
+        container.layer.shadowOpacity = 0.3
+        container.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(container)
+        
+        let successIcon = UILabel()
+        successIcon.text = "🎉"
+        successIcon.font = UIFont.systemFont(ofSize: 40)
+        successIcon.textAlignment = .center
+        successIcon.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(successIcon)
+        
+        let titleLabel = UILabel()
+        titleLabel.text = "Cartelle Sbloccate!"
+        titleLabel.font = UIFont.systemFont(ofSize: 20, weight: .bold)
+        titleLabel.textColor = MOYAColors.titleText
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(titleLabel)
+        
+        let messageLabel = UILabel()
+        messageLabel.text = "Hai accesso a tutte le cartelle filtri\nper questa foto."
+        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        messageLabel.textColor = MOYAColors.uiElements
+        messageLabel.textAlignment = .center
+        messageLabel.numberOfLines = 0
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(messageLabel)
+        
+        let okButton = UIButton(type: .system)
+        okButton.setTitle("Perfetto!", for: .normal)
+        okButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        okButton.setTitleColor(.white, for: .normal)
+        okButton.backgroundColor = MOYAColors.buttons
+        okButton.layer.cornerRadius = 12
+        okButton.translatesAutoresizingMaskIntoConstraints = false
+        okButton.addTarget(self, action: #selector(dismissUnlockSuccessPopup), for: .touchUpInside)
+        container.addSubview(okButton)
+        
+        NSLayoutConstraint.activate([
+            container.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            container.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
+            container.widthAnchor.constraint(equalToConstant: 280),
+            
+            successIcon.topAnchor.constraint(equalTo: container.topAnchor, constant: 24),
+            successIcon.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            
+            titleLabel.topAnchor.constraint(equalTo: successIcon.bottomAnchor, constant: 8),
+            titleLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            
+            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
+            messageLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            messageLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            
+            okButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 20),
+            okButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            okButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            okButton.heightAnchor.constraint(equalToConstant: 44),
+            okButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20)
+        ])
+        
+        // Animazione di entrata
+        container.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        backdrop.alpha = 0
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
+            backdrop.alpha = 1
+            container.transform = .identity
+        }
+    }
+    
+    @objc private func dismissUnlockSuccessPopup() {
+        guard let backdrop = view.subviews.first(where: { $0.tag == 1004 }) else { return }
+        
+        UIView.animate(withDuration: 0.25, animations: {
+            backdrop.alpha = 0
+            backdrop.subviews.last?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }) { _ in
+            backdrop.removeFromSuperview()
+        }
+    }
+    }
+

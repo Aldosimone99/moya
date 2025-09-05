@@ -503,6 +503,12 @@ extension SettingsViewController {
         showMOYAPremiumPopup()
     }
     
+    // MARK: - Public Premium Methods
+    
+    func showPremiumViewController() {
+        showMOYAPremiumPopup()
+    }
+    
     // MARK: - MOYA Style Premium Popup
     
     private func showMOYARestorePurchasesPopup() {
