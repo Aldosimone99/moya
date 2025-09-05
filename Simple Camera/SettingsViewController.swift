@@ -967,7 +967,7 @@ extension SettingsViewController {
         
         // Messaggio
         let messageLabel = UILabel()
-        messageLabel.text = "Sblocca tutte le funzionalità premium di Simple Camera".loc
+        messageLabel.text = "Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni.".loc
         messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
         messageLabel.textColor = MOYAColors.uiElements
         messageLabel.textAlignment = .center
