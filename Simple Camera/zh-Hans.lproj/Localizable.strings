@@ -141,3 +141,17 @@
 "Scopri Premium" = "发现高级版";
 "Sblocca tutte le funzionalità premium di MOYA: accedi ai filtri live in tempo reale nella fotocamera, alle collezioni di filtri professionali e rimuovi tutte le pubblicità per un'esperienza fotografica senza interruzioni." = "解锁 MOYA 的所有高级功能：在相机中访问实时滤镜、专业滤镜集合，并移除所有广告，获得不间断的摄影体验。";
 
+// PhotoEdit Premium Banner
+"Folders Description" = "滤镜文件夹是高级功能。选择如何解锁访问权限：";
+"Discover Premium" = "发现高级版";
+"Unlimited Access" = "无限制永久访问";
+"Watch Ad" = "观看广告";
+"Unlock This Photo" = "仅为此照片解锁";
+"Loading Ad" = "加载广告中...";
+"Advertisement" = "广告";
+"Watch Video Unlock" = "观看视频以解锁\n滤镜文件夹5分钟";
+"Skip" = "跳过";
+"Folders Unlocked" = "文件夹已解锁！";
+"Unlock Success Message" = "您可以访问所有滤镜文件夹\n接下来5分钟！";
+"Perfect" = "完美！";
+

@@ -305,6 +305,10 @@ private var useMetalPreview: Bool = true
     
     override func viewDidLoad() {
         super.viewDidLoad()
+        
+        // Controlla se l'accesso premium tramite pubblicità è ancora valido (5 minuti)
+        self.isCurrentPhotoUnlocked = checkIfUnlockStillValid()
+        
         debugEditedPhotos()
         
         // SMART RESIZE: Mostra info se l'immagine è stata ottimizzata
@@ -4782,7 +4786,7 @@ extension PhotoEditViewController {
         
         // Messaggio
         let messageLabel = UILabel()
-        messageLabel.text = "Le cartelle dei filtri sono una funzionalità premium. Scegli come sbloccare l'accesso:".loc
+        messageLabel.text = "Folders Description".loc
         messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
         messageLabel.textColor = MOYAColors.uiElements
         messageLabel.textAlignment = .center
@@ -4792,8 +4796,8 @@ extension PhotoEditViewController {
         
         // Bottone Scopri Premium
         let premiumButton = createPremiumButton(
-            title: "🌟 Scopri Premium".loc,
-            subtitle: "Accesso illimitato permanente".loc,
+            title: "🌟 " + "Discover Premium".loc,
+            subtitle: "Unlimited Access".loc,
             isHighlighted: true
         )
         premiumButton.tag = 1 // Tag per identificare il bottone premium
@@ -4802,8 +4806,8 @@ extension PhotoEditViewController {
         
         // Bottone Guarda Pubblicità
         let adButton = createPremiumButton(
-            title: "📱 Guarda Pubblicità".loc,
-            subtitle: "Sblocca solo per questa foto".loc,
+            title: "📱 " + "Watch Ad".loc,
+            subtitle: "Unlock This Photo".loc,
             isHighlighted: false
         )
         adButton.tag = 2 // Tag per identificare il bottone pubblicità
@@ -5039,7 +5043,7 @@ extension PhotoEditViewController {
         backdrop.addSubview(container)
         
         let loadingLabel = UILabel()
-        loadingLabel.text = "📺 Caricamento pubblicità..."
+        loadingLabel.text = "📺 " + "Loading Ad".loc
         loadingLabel.font = UIFont.systemFont(ofSize: 18, weight: .medium)
         loadingLabel.textColor = MOYAColors.titleText
         loadingLabel.textAlignment = .center
@@ -5103,7 +5107,7 @@ extension PhotoEditViewController {
         adContainer.addSubview(videoPlaceholder)
         
         let adLabel = UILabel()
-        adLabel.text = "📺 Pubblicità\n\nGuarda il video per sbloccare\nle cartelle filtri per 1 ora"
+        adLabel.text = "📺 " + "Advertisement".loc + "\n\n" + "Watch Video Unlock".loc
         adLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
         adLabel.textColor = .white
         adLabel.textAlignment = .center
@@ -5124,7 +5128,7 @@ extension PhotoEditViewController {
         adContainer.addSubview(timerLabel)
         
         let skipButton = UIButton(type: .system)
-        skipButton.setTitle("Salta ⟩", for: .normal)
+        skipButton.setTitle("Skip".loc + " ⟩", for: .normal)
         skipButton.setTitleColor(.white, for: .normal)
         skipButton.backgroundColor = UIColor.white.withAlphaComponent(0.3)
         skipButton.layer.cornerRadius = 20
@@ -5201,22 +5205,55 @@ extension PhotoEditViewController {
     }
     
     private func unlockPremiumFoldersTemporarily() {
-        // Invece di sbloccare globalmente, sblocchiamo solo per questa istanza di PhotoEdit
-        if photoIdentifier == nil {
-            print("⚠️ Nessun identifier della foto - creo uno temporaneo")
-            self.photoIdentifier = UUID().uuidString
-        }
+        // Salva il timestamp dello sblocco in UserDefaults per persistenza
+        let unlockTimestamp = Date().timeIntervalSince1970
+        UserDefaults.standard.set(unlockTimestamp, forKey: "lastAdUnlockTimestamp")
+        UserDefaults.standard.synchronize()
         
-        // Sblocca solo per questa foto specifica
+        // Sblocca per questa istanza
         self.isCurrentPhotoUnlocked = true
         
-        print("🔓 Cartelle premium sbloccate solo per questa foto: \(photoIdentifier ?? "unknown")")
+        print("🔓 Cartelle premium sbloccate per 5 minuti (timestamp: \(unlockTimestamp))")
         
         // Mostra popup di conferma
         showUnlockSuccessPopup()
         
         // Aggiorna la UI della barra filtri per riflettere lo sblocco
         refreshFiltersBarUI()
+    }
+    
+    private func checkIfUnlockStillValid() -> Bool {
+        // Controlla se l'utente è premium (accesso sempre garantito)
+        if UserDefaults.standard.bool(forKey: "isPremiumUser") {
+            return true
+        }
+        
+        // Controlla se c'è un timestamp di sblocco salvato
+        let lastUnlockTimestamp = UserDefaults.standard.double(forKey: "lastAdUnlockTimestamp")
+        
+        // Se non c'è timestamp, non è sbloccato
+        if lastUnlockTimestamp == 0 {
+            return false
+        }
+        
+        // Calcola quanto tempo è passato (5 minuti = 300 secondi)
+        let currentTime = Date().timeIntervalSince1970
+        let timePassed = currentTime - lastUnlockTimestamp
+        let fiveMinutes: TimeInterval = 300
+        
+        let isStillValid = timePassed < fiveMinutes
+        
+        if !isStillValid {
+            // Timer scaduto, rimuovi il timestamp
+            UserDefaults.standard.removeObject(forKey: "lastAdUnlockTimestamp")
+            UserDefaults.standard.synchronize()
+            print("⏰ Timer di 5 minuti scaduto, accesso premium rimosso")
+        } else {
+            let remainingTime = Int(fiveMinutes - timePassed)
+            print("✅ Accesso premium ancora valido per \(remainingTime) secondi")
+        }
+        
+        return isStillValid
     }
     
     private func showUnlockSuccessPopup() {
@@ -5243,7 +5280,7 @@ extension PhotoEditViewController {
         container.addSubview(successIcon)
         
         let titleLabel = UILabel()
-        titleLabel.text = "Cartelle Sbloccate!"
+        titleLabel.text = "Folders Unlocked".loc
         titleLabel.font = UIFont.systemFont(ofSize: 20, weight: .bold)
         titleLabel.textColor = MOYAColors.titleText
         titleLabel.textAlignment = .center
@@ -5251,7 +5288,7 @@ extension PhotoEditViewController {
         container.addSubview(titleLabel)
         
         let messageLabel = UILabel()
-        messageLabel.text = "Hai accesso a tutte le cartelle filtri\nper questa foto."
+        messageLabel.text = "Unlock Success Message".loc
         messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
         messageLabel.textColor = MOYAColors.uiElements
         messageLabel.textAlignment = .center
@@ -5260,7 +5297,7 @@ extension PhotoEditViewController {
         container.addSubview(messageLabel)
         
         let okButton = UIButton(type: .system)
-        okButton.setTitle("Perfetto!", for: .normal)
+        okButton.setTitle("Perfect".loc, for: .normal)
         okButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         okButton.setTitleColor(.white, for: .normal)
         okButton.backgroundColor = MOYAColors.buttons

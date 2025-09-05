@@ -136,4 +136,18 @@
 "Scopri Premium" = "Открыть Premium";
 "Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni." = "Разблокируйте все премиум-функции moya:\n\n• Живые фильтры в реальном времени в камере\n• Коллекции профессиональных фильтров\n• Удаление всей рекламы\n\nДля непрерывного фотографического опыта.";
 
+// PhotoEdit Premium Banner
+"Folders Description" = "Папки фильтров - это премиум-функция. Выберите способ разблокировки доступа:";
+"Discover Premium" = "Открыть Premium";
+"Unlimited Access" = "Неограниченный постоянный доступ";
+"Watch Ad" = "Смотреть Рекламу";
+"Unlock This Photo" = "Разблокировать только для этого фото";
+"Loading Ad" = "Загрузка рекламы...";
+"Advertisement" = "Реклама";
+"Watch Video Unlock" = "Посмотрите видео, чтобы разблокировать\nпапки фильтров на 5 минут";
+"Skip" = "Пропустить";
+"Folders Unlocked" = "Папки Разблокированы!";
+"Unlock Success Message" = "У вас есть доступ ко всем папкам фильтров\nна следующие 5 минут!";
+"Perfect" = "Отлично!";
+
 

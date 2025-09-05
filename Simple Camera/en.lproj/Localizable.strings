@@ -154,3 +154,17 @@
 "Le cartelle dei filtri sono una funzionalità premium. Sblocca l'accesso a tutte le collezioni di filtri professionali." = "Filter folders are a premium feature. Unlock access to all professional filter collections.";
 "Scopri Premium" = "Discover Premium";
 "Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni." = "Unlock all moya premium features:\n\n• Real-time live filters in camera\n• Professional filter collections\n• Remove all advertisements\n\nFor an uninterrupted photography experience.";
+
+// PhotoEdit Premium Banner
+"Folders Description" = "Filter folders are a premium feature. Choose how to unlock access:";
+"Discover Premium" = "Discover Premium";
+"Unlimited Access" = "Unlimited permanent access";
+"Watch Ad" = "Watch Ad";
+"Unlock This Photo" = "Unlock for this photo only";
+"Loading Ad" = "Loading advertisement...";
+"Advertisement" = "Advertisement";
+"Watch Video Unlock" = "Watch the video to unlock\nfilter folders for 5 minutes";
+"Skip" = "Skip";
+"Folders Unlocked" = "Folders Unlocked!";
+"Unlock Success Message" = "You have access to all filter folders\nfor the next 5 minutes!";
+"Perfect" = "Perfect!";

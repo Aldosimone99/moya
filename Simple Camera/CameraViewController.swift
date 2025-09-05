@@ -4109,7 +4109,7 @@ extension CameraViewController {
         
         // Bottone Scopri Premium
         let premiumButton = createPremiumButton(
-            title: "🌟 Scopri Premium".loc,
+            title: "🌟 Discover".loc,
             subtitle: nil,
             isHighlighted: true
         )

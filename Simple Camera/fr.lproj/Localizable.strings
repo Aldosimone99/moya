@@ -160,3 +160,17 @@
 "Scopri Premium" = "Découvrir Premium";
 "Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni." = "Débloquez toutes les fonctionnalités premium de moya :\n\n• Filtres en temps réel dans l'appareil photo\n• Collections de filtres professionnels\n• Suppression de toute la publicité\n\nPour une expérience photographique sans interruption.";
 
+// PhotoEdit Premium Banner
+"Folders Description" = "Les dossiers de filtres sont une fonctionnalité premium. Choisissez comment débloquer l'accès :";
+"Discover Premium" = "Découvrir Premium";
+"Unlimited Access" = "Accès illimité permanent";
+"Watch Ad" = "Regarder Pub";
+"Unlock This Photo" = "Débloquer pour cette photo seulement";
+"Loading Ad" = "Chargement de la publicité...";
+"Advertisement" = "Publicité";
+"Watch Video Unlock" = "Regardez la vidéo pour débloquer\nles dossiers de filtres pendant 5 minutes";
+"Skip" = "Passer";
+"Folders Unlocked" = "Dossiers Débloqués !";
+"Unlock Success Message" = "Vous avez accès à tous les dossiers de filtres\npendant les 5 prochaines minutes !";
+"Perfect" = "Parfait !";
+
