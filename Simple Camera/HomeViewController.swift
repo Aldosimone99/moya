@@ -1487,8 +1487,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         let selectedCount = selectedImageIndices.count
         let messageText = selectedCount == 1 
-            ? "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione."
-            : "Questa azione non può essere annullata.\nLe \(selectedCount) immagini verranno rimosse definitivamente dalla tua collezione."
+            ? "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione.".loc
+            : String(format: "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse definitivamente dalla tua collezione.".loc, selectedCount)
         
         // Crea il popup personalizzato in stile MOYA
         showMOYADeleteConfirmation(message: messageText) { [weak self] confirmed in
