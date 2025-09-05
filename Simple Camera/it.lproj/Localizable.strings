@@ -48,6 +48,13 @@
 "Impossibile aprire impostazioni" = "Impossibile aprire impostazioni";
 "Non è stato possibile aprire le impostazioni di sistema." = "Non è stato possibile aprire le impostazioni di sistema.";
 "Language Changed" = "Lingua Cambiata";
+"Riavvia l'app per applicare la nuova lingua." = "Riavvia l'app per applicare la nuova lingua.";
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID.";
+"Ripristino in corso..." = "Ripristino in corso...";
+"Ripristino Completato" = "Ripristino Completato";
+"I tuoi acquisti sono stati ripristinati con successo." = "I tuoi acquisti sono stati ripristinati con successo.";
+"Errore" = "Errore";
+"Nessun acquisto trovato per questo account." = "Nessun acquisto trovato per questo account.";
 "Salva" = "Salva";
 "Condividi" = "Condividi";
 "Modifica" = "Modifica";
@@ -154,6 +161,16 @@
 
 // Premium banner
 "premium_banner_message" = "✨ Vivi l'esperienza MOYA senza limiti: passa a Premium, elimina le pubblicità e sblocca nuove funzioni.";
+
+// Premium subscription
+"Sblocca tutte le funzionalità premium di Simple Camera" = "Sblocca tutte le funzionalità premium di moya";
+"📱 Mensile - €1,00/mese" = "📱 Mensile - €1,00/mese";
+"� Annuale - €10,00/anno" = "💎 Annuale - €10,00/anno";
+"Risparmia 17%" = "Risparmia 17%";
+"Abbonamento Mensile" = "Abbonamento Mensile";
+"Abbonamento mensile in fase di implementazione - €1,00/mese" = "Abbonamento mensile in fase di implementazione - €1,00/mese";
+"Abbonamento Annuale" = "Abbonamento Annuale";
+"Abbonamento annuale in fase di implementazione - €10,00/anno" = "Abbonamento annuale in fase di implementazione - €10,00/anno";
 
 // Gallery sort options
 "Per data di creazione" = "Per data di creazione";

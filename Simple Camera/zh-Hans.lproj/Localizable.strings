@@ -52,6 +52,12 @@
 "Non è stato possibile aprire le impostazioni di sistema." = "无法打开系统设置。";
 "Language Changed" = "语言已更改";
 "Restart the app to apply the new language." = "请重新启动应用以应用新语言。";
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "恢复与您的 Apple ID 账户关联的先前购买。";
+"Ripristino in corso..." = "恢复进行中...";
+"Ripristino Completato" = "恢复完成";
+"I tuoi acquisti sono stati ripristinati con successo." = "您的购买已成功恢复。";
+"Errore" = "错误";
+"Nessun acquisto trovato per questo account." = "此账户未找到购买记录。";
 "OK" = "确定";
 "Go Premium" = "升级高级版";
 "No more ads, exclusive features" = "无广告，专属功能";
@@ -59,6 +65,10 @@
 "Discover" = "发现";
 "Premium" = "高级版";
 "Premium features coming soon!" = "高级功能即将推出！";
+
+// Premium subscription
+"� Annuale - €10,00/anno" = "💎 年费 - €10,00/年";
+
 "Feedback Sent" = "反馈已发送";
 "Thank you for your feedback!" = "感谢您的反馈！";
 "Error" = "错误";

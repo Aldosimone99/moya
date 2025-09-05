@@ -76,6 +76,12 @@
 "Non è stato possibile aprire le impostazioni di sistema." = "No se pudieron abrir los ajustes del sistema.";
 "Language Changed" = "Idioma cambiado";
 "Restart the app to apply the new language." = "Reinicia la app para aplicar el nuevo idioma.";
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Restaura tus compras anteriores vinculadas a tu cuenta de Apple ID.";
+"Ripristino in corso..." = "Restauración en progreso...";
+"Ripristino Completato" = "Restauración completada";
+"I tuoi acquisti sono stati ripristinati con successo." = "Tus compras han sido restauradas con éxito.";
+"Errore" = "Error";
+"Nessun acquisto trovato per questo account." = "No se encontraron compras para esta cuenta.";
 "OK" = "OK";
 "Go Premium" = "Hazte Premium";
 "No more ads, exclusive features" = "Sin anuncios, funciones exclusivas";
@@ -83,6 +89,10 @@
 "Discover" = "Descubrir";
 "Premium" = "Premium";
 "Premium features coming soon!" = "¡Funciones Premium próximamente!";
+
+// Premium subscription
+"� Annuale - €10,00/anno" = "💎 Anual - €10,00/año";
+
 "Feedback Sent" = "Comentarios enviados";
 "Thank you for your feedback!" = "¡Gracias por tus comentarios!";
 "Error" = "Error";

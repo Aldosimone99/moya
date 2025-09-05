@@ -33,6 +33,7 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
     private var tableView: UITableView!
     private var titleLabel: UILabel!
     private var premiumBanner: UIView!
+    private var premiumPopupBackdrop: UIView?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -46,10 +47,38 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             name: .themeChanged,
             object: nil
         )
+        
+        // Carica i prodotti StoreKit
+        Task {
+            await StoreKitManager.shared.loadProducts()
+        }
+        
+        // Debug helper
+        #if DEBUG
+        StoreKitDebugHelper.printDebugInfo()
+        enableDebugMode()
+        #endif
+        
+        // Listener per acquisti completati
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(purchaseCompleted),
+            name: .purchaseCompleted,
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(purchaseFailed),
+            name: .purchaseFailed,
+            object: nil
+        )
     }
     
     deinit {
         NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
+        NotificationCenter.default.removeObserver(self, name: .purchaseCompleted, object: nil)
+        NotificationCenter.default.removeObserver(self, name: .purchaseFailed, object: nil)
     }
     
     @objc private func themeDidChange() {
@@ -278,8 +307,7 @@ class SettingsCell: UITableViewCell {
 // MARK: - Settings Actions
 extension SettingsViewController {
     private func restorePurchases() {
-        SKPaymentQueue.default().restoreCompletedTransactions()
-        showAlert(title: "Ripristino Acquisti".loc, message: "Ripristino degli acquisti in corso...".loc)
+        showMOYARestorePurchasesPopup()
     }
 
     private func clearCache() {
@@ -463,8 +491,738 @@ extension SettingsViewController {
     }
 
     @objc private func premiumButtonTapped() {
-        showAlert(title: "Premium".loc, message: "Funzionalità Premium in arrivo!".loc)
+        showMOYAPremiumPopup()
     }
+    
+    // MARK: - MOYA Style Premium Popup
+    
+    private func showMOYARestorePurchasesPopup() {
+        // Backdrop con blur
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        backdrop.alpha = 0
+        
+        // Blur effect
+        let blurEffect = UIBlurEffect(style: ThemeManager.shared.isDarkMode ? .systemMaterialDark : .systemMaterial)
+        let blurView = UIVisualEffectView(effect: blurEffect)
+        blurView.frame = backdrop.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        backdrop.addSubview(blurView)
+        
+        view.addSubview(backdrop)
+        premiumPopupBackdrop = backdrop
+        
+        // Container del popup
+        let popupContainer = UIView()
+        popupContainer.backgroundColor = MOYAColors.texture
+        popupContainer.layer.cornerRadius = 20
+        popupContainer.layer.shadowColor = UIColor.black.cgColor
+        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 10)
+        popupContainer.layer.shadowRadius = 20
+        popupContainer.layer.shadowOpacity = 0.3
+        popupContainer.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(popupContainer)
+        
+        // Icona di ripristino
+        let restoreIcon = UILabel()
+        restoreIcon.text = "🔄"
+        restoreIcon.font = UIFont.systemFont(ofSize: 40)
+        restoreIcon.textAlignment = .center
+        restoreIcon.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(restoreIcon)
+        
+        // Titolo
+        let titleLabel = UILabel()
+        titleLabel.text = "Ripristina Acquisti".loc
+        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 24) {
+            titleLabel.font = playfairFont
+        } else {
+            titleLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
+        }
+        titleLabel.textColor = MOYAColors.titleText
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(titleLabel)
+        
+        // Messaggio
+        let messageLabel = UILabel()
+        messageLabel.text = "Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID.".loc
+        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        messageLabel.textColor = MOYAColors.uiElements
+        messageLabel.textAlignment = .center
+        messageLabel.numberOfLines = 0
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(messageLabel)
+        
+        // Bottone Ripristina
+        let restoreButton = createPremiumButton(
+            title: "🔄 Ripristina Acquisti".loc,
+            subtitle: nil,
+            isHighlighted: true
+        )
+        restoreButton.addTarget(self, action: #selector(performRestorePurchases), for: .touchUpInside)
+        popupContainer.addSubview(restoreButton)
+        
+        // Bottone Annulla
+        let cancelButton = UIButton(type: .system)
+        cancelButton.setTitle("Annulla".loc, for: .normal)
+        cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
+        cancelButton.setTitleColor(MOYAColors.uiElements.withAlphaComponent(0.7), for: .normal)
+        cancelButton.translatesAutoresizingMaskIntoConstraints = false
+        cancelButton.addTarget(self, action: #selector(dismissPremiumPopup), for: .touchUpInside)
+        popupContainer.addSubview(cancelButton)
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            // Popup container
+            popupContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            popupContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
+            popupContainer.widthAnchor.constraint(equalToConstant: 320),
+            
+            // Restore icon
+            restoreIcon.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
+            restoreIcon.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            
+            // Title
+            titleLabel.topAnchor.constraint(equalTo: restoreIcon.bottomAnchor, constant: 8),
+            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Message
+            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+            messageLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            messageLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Restore button
+            restoreButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 24),
+            restoreButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            restoreButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            restoreButton.heightAnchor.constraint(equalToConstant: 56),
+            
+            // Cancel button
+            cancelButton.topAnchor.constraint(equalTo: restoreButton.bottomAnchor, constant: 16),
+            cancelButton.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            cancelButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20),
+            cancelButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        
+        // Animazione di entrata
+        popupContainer.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
+            backdrop.alpha = 1
+            popupContainer.transform = .identity
+        }
+        
+        // Tap per chiudere
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissPremiumPopup))
+        backdrop.addGestureRecognizer(tapGesture)
+    }
+    
+    @objc private func performRestorePurchases() {
+        dismissPremiumPopup()
+        
+        // Mostra un loading indicator con opzione di cancellazione
+        let loadingAlert = UIAlertController(title: "Ripristino in corso...".loc, message: nil, preferredStyle: .alert)
+        
+        // Aggiungi bottone Annulla
+        loadingAlert.addAction(UIAlertAction(title: "Annulla".loc, style: .cancel) { _ in
+            // L'utente ha cancellato, non mostrare il popup di successo
+        })
+        
+        present(loadingAlert, animated: true)
+        
+        Task {
+            let success = await StoreKitManager.shared.restorePurchases()
+            await MainActor.run {
+                // Controlla se il loading alert è ancora visibile prima di mostrare il risultato
+                if self.presentedViewController == loadingAlert {
+                    loadingAlert.dismiss(animated: true) {
+                        if success {
+                            self.showMOYASuccessPopup(
+                                title: "Ripristino Completato".loc,
+                                message: "I tuoi acquisti sono stati ripristinati con successo.".loc,
+                                icon: "✅"
+                            )
+                        } else {
+                            self.showMOYAErrorPopup(
+                                title: "Errore".loc,
+                                message: "Nessun acquisto trovato per questo account.".loc,
+                                icon: "ℹ️"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    private func showMOYAErrorPopup(title: String, message: String, icon: String) {
+        // Backdrop con blur
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        backdrop.alpha = 0
+        
+        // Blur effect
+        let blurEffect = UIBlurEffect(style: ThemeManager.shared.isDarkMode ? .systemMaterialDark : .systemMaterial)
+        let blurView = UIVisualEffectView(effect: blurEffect)
+        blurView.frame = backdrop.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        backdrop.addSubview(blurView)
+        
+        view.addSubview(backdrop)
+        
+        // Container del popup
+        let popupContainer = UIView()
+        popupContainer.backgroundColor = MOYAColors.texture
+        popupContainer.layer.cornerRadius = 20
+        popupContainer.layer.shadowColor = UIColor.black.cgColor
+        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 10)
+        popupContainer.layer.shadowRadius = 20
+        popupContainer.layer.shadowOpacity = 0.3
+        popupContainer.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(popupContainer)
+        
+        // Icona di info
+        let infoIcon = UILabel()
+        infoIcon.text = icon
+        infoIcon.font = UIFont.systemFont(ofSize: 50)
+        infoIcon.textAlignment = .center
+        infoIcon.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(infoIcon)
+        
+        // Titolo
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 24) {
+            titleLabel.font = playfairFont
+        } else {
+            titleLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
+        }
+        titleLabel.textColor = MOYAColors.titleText
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(titleLabel)
+        
+        // Messaggio
+        let messageLabel = UILabel()
+        messageLabel.text = message
+        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        messageLabel.textColor = MOYAColors.uiElements
+        messageLabel.textAlignment = .center
+        messageLabel.numberOfLines = 0
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(messageLabel)
+        
+        // Bottone OK
+        let okButton = createPremiumButton(
+            title: "OK".loc,
+            subtitle: nil,
+            isHighlighted: false
+        )
+        okButton.addTarget(self, action: #selector(dismissErrorPopup(_:)), for: .touchUpInside)
+        popupContainer.addSubview(okButton)
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            // Popup container
+            popupContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            popupContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
+            popupContainer.widthAnchor.constraint(equalToConstant: 300),
+            
+            // Info icon
+            infoIcon.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
+            infoIcon.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            
+            // Title
+            titleLabel.topAnchor.constraint(equalTo: infoIcon.bottomAnchor, constant: 12),
+            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Message
+            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+            messageLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            messageLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // OK button
+            okButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 24),
+            okButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            okButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            okButton.heightAnchor.constraint(equalToConstant: 50),
+            okButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20)
+        ])
+        
+        // Animazione di entrata
+        popupContainer.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
+            backdrop.alpha = 1
+            popupContainer.transform = .identity
+        }
+        
+        // Salva il riferimento per la dismissione
+        backdrop.tag = 998
+        
+        // Auto-dismiss dopo 4 secondi per i messaggi di errore
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
+            self.dismissErrorPopupByTag()
+        }
+    }
+    
+    @objc private func dismissErrorPopup(_ sender: UIButton) {
+        dismissErrorPopupByTag()
+    }
+    
+    private func dismissErrorPopupByTag() {
+        guard let backdrop = view.subviews.first(where: { $0.tag == 998 }) else { return }
+        
+        UIView.animate(withDuration: 0.25, animations: {
+            backdrop.alpha = 0
+            backdrop.subviews.last?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }) { _ in
+            backdrop.removeFromSuperview()
+        }
+    }
+    
+    private func showMOYASuccessPopup(title: String, message: String, icon: String) {
+        // Backdrop con blur
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        backdrop.alpha = 0
+        
+        // Blur effect
+        let blurEffect = UIBlurEffect(style: ThemeManager.shared.isDarkMode ? .systemMaterialDark : .systemMaterial)
+        let blurView = UIVisualEffectView(effect: blurEffect)
+        blurView.frame = backdrop.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        backdrop.addSubview(blurView)
+        
+        view.addSubview(backdrop)
+        
+        // Container del popup
+        let popupContainer = UIView()
+        popupContainer.backgroundColor = MOYAColors.texture
+        popupContainer.layer.cornerRadius = 20
+        popupContainer.layer.shadowColor = UIColor.black.cgColor
+        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 10)
+        popupContainer.layer.shadowRadius = 20
+        popupContainer.layer.shadowOpacity = 0.3
+        popupContainer.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(popupContainer)
+        
+        // Icona di successo
+        let successIcon = UILabel()
+        successIcon.text = icon
+        successIcon.font = UIFont.systemFont(ofSize: 50)
+        successIcon.textAlignment = .center
+        successIcon.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(successIcon)
+        
+        // Titolo
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 24) {
+            titleLabel.font = playfairFont
+        } else {
+            titleLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
+        }
+        titleLabel.textColor = MOYAColors.titleText
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(titleLabel)
+        
+        // Messaggio
+        let messageLabel = UILabel()
+        messageLabel.text = message
+        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        messageLabel.textColor = MOYAColors.uiElements
+        messageLabel.textAlignment = .center
+        messageLabel.numberOfLines = 0
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(messageLabel)
+        
+        // Bottone OK
+        let okButton = createPremiumButton(
+            title: "OK".loc,
+            subtitle: nil,
+            isHighlighted: true
+        )
+        okButton.addTarget(self, action: #selector(dismissSuccessPopup(_:)), for: .touchUpInside)
+        popupContainer.addSubview(okButton)
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            // Popup container
+            popupContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            popupContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
+            popupContainer.widthAnchor.constraint(equalToConstant: 300),
+            
+            // Success icon
+            successIcon.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
+            successIcon.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            
+            // Title
+            titleLabel.topAnchor.constraint(equalTo: successIcon.bottomAnchor, constant: 12),
+            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Message
+            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+            messageLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            messageLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // OK button
+            okButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 24),
+            okButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            okButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            okButton.heightAnchor.constraint(equalToConstant: 50),
+            okButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20)
+        ])
+        
+        // Animazione di entrata
+        popupContainer.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
+            backdrop.alpha = 1
+            popupContainer.transform = .identity
+        }
+        
+        // Salva il riferimento per la dismissione
+        backdrop.tag = 999
+        
+        // Auto-dismiss dopo 3 secondi
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+            self.dismissSuccessPopupByTag()
+        }
+    }
+    
+    @objc private func dismissSuccessPopup(_ sender: UIButton) {
+        dismissSuccessPopupByTag()
+    }
+    
+    private func dismissSuccessPopupByTag() {
+        guard let backdrop = view.subviews.first(where: { $0.tag == 999 }) else { return }
+        
+        UIView.animate(withDuration: 0.25, animations: {
+            backdrop.alpha = 0
+            backdrop.subviews.last?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }) { _ in
+            backdrop.removeFromSuperview()
+        }
+    }
+    
+    private func showMOYAPremiumPopup() {
+        // Backdrop con blur
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        backdrop.alpha = 0
+        
+        // Blur effect
+        let blurEffect = UIBlurEffect(style: ThemeManager.shared.isDarkMode ? .systemMaterialDark : .systemMaterial)
+        let blurView = UIVisualEffectView(effect: blurEffect)
+        blurView.frame = backdrop.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        backdrop.addSubview(blurView)
+        
+        view.addSubview(backdrop)
+        premiumPopupBackdrop = backdrop
+        
+        // Container del popup
+        let popupContainer = UIView()
+        popupContainer.backgroundColor = MOYAColors.texture
+        popupContainer.layer.cornerRadius = 20
+        popupContainer.layer.shadowColor = UIColor.black.cgColor
+        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 10)
+        popupContainer.layer.shadowRadius = 20
+        popupContainer.layer.shadowOpacity = 0.3
+        popupContainer.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(popupContainer)
+        
+        // Icona premium
+        let premiumIcon = UILabel()
+        premiumIcon.text = "🌟"
+        premiumIcon.font = UIFont.systemFont(ofSize: 40)
+        premiumIcon.textAlignment = .center
+        premiumIcon.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(premiumIcon)
+        
+        // Titolo
+        let titleLabel = UILabel()
+        titleLabel.text = "Premium".loc
+        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 24) {
+            titleLabel.font = playfairFont
+        } else {
+            titleLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
+        }
+        titleLabel.textColor = MOYAColors.titleText
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(titleLabel)
+        
+        // Messaggio
+        let messageLabel = UILabel()
+        messageLabel.text = "Sblocca tutte le funzionalità premium di Simple Camera".loc
+        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        messageLabel.textColor = MOYAColors.uiElements
+        messageLabel.textAlignment = .center
+        messageLabel.numberOfLines = 0
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(messageLabel)
+        
+        // Bottone Mensile
+        let monthlyButton = createPremiumButton(
+            title: "📱 Mensile - €1,00/mese".loc,
+            subtitle: nil,
+            isHighlighted: false
+        )
+        monthlyButton.addTarget(self, action: #selector(monthlyButtonTapped), for: .touchUpInside)
+        popupContainer.addSubview(monthlyButton)
+        
+        // Bottone Annuale (evidenziato)
+        let yearlyButton = createPremiumButton(
+            title: "� Annuale - €10,00/anno".loc,
+            subtitle: "Risparmia 17%".loc,
+            isHighlighted: true
+        )
+        yearlyButton.addTarget(self, action: #selector(yearlyButtonTapped), for: .touchUpInside)
+        popupContainer.addSubview(yearlyButton)
+        
+        // Bottone Annulla
+        let cancelButton = UIButton(type: .system)
+        cancelButton.setTitle("Annulla".loc, for: .normal)
+        cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
+        cancelButton.setTitleColor(MOYAColors.uiElements.withAlphaComponent(0.7), for: .normal)
+        cancelButton.translatesAutoresizingMaskIntoConstraints = false
+        cancelButton.addTarget(self, action: #selector(dismissPremiumPopup), for: .touchUpInside)
+        popupContainer.addSubview(cancelButton)
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            // Popup container
+            popupContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            popupContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
+            popupContainer.widthAnchor.constraint(equalToConstant: 320),
+            
+            // Premium icon
+            premiumIcon.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
+            premiumIcon.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            
+            // Title
+            titleLabel.topAnchor.constraint(equalTo: premiumIcon.bottomAnchor, constant: 8),
+            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Message
+            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+            messageLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            messageLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Monthly button
+            monthlyButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 24),
+            monthlyButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            monthlyButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            monthlyButton.heightAnchor.constraint(equalToConstant: 56),
+            
+            // Yearly button
+            yearlyButton.topAnchor.constraint(equalTo: monthlyButton.bottomAnchor, constant: 12),
+            yearlyButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            yearlyButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            yearlyButton.heightAnchor.constraint(equalToConstant: 56),
+            
+            // Cancel button
+            cancelButton.topAnchor.constraint(equalTo: yearlyButton.bottomAnchor, constant: 16),
+            cancelButton.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            cancelButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20),
+            cancelButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        
+        // Animazione di entrata
+        popupContainer.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
+            backdrop.alpha = 1
+            popupContainer.transform = .identity
+        }
+        
+        // Tap per chiudere
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissPremiumPopup))
+        backdrop.addGestureRecognizer(tapGesture)
+    }
+    
+    private func createPremiumButton(title: String, subtitle: String?, isHighlighted: Bool) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.backgroundColor = isHighlighted ? MOYAColors.buttons : MOYAColors.background
+        button.layer.cornerRadius = 16
+        button.layer.borderWidth = isHighlighted ? 0 : 1.5
+        button.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.3).cgColor
+        button.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Container principale per tutto il contenuto
+        let mainContainer = UIView()
+        mainContainer.isUserInteractionEnabled = false
+        mainContainer.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(mainContainer)
+        
+        // Container per emoji e testo (orizzontale)
+        let contentContainer = UIStackView()
+        contentContainer.axis = .horizontal
+        contentContainer.spacing = 8
+        contentContainer.alignment = .center
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
+        mainContainer.addSubview(contentContainer)
+        
+        // Emoji separata (se presente nel titolo)
+        if title.contains("💎") || title.contains("📱") || title.contains("🔄") {
+            let emojiLabel = UILabel()
+            let emoji = title.contains("💎") ? "💎" : (title.contains("📱") ? "📱" : "🔄")
+            emojiLabel.text = emoji
+            emojiLabel.font = UIFont.systemFont(ofSize: 20)
+            emojiLabel.translatesAutoresizingMaskIntoConstraints = false
+            emojiLabel.widthAnchor.constraint(equalToConstant: 24).isActive = true
+            contentContainer.addArrangedSubview(emojiLabel)
+        }
+        
+        // Container per il testo (verticale)
+        let textStack = UIStackView()
+        textStack.axis = .vertical
+        textStack.spacing = 2
+        textStack.alignment = .leading
+        textStack.translatesAutoresizingMaskIntoConstraints = false
+        contentContainer.addArrangedSubview(textStack)
+        
+        // Titolo principale (senza emoji)
+        let titleLabel = UILabel()
+        let cleanTitle = title.replacingOccurrences(of: "💎 ", with: "").replacingOccurrences(of: "📱 ", with: "").replacingOccurrences(of: "🔄 ", with: "")
+        titleLabel.text = cleanTitle
+        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        titleLabel.textColor = isHighlighted ? .white : MOYAColors.uiElements
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        textStack.addArrangedSubview(titleLabel)
+        
+        // Sottotitolo se presente
+        if let subtitle = subtitle {
+            let subtitleLabel = UILabel()
+            subtitleLabel.text = subtitle
+            subtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
+            subtitleLabel.textColor = isHighlighted ? UIColor.white.withAlphaComponent(0.9) : MOYAColors.buttons
+            subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
+            textStack.addArrangedSubview(subtitleLabel)
+        }
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            mainContainer.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+            mainContainer.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            contentContainer.topAnchor.constraint(equalTo: mainContainer.topAnchor),
+            contentContainer.leadingAnchor.constraint(equalTo: mainContainer.leadingAnchor),
+            contentContainer.trailingAnchor.constraint(equalTo: mainContainer.trailingAnchor),
+            contentContainer.bottomAnchor.constraint(equalTo: mainContainer.bottomAnchor)
+        ])
+        
+        // Effetto di feedback al tocco
+        button.addTarget(self, action: #selector(buttonTouchDown(_:)), for: .touchDown)
+        button.addTarget(self, action: #selector(buttonTouchUp(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        
+        return button
+    }
+    
+    @objc private func buttonTouchDown(_ sender: UIButton) {
+        UIView.animate(withDuration: 0.1) {
+            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+        }
+    }
+    
+    @objc private func buttonTouchUp(_ sender: UIButton) {
+        UIView.animate(withDuration: 0.1) {
+            sender.transform = .identity
+        }
+    }
+    
+    @objc private func monthlyButtonTapped() {
+        dismissPremiumPopup()
+        purchaseMonthlySubscription()
+    }
+    
+    @objc private func yearlyButtonTapped() {
+        dismissPremiumPopup()
+        purchaseYearlySubscription()
+    }
+    
+    @objc private func dismissPremiumPopup() {
+        guard let backdrop = premiumPopupBackdrop else { return }
+        
+        UIView.animate(withDuration: 0.25, animations: {
+            backdrop.alpha = 0
+            backdrop.subviews.last?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }) { _ in
+            backdrop.removeFromSuperview()
+            self.premiumPopupBackdrop = nil
+        }
+    }
+    
+    private func purchaseMonthlySubscription() {
+        Task {
+            await StoreKitManager.shared.purchaseMonthly()
+        }
+    }
+    
+    private func purchaseYearlySubscription() {
+        Task {
+            await StoreKitManager.shared.purchaseYearly()
+        }
+    }
+    
+    @objc private func purchaseCompleted(_ notification: Notification) {
+        guard let productID = notification.userInfo?["productID"] as? String else { return }
+        
+        let message = productID.contains("monthly") ? 
+            "Abbonamento mensile attivato con successo!".loc :
+            "Abbonamento annuale attivato con successo!".loc
+            
+        showAlert(title: "Acquisto Completato".loc, message: message)
+    }
+    
+    @objc private func purchaseFailed(_ notification: Notification) {
+        let errorMessage = notification.userInfo?["error"] as? String ?? "Errore sconosciuto".loc
+        showAlert(title: "Errore Acquisto".loc, message: errorMessage)
+    }
+    
+    // MARK: - Debug Methods
+    #if DEBUG
+    private func enableDebugMode() {
+        // Aggiungi un pulsante nascosto per il debug (triple tap)
+        let debugGesture = UITapGestureRecognizer(target: self, action: #selector(handleDebugTripleTap))
+        debugGesture.numberOfTapsRequired = 3
+        titleLabel.addGestureRecognizer(debugGesture)
+        titleLabel.isUserInteractionEnabled = true
+    }
+    
+    @objc private func handleDebugTripleTap() {
+        let alert = UIAlertController(
+            title: "Debug StoreKit",
+            message: "Scegli un'azione di debug",
+            preferredStyle: .actionSheet
+        )
+        
+        alert.addAction(UIAlertAction(title: "Print Debug Info", style: .default) { _ in
+            StoreKitDebugHelper.printDebugInfo()
+        })
+        
+        alert.addAction(UIAlertAction(title: "Reset Premium Status", style: .destructive) { _ in
+            UserDefaults.standard.set(false, forKey: "isPremiumUser")
+            UserDefaults.standard.synchronize()
+            self.showAlert(title: "Debug", message: "Premium status reset")
+        })
+        
+        alert.addAction(UIAlertAction(title: "Test Error Popup", style: .default) { _ in
+            self.showMOYAErrorPopup(
+                title: "Errore".loc,
+                message: "Nessun acquisto trovato per questo account.".loc,
+                icon: "ℹ️"
+            )
+        })
+        
+        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
+        
+        present(alert, animated: true)
+    }
+    #endif
 
     // Rimosso il bottone Instagram, ora è nella sezione Social e Supporto
 

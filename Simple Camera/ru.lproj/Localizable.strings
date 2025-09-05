@@ -79,6 +79,12 @@
 "Non è stato possibile aprire le impostazioni di sistema." = "Не удалось открыть системные настройки.";
 "Language Changed" = "Язык изменён";
 "Restart the app to apply the new language." = "Перезапустите приложение, чтобы применить новый язык.";
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Восстановите ваши предыдущие покупки, связанные с вашим Apple ID.";
+"Ripristino in corso..." = "Восстановление в процессе...";
+"Ripristino Completato" = "Восстановление завершено";
+"I tuoi acquisti sono stati ripristinati con successo." = "Ваши покупки были успешно восстановлены.";
+"Errore" = "Ошибка";
+"Nessun acquisto trovato per questo account." = "Покупки для этого аккаунта не найдены.";
 "OK" = "ОК";
 "Go Premium" = "Перейти на Premium";
 "No more ads, exclusive features" = "Без рекламы, эксклюзивные функции";
@@ -86,6 +92,10 @@
 "Discover" = "Открыть";
 "Premium" = "Премиум";
 "Premium features coming soon!" = "Скоро появятся премиум-функции!";
+
+// Premium subscription
+"� Annuale - €10,00/anno" = "💎 Годовая - €10,00/год";
+
 "Feedback Sent" = "Отзыв отправлен";
 "Thank you for your feedback!" = "Спасибо за ваш отзыв!";
 "Error" = "Ошибка";

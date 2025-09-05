@@ -53,6 +53,12 @@
 "Non è stato possibile aprire le impostazioni di sistema." = "Unable to open system settings.";
 "Lingua Cambiata" = "Language Changed";
 "Riavvia l'app per applicare la nuova lingua." = "Restart the app to apply the new language.";
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Restore your previous purchases linked to your Apple ID account.";
+"Ripristino in corso..." = "Restoring in progress...";
+"Ripristino Completato" = "Restore Completed";
+"I tuoi acquisti sono stati ripristinati con successo." = "Your purchases have been successfully restored.";
+"Errore" = "Error";
+"Nessun acquisto trovato per questo account." = "No purchases found for this account.";
 "OK" = "OK";
 "Passa a Premium" = "Go Premium";
 "Niente più pubblicità, funzioni esclusive" = "No more ads, exclusive features";
@@ -126,6 +132,17 @@
 
 // Premium banner
 "premium_banner_message" = "✨ Experience MOYA without limits: go Premium, remove ads and unlock new features.";
+
+// Premium subscription
+"Sblocca tutte le funzionalità premium di Simple Camera" = "Unlock all moya premium features";
+"📱 Mensile - €1,00/mese" = "📱 Monthly - €1.00/month";
+"� Annuale - €10,00/anno" = "💎 Yearly - €10.00/year";
+"💎 Annuale - €10,00/anno (Risparmia 17%)" = "💎 Yearly - €10.00/year (Save 17%)";
+"Risparmia 17%" = "Save 17%";
+"Abbonamento Mensile" = "Monthly Subscription";
+"Abbonamento mensile in fase di implementazione - €1,00/mese" = "Monthly subscription in development - €1.00/month";
+"Abbonamento Annuale" = "Yearly Subscription";
+"Abbonamento annuale in fase di implementazione - €10,00/anno" = "Yearly subscription in development - €10.00/year";
 
 // Gallery sort options
 "Per data di creazione" = "By creation date";

@@ -1,6 +1,14 @@
 "Galleria" = "相簿";
 "Impostazioni" = "設定";
 "Rimuovi" = "移除";
+"Language Changed" = "語言已更改";
+"Restart the app to apply the new language." = "請重新啟動應用程式以套用新語言.";
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "恢復與您的 Apple ID 帳戶關聯的先前購買。";
+"Ripristino in corso..." = "恢復進行中...";
+"Ripristino Completato" = "恢復完成";
+"I tuoi acquisti sono stati ripristinati con successo." = "您的購買已成功恢復。";
+"Errore" = "錯誤";
+"Nessun acquisto trovato per questo account." = "此帳戶未找到購買記錄。";
 "Intensità" = "強度";
 "Originale" = "原始";
 "Nessuna modifica applicata" = "未應用任何修改";
@@ -52,6 +60,10 @@
 "Non è stato possibile aprire le impostazioni di sistema." = "無法開啟系統設定。";
 "Language Changed" = "語言已更改";
 "Restart the app to apply the new language." = "請重新啟動應用程式以套用新語言。";
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "恢復與您的 Apple ID 帳戶關聯的先前購買。";
+"Ripristino in corso..." = "恢復進行中...";
+"Ripristino Completato" = "恢復完成";
+"I tuoi acquisti sono stati ripristinati con successo." = "您的購買已成功恢復。";
 "OK" = "確定";
 "Go Premium" = "升級至尊貴版";
 "No more ads, exclusive features" = "無廣告，專屬功能";
@@ -59,6 +71,10 @@
 "Discover" = "探索";
 "Premium" = "尊貴版";
 "Premium features coming soon!" = "尊貴功能即將推出！";
+
+// Premium subscription
+"� Annuale - €10,00/anno" = "💎 年費 - €10,00/年";
+
 "Feedback Sent" = "意見已發送";
 "Thank you for your feedback!" = "感謝你的意見！";
 "Error" = "錯誤";
