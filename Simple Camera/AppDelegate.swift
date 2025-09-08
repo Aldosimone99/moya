@@ -6,6 +6,7 @@
 //
 
 import UIKit
+import GoogleMobileAds
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -15,6 +16,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     static var splashScreenAlreadyShown = false
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        
+        // Inizializza AdMob
+        MobileAds.shared.start(completionHandler: nil)
+        print("🎯 AdMob inizializzato nell'AppDelegate")
         
         // Crea una nuova finestra con le dimensioni dello schermo
         window = UIWindow(frame: UIScreen.main.bounds)

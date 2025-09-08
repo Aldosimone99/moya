@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A540E5352E6EF37600D830D6 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A540E5342E6EF37600D830D6 /* GoogleMobileAds */; };
 		A569902E2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */; };
 		A56990302DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */; };
 		A56990322DCCBB0400459837 /* PlayfairDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */; };
@@ -87,6 +88,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A540E5352E6EF37600D830D6 /* GoogleMobileAds in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -143,6 +145,7 @@
 			);
 			name = "Simple Camera";
 			packageProductDependencies = (
+				A540E5342E6EF37600D830D6 /* GoogleMobileAds */,
 			);
 			productName = "Simple Camera";
 			productReference = A5698FE02DC639EB00459837 /* Simple Camera.app */;
@@ -233,6 +236,9 @@
 			);
 			mainGroup = A5FEF01D2DA81AA9003CD280;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A540E5332E6EEA8400D830D6 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A5FEF01D2DA81AA9003CD280;
 			projectDirPath = "";
@@ -621,6 +627,24 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A540E5332E6EEA8400D830D6 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 12.10.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A540E5342E6EF37600D830D6 /* GoogleMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GoogleMobileAds;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A5FEF01E2DA81AA9003CD280 /* Project object */;
 }

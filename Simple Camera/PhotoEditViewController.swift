@@ -5021,16 +5021,39 @@ extension PhotoEditViewController {
     }
     
     private func showAdToUnlockFolders() {
-        print("🎥 Mostrando pubblicità per sbloccare cartelle filtri")
+        print("🎥 Mostrando pubblicità vera con AdManager")
         
-        // Simula la visualizzazione di una pubblicità
-        // In un'app reale qui caricheresti AdMob, Unity Ads, etc.
-        showAdLoadingPopup()
-        
-        // Simula il caricamento dell'ad per 2 secondi
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            self.dismissAdLoadingPopup()
-            self.simulateAdViewing()
+        // Controlla se c'è una pubblicità pronta
+        if AdManager.shared.isAdReady() {
+            // Mostra la pubblicità
+            AdManager.shared.showRewardedAd(from: self, onRewardEarned: { [weak self] in
+                DispatchQueue.main.async {
+                    print("🏆 Pubblicità completata con successo - sblocco cartelle")
+                    self?.unlockPremiumFoldersTemporarily()
+                }
+            })
+        } else {
+            // Mostra loading e prova a caricare
+            showAdLoadingPopup()
+            
+            // Prova a caricare una nuova pubblicità
+            AdManager.shared.loadRewardedAd()
+            
+            // Aspetta un po' e controlla di nuovo
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                self.dismissAdLoadingPopup()
+                
+                if AdManager.shared.isAdReady() {
+                    AdManager.shared.showRewardedAd(from: self, onRewardEarned: { [weak self] in
+                        DispatchQueue.main.async {
+                            print("🏆 Pubblicità completata con successo - sblocco cartelle")
+                            self?.unlockPremiumFoldersTemporarily()
+                        }
+                    })
+                } else {
+                    self.showAdFailedAlert(message: "Impossibile caricare la pubblicità. Riprova più tardi.")
+                }
+            }
         }
     }
     
@@ -5081,6 +5104,23 @@ extension PhotoEditViewController {
         }
     }
     
+    private func showAdFailedAlert(message: String) {
+        let alert = UIAlertController(
+            title: "⚠️ " + "Ad Error".loc,
+            message: message,
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "Try Again".loc, style: .default) { [weak self] _ in
+            // Prova di nuovo a mostrare la pubblicità
+            self?.showAdToUnlockFolders()
+        })
+        
+        alert.addAction(UIAlertAction(title: "Cancel".loc, style: .cancel, handler: nil))
+        
+        present(alert, animated: true)
+    }
+    
     private func dismissAdLoadingPopup() {
         guard let backdrop = view.subviews.first(where: { $0.tag == 1002 }) else { return }
         
@@ -5089,123 +5129,6 @@ extension PhotoEditViewController {
         }) { _ in
             backdrop.removeFromSuperview()
         }
-    }
-    
-    private func simulateAdViewing() {
-        // Simula la visualizzazione di un video pubblicitario
-        let backdrop = UIView(frame: view.bounds)
-        backdrop.backgroundColor = UIColor.black
-        backdrop.tag = 1003
-        view.addSubview(backdrop)
-        
-        let adContainer = UIView()
-        adContainer.backgroundColor = UIColor.black
-        adContainer.translatesAutoresizingMaskIntoConstraints = false
-        backdrop.addSubview(adContainer)
-        
-        // Simulazione video pubblicitario
-        let videoPlaceholder = UIView()
-        videoPlaceholder.backgroundColor = UIColor.darkGray
-        videoPlaceholder.layer.cornerRadius = 12
-        videoPlaceholder.translatesAutoresizingMaskIntoConstraints = false
-        adContainer.addSubview(videoPlaceholder)
-        
-        let adLabel = UILabel()
-        adLabel.text = "📺 " + "Advertisement".loc + "\n\n" + "Watch Video Unlock".loc
-        adLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        adLabel.textColor = .white
-        adLabel.textAlignment = .center
-        adLabel.numberOfLines = 0
-        adLabel.translatesAutoresizingMaskIntoConstraints = false
-        videoPlaceholder.addSubview(adLabel)
-        
-        // Timer e bottone skip
-        let timerLabel = UILabel()
-        timerLabel.text = "5"
-        timerLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
-        timerLabel.textColor = .white
-        timerLabel.backgroundColor = MOYAColors.buttons
-        timerLabel.textAlignment = .center
-        timerLabel.layer.cornerRadius = 25
-        timerLabel.clipsToBounds = true
-        timerLabel.translatesAutoresizingMaskIntoConstraints = false
-        adContainer.addSubview(timerLabel)
-        
-        let skipButton = UIButton(type: .system)
-        skipButton.setTitle("Skip".loc + " ⟩", for: .normal)
-        skipButton.setTitleColor(.white, for: .normal)
-        skipButton.backgroundColor = UIColor.white.withAlphaComponent(0.3)
-        skipButton.layer.cornerRadius = 20
-        skipButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        skipButton.isEnabled = false
-        skipButton.alpha = 0.5
-        skipButton.translatesAutoresizingMaskIntoConstraints = false
-        skipButton.addTarget(self, action: #selector(skipAdButtonTapped), for: .touchUpInside)
-        adContainer.addSubview(skipButton)
-        
-        NSLayoutConstraint.activate([
-            adContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
-            adContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
-            adContainer.widthAnchor.constraint(equalToConstant: 320),
-            adContainer.heightAnchor.constraint(equalToConstant: 240),
-            
-            videoPlaceholder.topAnchor.constraint(equalTo: adContainer.topAnchor),
-            videoPlaceholder.leadingAnchor.constraint(equalTo: adContainer.leadingAnchor),
-            videoPlaceholder.trailingAnchor.constraint(equalTo: adContainer.trailingAnchor),
-            videoPlaceholder.heightAnchor.constraint(equalToConstant: 180),
-            
-            adLabel.centerXAnchor.constraint(equalTo: videoPlaceholder.centerXAnchor),
-            adLabel.centerYAnchor.constraint(equalTo: videoPlaceholder.centerYAnchor),
-            
-            timerLabel.topAnchor.constraint(equalTo: adContainer.topAnchor, constant: 16),
-            timerLabel.trailingAnchor.constraint(equalTo: adContainer.trailingAnchor, constant: -16),
-            timerLabel.widthAnchor.constraint(equalToConstant: 50),
-            timerLabel.heightAnchor.constraint(equalToConstant: 50),
-            
-            skipButton.topAnchor.constraint(equalTo: videoPlaceholder.bottomAnchor, constant: 12),
-            skipButton.centerXAnchor.constraint(equalTo: adContainer.centerXAnchor),
-            skipButton.widthAnchor.constraint(equalToConstant: 120),
-            skipButton.heightAnchor.constraint(equalToConstant: 40)
-        ])
-        
-        // Animazione di entrata
-        backdrop.alpha = 0
-        UIView.animate(withDuration: 0.3) {
-            backdrop.alpha = 1
-        }
-        
-        // Countdown timer
-        var countdown = 5
-        Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { timer in
-            countdown -= 1
-            DispatchQueue.main.async {
-                timerLabel.text = "\(countdown)"
-                
-                if countdown <= 0 {
-                    timer.invalidate()
-                    // Abilita il bottone skip
-                    UIView.animate(withDuration: 0.3) {
-                        skipButton.isEnabled = true
-                        skipButton.alpha = 1.0
-                        skipButton.backgroundColor = MOYAColors.buttons
-                    }
-                }
-            }
-        }
-    }
-    
-    @objc private func skipAdButtonTapped() {
-        // Rimuovi il popup dell'ad
-        guard let backdrop = view.subviews.first(where: { $0.tag == 1003 }) else { return }
-        
-        UIView.animate(withDuration: 0.3, animations: {
-            backdrop.alpha = 0
-        }) { _ in
-            backdrop.removeFromSuperview()
-        }
-        
-        // Sblocca temporaneamente le cartelle premium
-        unlockPremiumFoldersTemporarily()
     }
     
     private func unlockPremiumFoldersTemporarily() {
