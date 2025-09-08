@@ -5004,17 +5004,18 @@ extension PhotoEditViewController {
     }
     
     private func showPremiumFromPhotoEdit() {
-        // Cerca il SettingsViewController nella gerarchia
-        if let settingsVC = navigationController?.viewControllers.first(where: { $0 is SettingsViewController }) as? SettingsViewController {
-            navigationController?.popToViewController(settingsVC, animated: true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        print("🎯 PREMIUM: Mostrando popup premium direttamente")
+        
+        // Crea SettingsViewController e presentalo direttamente
+        let settingsVC = SettingsViewController()
+        settingsVC.modalPresentationStyle = .fullScreen
+        
+        // Presenta SettingsViewController
+        present(settingsVC, animated: true) {
+            // Mostra immediatamente il popup premium dopo la presentazione
+            print("✅ PREMIUM: SettingsViewController presentato, mostrando popup premium")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 settingsVC.showPremiumViewController()
-            }
-        } else {
-            // Fallback: torna alla home e poi vai alle impostazioni
-            navigationController?.popToRootViewController(animated: true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                NotificationCenter.default.post(name: NSNotification.Name("ShowPremiumFromPhotoEdit"), object: nil)
             }
         }
     }
