@@ -107,7 +107,8 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
     private func setupSections() {
         sections = [
             SettingsSection(title: "Acquisti In-App".loc, items: [
-                SettingsItem(title: "Ripristina Acquisti".loc, icon: "purchased.circle", action: { [weak self] in self?.restorePurchases() })
+                SettingsItem(title: "Ripristina Acquisti".loc, icon: "purchased.circle", action: { [weak self] in self?.restorePurchases() }),
+                SettingsItem(title: "Verifica Premium".loc, icon: "checkmark.circle", action: { [weak self] in self?.verifyPremiumStatus() })
             ]),
             SettingsSection(title: "Gestione Dati".loc, items: [
                 SettingsItem(title: "Pulizia Cache".loc, icon: "trash.circle", action: { [weak self] in self?.clearCache() })
@@ -317,6 +318,10 @@ class SettingsCell: UITableViewCell {
 extension SettingsViewController {
     private func restorePurchases() {
         showMOYARestorePurchasesPopup()
+    }
+    
+    private func verifyPremiumStatus() {
+        showMOYAVerifyPremiumPopup()
     }
 
     private func clearCache() {
@@ -1245,6 +1250,176 @@ extension SettingsViewController {
         present(alert, animated: true)
     }
     #endif
+
+    @objc private func performVerifyPremium() {
+        dismissPremiumPopup()
+        
+        // Mostra un loading indicator
+        let loadingAlert = UIAlertController(title: "Verifica in corso...".loc, message: "Controllo stato premium associato al tuo Apple ID".loc, preferredStyle: .alert)
+        
+        // Aggiungi bottone Annulla
+        loadingAlert.addAction(UIAlertAction(title: "Annulla".loc, style: .cancel))
+        
+        present(loadingAlert, animated: true)
+        
+        Task {
+            // Aggiorna lo stato premium
+            await StoreKitManager.shared.refreshPremiumStatus()
+            
+            // Controlla se ha acquisti premium validi
+            let hasPremiumEntitlements = await StoreKitManager.shared.hasPremiumEntitlements()
+            let currentPremiumStatus = UserDefaults.standard.bool(forKey: "isPremiumUser")
+            
+            await MainActor.run {
+                // Controlla se il loading alert è ancora visibile
+                if self.presentedViewController == loadingAlert {
+                    loadingAlert.dismiss(animated: true) {
+                        if hasPremiumEntitlements {
+                            self.showMOYASuccessPopup(
+                                title: "Premium Attivo".loc,
+                                message: "Hai acquisti premium validi associati al tuo Apple ID. Premium attivato!".loc,
+                                icon: "🌟"
+                            )
+                        } else if currentPremiumStatus {
+                            self.showMOYASuccessPopup(
+                                title: "Premium Locale".loc,
+                                message: "Premium attivo localmente ma nessun acquisto trovato su Apple ID.".loc,
+                                icon: "📱"
+                            )
+                        } else {
+                            self.showMOYAErrorPopup(
+                                title: "Nessun Premium".loc,
+                                message: "Nessun acquisto premium trovato per questo Apple ID.".loc,
+                                icon: "ℹ️"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    private func showMOYAVerifyPremiumPopup() {
+        // Backdrop con blur
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        backdrop.alpha = 0
+        
+        // Blur effect
+        let blurEffect = UIBlurEffect(style: ThemeManager.shared.isDarkMode ? .systemMaterialDark : .systemMaterial)
+        let blurView = UIVisualEffectView(effect: blurEffect)
+        blurView.frame = backdrop.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        backdrop.addSubview(blurView)
+        
+        view.addSubview(backdrop)
+        premiumPopupBackdrop = backdrop
+        
+        // Container del popup
+        let popupContainer = UIView()
+        popupContainer.backgroundColor = MOYAColors.texture
+        popupContainer.layer.cornerRadius = 20
+        popupContainer.layer.shadowColor = UIColor.black.cgColor
+        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 10)
+        popupContainer.layer.shadowRadius = 20
+        popupContainer.layer.shadowOpacity = 0.3
+        popupContainer.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(popupContainer)
+        
+        // Icona di verifica
+        let verifyIcon = UILabel()
+        verifyIcon.text = "🔍"
+        verifyIcon.font = UIFont.systemFont(ofSize: 40)
+        verifyIcon.textAlignment = .center
+        verifyIcon.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(verifyIcon)
+        
+        // Titolo
+        let titleLabel = UILabel()
+        titleLabel.text = "Verifica Premium".loc
+        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 24) {
+            titleLabel.font = playfairFont
+        } else {
+            titleLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
+        }
+        titleLabel.textColor = MOYAColors.titleText
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(titleLabel)
+        
+        // Messaggio
+        let messageLabel = UILabel()
+        messageLabel.text = "Verifica automaticamente se hai acquisti premium associati al tuo Apple ID.".loc
+        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        messageLabel.textColor = MOYAColors.uiElements
+        messageLabel.textAlignment = .center
+        messageLabel.numberOfLines = 0
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(messageLabel)
+        
+        // Bottone Verifica
+        let verifyButton = createPremiumButton(
+            title: "🔍 Verifica Ora".loc,
+            subtitle: nil,
+            isHighlighted: true
+        )
+        verifyButton.addTarget(self, action: #selector(performVerifyPremium), for: .touchUpInside)
+        popupContainer.addSubview(verifyButton)
+        
+        // Bottone Annulla
+        let cancelButton = UIButton(type: .system)
+        cancelButton.setTitle("Annulla".loc, for: .normal)
+        cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
+        cancelButton.setTitleColor(MOYAColors.uiElements.withAlphaComponent(0.7), for: .normal)
+        cancelButton.translatesAutoresizingMaskIntoConstraints = false
+        cancelButton.addTarget(self, action: #selector(dismissPremiumPopup), for: .touchUpInside)
+        popupContainer.addSubview(cancelButton)
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            // Popup container
+            popupContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            popupContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
+            popupContainer.widthAnchor.constraint(equalToConstant: 320),
+            
+            // Verify icon
+            verifyIcon.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
+            verifyIcon.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            
+            // Title
+            titleLabel.topAnchor.constraint(equalTo: verifyIcon.bottomAnchor, constant: 8),
+            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Message
+            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+            messageLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            messageLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Verify button
+            verifyButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 24),
+            verifyButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            verifyButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            verifyButton.heightAnchor.constraint(equalToConstant: 56),
+            
+            // Cancel button
+            cancelButton.topAnchor.constraint(equalTo: verifyButton.bottomAnchor, constant: 16),
+            cancelButton.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            cancelButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20),
+            cancelButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        
+        // Animazione di entrata
+        popupContainer.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
+            backdrop.alpha = 1
+            popupContainer.transform = .identity
+        }
+        
+        // Tap per chiudere
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissPremiumPopup))
+        backdrop.addGestureRecognizer(tapGesture)
+    }
 
     // Rimosso il bottone Instagram, ora è nella sezione Social e Supporto
 

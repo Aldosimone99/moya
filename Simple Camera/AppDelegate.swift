@@ -21,6 +21,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         MobileAds.shared.start(completionHandler: nil)
         print("🎯 AdMob inizializzato nell'AppDelegate")
         
+        // Verifica automaticamente lo stato premium all'avvio
+        if #available(iOS 15.0, *) {
+            Task {
+                await StoreKitManager.shared.refreshPremiumStatus()
+            }
+        }
+        
         // Crea una nuova finestra con le dimensioni dello schermo
         window = UIWindow(frame: UIScreen.main.bounds)
         

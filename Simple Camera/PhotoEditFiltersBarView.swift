@@ -20,7 +20,13 @@ struct PhotoEditFiltersBarView: View {
         "Fuji Velvia",
         "Warm Breeze",
         "Cinetal",
-        // Sicilian Mood Filters
+        // Analog Sunlight Filters (10-14)
+        "Analog Blue",
+        "Golden Drift",
+        "Cali Haze",
+        "Neon Palm",
+        "Muted Teal",
+        // Sicilian Mood Filters (15-24)
         "Sicilian Mood 1",
         "Sicilian Mood 2", 
         "Sicilian Mood 3",
@@ -31,25 +37,18 @@ struct PhotoEditFiltersBarView: View {
         "Sicilian Mood 8",
         "Sicilian Mood 9",
         "Sicilian Mood 10",
-        // Cinematic Filters
-        "Cinematic 1",
-        "Cinematic 2",
-        "Cinematic 3",
-        "Cinematic 4",
-        "Cinematic 5",
-        "Cinematic 6",
-        "Cinematic 7",
-        "Cinematic 8",
-        "Cinematic 9",
-        "Cinematic 10",
-        "Cinematic 11",
-        "Cinematic 12",
-        "Cinematic 13",
-        "Cinematic 14",
-        "Cinematic 15",
-        "Cinematic 16",
-        "Cinematic 17",
-        // Expired Filters
+        // Film Filters (25-34)
+        "Film 1",
+        "Film 2",
+        "Film 3",
+        "Film 4",
+        "Film 5",
+        "Film 6",
+        "Film 7",
+        "Film 8",
+        "Film 9",
+        "Film 10",
+        // Expired Filters (35-53)
         "Expired 1",
         "Expired 2",
         "Expired 3",
@@ -69,13 +68,24 @@ struct PhotoEditFiltersBarView: View {
         "Expired 17",
         "Expired BW",
         "Expired Sepia",
-        // Film Filters (Analog Sunlight)
-        "Analog Blue",
-        "Cali Haze",
-        "Cinetal Filter",
-        "Golden Drift",
-        "Muted Teal",
-        "Neon Palm"
+        // Cinematic Filters (54-70)
+        "Cinematic 1",
+        "Cinematic 2",
+        "Cinematic 3",
+        "Cinematic 4",
+        "Cinematic 5",
+        "Cinematic 6",
+        "Cinematic 7",
+        "Cinematic 8",
+        "Cinematic 9",
+        "Cinematic 10",
+        "Cinematic 11",
+        "Cinematic 12",
+        "Cinematic 13",
+        "Cinematic 14",
+        "Cinematic 15",
+        "Cinematic 16",
+        "Cinematic 17"
     ]
     
     private let filterThumbnailNames = [
@@ -89,7 +99,13 @@ struct PhotoEditFiltersBarView: View {
         "fujivelvia",
         "warmbreeze",
         "cinetal",
-        // Sicilian Mood Thumbnails
+        // Analog Sunlight Thumbnails (10-14)
+        "analogblue",
+        "goldendrift",
+        "calihaze",
+        "neonpalm",
+        "mutedteal",
+        // Sicilian Mood Thumbnails (15-24)
         "sicilianmood1",
         "sicilianmood2",
         "sicilianmood3",
@@ -100,25 +116,18 @@ struct PhotoEditFiltersBarView: View {
         "sicilianmood8",
         "sicilianmood9",
         "sicilianmood10",
-        // Cinematic Thumbnails
-        "cinematic1",
-        "cinematic2",
-        "cinematic3",
-        "cinematic4",
-        "cinematic5",
-        "cinematic6",
-        "cinematic7",
-        "cinematic8",
-        "cinematic9",
-        "cinematic10",
-        "cinematic11",
-        "cinematic12",
-        "cinematic13",
-        "cinematic14",
-        "cinematic15",
-        "cinematic16",
-        "cinematic17",
-        // Expired Thumbnails
+        // Film Thumbnails (25-34)
+        "film1",
+        "film2",
+        "film3",
+        "film4",
+        "film5",
+        "film6",
+        "film7",
+        "film8",
+        "film9",
+        "film10",
+        // Expired Thumbnails (35-53)
         "expired1",
         "expired2",
         "expired3",
@@ -138,13 +147,24 @@ struct PhotoEditFiltersBarView: View {
         "expired17",
         "expiredbw",
         "expiredsepia",
-        // Film Filter Thumbnails (Analog Sunlight)
-        "analogblue",
-        "calihaze",
-        "cinetal",
-        "goldendrift",
-        "mutedteal",
-        "neonpalm"
+        // Cinematic Thumbnails (54-70)
+        "cinematic1",
+        "cinematic2",
+        "cinematic3",
+        "cinematic4",
+        "cinematic5",
+        "cinematic6",
+        "cinematic7",
+        "cinematic8",
+        "cinematic9",
+        "cinematic10",
+        "cinematic11",
+        "cinematic12",
+        "cinematic13",
+        "cinematic14",
+        "cinematic15",
+        "cinematic16",
+        "cinematic17"
     ]
     
     @State private var currentView: ViewMode = .normal
@@ -155,6 +175,7 @@ struct PhotoEditFiltersBarView: View {
         case expired     // Mostra solo filtri expired
         case analogSunlight // Mostra solo filtri analog sunlight
         case sicilianMood // Mostra solo filtri Sicilian Mood
+        case film        // Mostra solo filtri Film
     }
     
     // Struttura per rappresentare gli elementi della barra (filtri + cartelle)
@@ -198,6 +219,14 @@ struct PhotoEditFiltersBarView: View {
                 folderType: .sicilianMood
             ))
             items.append(BarItem(
+                id: "filmFolder",
+                displayName: "Film",
+                thumbnailName: "film",
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .film
+            ))
+            items.append(BarItem(
                 id: "analogsunlightFolder",
                 displayName: "Analog Sunlight",
                 thumbnailName: "analogsunlight",
@@ -234,19 +263,26 @@ struct PhotoEditFiltersBarView: View {
                 isFolder: true,
                 folderType: .normal
             ))
-            // Aggiungi tutti i filtri Sicilian Mood
-            items.append(contentsOf: filters.enumerated().compactMap { index, filter in
-                if filter.hasPrefix("Sicilian Mood") {
-                    return BarItem(
-                        id: filter,
-                        displayName: filter,
-                        thumbnailName: filterThumbnailNames[index],
-                        filterIndex: index,
-                        isFolder: false,
-                        folderType: nil
-                    )
-                }
-                return nil
+            
+            // Raccogli i filtri Sicilian Mood con i loro indici originali
+            let sicilianMoodFilters = filters.enumerated().compactMap { index, filter in
+                filter.hasPrefix("Sicilian Mood") ? (index, filter) : nil
+            }
+            
+            // Trova l'indice di partenza delle thumbnail Sicilian Mood
+            let sicilianMoodThumbnailStartIndex = 15 // Posizione di "sicilianmood1" nell'array filterThumbnailNames
+            
+            // Aggiungi tutti i filtri Sicilian Mood con mapping corretto
+            items.append(contentsOf: sicilianMoodFilters.enumerated().map { (thumbnailIndex, filterInfo) in
+                let (filterIndex, filter) = filterInfo
+                return BarItem(
+                    id: filter,
+                    displayName: filter,
+                    thumbnailName: filterThumbnailNames[sicilianMoodThumbnailStartIndex + thumbnailIndex],
+                    filterIndex: filterIndex,
+                    isFolder: false,
+                    folderType: nil
+                )
             })
             return items
         case .cinematic:
@@ -263,21 +299,77 @@ struct PhotoEditFiltersBarView: View {
                 folderType: .normal
             ))
             
-            // Aggiungi i filtri cinematici
-            items.append(contentsOf: filters.enumerated().compactMap { index, filter in
+            // Mappatura corretta per i filtri Cinematic
+            let cinematicFilters = filters.enumerated().compactMap { index, filter -> (Int, String)? in
                 if filter.hasPrefix("Cinematic") {
-                    return BarItem(
-                        id: filter,
-                        displayName: filter,
-                        thumbnailName: filterThumbnailNames[index],
-                        filterIndex: index,
-                        isFolder: false,
-                        folderType: nil
-                    )
+                    return (index, filter)
                 }
                 return nil
-            })
+            }
             
+            // Trova l'indice di inizio delle thumbnail Cinematic nell'array filterThumbnailNames
+            let cinematicThumbnailStartIndex = 54 // Posizione di "cinematic1" nell'array filterThumbnailNames
+            
+            items.append(contentsOf: cinematicFilters.enumerated().map { (thumbnailIndex, tuple) in
+                let (realIndex, filter) = tuple
+                let thumbnailName: String
+                if thumbnailIndex < 17 { // Cinematic ha 17 filtri
+                    thumbnailName = filterThumbnailNames[cinematicThumbnailStartIndex + thumbnailIndex]
+                } else {
+                    thumbnailName = "cinematic1" // Fallback
+                }
+                
+                return BarItem(
+                    id: filter,
+                    displayName: filter,
+                    thumbnailName: thumbnailName,
+                    filterIndex: realIndex,
+                    isFolder: false,
+                    folderType: nil
+                )
+            })
+            return items
+        case .film:
+            // Bottone "Indietro" + filtri Film
+            var items: [BarItem] = []
+            items.append(BarItem(
+                id: "backButton",
+                displayName: "Indietro",
+                thumbnailName: "arrow.left.circle.fill",
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .normal
+            ))
+            
+            // Mappatura corretta per i filtri Film
+            let filmFilters = filters.enumerated().compactMap { index, filter -> (Int, String)? in
+                if filter.hasPrefix("Film") {
+                    return (index, filter)
+                }
+                return nil
+            }
+            
+            // Trova l'indice di inizio delle thumbnail Film nell'array filterThumbnailNames
+            let filmThumbnailStartIndex = 25 // Posizione di "film1" nell'array filterThumbnailNames
+            
+            items.append(contentsOf: filmFilters.enumerated().map { (thumbnailIndex, tuple) in
+                let (realIndex, filter) = tuple
+                let thumbnailName: String
+                if thumbnailIndex < 10 { // Assicuriamoci di non andare oltre
+                    thumbnailName = filterThumbnailNames[filmThumbnailStartIndex + thumbnailIndex]
+                } else {
+                    thumbnailName = "film1" // Fallback
+                }
+                
+                return BarItem(
+                    id: filter,
+                    displayName: filter,
+                    thumbnailName: thumbnailName,
+                    filterIndex: realIndex,
+                    isFolder: false,
+                    folderType: nil
+                )
+            })
             return items
             
         case .expired:
@@ -294,19 +386,25 @@ struct PhotoEditFiltersBarView: View {
                 folderType: .normal
             ))
             
-            // Aggiungi i filtri expired
-            items.append(contentsOf: filters.enumerated().compactMap { index, filter in
-                if filter.hasPrefix("Expired") {
-                    return BarItem(
-                        id: filter,
-                        displayName: filter,
-                        thumbnailName: filterThumbnailNames[index],
-                        filterIndex: index,
-                        isFolder: false,
-                        folderType: nil
-                    )
-                }
-                return nil
+            // Raccogli prima tutti i filtri expired con i loro indici originali
+            let expiredFilters = filters.enumerated().compactMap { index, filter in
+                filter.hasPrefix("Expired") ? (index, filter) : nil
+            }
+            
+            // Trova l'indice di partenza delle thumbnail expired
+            let expiredThumbnailStartIndex = 35 // Dopo film (25-34)
+            
+            // Aggiungi i filtri expired con mapping corretto
+            items.append(contentsOf: expiredFilters.enumerated().map { (thumbnailIndex, filterInfo) in
+                let (filterIndex, filter) = filterInfo
+                return BarItem(
+                    id: filter,
+                    displayName: filter,
+                    thumbnailName: filterThumbnailNames[expiredThumbnailStartIndex + thumbnailIndex],
+                    filterIndex: filterIndex,
+                    isFolder: false,
+                    folderType: nil
+                )
             })
             
             return items
@@ -326,20 +424,26 @@ struct PhotoEditFiltersBarView: View {
                 folderType: .normal
             ))
             
-            // Aggiungi i filtri analog sunlight (da "Warm Breeze" a "Muted Teal")
-            let analogSunlightFilters = ["Warm Breeze", "Cinetal", "Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"]
-            items.append(contentsOf: filters.enumerated().compactMap { index, filter in
-                if analogSunlightFilters.contains(filter) {
-                    return BarItem(
-                        id: filter,
-                        displayName: filter,
-                        thumbnailName: filterThumbnailNames[index],
-                        filterIndex: index,
-                        isFolder: false,
-                        folderType: nil
-                    )
-                }
-                return nil
+            // Raccogli i filtri analog sunlight con i loro indici originali
+            let analogSunlightFilters = ["Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"]
+            let foundAnalogSunlightFilters = filters.enumerated().compactMap { index, filter in
+                analogSunlightFilters.contains(filter) ? (index, filter) : nil
+            }
+            
+            // Trova l'indice di partenza delle thumbnail analog sunlight
+            let analogSunlightThumbnailStartIndex = 10 // Posizioni 10-14 nell'array filterThumbnailNames
+            
+            // Aggiungi i filtri analog sunlight con mapping corretto
+            items.append(contentsOf: foundAnalogSunlightFilters.enumerated().map { (thumbnailIndex, filterInfo) in
+                let (filterIndex, filter) = filterInfo
+                return BarItem(
+                    id: filter,
+                    displayName: filter,
+                    thumbnailName: filterThumbnailNames[analogSunlightThumbnailStartIndex + thumbnailIndex],
+                    filterIndex: filterIndex,
+                    isFolder: false,
+                    folderType: nil
+                )
             })
             
             return items
@@ -351,7 +455,7 @@ struct PhotoEditFiltersBarView: View {
         guard let folderType = folderType else { return false }
         
         switch folderType {
-        case .sicilianMood, .cinematic, .expired, .analogSunlight:
+        case .sicilianMood, .cinematic, .expired, .analogSunlight, .film:
             // Controlla prima se l'utente è premium
             if UserDefaults.standard.bool(forKey: "isPremiumUser") {
                 return false
@@ -383,8 +487,10 @@ struct PhotoEditFiltersBarView: View {
         case .expired:
             return selectedFilter.hasPrefix("Expired")
         case .analogSunlight:
-            let analogSunlightFilters = ["Warm Breeze", "Cinetal", "Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"]
+            let analogSunlightFilters = ["Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"]
             return analogSunlightFilters.contains(selectedFilter)
+        case .film:
+            return selectedFilter.hasPrefix("Film")
         case .normal:
             return false
         }

@@ -43,6 +43,16 @@ class FilterManager {
         "Sicilian Mood 8",
         "Sicilian Mood 9",
         "Sicilian Mood 10",
+        "Film 1",
+        "Film 2",
+        "Film 3",
+        "Film 4",
+        "Film 5",
+        "Film 6",
+        "Film 7",
+        "Film 8",
+        "Film 9",
+        "Film 10",
         "Expired 1",
         "Expired 2",
         "Expired 3",
@@ -110,6 +120,26 @@ class FilterManager {
                 return "sicilianmood9"
             case "Sicilian Mood 10":
                 return "sicilianmood10"
+            case "Film 1":
+                return "film 1"
+            case "Film 2":
+                return "film 2"
+            case "Film 3":
+                return "film 3"
+            case "Film 4":
+                return "film 4"
+            case "Film 5":
+                return "film 5"
+            case "Film 6":
+                return "film 6"
+            case "Film 7":
+                return "film 7"
+            case "Film 8":
+                return "film 8"
+            case "Film 9":
+                return "film 9"
+            case "Film 10":
+                return "film 10"
             default:
                 return filterName.replacingOccurrences(of: " ", with: "").lowercased()
             }
@@ -257,6 +287,26 @@ class FilterManager {
                 result = autoreleasepool { Cinematic16Filter.shared.apply(to: image) }
             case "Cinematic 17":
                 result = autoreleasepool { Cinematic17Filter.shared.apply(to: image) }
+            case "Film 1":
+                result = autoreleasepool { Film1Filter.shared.apply(to: image) }
+            case "Film 2":
+                result = autoreleasepool { Film2Filter.shared.apply(to: image) }
+            case "Film 3":
+                result = autoreleasepool { Film3Filter.shared.apply(to: image) }
+            case "Film 4":
+                result = autoreleasepool { Film4Filter.shared.apply(to: image) }
+            case "Film 5":
+                result = autoreleasepool { Film5Filter.shared.apply(to: image) }
+            case "Film 6":
+                result = autoreleasepool { Film6Filter.shared.apply(to: image) }
+            case "Film 7":
+                result = autoreleasepool { Film7Filter.shared.apply(to: image) }
+            case "Film 8":
+                result = autoreleasepool { Film8Filter.shared.apply(to: image) }
+            case "Film 9":
+                result = autoreleasepool { Film9Filter.shared.apply(to: image) }
+            case "Film 10":
+                result = autoreleasepool { Film10Filter.shared.apply(to: image) }
             case "Expired 1":
                 result = autoreleasepool { Expired1Filter.shared.apply(to: image) }
             case "Expired 2":
