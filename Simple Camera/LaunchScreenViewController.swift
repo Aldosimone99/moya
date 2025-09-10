@@ -56,8 +56,8 @@ class LaunchScreenViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         
-        // Mostra il launch screen per più tempo prima della transizione
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+        // Riduci il tempo di splash screen per startup più veloce
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             if !self.isTransitioning {
                 self.transitionToHomeScreen()
             }
@@ -80,26 +80,40 @@ class LaunchScreenViewController: UIViewController {
         addFilmGrainTexture()
     }
     
-    // Metodo per aggiungere una sottile texture di grana pellicola
+    // Metodo per aggiungere una sottile texture di grana pellicola (corretto per Main Thread)
     private func addFilmGrainTexture() {
-        let textureView = UIView(frame: view.bounds)
-        textureView.backgroundColor = UIColor.clear
-        textureView.isUserInteractionEnabled = false
+        // Cattura le dimensioni della view sul main thread
+        let viewBounds = self.view.bounds
         
-        // Pattern puntinato per simulare la grana fotografica
-        let pattern = UIImageView(frame: view.bounds)
-        pattern.image = generateNoisePattern(size: view.bounds.size)
-        pattern.contentMode = .scaleToFill
-        pattern.alpha = 0.06 // Molto leggero per non disturbare
-        
-        textureView.addSubview(pattern)
-        view.addSubview(textureView)
-        
-        // Metti la texture appena sopra lo sfondo ma sotto gli altri elementi
-        if let backgroundImage = self.backgroundImage {
-            view.insertSubview(textureView, aboveSubview: backgroundImage)
-        } else {
-            view.sendSubviewToBack(textureView)
+        // Sposta SOLO la generazione dell'immagine in background
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            
+            // Genera solo il pattern dell'immagine in background
+            let patternImage = self.generateNoisePattern(size: viewBounds.size)
+            
+            // Torna sul main thread per qualsiasi operazione UI
+            DispatchQueue.main.async {
+                let textureView = UIView(frame: viewBounds)
+                textureView.backgroundColor = UIColor.clear
+                textureView.isUserInteractionEnabled = false
+                
+                // Pattern puntinato per simulare la grana fotografica
+                let pattern = UIImageView(frame: viewBounds)
+                pattern.image = patternImage
+                pattern.contentMode = .scaleToFill
+                pattern.alpha = 0.06 // Molto leggero per non disturbare
+                
+                textureView.addSubview(pattern)
+                self.view.addSubview(textureView)
+                
+                // Metti la texture appena sopra lo sfondo ma sotto gli altri elementi
+                if let backgroundImage = self.backgroundImage {
+                    self.view.insertSubview(textureView, aboveSubview: backgroundImage)
+                } else {
+                    self.view.sendSubviewToBack(textureView)
+                }
+            }
         }
     }
     

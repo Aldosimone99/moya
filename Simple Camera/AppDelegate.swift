@@ -17,14 +17,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         
-        // Inizializza AdMob
-        MobileAds.shared.start(completionHandler: nil)
-        print("🎯 AdMob inizializzato nell'AppDelegate")
+        // Ottimizzazioni per startup più veloce
+        DispatchQueue.global(qos: .utility).async {
+            // Inizializza AdMob in background per evitare blocchi del main thread
+            MobileAds.shared.start(completionHandler: nil)
+            print("🎯 AdMob inizializzato nell'AppDelegate")
+        }
         
-        // Verifica automaticamente lo stato premium all'avvio
+        // Verifica automaticamente lo stato premium all'avvio in background
         if #available(iOS 15.0, *) {
-            Task {
-                await StoreKitManager.shared.refreshPremiumStatus()
+            Task.detached(priority: .background) {
+                do {
+                    await StoreKitManager.shared.refreshPremiumStatus()
+                } catch {
+                    print("⚠️ Errore durante l'inizializzazione StoreKit: \(error.localizedDescription)")
+                    // Non bloccare l'app se StoreKit non è disponibile (es. simulatore senza account)
+                }
             }
         }
         
