@@ -1,8 +1,8 @@
 import UIKit
 import CoreImage
 
-class Film2Filter {
-    static let shared = Film2Filter()
+class Film3Filter {
+    static let shared = Film3Filter()
     
     private init() {
         checkCUBEFileAvailability()
@@ -20,7 +20,7 @@ class Film2Filter {
             isCUBEFileAvailable = false
             return
         }
-        let possibleNames = ["film 2", "film1", "FILM 1", "Film2"]
+        let possibleNames = ["film 3", "film3", "FILM 3", "Film3"]
         var datPath: String? = nil
         var cubePath: String? = nil
         for name in possibleNames {
@@ -168,14 +168,14 @@ class Film2Filter {
     
     func apply(to image: UIImage) -> UIImage? {
         guard let ciImage = CIImage(image: image) else {
-            print("❌ Cannot apply Film 2 filter, invalid input image")
+            print("❌ Cannot apply Film 3 filter, invalid input image")
             return nil
         }
         if !isCUBEFileAvailable {
             print("⚠️ CUBE file not available, returning original image")
             return image
         }
-        print("🎬 Applying Film 2 filter from CUBE file...")
+        print("🎬 Applying Film 3 filter from CUBE file...")
         let processImage = ciImage
         var dimensionsToTry: [Int] = []
         if let dim = cubeDimension {
@@ -192,7 +192,7 @@ class Film2Filter {
                 return result
             }
         }
-        print("❌ All attempts to apply Film 2 filter failed")
+        print("❌ All attempts to apply Film 3 filter failed")
         return nil
     }
     
@@ -251,7 +251,7 @@ class Film2Filter {
                 print("❌ Cannot create CIColorCube filter")
                 return nil
             }
-            print("🔄 Trying Film 2 filter with cube dimension: \(dimension)...")
+            print("🔄 Trying Film 3 filter with cube dimension: \(dimension)...")
             filter.setValue(dimension, forKey: "inputCubeDimension")
             filter.setValue(cubeData, forKey: "inputCubeData")
             filter.setValue(ciImage, forKey: kCIInputImageKey)
@@ -285,14 +285,14 @@ class Film2Filter {
         ]
         let targetRect = ciImage.extent
         if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
-            print("✅ Film 2 filter successfully applied (hardware rendering)")
+            print("✅ Film 3 filter successfully applied (hardware rendering)")
             return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
         }
         print("⚠️ Hardware rendering failed, trying software renderer...")
         var softwareOptions = renderingOptions
         softwareOptions[.useSoftwareRenderer] = true
         if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
-            print("✅ Film 2 filter successfully applied (software rendering)")
+            print("✅ Film 3 filter successfully applied (software rendering)")
             return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
         }
         print("❌ Both hardware and software rendering failed")
