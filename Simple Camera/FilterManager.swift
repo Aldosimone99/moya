@@ -121,25 +121,25 @@ class FilterManager {
             case "Sicilian Mood 10":
                 return "sicilianmood10"
             case "Film 1":
-                return "film 1"
+                return "film1"
             case "Film 2":
-                return "film 2"
+                return "film2"
             case "Film 3":
-                return "film 3"
+                return "film3"
             case "Film 4":
-                return "film 4"
+                return "film4"
             case "Film 5":
-                return "film 5"
+                return "film5"
             case "Film 6":
-                return "film 6"
+                return "film6"
             case "Film 7":
-                return "film 7"
+                return "film7"
             case "Film 8":
-                return "film 8"
+                return "film8"
             case "Film 9":
-                return "film 9"
+                return "film9"
             case "Film 10":
-                return "film 10"
+                return "film10"
             default:
                 return filterName.replacingOccurrences(of: " ", with: "").lowercased()
             }
