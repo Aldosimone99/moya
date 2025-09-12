@@ -174,6 +174,11 @@ private var useMetalPreview: Bool = true
     private var processingQueue = DispatchQueue(label: "com.editPhoto.processingQueue", qos: .userInteractive)
     private var isCurrentlyProcessing = false
     
+    // CRASH FIX: Aggiunti per prevenire crash su iPhone 13
+    private var isFilterOperationInProgress = false
+    private let filterOperationLock = NSLock()
+    private var lastFilterSelectionTime: TimeInterval = 0
+    
     // Proprietà per il ridimensionamento intelligente
     private var isImageResizedForEditing = false
     private var editingScale: CGFloat = 1.0
@@ -279,6 +284,12 @@ private var useMetalPreview: Bool = true
         cancelAllOperations()
         
         adjustmentTimer?.invalidate()
+        
+        // CRASH FIX: Pulisci gli stati delle operazioni
+        filterOperationLock.lock()
+        isFilterOperationInProgress = false
+        isCurrentlyProcessing = false
+        filterOperationLock.unlock()
         
         performFinalCleanup()
         print("🗑️ PhotoEditViewController: Cleanup completo")
@@ -944,15 +955,36 @@ private var useMetalPreview: Bool = true
     
     /// Restituisce l'immagine base pulita appropriata per l'editing (originale o ridimensionata)
     private func getCleanBaseImageForEditing() -> UIImage {
+        // CRASH FIX: Verifica che l'immagine originale sia valida
+        guard originalImage.size.width > 0 && originalImage.size.height > 0,
+              originalImage.cgImage != nil else {
+            print("❌ Immagine originale non valida, usando immagine corrente come fallback")
+            return currentImage
+        }
+        
         if isImageResizedForEditing {
             // Ricalcola la versione ridimensionata dell'originale per assicurarsi che sia pulita
             let originalPixels = originalImage.size.width * originalImage.size.height
             let maxEditingPixels: CGFloat = 2048 * 1536
+            
+            // CRASH FIX: Verifica divisione per zero
+            guard originalPixels > 0 else {
+                print("❌ Dimensioni immagine non valide, usando originale")
+                return originalImage
+            }
+            
             let scale = sqrt(maxEditingPixels / originalPixels)
             let targetSize = CGSize(
                 width: originalImage.size.width * scale,
                 height: originalImage.size.height * scale
             )
+            
+            // CRASH FIX: Verifica che le dimensioni target siano valide
+            guard targetSize.width > 0 && targetSize.height > 0 else {
+                print("❌ Dimensioni target non valide, usando originale")
+                return originalImage
+            }
+            
             return originalImage.resized(to: targetSize) ?? originalImage
         } else {
             return originalImage
@@ -1085,6 +1117,165 @@ private var useMetalPreview: Bool = true
         self.imageView.image = finalImage
         
         print("🎯 refreshCurrentImage completato")
+    }
+    
+    /// CRASH FIX: Versione thread-safe di refreshCurrentImage per iPhone 13
+    private func refreshCurrentImageSafely() {
+        print("🔄 refreshCurrentImageSafely: ricomponendo immagine finale in background")
+        
+        // Verifica che non siamo nel main thread
+        guard !Thread.isMainThread else {
+            print("❌ refreshCurrentImageSafely non dovrebbe essere chiamato nel main thread")
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                self?.refreshCurrentImageSafely()
+            }
+            return
+        }
+        
+        // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
+        let cleanBaseImage = getCleanBaseImageForEditing()
+        print("🧹 Usando immagine pulita: \(cleanBaseImage.size)")
+        
+        // Inizia sempre dall'immagine pulita
+        var baseImage = cleanBaseImage
+        
+        // 1. Applica il filtro (se presente) sull'immagine pulita
+        if selectedFilterIndex > 0 {
+            if let filterName = filterManager.filterName(at: selectedFilterIndex) {
+                print("🎨 Applicando filtro '\(filterName)' sull'immagine pulita (thread-safe)")
+                
+                // Wrappa in autoreleasepool per gestione memoria
+                autoreleasepool {
+                    if let filtered = filterManager.applyFilter(named: filterName, to: cleanBaseImage) {
+                        baseImage = filtered
+                        
+                        // Aggiorna filteredImage in modo thread-safe
+                        DispatchQueue.main.async { [weak self] in
+                            self?.filteredImage = filtered
+                        }
+                        
+                        print("✅ Filtro '\(filterName)' applicato correttamente (thread-safe)")
+                    } else {
+                        print("⚠️ Errore nell'applicazione del filtro '\(filterName)' (thread-safe)")
+                    }
+                }
+            }
+        } else {
+            // Aggiorna filteredImage in modo thread-safe
+            DispatchQueue.main.async { [weak self] in
+                self?.filteredImage = nil
+            }
+            print("🧹 Nessun filtro da applicare - immagine pulita (thread-safe)")
+        }
+        
+        // 2. Applica le regolazioni (se presenti) sopra il filtro
+        var adjustedImage = baseImage
+        let hasAdjustments = brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0
+        
+        if hasAdjustments {
+            autoreleasepool {
+                if let ciImage = CIImage(image: baseImage) {
+                    var processedImage = ciImage
+                    
+                    // Controlli colore (brightness, contrast, saturation)
+                    if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
+                        if let colorFilter = CIFilter(name: "CIColorControls") {
+                            colorFilter.setValue(processedImage, forKey: kCIInputImageKey)
+                            colorFilter.setValue(brightness, forKey: kCIInputBrightnessKey)
+                            colorFilter.setValue(contrast, forKey: kCIInputContrastKey)
+                            colorFilter.setValue(saturation, forKey: kCIInputSaturationKey)
+                            if let output = colorFilter.outputImage {
+                                processedImage = output
+                            }
+                        }
+                    }
+                    
+                    // Esposizione
+                    if exposure != 0.0 {
+                        if let exposureFilter = CIFilter(name: "CIExposureAdjust") {
+                            exposureFilter.setValue(processedImage, forKey: kCIInputImageKey)
+                            exposureFilter.setValue(exposure, forKey: kCIInputEVKey)
+                            if let output = exposureFilter.outputImage {
+                                processedImage = output
+                            }
+                        }
+                    }
+                    
+                    // Luci e ombre
+                    if shadows != 0.0 || highlights != 0.0 {
+                        if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
+                            highlightShadowFilter.setValue(processedImage, forKey: kCIInputImageKey)
+                            highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
+                            highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
+                            if let output = highlightShadowFilter.outputImage {
+                                processedImage = output
+                            }
+                        }
+                    }
+                    
+                    // Converti di nuovo in UIImage
+                    if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) {
+                        adjustedImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
+                        print("✅ Regolazioni applicate (thread-safe)")
+                    }
+                }
+            }
+        }
+        
+        // 3. Applica la grana (se presente) sopra tutto
+        var finalImage = adjustedImage
+        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
+            autoreleasepool {
+                print("🔍 DEBUG refreshCurrentImageSafely: Orientamento prima della grana: \(adjustedImage.imageOrientation.rawValue)")
+                let grainManager = FilmGrainManager.shared
+                if let grainedImage = grainManager.applyGrain(
+                    to: adjustedImage,
+                    type: selectedGrainType,
+                    globalIntensity: grainIntensity
+                ) {
+                    print("🔍 DEBUG refreshCurrentImageSafely: Orientamento dopo la grana: \(grainedImage.imageOrientation.rawValue)")
+                    finalImage = grainedImage
+                }
+                print("✅ Grana '\(selectedGrainType.displayName)' applicata con intensità \(grainIntensity) (thread-safe)")
+            }
+        } else if selectedGrainType != .none {
+            print("ℹ️ Saltata applicazione grana (refresh thread-safe) perché intensità <= soglia: \(grainIntensity)")
+        }
+        
+        // 4. Applica il blur vintage (se presente) sopra tutto
+        if blurIntensity > 0.0 {
+            autoreleasepool {
+                print("🌫️ Applicando blur vintage con intensità: \(blurIntensity) (thread-safe)")
+                if let ciImage = CIImage(image: finalImage) {
+                    // Usa CIGaussianBlur per un effetto di sfocatura morbida
+                    if let blurFilter = CIFilter(name: "CIGaussianBlur") {
+                        let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur per un effetto vintage
+                        blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
+                        blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
+                        
+                        if let blurredCIImage = blurFilter.outputImage {
+                            // Mantieni la dimensione originale per evitare crop
+                            let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
+                            
+                            if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
+                                finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
+                                print("✅ Blur vintage applicato con raggio \(blurRadius) (thread-safe)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        // 5. Aggiorna l'immagine corrente nel main thread
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            
+            self.currentImage = finalImage
+            self.imageView.image = finalImage
+            
+            print("🎯 refreshCurrentImageSafely completato")
+        }
     }
     
     private func loadOriginalImage(withIdentifier identifier: String) -> UIImage? {
@@ -3464,6 +3655,51 @@ private var useMetalPreview: Bool = true
         print("✅ Filtro selezionato e applicato")
     }
     
+    /// CRASH FIX: Versione thread-safe per selezionare filtri (iPhone 13 fix)
+    private func selectFilterSafely(at index: Int) {
+        guard index >= 0 && index < filters.count else {
+            print("❌ Indice filtro non valido: \(index)")
+            return
+        }
+        
+        let filterName = filters[index]
+        print("🎯 Selezione filtro thread-safe: \(filterName) (indice \(index))")
+        
+        // Marca come in elaborazione per prevenire doppi tap
+        DispatchQueue.main.async { [weak self] in
+            self?.isCurrentlyProcessing = true
+        }
+        
+        // Controlla se l'oggetto esiste ancora
+        guard !Thread.isMainThread else {
+            print("❌ selectFilterSafely chiamato nel main thread")
+            return
+        }
+        
+        // Ricomponi l'immagine finale in background
+        autoreleasepool {
+            refreshCurrentImageSafely()
+        }
+        
+        // Torna al main thread per aggiornare l'UI
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            
+            // Feedback aptico solo se ancora valido
+            if !self.isCurrentlyProcessing {
+                return
+            }
+            
+            let generator = UISelectionFeedbackGenerator()
+            generator.selectionChanged()
+            
+            // Termina elaborazione
+            self.isCurrentlyProcessing = false
+            
+            print("✅ Filtro selezionato e applicato in modo thread-safe")
+        }
+    }
+    
     private func displayResult(_ image: UIImage) {
         self.currentImage = image
         self.imageView.image = image
@@ -3926,24 +4162,67 @@ extension PhotoEditViewController {
                 guard let self = self else { return }
                 print("🎯 PhotoEditFiltersBarView - onFilterSelected: \(index)")
 
-                // 🧠 SMART CACHE: Registra uso filtro per apprendimento
-                self.smartCache.recordFilterUsage(index)
+                // CRASH FIX: Protezione contro tap rapidi multipli
+                let currentTime = Date().timeIntervalSince1970
+                if currentTime - self.lastFilterSelectionTime < 0.5 {
+                    print("⚠️ Tap troppo rapido, ignorando per evitare crash")
+                    return
+                }
+                self.lastFilterSelectionTime = currentTime
+
+                // Controllo di sicurezza per indice valido
+                guard index >= 0 && index < self.filters.count else {
+                    print("❌ Indice filtro non valido: \(index)")
+                    return
+                }
+
+                // Previeni multiple selezioni rapide che possono causare crash
+                self.filterOperationLock.lock()
+                if self.isFilterOperationInProgress {
+                    print("⚠️ Operazione filtro già in corso, ignorando selezione")
+                    self.filterOperationLock.unlock()
+                    return
+                }
+                self.isFilterOperationInProgress = true
+                self.filterOperationLock.unlock()
+
+                // 🧠 SMART CACHE: Registra uso filtro per apprendimento (thread-safe)
+                DispatchQueue.global(qos: .utility).async {
+                    self.smartCache.recordFilterUsage(index)
+                }
                 
                 // 📊 PERFORMANCE: Monitora cambio filtro
                 let startTime = CFAbsoluteTimeGetCurrent()
                 self.performanceMetrics["filter_selection_start"] = startTime
 
-                // Aggiorna la selezione e forza il refresh della vista
+                // Aggiorna la selezione immediatamente per l'UI
                 self.selectedFilterIndex = index
                 
-                // Forza l'aggiornamento dell'UI prima di applicare il filtro
-                DispatchQueue.main.async {
-                    self.selectionFeedback.selectionChanged()
-                    // Aggiorna la vista per mostrare la selezione
-                    self.filtersBarHostingController?.rootView = AnyView(self.createFiltersBarView())
+                // Feedback aptico immediato
+                self.selectionFeedback.selectionChanged()
+                
+                // Aggiorna l'UI subito per responsività
+                self.filtersBarHostingController?.rootView = AnyView(self.createFiltersBarView())
+                
+                // CRASH FIX: Esegui l'operazione costosa in background per evitare crash
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    guard let self = self else { 
+                        // Sblocca se self è nil
+                        self?.filterOperationLock.lock()
+                        self?.isFilterOperationInProgress = false
+                        self?.filterOperationLock.unlock()
+                        return 
+                    }
                     
-                    // Usa il nuovo metodo per applicare il filtro
-                    self.selectFilter(at: index)
+                    autoreleasepool {
+                        // Thread-safe selection del filtro
+                        self.selectFilterSafely(at: index)
+                    }
+                    
+                    // Sblocca l'operazione
+                    self.filterOperationLock.lock()
+                    self.isFilterOperationInProgress = false
+                    self.filterOperationLock.unlock()
                 }
             },
             onPremiumRequired: { [weak self] in
