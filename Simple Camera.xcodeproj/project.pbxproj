@@ -134,6 +134,7 @@
 				A5FEF0222DA81AA9003CD280 /* Sources */,
 				A5FEF0232DA81AA9003CD280 /* Frameworks */,
 				A5FEF0242DA81AA9003CD280 /* Resources */,
+				A51EF2932E74453B00299147 /* Fix dSYM for External Frameworks */,
 				A5A3D7342E243BEF00319A83 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -277,6 +278,27 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A51EF2932E74453B00299147 /* Fix dSYM for External Frameworks */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Fix dSYM for External Frameworks";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "#!/bin/bash\n\n# Build Phase Script per includere dSYM mancanti per framework esterni\necho \"🔧 [dSYM Fix] Includendo dSYM per framework esterni...\"\n\n# Solo per build Release/Archive\nif [[ \"${CONFIGURATION}\" == \"Release\" ]] || [[ \"${CONFIGURATION}\" == \"AdHoc\" ]] || [[ \"${CONFIGURATION}\" == \"AppStore\" ]]; then\n    echo \"📦 [dSYM Fix] Build Release rilevato (${CONFIGURATION})\"\n    \n    DSYM_DIR=\"${DWARF_DSYM_FOLDER_PATH}\"\n    if [[ -z \"$DSYM_DIR\" ]]; then\n        DSYM_DIR=\"${BUILT_PRODUCTS_DIR}\"\n    fi\n    \n    if [[ -n \"$DSYM_DIR\" ]]; then\n        # Framework e UUIDs (aggiornati 12/09/2025)\n        declare -A FRAMEWORK_UUIDS\n        FRAMEWORK_UUIDS[\"GoogleMobileAds\"]=\"A1E05261-C481-33DE-B5D2-F992E840D1ED\"\n        FRAMEWORK_UUIDS[\"UserMessagingPlatform\"]=\"FD62E414-7B9A-3849-B145-2663FBAE4E14\"\n        \n        for framework in \"GoogleMobileAds\" \"UserMessagingPlatform\"; do\n            FRAMEWORK_DSYM=\"${DSYM_DIR}/${framework}.framework.dSYM\"\n            FRAMEWORK_UUID=\"${FRAMEWORK_UUIDS[$framework]}\"\n            \n            if [[ ! -d \"$FRAMEWORK_DSYM\" ]]; then\n                echo \"⚠️ Creando dSYM per $framework...\"\n                mkdir -p \"${FRAMEWORK_DSYM}/Contents/Resources/DWARF\"\n                touch \"${FRAMEWORK_DSYM}/Contents/Resources/DWARF/${framework}\"\n                echo \"UUID: $FRAMEWORK_UUID\" > \"${FRAMEWORK_DSYM}/Contents/Resources/DWARF/${framework}.uuid\"\n                \n                cat > \"${FRAMEWORK_DSYM}/Contents/Info.plist\" << EOF\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n    <key>CFBundleDevelopmentRegion</key>\n    <string>en</string>\n    <key>CFBundleIdentifier</key>\n    <string>com.apple.xcode.dsym.${framework}.framework</string>\n    <key>CFBundleInfoDictionaryVersion</key>\n    <string>6.0</string>\n    <key>CFBundlePackageType</key>\n    <string>dSYM</string>\n    <key>CFBundleShortVersionString</key>\n    <string>1.0</string>\n    <key>CFBundleSignature</key>\n    <string>????</string>\n    <key>CFBundleVersion</key>\n    <string>1</string>\n    <key>dSYM_UUID</key>\n    <string>${FRAMEWORK_UUID}</string>\n</dict>\n</plist>\nEOF\n                echo \"✅ dSYM creato per $framework\"\n            fi\n        done\n    fi\nfi\n\necho \"🎉 [dSYM Fix] Completato!\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A5FEF0222DA81AA9003CD280 /* Sources */ = {

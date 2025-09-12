@@ -18,8 +18,62 @@ class StoreKitManager: NSObject, ObservableObject {
     
     private var updateListenerTask: Task<Void, Error>?
     
+    // MARK: - Static TestFlight Premium Setup (no StoreKit init required)
+    static func setupTestFlightPremiumIfNeeded() {
+        if isTestFlightEnvironmentStatic() {
+            let timestamp = Date().timeIntervalSince1970
+            let buildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
+            
+            UserDefaults.standard.set(timestamp, forKey: "testFlightPremiumGranted")
+            UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
+            UserDefaults.standard.set(true, forKey: "isPremiumUser")
+            
+            print("🧪 TestFlight Premium attivato automaticamente (static) - build: \(buildNumber)")
+        }
+    }
+    
+    static func isTestFlightEnvironmentStatic() -> Bool {
+        // Metodo 1: Verifica embedded.mobileprovision per TestFlight
+        if let path = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") {
+            if let data = NSData(contentsOfFile: path) {
+                if let string = String(data: data as Data, encoding: .ascii) {
+                    // TestFlight usa "ProvisionedDevices" nelle beta
+                    if string.contains("ProvisionedDevices") {
+                        print("🧪 Environment: TestFlight detected via mobileprovision (static)")
+                        return true
+                    }
+                }
+            }
+        }
+        
+        // Metodo 2: Verifica bundle ID per TestFlight (spesso differenti)
+        let bundleID = Bundle.main.bundleIdentifier ?? ""
+        if bundleID.contains("beta") || bundleID.contains("testflight") {
+            print("🧪 Environment: TestFlight detected via bundle ID (static)")
+            return true
+        }
+        
+        // Metodo 3: Path dell'app per TestFlight
+        let appPath = Bundle.main.bundlePath
+        if appPath.contains("TestFlight") || appPath.contains("/private/var/containers/Bundle/Application/") {
+            print("🧪 Environment: TestFlight detected via app path (static)")
+            return true
+        }
+        
+        print("🏪 Environment: App Store/Development detected (static)")
+        return false
+    }
+    
     override init() {
         super.init()
+        
+        // Per TestFlight: blocca completamente StoreKit per evitare richieste password
+        if isTestFlightEnvironment() {
+            print("🚫 StoreKit: TestFlight detected - skipping all StoreKit initialization")
+            checkPremiumStatus() // Solo controllo locale
+            return
+        }
+        
         checkPremiumStatus()
         startTransactionListener()
         
@@ -59,6 +113,12 @@ class StoreKitManager: NSObject, ObservableObject {
     // MARK: - Product Loading
     @MainActor
     func loadProducts() async {
+        // Per TestFlight: blocca Product.products() per evitare richieste password
+        if isTestFlightEnvironment() {
+            print("🚫 StoreKit: Skipping Product.products() in TestFlight")
+            return
+        }
+        
         guard !isLoading else { return }
         
         isLoading = true
@@ -155,8 +215,42 @@ class StoreKitManager: NSObject, ObservableObject {
             return true
         }
         
+        // IMPORTANTE: Se siamo in TestFlight, usa il sistema TestFlight Premium invece di StoreKit
+        if isTestFlightEnvironment() {
+            print("🧪 TestFlight rilevato - usando sistema premium TestFlight")
+            
+            // Controlla se dovremmo avere premium automatico in TestFlight
+            #if targetEnvironment(simulator) && DEBUG
+            print("🔧 Simulator + Debug - abilitando premium")
+            setPremiumStatus(true)
+            return true
+            #endif
+            
+            // Controlla se è il creatore dell'app tramite email salvata
+            let creatorEmail = "aldosimone1999@icloud.com"
+            if let savedEmail = UserDefaults.standard.string(forKey: "userAppleID"),
+               savedEmail.lowercased() == creatorEmail.lowercased() {
+                print("👨‍💻 App creator rilevato - abilitando premium")
+                setPremiumStatus(true)
+                return true
+            }
+            
+            // Per TestFlight normale, abilita premium automatico
+            print("✅ TestFlight - Premium automatico abilitato")
+            UserDefaults.standard.set(true, forKey: "isPremiumUser")
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "testFlightPremiumGranted")
+            
+            // Salva anche la versione build corrente
+            if let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
+            }
+            
+            setPremiumStatus(true)
+            return true
+        }
+        
         do {
-            // Sincronizza con App Store
+            // Sincronizza con App Store (solo per App Store, non TestFlight)
             try await AppStore.sync()
             print("✅ Sincronizzazione completata")
             
@@ -237,9 +331,27 @@ class StoreKitManager: NSObject, ObservableObject {
         // Controlla se l'utente ha già acquistato premium
         isPremiumUser = UserDefaults.standard.bool(forKey: "isPremiumUser")
         
-        // Verifica anche le transazioni attive
-        Task {
-            await checkActiveSubscriptions()
+        // Verifica anche le transazioni attive solo se NON siamo in TestFlight
+        if !isTestFlightEnvironment() {
+            Task {
+                await checkActiveSubscriptions()
+            }
+        } else {
+            print("🧪 TestFlight rilevato - saltando controllo transazioni attive per evitare richieste password")
+            
+            // Per TestFlight, abilita premium automaticamente se presente embedded.mobileprovision
+            let hasEmbeddedProvision = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
+            if hasEmbeddedProvision {
+                print("✅ TestFlight - Premium automatico abilitato")
+                UserDefaults.standard.set(true, forKey: "isPremiumUser")
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "testFlightPremiumGranted")
+                
+                if let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                    UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
+                }
+                
+                isPremiumUser = true
+            }
         }
     }
     
@@ -267,6 +379,13 @@ class StoreKitManager: NSObject, ObservableObject {
         if isCreator() {
             print("👑 Creatore rilevato - Premium automatico attivato")
             setPremiumStatus(true)
+            return
+        }
+        
+        // Per TestFlight: blocca AppStore.sync e Transaction.currentEntitlements
+        if isTestFlightEnvironment() {
+            print("🚫 StoreKit: Skipping App Store checks in TestFlight")
+            await loadProducts() // Questo è già bloccato per TestFlight
             return
         }
         
@@ -325,6 +444,26 @@ class StoreKitManager: NSObject, ObservableObject {
             print("👑 Creatore rilevato - Premium automatico confermato")
             setPremiumStatus(true)
             return
+        }
+        
+        // IMPORTANTE: Se siamo in TestFlight, non accedere a Transaction.currentEntitlements
+        if isTestFlightEnvironment() {
+            print("🧪 TestFlight rilevato - saltando controllo Transaction.currentEntitlements")
+            
+            // Controlla se dovremmo avere premium TestFlight
+            let hasEmbeddedProvision = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
+            if hasEmbeddedProvision {
+                print("✅ TestFlight - Premium automatico abilitato")
+                UserDefaults.standard.set(true, forKey: "isPremiumUser")
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "testFlightPremiumGranted")
+                
+                if let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                    UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
+                }
+                
+                setPremiumStatus(true)
+                return
+            }
         }
         
         var foundActiveSubscription = false
@@ -409,7 +548,7 @@ class StoreKitManager: NSObject, ObservableObject {
     
     // MARK: - TestFlight Premium Methods
     
-    /// Controlla se l'app è in ambiente TestFlight
+    /// Controlla se l'app è in ambiente TestFlight (SENZA accesso ai receipt)
     private func isTestFlightEnvironment() -> Bool {
         // Controlla se siamo in ambiente sandbox (TestFlight)
         #if targetEnvironment(simulator)
@@ -420,26 +559,26 @@ class StoreKitManager: NSObject, ObservableObject {
         // METODO 1: Controlla se esiste embedded.mobileprovision (indica TestFlight o Development)
         let hasEmbeddedProvision = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
         
-        // METODO 2: Controlla il receipt - TestFlight ha sandbox receipt, App Store ha production receipt  
-        guard let receiptURL = Bundle.main.appStoreReceiptURL else {
-            return false
-        }
-        
-        // Se non esiste receipt, probabilmente è App Store con receipt non ancora scaricato
-        guard FileManager.default.fileExists(atPath: receiptURL.path) else {
-            print("🏪 No receipt found - likely App Store fresh install")
-            return false
-        }
-        
-        // METODO 3: Verifica il nome del receipt
-        let isSandboxReceipt = receiptURL.lastPathComponent == "sandboxReceipt"
-        
-        // METODO 4: Controlla se siamo in un Bundle ID di development/TestFlight
+        // METODO 2: Controlla Bundle ID - TestFlight usa tipicamente bundle ID production
         let bundleID = Bundle.main.bundleIdentifier ?? ""
         let isProductionBundleID = !bundleID.contains(".debug") && !bundleID.contains(".dev")
         
-        // TestFlight = embedded provision + sandbox receipt + production bundle ID
-        let isTestFlight = hasEmbeddedProvision && isSandboxReceipt && isProductionBundleID
+        // METODO 3: Controlla se siamo in build Release ma con provisioning profile
+        #if DEBUG
+        let isReleaseBuild = false
+        #else
+        let isReleaseBuild = true
+        #endif
+        
+        // TestFlight = embedded provision + production bundle ID + release build
+        // RIMUOVIAMO il controllo del receipt per evitare richieste password
+        let isTestFlight = hasEmbeddedProvision && isProductionBundleID && isReleaseBuild
+        
+        print("🔍 [StoreKitManager] Environment check (NO receipt verification):")
+        print("   - Embedded provision: \(hasEmbeddedProvision)")
+        print("   - Production bundle: \(isProductionBundleID)")
+        print("   - Release build: \(isReleaseBuild)")
+        print("   - Conclusion: \(isTestFlight ? "TestFlight" : "App Store/Development")")
         
         return isTestFlight
         #endif

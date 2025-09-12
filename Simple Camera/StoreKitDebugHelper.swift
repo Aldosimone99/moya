@@ -6,7 +6,7 @@ class StoreKitDebugHelper {
     
     // MARK: - TestFlight Premium Access
     
-    /// Controlla se l'app è in modalità TestFlight
+    /// Controlla se l'app è in modalità TestFlight (SENZA accesso ai receipt)
     static func isTestFlightEnvironment() -> Bool {
         // Controlla se siamo in ambiente sandbox (TestFlight)
         #if targetEnvironment(simulator)
@@ -17,31 +17,25 @@ class StoreKitDebugHelper {
         // METODO 1: Controlla se esiste embedded.mobileprovision (indica TestFlight o Development)
         let hasEmbeddedProvision = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
         
-        // METODO 2: Controlla il receipt - TestFlight ha sandbox receipt, App Store ha production receipt
-        guard let receiptURL = Bundle.main.appStoreReceiptURL else {
-            return false
-        }
-        
-        // Se non esiste receipt, probabilmente è App Store con receipt non ancora scaricato
-        guard FileManager.default.fileExists(atPath: receiptURL.path) else {
-            print("🏪 No receipt found - likely App Store fresh install")
-            return false
-        }
-        
-        // METODO 3: Verifica il nome del receipt
-        let isSandboxReceipt = receiptURL.lastPathComponent == "sandboxReceipt"
-        
-        // METODO 4: Controlla se siamo in un Bundle ID di development/TestFlight
+        // METODO 2: Controlla Bundle ID - TestFlight usa tipicamente bundle ID production
         let bundleID = Bundle.main.bundleIdentifier ?? ""
         let isProductionBundleID = !bundleID.contains(".debug") && !bundleID.contains(".dev")
         
-        // TestFlight = embedded provision + sandbox receipt + production bundle ID
-        let isTestFlight = hasEmbeddedProvision && isSandboxReceipt && isProductionBundleID
+        // METODO 3: Controlla se siamo in build Release ma con provisioning profile
+        #if DEBUG
+        let isReleaseBuild = false
+        #else
+        let isReleaseBuild = true
+        #endif
         
-        print("🔍 Environment check:")
+        // TestFlight = embedded provision + production bundle ID + release build
+        // RIMUOVIAMO il controllo del receipt per evitare richieste password
+        let isTestFlight = hasEmbeddedProvision && isProductionBundleID && isReleaseBuild
+        
+        print("🔍 Environment check (NO receipt verification):")
         print("   - Embedded provision: \(hasEmbeddedProvision)")
-        print("   - Sandbox receipt: \(isSandboxReceipt)")
         print("   - Production bundle: \(isProductionBundleID)")
+        print("   - Release build: \(isReleaseBuild)")
         print("   - Conclusion: \(isTestFlight ? "TestFlight" : "App Store/Development")")
         
         return isTestFlight
@@ -139,9 +133,13 @@ class StoreKitDebugHelper {
     static func cleanTestFlightPremiumIfAppStore() {
         // Se abbiamo premium TestFlight salvato nei UserDefaults
         if UserDefaults.standard.object(forKey: "testFlightPremiumGranted") != nil {
-            // Ma ora NON siamo più in ambiente TestFlight
-            if !isTestFlightEnvironment() {
-                print("🏪 App Store environment detected with TestFlight premium data")
+            
+            // Controlla se NON abbiamo più embedded.mobileprovision (indica App Store)
+            let hasEmbeddedProvision = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
+            
+            // Se non abbiamo più embedded provision, probabilmente siamo in App Store
+            if !hasEmbeddedProvision {
+                print("🏪 App Store environment detected (no embedded provision)")
                 print("🧹 Removing TestFlight premium (user likely installed App Store over expired beta)")
                 
                 // Rimuovi completamente il premium TestFlight
@@ -163,32 +161,12 @@ class StoreKitDebugHelper {
         print("- Monthly: com.moya.premium.monthly.subscription")
         print("- Yearly: com.moya.premium.yearly.subscription")
         print("Creator check: Based on saved Apple ID")
+        print("NOTE: Receipt verification disabled to prevent password prompts")
         print("========================")
     }
     
-    @available(iOS 15.0, *)
-    static func printCurrentEntitlements() async {
-        print("=== CURRENT ENTITLEMENTS ===")
-        for await result in Transaction.currentEntitlements {
-            if case .verified(let transaction) = result {
-                print("✅ Product ID: \(transaction.productID)")
-                print("   Expiration: \(transaction.expirationDate?.description ?? "None")")
-                print("   Original ID: \(transaction.originalID)")
-            }
-        }
-        print("============================")
-    }
-    
-    static func testPremiumStatus() {
-        Task {
-            if #available(iOS 15.0, *) {
-                print("🔍 Testing premium status...")
-                await printCurrentEntitlements()
-            } else {
-                print("⚠️ iOS 15.0+ required for entitlements check")
-            }
-        }
-    }
+    // RIMOSSO: printCurrentEntitlements per evitare richieste password
+    // RIMOSSO: testPremiumStatus per evitare richieste password
     
     /// Verifica e configura automaticamente lo stato premium per TestFlight
     static func setupTestFlightPremiumIfNeeded() {

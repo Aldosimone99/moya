@@ -1,0 +1,652 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A540E5352E6EF37600D830D6 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A540E5342E6EF37600D830D6 /* GoogleMobileAds */; };
+		A569902E2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */; };
+		A56990302DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */; };
+		A56990322DCCBB0400459837 /* PlayfairDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A5FEF03D2DA81AAC003CD280 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A5FEF01E2DA81AA9003CD280 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A5FEF0252DA81AA9003CD280;
+			remoteInfo = "Simple Camera";
+		};
+		A5FEF0472DA81AAC003CD280 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A5FEF01E2DA81AA9003CD280 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A5FEF0252DA81AA9003CD280;
+			remoteInfo = "Simple Camera";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A5A3D7342E243BEF00319A83 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A5698FE02DC639EB00459837 /* Simple Camera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Simple Camera.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5698FE22DC639EB00459837 /* Simple CameraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Simple CameraUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PlayfairDisplay-Bold.ttf"; sourceTree = "<group>"; };
+		A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PlayfairDisplay-Italic.ttf"; sourceTree = "<group>"; };
+		A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PlayfairDisplay-Regular.ttf"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A5FEF04E2DA81AAC003CD280 /* Exceptions for "Simple Camera" folder in "Simple Camera" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A5FEF0252DA81AA9003CD280 /* Simple Camera */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A5FEF0282DA81AA9003CD280 /* Simple Camera */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A5FEF04E2DA81AAC003CD280 /* Exceptions for "Simple Camera" folder in "Simple Camera" target */,
+			);
+			path = "Simple Camera";
+			sourceTree = "<group>";
+		};
+		A5FEF03F2DA81AAC003CD280 /* Simple CameraTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Simple CameraTests";
+			sourceTree = "<group>";
+		};
+		A5FEF0492DA81AAC003CD280 /* Simple CameraUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Simple CameraUITests";
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A5FEF0232DA81AA9003CD280 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A540E5352E6EF37600D830D6 /* GoogleMobileAds in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5FEF0392DA81AAC003CD280 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5FEF0432DA81AAC003CD280 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A5FEF01D2DA81AA9003CD280 = {
+			isa = PBXGroup;
+			children = (
+				A5FEF0282DA81AA9003CD280 /* Simple Camera */,
+				A5FEF03F2DA81AAC003CD280 /* Simple CameraTests */,
+				A5FEF0492DA81AAC003CD280 /* Simple CameraUITests */,
+				A5698FE02DC639EB00459837 /* Simple Camera.app */,
+				A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */,
+				A5698FE22DC639EB00459837 /* Simple CameraUITests.xctest */,
+				A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */,
+				A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */,
+				A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A5FEF0252DA81AA9003CD280 /* Simple Camera */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5FEF04F2DA81AAC003CD280 /* Build configuration list for PBXNativeTarget "Simple Camera" */;
+			buildPhases = (
+				A5FEF0222DA81AA9003CD280 /* Sources */,
+				A5FEF0232DA81AA9003CD280 /* Frameworks */,
+				A5FEF0242DA81AA9003CD280 /* Resources */,
+				A5A3D7342E243BEF00319A83 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A5FEF0282DA81AA9003CD280 /* Simple Camera */,
+			);
+			name = "Simple Camera";
+			packageProductDependencies = (
+				A540E5342E6EF37600D830D6 /* GoogleMobileAds */,
+			);
+			productName = "Simple Camera";
+			productReference = A5698FE02DC639EB00459837 /* Simple Camera.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A5FEF03B2DA81AAC003CD280 /* Simple CameraTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5FEF0542DA81AAC003CD280 /* Build configuration list for PBXNativeTarget "Simple CameraTests" */;
+			buildPhases = (
+				A5FEF0382DA81AAC003CD280 /* Sources */,
+				A5FEF0392DA81AAC003CD280 /* Frameworks */,
+				A5FEF03A2DA81AAC003CD280 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A5FEF03E2DA81AAC003CD280 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A5FEF03F2DA81AAC003CD280 /* Simple CameraTests */,
+			);
+			name = "Simple CameraTests";
+			packageProductDependencies = (
+			);
+			productName = "Simple CameraTests";
+			productReference = A5698FE12DC639EB00459837 /* Simple CameraTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		A5FEF0452DA81AAC003CD280 /* Simple CameraUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5FEF0572DA81AAC003CD280 /* Build configuration list for PBXNativeTarget "Simple CameraUITests" */;
+			buildPhases = (
+				A5FEF0422DA81AAC003CD280 /* Sources */,
+				A5FEF0432DA81AAC003CD280 /* Frameworks */,
+				A5FEF0442DA81AAC003CD280 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A5FEF0482DA81AAC003CD280 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A5FEF0492DA81AAC003CD280 /* Simple CameraUITests */,
+			);
+			name = "Simple CameraUITests";
+			packageProductDependencies = (
+			);
+			productName = "Simple CameraUITests";
+			productReference = A5698FE22DC639EB00459837 /* Simple CameraUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A5FEF01E2DA81AA9003CD280 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 1620;
+				TargetAttributes = {
+					A5FEF0252DA81AA9003CD280 = {
+						CreatedOnToolsVersion = 16.2;
+					};
+					A5FEF03B2DA81AAC003CD280 = {
+						CreatedOnToolsVersion = 16.2;
+						TestTargetID = A5FEF0252DA81AA9003CD280;
+					};
+					A5FEF0452DA81AAC003CD280 = {
+						CreatedOnToolsVersion = 16.2;
+						TestTargetID = A5FEF0252DA81AA9003CD280;
+					};
+				};
+			};
+			buildConfigurationList = A5FEF0212DA81AA9003CD280 /* Build configuration list for PBXProject "Simple Camera" */;
+			developmentRegion = it;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				it,
+				en,
+				fr,
+				es,
+				ru,
+				"zh-HK",
+				de,
+				"zh-Hans",
+			);
+			mainGroup = A5FEF01D2DA81AA9003CD280;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A540E5332E6EEA8400D830D6 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A5FEF01D2DA81AA9003CD280;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A5FEF0252DA81AA9003CD280 /* Simple Camera */,
+				A5FEF03B2DA81AAC003CD280 /* Simple CameraTests */,
+				A5FEF0452DA81AAC003CD280 /* Simple CameraUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A5FEF0242DA81AA9003CD280 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A56990302DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf in Resources */,
+				A56990322DCCBB0400459837 /* PlayfairDisplay-Regular.ttf in Resources */,
+				A569902E2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5FEF03A2DA81AAC003CD280 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5FEF0442DA81AAC003CD280 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A5FEF0222DA81AA9003CD280 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5FEF0382DA81AAC003CD280 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5FEF0422DA81AAC003CD280 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A5FEF03E2DA81AAC003CD280 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A5FEF0252DA81AA9003CD280 /* Simple Camera */;
+			targetProxy = A5FEF03D2DA81AAC003CD280 /* PBXContainerItemProxy */;
+		};
+		A5FEF0482DA81AAC003CD280 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A5FEF0252DA81AA9003CD280 /* Simple Camera */;
+			targetProxy = A5FEF0472DA81AAC003CD280 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A5FEF0502DA81AAC003CD280 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Untitled;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				CODE_SIGN_ENTITLEMENTS = "Simple Camera/Simple Camera.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 698C4F7B3W;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Simple Camera/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = moya;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Abbiamo bisogno della fotocamera per scattare foto";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Abbiamo bisogno di accedere alla libreria per salvare le foto";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UIMainStoryboardFile = Main;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aldosimone.moya;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A5FEF0512DA81AAC003CD280 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Untitled;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				CODE_SIGN_ENTITLEMENTS = "Simple Camera/Simple Camera.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 698C4F7B3W;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Simple Camera/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = moya;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Abbiamo bisogno della fotocamera per scattare foto";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Abbiamo bisogno di accedere alla libreria per salvare le foto";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UIMainStoryboardFile = Main;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aldosimone.moya;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		A5FEF0522DA81AAC003CD280 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A5FEF0532DA81AAC003CD280 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A5FEF0552DA81AAC003CD280 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 698C4F7B3W;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.aldosimone.Simple-CameraTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Simple Camera.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Simple Camera";
+			};
+			name = Debug;
+		};
+		A5FEF0562DA81AAC003CD280 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 698C4F7B3W;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.aldosimone.Simple-CameraTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Simple Camera.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Simple Camera";
+			};
+			name = Release;
+		};
+		A5FEF0582DA81AAC003CD280 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 698C4F7B3W;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.aldosimone.Simple-CameraUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "Simple Camera";
+			};
+			name = Debug;
+		};
+		A5FEF0592DA81AAC003CD280 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 698C4F7B3W;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.aldosimone.Simple-CameraUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "Simple Camera";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A5FEF0212DA81AA9003CD280 /* Build configuration list for PBXProject "Simple Camera" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5FEF0522DA81AAC003CD280 /* Debug */,
+				A5FEF0532DA81AAC003CD280 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A5FEF04F2DA81AAC003CD280 /* Build configuration list for PBXNativeTarget "Simple Camera" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5FEF0502DA81AAC003CD280 /* Debug */,
+				A5FEF0512DA81AAC003CD280 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A5FEF0542DA81AAC003CD280 /* Build configuration list for PBXNativeTarget "Simple CameraTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5FEF0552DA81AAC003CD280 /* Debug */,
+				A5FEF0562DA81AAC003CD280 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A5FEF0572DA81AAC003CD280 /* Build configuration list for PBXNativeTarget "Simple CameraUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5FEF0582DA81AAC003CD280 /* Debug */,
+				A5FEF0592DA81AAC003CD280 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A540E5332E6EEA8400D830D6 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 12.10.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A540E5342E6EF37600D830D6 /* GoogleMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GoogleMobileAds;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A5FEF01E2DA81AA9003CD280 /* Project object */;
+}

@@ -1231,6 +1231,20 @@ extension SettingsViewController {
             StoreKitDebugHelper.printDebugInfo()
         })
         
+        alert.addAction(UIAlertAction(title: "Print Temporary Premium Status", style: .default) { _ in
+            TemporaryPremiumManager.printTemporaryPremiumStatus()
+        })
+        
+        alert.addAction(UIAlertAction(title: "Force Activate Temporary Premium (30 days)", style: .default) { _ in
+            TemporaryPremiumManager.forceActivateTemporaryPremium(days: 30, reason: "Debug activation")
+            self.showAlert(title: "Debug", message: "Temporary Premium attivato per 30 giorni!")
+        })
+        
+        alert.addAction(UIAlertAction(title: "Remove Temporary Premium", style: .destructive) { _ in
+            TemporaryPremiumManager.removeTemporaryPremium()
+            self.showAlert(title: "Debug", message: "Temporary Premium rimosso")
+        })
+        
         alert.addAction(UIAlertAction(title: "Reset Premium Status", style: .destructive) { _ in
             UserDefaults.standard.set(false, forKey: "isPremiumUser")
             UserDefaults.standard.synchronize()
