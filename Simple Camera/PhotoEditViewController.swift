@@ -3700,6 +3700,134 @@ private var useMetalPreview: Bool = true
         }
     }
     
+    /// CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
+    private func applyFilterThreadSafe(at index: Int) {
+        // Cancella operazioni precedenti
+        currentFilterOperation?.cancel()
+        
+        // Crea una nuova operazione cancellabile
+        let operation = DispatchWorkItem { [weak self] in
+            guard let self = self else {
+                DispatchQueue.main.async {
+                    self?.releaseFilterOperation()
+                }
+                return
+            }
+            
+            // Controlla se l'operazione è stata cancellata
+            guard !Thread.current.isCancelled else {
+                print("🚫 Operazione filtro cancellata")
+                DispatchQueue.main.async {
+                    self.releaseFilterOperation()
+                }
+                return
+            }
+            
+            // Controlla di nuovo che l'indice sia valido
+            guard index >= 0 && index < self.filters.count else {
+                print("❌ Indice filtro non valido in applyFilterThreadSafe: \(index)")
+                DispatchQueue.main.async {
+                    self.releaseFilterOperation()
+                }
+                return
+            }
+            
+            let filterName = self.filters[index]
+            print("🎯 Applicazione filtro thread-safe: \(filterName) (indice \(index))")
+            
+            // Applica il filtro in un autorelease pool per gestire la memoria
+            var processedImage: UIImage?
+            autoreleasepool {
+                // CRASH FIX: Protezione aggiuntiva per l'immagine base
+                let baseImage = self.getCleanBaseImageForEditing()
+                // Verifica che l'immagine sia valida
+                guard baseImage.size.width > 0 && baseImage.size.height > 0,
+                      baseImage.cgImage != nil else {
+                    print("❌ Immagine base non valida")
+                    processedImage = nil
+                    return
+                }
+                
+                // Controlla di nuovo se l'operazione è stata cancellata
+                guard !Thread.current.isCancelled else {
+                    print("🚫 Operazione filtro cancellata durante processing")
+                    processedImage = nil
+                    return
+                }
+                
+                // Applica il filtro
+                if index == 0 {
+                    // Filtro "Normale" - usa l'immagine base
+                    processedImage = baseImage
+                } else {
+                    // Ottieni il nome del filtro dall'indice
+                    let filterName = self.filters[index]
+                    print("🎨 Applicando filtro: \(filterName)")
+                    
+                    // CRASH FIX: Protezione per applicazione filtro
+                    let result = self.filterManager.applyFilter(named: filterName, to: baseImage)
+                    if let result = result {
+                        processedImage = result
+                    } else {
+                        print("⚠️ FilterManager ha restituito nil, usando immagine base")
+                        processedImage = baseImage
+                    }
+                }
+            }
+            
+            // Controlla una volta di più se l'operazione è stata cancellata prima di aggiornare l'UI
+            guard !Thread.current.isCancelled else {
+                print("🚫 Operazione filtro cancellata prima dell'aggiornamento UI")
+                DispatchQueue.main.async {
+                    self.releaseFilterOperation()
+                }
+                return
+            }
+            
+            // Aggiorna l'UI nel main thread
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                
+                if let image = processedImage {
+                    self.currentImage = image
+                    self.filteredImage = image
+                    self.imageView.image = image
+                    
+                    print("✅ Filtro applicato con successo: \(filterName)")
+                } else {
+                    print("❌ Errore nell'applicazione del filtro: \(filterName)")
+                }
+                
+                // Cleanup
+                self.releaseFilterOperation()
+            }
+        }
+        
+        // Salva il riferimento all'operazione
+        currentFilterOperation = operation
+        
+        // Esegui l'operazione in una queue con priorità alta
+        DispatchQueue.global(qos: .userInitiated).async(execute: operation)
+        
+        // Timeout di sicurezza (10 secondi)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 10.0) { [weak self] in
+            if operation === self?.currentFilterOperation {
+                print("⚠️ Timeout operazione filtro - cancellazione forzata")
+                operation.cancel()
+                DispatchQueue.main.async {
+                    self?.releaseFilterOperation()
+                }
+            }
+        }
+    }
+    
+    /// Rilascia l'operazione filtro corrente (thread-safe)
+    private func releaseFilterOperation() {
+        filterOperationLock.lock()
+        isFilterOperationInProgress = false
+        filterOperationLock.unlock()
+    }
+    
     private func displayResult(_ image: UIImage) {
         self.currentImage = image
         self.imageView.image = image
@@ -4164,7 +4292,7 @@ extension PhotoEditViewController {
 
                 // CRASH FIX: Protezione contro tap rapidi multipli
                 let currentTime = Date().timeIntervalSince1970
-                if currentTime - self.lastFilterSelectionTime < 0.5 {
+                if currentTime - self.lastFilterSelectionTime < 0.3 {
                     print("⚠️ Tap troppo rapido, ignorando per evitare crash")
                     return
                 }
@@ -4176,15 +4304,18 @@ extension PhotoEditViewController {
                     return
                 }
 
-                // Previeni multiple selezioni rapide che possono causare crash
+                // CRASH FIX: Nuova protezione thread-safe per iPhone 13
                 self.filterOperationLock.lock()
-                if self.isFilterOperationInProgress {
+                let wasInProgress = self.isFilterOperationInProgress
+                if !wasInProgress {
+                    self.isFilterOperationInProgress = true
+                }
+                self.filterOperationLock.unlock()
+                
+                guard !wasInProgress else {
                     print("⚠️ Operazione filtro già in corso, ignorando selezione")
-                    self.filterOperationLock.unlock()
                     return
                 }
-                self.isFilterOperationInProgress = true
-                self.filterOperationLock.unlock()
 
                 // 🧠 SMART CACHE: Registra uso filtro per apprendimento (thread-safe)
                 DispatchQueue.global(qos: .utility).async {
@@ -4204,26 +4335,8 @@ extension PhotoEditViewController {
                 // Aggiorna l'UI subito per responsività
                 self.filtersBarHostingController?.rootView = AnyView(self.createFiltersBarView())
                 
-                // CRASH FIX: Esegui l'operazione costosa in background per evitare crash
-                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                    guard let self = self else { 
-                        // Sblocca se self è nil
-                        self?.filterOperationLock.lock()
-                        self?.isFilterOperationInProgress = false
-                        self?.filterOperationLock.unlock()
-                        return 
-                    }
-                    
-                    autoreleasepool {
-                        // Thread-safe selection del filtro
-                        self.selectFilterSafely(at: index)
-                    }
-                    
-                    // Sblocca l'operazione
-                    self.filterOperationLock.lock()
-                    self.isFilterOperationInProgress = false
-                    self.filterOperationLock.unlock()
-                }
+                // CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
+                self.applyFilterThreadSafe(at: index)
             },
             onPremiumRequired: { [weak self] in
                 guard let self = self else { return }
