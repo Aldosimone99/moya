@@ -247,6 +247,22 @@ class StoreKitManager: NSObject, ObservableObject {
     private func checkPremiumOnLaunch() async {
         print("🔍 Verificando stato premium all'avvio...")
         
+        // 🧪 PRIMA VERIFICA: TestFlight e sviluppatori
+        await checkTestFlightPremium()
+        
+        // Se è già premium da TestFlight E ancora valido, non serve controllare altro
+        if UserDefaults.standard.object(forKey: "testFlightPremiumGranted") != nil {
+            // Verifica se il premium TestFlight è ancora valido
+            if isTestFlightPremiumValid() {
+                print("🧪 Premium attivo da TestFlight e ancora valido - saltando controlli App Store")
+                setPremiumStatus(true)
+                return
+            } else {
+                print("🕒 Premium TestFlight scaduto, procedendo con controlli App Store")
+                // Il premium scaduto è già stato rimosso automaticamente
+            }
+        }
+        
         // Prima controlla se è il creatore
         if isCreator() {
             print("👑 Creatore rilevato - Premium automatico attivato")
@@ -389,6 +405,125 @@ class StoreKitManager: NSObject, ObservableObject {
             }
         }
         return false
+    }
+    
+    // MARK: - TestFlight Premium Methods
+    
+    /// Controlla se l'app è in ambiente TestFlight
+    private func isTestFlightEnvironment() -> Bool {
+        // Controlla se siamo in ambiente sandbox (TestFlight)
+        #if targetEnvironment(simulator)
+        // Simulatore non è mai TestFlight
+        return false
+        #else
+        
+        // METODO 1: Controlla se esiste embedded.mobileprovision (indica TestFlight o Development)
+        let hasEmbeddedProvision = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
+        
+        // METODO 2: Controlla il receipt - TestFlight ha sandbox receipt, App Store ha production receipt  
+        guard let receiptURL = Bundle.main.appStoreReceiptURL else {
+            return false
+        }
+        
+        // Se non esiste receipt, probabilmente è App Store con receipt non ancora scaricato
+        guard FileManager.default.fileExists(atPath: receiptURL.path) else {
+            print("🏪 No receipt found - likely App Store fresh install")
+            return false
+        }
+        
+        // METODO 3: Verifica il nome del receipt
+        let isSandboxReceipt = receiptURL.lastPathComponent == "sandboxReceipt"
+        
+        // METODO 4: Controlla se siamo in un Bundle ID di development/TestFlight
+        let bundleID = Bundle.main.bundleIdentifier ?? ""
+        let isProductionBundleID = !bundleID.contains(".debug") && !bundleID.contains(".dev")
+        
+        // TestFlight = embedded provision + sandbox receipt + production bundle ID
+        let isTestFlight = hasEmbeddedProvision && isSandboxReceipt && isProductionBundleID
+        
+        return isTestFlight
+        #endif
+    }
+    
+    /// Verifica e abilita premium per TestFlight e sviluppatori
+    @MainActor
+    private func checkTestFlightPremium() async {
+        var shouldHavePremium = false
+        var reason = ""
+        
+        // TestFlight environment
+        if isTestFlightEnvironment() {
+            shouldHavePremium = true
+            reason = "TestFlight"
+        }
+        
+        // Simulator in debug
+        #if targetEnvironment(simulator) && DEBUG
+        shouldHavePremium = true
+        reason = "Simulator + Debug"
+        #endif
+        
+        // App creator
+        if isCreator() {
+            shouldHavePremium = true
+            reason = "App Creator"
+        }
+        
+        if shouldHavePremium {
+            UserDefaults.standard.set(true, forKey: "isPremiumUser")
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "testFlightPremiumGranted")
+            
+            // Salva anche la build number per verificare scadenza
+            if let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
+            }
+            
+            print("🧪 Premium abilitato per: \(reason)")
+        }
+    }
+    
+    /// Verifica se il premium TestFlight è ancora valido
+    private func isTestFlightPremiumValid() -> Bool {
+        guard let grantedTimestamp = UserDefaults.standard.object(forKey: "testFlightPremiumGranted") as? TimeInterval else {
+            return false
+        }
+        
+        let grantedDate = Date(timeIntervalSince1970: grantedTimestamp)
+        let currentDate = Date()
+        let expirationDate = grantedDate.addingTimeInterval(90 * 24 * 60 * 60) // 90 giorni
+        
+        // Verifica ambiente, data e build
+        let stillInTestFlight = isTestFlightEnvironment()
+        let notExpired = currentDate < expirationDate
+        
+        let currentBuildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let premiumBuildNumber = UserDefaults.standard.string(forKey: "testFlightPremiumBuildNumber") ?? ""
+        let sameBuild = currentBuildNumber == premiumBuildNumber
+        
+        let isValid = notExpired && stillInTestFlight && sameBuild
+        
+        if !isValid {
+            print("🕒 Premium TestFlight non più valido - rimuovendo")
+            UserDefaults.standard.removeObject(forKey: "testFlightPremiumGranted")
+            UserDefaults.standard.removeObject(forKey: "testFlightPremiumBuildNumber")
+            UserDefaults.standard.set(false, forKey: "isPremiumUser")
+        }
+        
+        return isValid
+    }
+    
+    /// Controlla periodicamente se il premium TestFlight è scaduto (da chiamare quando app diventa attiva)
+    @MainActor
+    func checkTestFlightPremiumExpiration() {
+        if UserDefaults.standard.object(forKey: "testFlightPremiumGranted") != nil {
+            if !isTestFlightPremiumValid() {
+                print("🔄 Premium TestFlight scaduto rilevato - aggiornando stato")
+                // Ricontrolla lo stato premium completo
+                Task {
+                    await checkPremiumOnLaunch()
+                }
+            }
+        }
     }
     
     // MARK: - Price Formatting
