@@ -1645,12 +1645,14 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
         var finalImage = uiImage
 
-        // SEMPLIFICATO: Solo correzione orientamento per camera frontale
+        // CORRETTO: Gestione orientamento per entrambe le fotocamere
         if isFrontCamera {
-            // Per la camera frontale, applica solo flip orizzontale senza rotazioni complesse
+            // Per la camera frontale, prima normalizza l'orientamento poi applica flip orizzontale
+            finalImage = normalizeImageOrientation(uiImage)
+            
             if let cgImage = finalImage.cgImage {
                 let ciImage = CIImage(cgImage: cgImage)
-                // Flip orizzontale
+                // Flip orizzontale per effetto specchio
                 let flipped = ciImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -ciImage.extent.width, y: 0))
                 if let flippedCG = CIContext().createCGImage(flipped, from: flipped.extent) {
                     finalImage = UIImage(cgImage: flippedCG, scale: finalImage.scale, orientation: .up)
