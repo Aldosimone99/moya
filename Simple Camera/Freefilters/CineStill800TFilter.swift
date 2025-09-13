@@ -90,7 +90,10 @@ class CineStill800TFilter {
         }
         let expectedCount = dimension * dimension * dimension * 4
         if (values.count == expectedCount) {
-            let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.size)
+            // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+            let data = values.withUnsafeBytes { bytes in
+                Data(bytes)
+            }
             return (dimension, data)
         } else if (!values.isEmpty) {
             print("⚠️ Numero di valori errato nel CUBE file: attesi \(expectedCount), trovati \(values.count)")

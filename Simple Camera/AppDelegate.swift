@@ -24,20 +24,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             print("🎯 AdMob inizializzato nell'AppDelegate")
         }
         
-        // 🎁 PRIMO: Controlla e attiva premium temporaneo se abilitato
+        // 🎁 Inizializza premium automatico se abilitato (SENZA StoreKit)
         TemporaryPremiumManager.initializeIfNeeded()
         
         // Verifica automaticamente lo stato premium all'avvio in background
         if #available(iOS 15.0, *) {
             Task.detached(priority: .background) {
+                print("🏪 AppDelegate: Initializing StoreKit")
                 do {
-                    // Per TestFlight: usa metodo statico per evitare inizializzazione StoreKit
-                    if StoreKitDebugHelper.isTestFlightEnvironment() {
-                        print("🚫 AppDelegate: Using static TestFlight setup - no StoreKit init")
-                        StoreKitManager.setupTestFlightPremiumIfNeeded()
-                    } else {
-                        await StoreKitManager.shared.refreshPremiumStatus()
-                    }
+                    await StoreKitManager.shared.refreshPremiumStatus()
                 } catch {
                     print("⚠️ Errore durante l'inizializzazione StoreKit: \(error.localizedDescription)")
                     // Non bloccare l'app se StoreKit non è disponibile (es. simulatore senza account)
@@ -77,24 +72,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Use this method to release any resources that were specific to the discarded scenes, as they will not return.
     }
     
-    // MARK: - Premium TestFlight Expiration Check
+    // MARK: - Application Lifecycle
     
     func applicationDidBecomeActive(_ application: UIApplication) {
-        // 🎁 Controlla e aggiorna premium temporaneo
-        TemporaryPremiumManager.checkAndUpdateStatus()
-        
-        // Controlla se premium TestFlight è scaduto quando l'app diventa attiva
-        if #available(iOS 15.0, *) {
-            // Per TestFlight: evita di inizializzare StoreKit se non necessario
-            if StoreKitDebugHelper.isTestFlightEnvironment() {
-                print("🚫 AppDelegate: Skipping StoreKit call in TestFlight (applicationDidBecomeActive)")
-                // Il controllo della scadenza è già gestito automaticamente
-            } else {
-                StoreKitManager.shared.checkTestFlightPremiumExpiration()
-            }
-        }
-        
-        print("📱 App became active - checked TestFlight premium expiration")
+        print("📱 App became active")
     }
 
 

@@ -86,7 +86,10 @@ class WarmBreezeFilter {
                             rgba.append(1.0)
                         }
                     }
-                    cubeData = Data(bytes: rgba, count: rgba.count * MemoryLayout<Float>.size)
+                    // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+                    cubeData = rgba.withUnsafeBytes { bytes in
+                        Data(bytes)
+                    }
                 } else {
                     isCUBEFileAvailable = false
                     return

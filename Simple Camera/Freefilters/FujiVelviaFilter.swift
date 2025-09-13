@@ -100,14 +100,20 @@ class FujiVelviaFilter {
         
         let expectedCount = dimension * dimension * dimension * 4
         if (values.count == expectedCount) {
-            let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.size)
+            // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+            let data = values.withUnsafeBytes { bytes in
+                Data(bytes)
+            }
             print("✅ Parsed \(values.count/4) RGB triplets (expected \(expectedCount/4))")
             return (dimension, data)
         } else if (!values.isEmpty && dimension > 0) {
             if values.count > expectedCount {
                 print("⚠️ Truncating excess values to fit expected dimension")
                 let truncatedValues = Array(values.prefix(expectedCount))
-                let data = Data(bytes: truncatedValues, count: truncatedValues.count * MemoryLayout<Float>.size)
+                // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+                let data = truncatedValues.withUnsafeBytes { bytes in
+                    Data(bytes)
+                }
                 return (dimension, data)
             }
         }

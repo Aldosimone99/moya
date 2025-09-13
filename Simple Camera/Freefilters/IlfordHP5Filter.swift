@@ -125,7 +125,10 @@ class IlfordHP5Filter {
         // Check if we have the expected number of values
         let expectedCount = dimension * dimension * dimension * 4
         if (values.count == expectedCount) {
-            let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.size)
+            // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+            let data = values.withUnsafeBytes { bytes in
+                Data(bytes)
+            }
             return (dimension, data)
         } else if (!values.isEmpty) {
             print("⚠️ Incorrect number of values in CUBE file: expected \(expectedCount), got \(values.count)")

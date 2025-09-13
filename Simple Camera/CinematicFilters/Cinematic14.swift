@@ -84,7 +84,10 @@ class Cinematic14Filter {
                             rgba.append(1.0)
                         }
                     }
-                    cubeData = Data(bytes: rgba, count: rgba.count * MemoryLayout<Float>.size)
+                    // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+                    cubeData = rgba.withUnsafeBytes { bytes in
+                        Data(bytes)
+                    }
                 } else {
                     isCUBEFileAvailable = false
                     return
@@ -149,7 +152,10 @@ class Cinematic14Filter {
         }
         let expectedCount = dimension * dimension * dimension * 4
         if (values.count == expectedCount) {
-            let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.size)
+            // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+            let data = values.withUnsafeBytes { bytes in
+                Data(bytes)
+            }
             return (dimension, data)
         }
         return nil

@@ -18,61 +18,8 @@ class StoreKitManager: NSObject, ObservableObject {
     
     private var updateListenerTask: Task<Void, Error>?
     
-    // MARK: - Static TestFlight Premium Setup (no StoreKit init required)
-    static func setupTestFlightPremiumIfNeeded() {
-        if isTestFlightEnvironmentStatic() {
-            let timestamp = Date().timeIntervalSince1970
-            let buildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
-            
-            UserDefaults.standard.set(timestamp, forKey: "testFlightPremiumGranted")
-            UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
-            UserDefaults.standard.set(true, forKey: "isPremiumUser")
-            
-            print("🧪 TestFlight Premium attivato automaticamente (static) - build: \(buildNumber)")
-        }
-    }
-    
-    static func isTestFlightEnvironmentStatic() -> Bool {
-        // Metodo 1: Verifica embedded.mobileprovision per TestFlight
-        if let path = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") {
-            if let data = NSData(contentsOfFile: path) {
-                if let string = String(data: data as Data, encoding: .ascii) {
-                    // TestFlight usa "ProvisionedDevices" nelle beta
-                    if string.contains("ProvisionedDevices") {
-                        print("🧪 Environment: TestFlight detected via mobileprovision (static)")
-                        return true
-                    }
-                }
-            }
-        }
-        
-        // Metodo 2: Verifica bundle ID per TestFlight (spesso differenti)
-        let bundleID = Bundle.main.bundleIdentifier ?? ""
-        if bundleID.contains("beta") || bundleID.contains("testflight") {
-            print("🧪 Environment: TestFlight detected via bundle ID (static)")
-            return true
-        }
-        
-        // Metodo 3: Path dell'app per TestFlight
-        let appPath = Bundle.main.bundlePath
-        if appPath.contains("TestFlight") || appPath.contains("/private/var/containers/Bundle/Application/") {
-            print("🧪 Environment: TestFlight detected via app path (static)")
-            return true
-        }
-        
-        print("🏪 Environment: App Store/Development detected (static)")
-        return false
-    }
-    
     override init() {
         super.init()
-        
-        // Per TestFlight: blocca completamente StoreKit per evitare richieste password
-        if isTestFlightEnvironment() {
-            print("🚫 StoreKit: TestFlight detected - skipping all StoreKit initialization")
-            checkPremiumStatus() // Solo controllo locale
-            return
-        }
         
         checkPremiumStatus()
         startTransactionListener()
@@ -113,12 +60,6 @@ class StoreKitManager: NSObject, ObservableObject {
     // MARK: - Product Loading
     @MainActor
     func loadProducts() async {
-        // Per TestFlight: blocca Product.products() per evitare richieste password
-        if isTestFlightEnvironment() {
-            print("🚫 StoreKit: Skipping Product.products() in TestFlight")
-            return
-        }
-        
         guard !isLoading else { return }
         
         isLoading = true
@@ -160,6 +101,8 @@ class StoreKitManager: NSObject, ObservableObject {
     
     @MainActor
     private func purchase(product: Product) async {
+        isLoading = true
+        
         do {
             let result = try await product.purchase()
             
@@ -167,40 +110,46 @@ class StoreKitManager: NSObject, ObservableObject {
             case .success(let verification):
                 switch verification {
                 case .verified(let transaction):
-                    // Transazione verificata con successo
-                    setPremiumStatus(true)
                     await transaction.finish()
+                    setPremiumStatus(true)
+                    print("✅ Acquisto completato: \(transaction.productID)")
                     
-                    // Notifica successo
+                    // Notifica successo acquisto
+                    NotificationCenter.default.post(
+                        name: .purchaseSuccessful,
+                        object: nil,
+                        userInfo: ["productID": transaction.productID]
+                    )
+                    
+                    // Notifica acquisto completato (compatibility)
                     NotificationCenter.default.post(
                         name: .purchaseCompleted,
                         object: nil,
-                        userInfo: ["productID": product.id]
+                        userInfo: ["productID": transaction.productID]
                     )
                     
                 case .unverified:
-                    print("Transazione non verificata")
+                    print("❌ Transazione non verificata")
                 }
-                
             case .userCancelled:
-                print("Acquisto annullato dall'utente")
-                
+                print("❌ Acquisto cancellato dall'utente")
             case .pending:
-                print("Acquisto in sospeso")
-                
+                print("⏳ Acquisto in attesa")
             @unknown default:
-                break
+                print("❓ Risultato acquisto sconosciuto")
             }
         } catch {
-            print("Errore nell'acquisto: \(error)")
+            print("❌ Errore durante l'acquisto: \(error)")
             
-            // Notifica errore
+            // Notifica errore acquisto
             NotificationCenter.default.post(
                 name: .purchaseFailed,
                 object: nil,
                 userInfo: ["error": error.localizedDescription]
             )
         }
+        
+        isLoading = false
     }
     
     // MARK: - Restore Purchases
@@ -215,143 +164,67 @@ class StoreKitManager: NSObject, ObservableObject {
             return true
         }
         
-        // IMPORTANTE: Se siamo in TestFlight, usa il sistema TestFlight Premium invece di StoreKit
-        if isTestFlightEnvironment() {
-            print("🧪 TestFlight rilevato - usando sistema premium TestFlight")
-            
-            // Controlla se dovremmo avere premium automatico in TestFlight
-            #if targetEnvironment(simulator) && DEBUG
-            print("🔧 Simulator + Debug - abilitando premium")
-            setPremiumStatus(true)
-            return true
-            #endif
-            
-            // Controlla se è il creatore dell'app tramite email salvata
-            let creatorEmail = "aldosimone1999@icloud.com"
-            if let savedEmail = UserDefaults.standard.string(forKey: "userAppleID"),
-               savedEmail.lowercased() == creatorEmail.lowercased() {
-                print("👨‍💻 App creator rilevato - abilitando premium")
-                setPremiumStatus(true)
-                return true
-            }
-            
-            // Per TestFlight normale, abilita premium automatico
-            print("✅ TestFlight - Premium automatico abilitato")
-            UserDefaults.standard.set(true, forKey: "isPremiumUser")
-            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "testFlightPremiumGranted")
-            
-            // Salva anche la versione build corrente
-            if let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
-                UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
-            }
-            
-            setPremiumStatus(true)
-            return true
-        }
-        
         do {
-            // Sincronizza con App Store (solo per App Store, non TestFlight)
+            // Sincronizza con App Store
             try await AppStore.sync()
             print("✅ Sincronizzazione completata")
             
             var foundPremium = false
             var transactionCount = 0
             
-            // Controlla tutte le transazioni dell'utente
             for await result in Transaction.currentEntitlements {
                 transactionCount += 1
                 
                 if case .verified(let transaction) = result {
-                    print("📋 Transazione verificata:")
-                    print("   - Prodotto: \(transaction.productID)")
-                    print("   - Data acquisto: \(transaction.purchaseDate)")
-                    print("   - Scadenza: \(transaction.expirationDate?.description ?? "Mai")")
+                    print("📋 Transazione verificata trovata: \(transaction.productID)")
                     
                     if transaction.productID == monthlyProductID || transaction.productID == yearlyProductID {
-                        // Verifica validità abbonamento
                         if let expirationDate = transaction.expirationDate {
                             if expirationDate > Date() {
-                                print("✅ Abbonamento valido ripristinato!")
-                                setPremiumStatus(true)
                                 foundPremium = true
+                                print("✅ Abbonamento attivo ripristinato: \(transaction.productID)")
                                 break
                             } else {
-                                print("❌ Abbonamento scaduto, non ripristinato")
+                                print("❌ Abbonamento scaduto: \(transaction.productID)")
                             }
                         } else {
-                            print("✅ Abbonamento senza scadenza ripristinato!")
-                            setPremiumStatus(true)
+                            // Abbonamento attivo senza scadenza
                             foundPremium = true
+                            print("✅ Abbonamento attivo ripristinato: \(transaction.productID)")
                             break
                         }
                     }
-                } else {
-                    print("⚠️ Transazione non verificata trovata")
                 }
             }
             
-            print("📊 Totale transazioni controllate: \(transactionCount)")
-            
-            if !foundPremium {
-                print("❌ Nessun acquisto premium valido trovato")
-                // Non rimuoviamo il premium esistente, lasciamo che sia l'utente a decidere
+            if foundPremium {
+                setPremiumStatus(true)
+                print("🎉 Premium ripristinato con successo!")
+                return true
+            } else {
+                print("😔 Nessun acquisto premium trovato (transazioni controllate: \(transactionCount))")
+                setPremiumStatus(false)
+                return false
             }
             
-            return foundPremium
-            
         } catch {
-            print("❌ Errore nel ripristino: \(error)")
+            print("❌ Errore durante il ripristino: \(error)")
             return false
         }
     }
     
-    // MARK: - Premium Status
+    // MARK: - Premium Status Management
     
-    /// Controlla se l'utente corrente è il creatore dell'app
-    private func isCreator() -> Bool {
-        // Controlla se il bundle identifier indica un ambiente di sviluppo
-        if Bundle.main.bundleIdentifier?.contains("debug") == true ||
-           Bundle.main.bundleIdentifier?.contains("dev") == true {
-            print("🔧 Ambiente di sviluppo rilevato - Premium automatico per creatore")
-            return true
-        }
-        
-        // Controlla altri indicatori di sviluppo
-        #if DEBUG
-        print("🔧 Build DEBUG rilevata - Premium automatico per creatore")
-        return true
-        #endif
-        
-        // In produzione, potresti controllare l'Apple ID se necessario
-        // Ma per sicurezza, il bypass principale è solo per build di sviluppo
-        return false
-    }
-    
+    /// Controlla lo stato premium corrente
     private func checkPremiumStatus() {
+        print("🔍 Controllo stato premium locale...")
+        
         // Controlla se l'utente ha già acquistato premium
         isPremiumUser = UserDefaults.standard.bool(forKey: "isPremiumUser")
         
-        // Verifica anche le transazioni attive solo se NON siamo in TestFlight
-        if !isTestFlightEnvironment() {
-            Task {
-                await checkActiveSubscriptions()
-            }
-        } else {
-            print("🧪 TestFlight rilevato - saltando controllo transazioni attive per evitare richieste password")
-            
-            // Per TestFlight, abilita premium automaticamente se presente embedded.mobileprovision
-            let hasEmbeddedProvision = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
-            if hasEmbeddedProvision {
-                print("✅ TestFlight - Premium automatico abilitato")
-                UserDefaults.standard.set(true, forKey: "isPremiumUser")
-                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "testFlightPremiumGranted")
-                
-                if let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
-                    UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
-                }
-                
-                isPremiumUser = true
-            }
+        // Verifica anche le transazioni attive
+        Task {
+            await checkActiveSubscriptions()
         }
     }
     
@@ -359,33 +232,10 @@ class StoreKitManager: NSObject, ObservableObject {
     private func checkPremiumOnLaunch() async {
         print("🔍 Verificando stato premium all'avvio...")
         
-        // 🧪 PRIMA VERIFICA: TestFlight e sviluppatori
-        await checkTestFlightPremium()
-        
-        // Se è già premium da TestFlight E ancora valido, non serve controllare altro
-        if UserDefaults.standard.object(forKey: "testFlightPremiumGranted") != nil {
-            // Verifica se il premium TestFlight è ancora valido
-            if isTestFlightPremiumValid() {
-                print("🧪 Premium attivo da TestFlight e ancora valido - saltando controlli App Store")
-                setPremiumStatus(true)
-                return
-            } else {
-                print("🕒 Premium TestFlight scaduto, procedendo con controlli App Store")
-                // Il premium scaduto è già stato rimosso automaticamente
-            }
-        }
-        
         // Prima controlla se è il creatore
         if isCreator() {
             print("👑 Creatore rilevato - Premium automatico attivato")
             setPremiumStatus(true)
-            return
-        }
-        
-        // Per TestFlight: blocca AppStore.sync e Transaction.currentEntitlements
-        if isTestFlightEnvironment() {
-            print("🚫 StoreKit: Skipping App Store checks in TestFlight")
-            await loadProducts() // Questo è già bloccato per TestFlight
             return
         }
         
@@ -411,27 +261,26 @@ class StoreKitManager: NSObject, ObservableObject {
                     // Verifica se l'abbonamento è ancora valido
                     if let expirationDate = transaction.expirationDate {
                         if expirationDate > Date() {
-                            print("✅ Abbonamento valido fino al: \(expirationDate)")
                             hasActivePremium = true
+                            print("✅ Abbonamento attivo confermato: \(transaction.productID)")
+                            break
                         } else {
-                            print("❌ Abbonamento scaduto il: \(expirationDate)")
+                            print("❌ Abbonamento scaduto: \(transaction.productID)")
                         }
                     } else {
-                        // Abbonamento senza scadenza (non dovrebbe succedere per gli abbonamenti)
-                        print("✅ Abbonamento attivo senza scadenza")
+                        // Abbonamento attivo senza scadenza
                         hasActivePremium = true
+                        print("✅ Abbonamento attivo confermato: \(transaction.productID)")
+                        break
                     }
                 }
             }
         }
         
-        if hasActivePremium {
-            print("🌟 Premium ATTIVO - Aggiornamento stato utente")
-            setPremiumStatus(true)
-        } else {
-            print("📱 Nessun abbonamento premium attivo trovato")
-            // Non rimuoviamo il premium qui, potrebbe essere stato acquistato offline
-            // Lo lasciamo al restore purchases per gestire questa situazione
+        setPremiumStatus(hasActivePremium)
+        
+        if !hasActivePremium {
+            print("📱 Nessun abbonamento attivo trovato all'avvio")
         }
     }
     
@@ -444,26 +293,6 @@ class StoreKitManager: NSObject, ObservableObject {
             print("👑 Creatore rilevato - Premium automatico confermato")
             setPremiumStatus(true)
             return
-        }
-        
-        // IMPORTANTE: Se siamo in TestFlight, non accedere a Transaction.currentEntitlements
-        if isTestFlightEnvironment() {
-            print("🧪 TestFlight rilevato - saltando controllo Transaction.currentEntitlements")
-            
-            // Controlla se dovremmo avere premium TestFlight
-            let hasEmbeddedProvision = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
-            if hasEmbeddedProvision {
-                print("✅ TestFlight - Premium automatico abilitato")
-                UserDefaults.standard.set(true, forKey: "isPremiumUser")
-                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "testFlightPremiumGranted")
-                
-                if let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
-                    UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
-                }
-                
-                setPremiumStatus(true)
-                return
-            }
         }
         
         var foundActiveSubscription = false
@@ -524,8 +353,7 @@ class StoreKitManager: NSObject, ObservableObject {
         return isCreator()
     }
     
-    /// Verifica se l'utente ha acquisti premium validi
-    @MainActor
+    /// Verifica se ci sono entitlements premium attivi
     func hasPremiumEntitlements() async -> Bool {
         // Prima controlla se è il creatore
         if isCreator() {
@@ -535,134 +363,45 @@ class StoreKitManager: NSObject, ObservableObject {
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result {
                 if transaction.productID == monthlyProductID || transaction.productID == yearlyProductID {
+                    // Verifica se l'abbonamento è ancora valido
                     if let expirationDate = transaction.expirationDate {
-                        return expirationDate > Date()
+                        if expirationDate > Date() {
+                            return true
+                        }
                     } else {
-                        return true // Nessuna scadenza = valido
+                        // Abbonamento attivo senza scadenza
+                        return true
                     }
                 }
             }
         }
+        
         return false
     }
     
-    // MARK: - TestFlight Premium Methods
-    
-    /// Controlla se l'app è in ambiente TestFlight (SENZA accesso ai receipt)
-    private func isTestFlightEnvironment() -> Bool {
-        // Controlla se siamo in ambiente sandbox (TestFlight)
-        #if targetEnvironment(simulator)
-        // Simulatore non è mai TestFlight
-        return false
-        #else
-        
-        // METODO 1: Controlla se esiste embedded.mobileprovision (indica TestFlight o Development)
-        let hasEmbeddedProvision = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
-        
-        // METODO 2: Controlla Bundle ID - TestFlight usa tipicamente bundle ID production
-        let bundleID = Bundle.main.bundleIdentifier ?? ""
-        let isProductionBundleID = !bundleID.contains(".debug") && !bundleID.contains(".dev")
-        
-        // METODO 3: Controlla se siamo in build Release ma con provisioning profile
-        #if DEBUG
-        let isReleaseBuild = false
-        #else
-        let isReleaseBuild = true
-        #endif
-        
-        // TestFlight = embedded provision + production bundle ID + release build
-        // RIMUOVIAMO il controllo del receipt per evitare richieste password
-        let isTestFlight = hasEmbeddedProvision && isProductionBundleID && isReleaseBuild
-        
-        print("🔍 [StoreKitManager] Environment check (NO receipt verification):")
-        print("   - Embedded provision: \(hasEmbeddedProvision)")
-        print("   - Production bundle: \(isProductionBundleID)")
-        print("   - Release build: \(isReleaseBuild)")
-        print("   - Conclusion: \(isTestFlight ? "TestFlight" : "App Store/Development")")
-        
-        return isTestFlight
-        #endif
-    }
-    
-    /// Verifica e abilita premium per TestFlight e sviluppatori
-    @MainActor
-    private func checkTestFlightPremium() async {
-        var shouldHavePremium = false
-        var reason = ""
-        
-        // TestFlight environment
-        if isTestFlightEnvironment() {
-            shouldHavePremium = true
-            reason = "TestFlight"
+    /// Verifica se l'utente corrente è il creatore dell'app
+    private func isCreator() -> Bool {
+        // Prima controlla il premium automatico (NON usa StoreKit)
+        if TemporaryPremiumManager.isAutoPremiumActive() {
+            print("🎁 Premium automatico attivo - NO StoreKit needed")
+            return true
         }
         
-        // Simulator in debug
+        // Metodo 1: Controlla Apple ID salvato
+        if let savedAppleID = UserDefaults.standard.string(forKey: "userAppleID") {
+            if savedAppleID.lowercased() == creatorAppleID.lowercased() {
+                print("👨‍💻 Creatore rilevato tramite Apple ID salvato")
+                return true
+            }
+        }
+        
+        // Metodo 2: Controlla environment di sviluppo
         #if targetEnvironment(simulator) && DEBUG
-        shouldHavePremium = true
-        reason = "Simulator + Debug"
+        print("🔧 Ambiente Simulator + Debug rilevato - Creatore automatico")
+        return true
         #endif
         
-        // App creator
-        if isCreator() {
-            shouldHavePremium = true
-            reason = "App Creator"
-        }
-        
-        if shouldHavePremium {
-            UserDefaults.standard.set(true, forKey: "isPremiumUser")
-            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "testFlightPremiumGranted")
-            
-            // Salva anche la build number per verificare scadenza
-            if let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
-                UserDefaults.standard.set(buildNumber, forKey: "testFlightPremiumBuildNumber")
-            }
-            
-            print("🧪 Premium abilitato per: \(reason)")
-        }
-    }
-    
-    /// Verifica se il premium TestFlight è ancora valido
-    private func isTestFlightPremiumValid() -> Bool {
-        guard let grantedTimestamp = UserDefaults.standard.object(forKey: "testFlightPremiumGranted") as? TimeInterval else {
-            return false
-        }
-        
-        let grantedDate = Date(timeIntervalSince1970: grantedTimestamp)
-        let currentDate = Date()
-        let expirationDate = grantedDate.addingTimeInterval(90 * 24 * 60 * 60) // 90 giorni
-        
-        // Verifica ambiente, data e build
-        let stillInTestFlight = isTestFlightEnvironment()
-        let notExpired = currentDate < expirationDate
-        
-        let currentBuildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        let premiumBuildNumber = UserDefaults.standard.string(forKey: "testFlightPremiumBuildNumber") ?? ""
-        let sameBuild = currentBuildNumber == premiumBuildNumber
-        
-        let isValid = notExpired && stillInTestFlight && sameBuild
-        
-        if !isValid {
-            print("🕒 Premium TestFlight non più valido - rimuovendo")
-            UserDefaults.standard.removeObject(forKey: "testFlightPremiumGranted")
-            UserDefaults.standard.removeObject(forKey: "testFlightPremiumBuildNumber")
-            UserDefaults.standard.set(false, forKey: "isPremiumUser")
-        }
-        
-        return isValid
-    }
-    
-    /// Controlla periodicamente se il premium TestFlight è scaduto (da chiamare quando app diventa attiva)
-    @MainActor
-    func checkTestFlightPremiumExpiration() {
-        if UserDefaults.standard.object(forKey: "testFlightPremiumGranted") != nil {
-            if !isTestFlightPremiumValid() {
-                print("🔄 Premium TestFlight scaduto rilevato - aggiornando stato")
-                // Ricontrolla lo stato premium completo
-                Task {
-                    await checkPremiumOnLaunch()
-                }
-            }
-        }
+        return false
     }
     
     // MARK: - Price Formatting
@@ -671,14 +410,22 @@ class StoreKitManager: NSObject, ObservableObject {
             // Prezzi di fallback per testing
             return productID == monthlyProductID ? "€0,99" : "€9,99"
         }
-        
         return product.displayPrice
+    }
+    
+    func getMonthlyPrice() -> String {
+        return getFormattedPrice(for: monthlyProductID)
+    }
+    
+    func getYearlyPrice() -> String {
+        return getFormattedPrice(for: yearlyProductID)
     }
 }
 
 // MARK: - Notification Names
 extension Notification.Name {
-    static let premiumStatusChanged = Notification.Name("premiumStatusChanged")
-    static let purchaseCompleted = Notification.Name("purchaseCompleted")
-    static let purchaseFailed = Notification.Name("purchaseFailed")
+    static let purchaseSuccessful = Notification.Name("PurchaseSuccessful")
+    static let purchaseCompleted = Notification.Name("PurchaseCompleted")
+    static let purchaseFailed = Notification.Name("PurchaseFailed")
+    static let premiumStatusChanged = Notification.Name("PremiumStatusChanged")
 }

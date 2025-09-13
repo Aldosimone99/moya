@@ -1144,19 +1144,24 @@ private var useMetalPreview: Bool = true
             if let filterName = filterManager.filterName(at: selectedFilterIndex) {
                 print("🎨 Applicando filtro '\(filterName)' sull'immagine pulita (thread-safe)")
                 
-                // Wrappa in autoreleasepool per gestione memoria
+                // CRASH FIX: Wrappa in autoreleasepool e try-catch per gestione memoria e errori iPhone 13
                 autoreleasepool {
-                    if let filtered = filterManager.applyFilter(named: filterName, to: cleanBaseImage) {
-                        baseImage = filtered
-                        
-                        // Aggiorna filteredImage in modo thread-safe
-                        DispatchQueue.main.async { [weak self] in
-                            self?.filteredImage = filtered
+                    do {
+                        if let filtered = filterManager.applyFilter(named: filterName, to: cleanBaseImage) {
+                            baseImage = filtered
+                            
+                            // Aggiorna filteredImage in modo thread-safe
+                            DispatchQueue.main.async { [weak self] in
+                                self?.filteredImage = filtered
+                            }
+                            
+                            print("✅ Filtro '\(filterName)' applicato correttamente (thread-safe)")
+                        } else {
+                            print("⚠️ Errore nell'applicazione del filtro '\(filterName)' (thread-safe)")
                         }
-                        
-                        print("✅ Filtro '\(filterName)' applicato correttamente (thread-safe)")
-                    } else {
-                        print("⚠️ Errore nell'applicazione del filtro '\(filterName)' (thread-safe)")
+                    } catch {
+                        print("❌ CRASH FIX: Errore catturato durante applicazione filtro '\(filterName)': \(error.localizedDescription)")
+                        // Continua con l'immagine base in caso di errore
                     }
                 }
             }
@@ -1173,9 +1178,11 @@ private var useMetalPreview: Bool = true
         let hasAdjustments = brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0
         
         if hasAdjustments {
+            // CRASH FIX: Protezione aggiuntiva per regolazioni (iPhone 13)
             autoreleasepool {
-                if let ciImage = CIImage(image: baseImage) {
-                    var processedImage = ciImage
+                do {
+                    if let ciImage = CIImage(image: baseImage) {
+                        var processedImage = ciImage
                     
                     // Controlli colore (brightness, contrast, saturation)
                     if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
@@ -1218,25 +1225,35 @@ private var useMetalPreview: Bool = true
                         adjustedImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
                         print("✅ Regolazioni applicate (thread-safe)")
                     }
+                    } // Fine if let ciImage
+                } catch {
+                    print("❌ CRASH FIX: Errore durante applicazione regolazioni: \(error.localizedDescription)")
+                    // Continua con l'immagine base in caso di errore
                 }
-            }
+            } // Fine autoreleasepool
         }
         
         // 3. Applica la grana (se presente) sopra tutto
         var finalImage = adjustedImage
         if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
+            // CRASH FIX: Protezione per applicazione grana (iPhone 13)
             autoreleasepool {
-                print("🔍 DEBUG refreshCurrentImageSafely: Orientamento prima della grana: \(adjustedImage.imageOrientation.rawValue)")
-                let grainManager = FilmGrainManager.shared
-                if let grainedImage = grainManager.applyGrain(
-                    to: adjustedImage,
-                    type: selectedGrainType,
-                    globalIntensity: grainIntensity
-                ) {
-                    print("🔍 DEBUG refreshCurrentImageSafely: Orientamento dopo la grana: \(grainedImage.imageOrientation.rawValue)")
-                    finalImage = grainedImage
+                do {
+                    print("🔍 DEBUG refreshCurrentImageSafely: Orientamento prima della grana: \(adjustedImage.imageOrientation.rawValue)")
+                    let grainManager = FilmGrainManager.shared
+                    if let grainedImage = grainManager.applyGrain(
+                        to: adjustedImage,
+                        type: selectedGrainType,
+                        globalIntensity: grainIntensity
+                    ) {
+                        print("🔍 DEBUG refreshCurrentImageSafely: Orientamento dopo la grana: \(grainedImage.imageOrientation.rawValue)")
+                        finalImage = grainedImage
+                    }
+                    print("✅ Grana '\(selectedGrainType.displayName)' applicata con intensità \(grainIntensity) (thread-safe)")
+                } catch {
+                    print("❌ CRASH FIX: Errore durante applicazione grana: \(error.localizedDescription)")
+                    // Continua con l'immagine precedente in caso di errore
                 }
-                print("✅ Grana '\(selectedGrainType.displayName)' applicata con intensità \(grainIntensity) (thread-safe)")
             }
         } else if selectedGrainType != .none {
             print("ℹ️ Saltata applicazione grana (refresh thread-safe) perché intensità <= soglia: \(grainIntensity)")
@@ -1244,25 +1261,31 @@ private var useMetalPreview: Bool = true
         
         // 4. Applica il blur vintage (se presente) sopra tutto
         if blurIntensity > 0.0 {
+            // CRASH FIX: Protezione per applicazione blur (iPhone 13)
             autoreleasepool {
-                print("🌫️ Applicando blur vintage con intensità: \(blurIntensity) (thread-safe)")
-                if let ciImage = CIImage(image: finalImage) {
-                    // Usa CIGaussianBlur per un effetto di sfocatura morbida
-                    if let blurFilter = CIFilter(name: "CIGaussianBlur") {
-                        let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur per un effetto vintage
-                        blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
-                        blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
-                        
-                        if let blurredCIImage = blurFilter.outputImage {
-                            // Mantieni la dimensione originale per evitare crop
-                            let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
+                do {
+                    print("🌫️ Applicando blur vintage con intensità: \(blurIntensity) (thread-safe)")
+                    if let ciImage = CIImage(image: finalImage) {
+                        // Usa CIGaussianBlur per un effetto di sfocatura morbida
+                        if let blurFilter = CIFilter(name: "CIGaussianBlur") {
+                            let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur per un effetto vintage
+                            blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
+                            blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
                             
-                            if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
-                                finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
-                                print("✅ Blur vintage applicato con raggio \(blurRadius) (thread-safe)")
+                            if let blurredCIImage = blurFilter.outputImage {
+                                // Mantieni la dimensione originale per evitare crop
+                                let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
+                                
+                                if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
+                                    finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
+                                    print("✅ Blur vintage applicato con raggio \(blurRadius) (thread-safe)")
+                                }
                             }
                         }
                     }
+                } catch {
+                    print("❌ CRASH FIX: Errore durante applicazione blur: \(error.localizedDescription)")
+                    // Continua con l'immagine precedente in caso di errore
                 }
             }
         }

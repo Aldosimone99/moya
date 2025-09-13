@@ -86,7 +86,10 @@ class SicilianMood1Filter {
                             rgba.append(1.0)
                         }
                     }
-                    cubeData = Data(bytes: rgba, count: rgba.count * MemoryLayout<Float>.size)
+                    // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+                    cubeData = rgba.withUnsafeBytes { bytes in
+                        Data(bytes)
+                    }
                 } else {
                     throw NSError(domain: "LUT", code: -11, userInfo: [NSLocalizedDescriptionKey: "FloatCount non valido (\(floatCount))"])
                 }
@@ -173,7 +176,10 @@ class SicilianMood1Filter {
         let vox = Int64(dimension) * Int64(dimension) * Int64(dimension)
         let expectedCount = Int(vox * 4)
         if values.count == expectedCount {
-            let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.size)
+            // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+            let data = values.withUnsafeBytes { bytes in
+                Data(bytes)
+            }
             return (dimension, data)
         } else if !values.isEmpty {
             print("⚠️ Incorrect number of values in CUBE file: expected \(expectedCount), got \(values.count)")

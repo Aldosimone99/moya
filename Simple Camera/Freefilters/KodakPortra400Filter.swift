@@ -10,12 +10,27 @@ struct AVAsset3DColorCube {
     let colorSpace: CGColorSpace?
     
     init(cubeData: Data, dimension: Int, colorSpace: CGColorSpace?) throws {
+        // CRASH FIX: Validazione input per iPhone 13
+        guard dimension > 0 && dimension <= 256 else {
+            throw NSError(domain: "KodakPortra400Filter", code: 1, userInfo: [NSLocalizedDescriptionKey: "Dimensione cubo non valida: \(dimension)"])
+        }
+        
         // Convertire i dati del file CUBE in un array di Float
         // Ogni voce nel file CUBE rappresenta un valore RGB triplo (r, g, b)
-        let dataSize = dimension * dimension * dimension * 4 * MemoryLayout<Float>.size
-        let cubeData = ProcessCubeData.processCubeFile(data: cubeData, size: dimension)
+        let expectedDataSize = dimension * dimension * dimension * 4 * MemoryLayout<Float>.size
+        let processedCubeData = ProcessCubeData.processCubeFile(data: cubeData, size: dimension)
         
-        self.data = cubeData as NSData
+        // CRASH FIX: Validazione dati processati
+        guard !processedCubeData.isEmpty else {
+            throw NSError(domain: "KodakPortra400Filter", code: 2, userInfo: [NSLocalizedDescriptionKey: "Dati CUBE processati vuoti"])
+        }
+        
+        // Controlla se la dimensione è ragionevole (non zero o negativa)
+        if processedCubeData.count < expectedDataSize / 2 {
+            print("⚠️ CUBE DATA: Dimensione ridotta rilevata, possibile corruzione")
+        }
+        
+        self.data = processedCubeData as NSData
         self.dimension = dimension
         self.colorSpace = colorSpace
     }
@@ -70,13 +85,27 @@ class ProcessCubeData {
         let expectedSize = size * size * size * 4 // RGBA
         print("📊 Valori RGB estratti: \(rgbValues.count), attesi: \(expectedSize)")
         
+        // CRASH FIX: Validazione sicurezza per iPhone 13
+        if rgbValues.isEmpty {
+            print("❌ ERRORE: Nessun valore RGB estratto dal file CUBE")
+            return Data()
+        }
+        
         if rgbValues.count != expectedSize {
             print("⚠️ Il numero di valori RGB estratti non corrisponde alla dimensione dichiarata")
             print("⚠️ Dimensione cubo dichiarata: \(size), trovata: \(Int(pow(Double(rgbValues.count / 4), 1.0/3.0) + 0.5))")
+            
+            // Se i dati sono drasticamente diversi, fallisce invece di causare crash
+            if rgbValues.count < expectedSize / 2 {
+                print("❌ ERRORE: Dati CUBE insufficienti, possibile corruzioni")
+                return Data()
+            }
         }
         
-        // Converti l'array di Float in Data usando un UnsafeBufferPointer per maggiore sicurezza
-        let processedData = Data(buffer: UnsafeBufferPointer(start: rgbValues, count: rgbValues.count))
+        // Converti l'array di Float in Data in modo thread-safe (CRASH FIX per iPhone 13)
+        let processedData = rgbValues.withUnsafeBytes { bytes in
+            return Data(bytes)
+        }
         print("✅ Dati del cubo elaborati con successo: \(processedData.count) byte")
         
         return processedData
@@ -112,6 +141,19 @@ class KodakPortra400Filter {
     /// - Parameter image: L'immagine originale
     /// - Returns: L'immagine con il filtro applicato, o nil in caso di errore
     func applyKodakPortra400(to image: UIImage) -> UIImage? {
+        // CRASH FIX: Wrapper try-catch per iPhone 13 per catturare tutti gli errori
+        do {
+            return try _applyKodakPortra400Internal(to: image)
+        } catch {
+            print("❌ CRASH FIX: Errore catturato in applyKodakPortra400: \(error.localizedDescription)")
+            // Fallback immediato in caso di errore
+            guard let ciImage = CIImage(image: image) else { return nil }
+            return applyPortra400FallbackFilter(to: ciImage, originalImage: image)
+        }
+    }
+    
+    /// Implementazione interna con gestione errori
+    private func _applyKodakPortra400Internal(to image: UIImage) throws -> UIImage? {
         // CORREZIONE: Usa lo stesso pattern ottimizzato degli altri filtri
         guard let ciImage = CIImage(image: image) else {
             print("❌ Cannot apply KodakPortra400 filter, invalid input image")

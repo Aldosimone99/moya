@@ -176,7 +176,10 @@ class KodakGoldFilter {
         let expectedDataPoints = dimension * dimension * dimension
         if rgbData.count / 4 == expectedDataPoints {
             print("✅ KodakGold: CUBE file parsed successfully with \(rgbData.count / 4) data points")
-            let data = Data(bytes: rgbData, count: rgbData.count * MemoryLayout<Float>.size)
+            // CRASH FIX: Usa withUnsafeBytes per creazione sicura di Data (iPhone 13)
+            let data = rgbData.withUnsafeBytes { bytes in
+                Data(bytes)
+            }
             return (data, NSNumber(value: dimension))
         } else {
             print("❌ KodakGold: CUBE file data count mismatch - expected \(expectedDataPoints*4), got \(rgbData.count)")

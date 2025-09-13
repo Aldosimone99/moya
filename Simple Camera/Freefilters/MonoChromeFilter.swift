@@ -69,7 +69,10 @@ class MonoChromeCubeProcessor {
             }
         }
         
-        let processedData = Data(buffer: UnsafeBufferPointer(start: rgbValues, count: rgbValues.count))
+        // CRASH FIX: Sostituita UnsafeBufferPointer con withUnsafeBytes per thread-safety (iPhone 13)
+        let processedData = rgbValues.withUnsafeBytes { bytes in
+            return Data(bytes)
+        }
         print("✅ Dati del cubo MonoChrome elaborati con successo: \(processedData.count) byte")
         
         return processedData
