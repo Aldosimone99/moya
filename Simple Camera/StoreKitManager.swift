@@ -232,9 +232,9 @@ class StoreKitManager: NSObject, ObservableObject {
     private func checkPremiumOnLaunch() async {
         print("🔍 Verificando stato premium all'avvio...")
         
-        // Prima controlla se è il creatore
+        // Prima controlla se è il creatore/sviluppo/TestFlight
         if isCreator() {
-            print("👑 Creatore rilevato - Premium automatico attivato")
+            print("👑 Creatore/Sviluppo/TestFlight rilevato - Premium automatico attivato")
             setPremiumStatus(true)
             return
         }
@@ -381,11 +381,7 @@ class StoreKitManager: NSObject, ObservableObject {
     
     /// Verifica se l'utente corrente è il creatore dell'app
     private func isCreator() -> Bool {
-        // Prima controlla il premium automatico (NON usa StoreKit)
-        if TemporaryPremiumManager.isAutoPremiumActive() {
-            print("🎁 Premium automatico attivo - NO StoreKit needed")
-            return true
-        }
+        // IMPORTANTE: Il creatore dell'app ha SEMPRE premium attivo per testing e sviluppo
         
         // Metodo 1: Controlla Apple ID salvato
         if let savedAppleID = UserDefaults.standard.string(forKey: "userAppleID") {
@@ -400,6 +396,27 @@ class StoreKitManager: NSObject, ObservableObject {
         print("🔧 Ambiente Simulator + Debug rilevato - Creatore automatico")
         return true
         #endif
+        
+        // Metodo 3: Controlla TestFlight (per il creatore)
+        if isTestFlightEnvironment() {
+            print("🧪 TestFlight rilevato - Premium per sviluppatori")
+            return true
+        }
+        
+        return false
+    }
+    
+    /// Rileva se l'app è in ambiente TestFlight
+    private func isTestFlightEnvironment() -> Bool {
+        // Controlla il bundle path per il profilo di provisioning TestFlight
+        if Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil {
+            return true
+        }
+        
+        // Controlla le variabili di ambiente TestFlight
+        if let appStoreReceiptURL = Bundle.main.appStoreReceiptURL {
+            return appStoreReceiptURL.path.contains("sandboxReceipt")
+        }
         
         return false
     }

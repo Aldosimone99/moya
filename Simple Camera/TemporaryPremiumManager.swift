@@ -13,7 +13,8 @@ import Foundation
 class TemporaryPremiumManager {
     
     // 🎛️ CONTROLLO PRINCIPALE - Cambia questo per abilitare/disabilitare
-    private static let ENABLE_AUTO_PREMIUM = true  // false per disabilitare
+    // PER APP STORE: false = utenti devono abbonarsi, true = premium automatico per tutti
+    private static let ENABLE_AUTO_PREMIUM = false  // DISABILITATO per App Store - solo abbonamenti
     
     // Chiavi UserDefaults
     private static let autoPremiumKey = "autoPremiumGranted"

@@ -24,8 +24,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             print("🎯 AdMob inizializzato nell'AppDelegate")
         }
         
-        // 🎁 Inizializza premium automatico se abilitato (SENZA StoreKit)
+        // 🛠️ SOLO PER SVILUPPO: Premium automatico per testing/sviluppo
+        // Per utenti App Store: Devono acquistare abbonamenti tramite StoreKit
         TemporaryPremiumManager.initializeIfNeeded()
+        
+        // 🧹 Pulizia: Rimuovi eventuali premium temporanei precedenti per App Store
+        if !TemporaryPremiumManager.isAutoPremiumActive() {
+            print("🧹 Rimuovo premium temporaneo per lancio App Store")
+            TemporaryPremiumManager.removeAutoPremium()
+        }
         
         // Verifica automaticamente lo stato premium all'avvio in background
         if #available(iOS 15.0, *) {
@@ -77,7 +84,4 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationDidBecomeActive(_ application: UIApplication) {
         print("📱 App became active")
     }
-
-
 }
-
