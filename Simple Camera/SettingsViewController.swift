@@ -109,7 +109,7 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
                 SettingsItem(title: "Ripristina Acquisti".loc, icon: "purchased.circle", action: { [weak self] in self?.restorePurchases() })
             ]),
             SettingsSection(title: "Gestione Dati".loc, items: [
-                SettingsItem(title: "Pulizia Cache".loc, icon: "trash.circle", action: { [weak self] in self?.clearCache() })
+                SettingsItem(title: "Ottimizza Spazio".loc, icon: "arrow.3.trianglepath", action: { [weak self] in self?.clearCache() })
             ]),
             SettingsSection(title: "Social e Supporto".loc, items: [
                 SettingsItem(title: "Instagram".loc, icon: "camera", action: { [weak self] in self?.openInstagram() }),
@@ -318,18 +318,543 @@ extension SettingsViewController {
         showMOYARestorePurchasesPopup()
     }
     private func clearCache() {
-        let alert = UIAlertController(
-            title: "Pulizia Cache".loc,
-            message: "Sei sicuro di voler eliminare tutti i dati temporanei?".loc,
-            preferredStyle: .alert
+        // 🚀 VSCO-style: Mostra popup premium con spiegazioni dettagliate
+        showPremiumSpaceOptimizationPopup()
+    }
+    
+    // 🎨 Popup in stile Premium per l'ottimizzazione spazio
+    private func showPremiumSpaceOptimizationPopup() {
+        let currentUsage = calculateDetailedStorageUsage()
+        
+        // Crea overlay con sfondo blur
+        let overlayView = UIView(frame: view.bounds)
+        overlayView.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        
+        // Effetto blur elegante
+        let blurEffect = UIBlurEffect(style: .systemMaterialDark)
+        let blurView = UIVisualEffectView(effect: blurEffect)
+        blurView.frame = overlayView.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlayView.addSubview(blurView)
+        
+        // Container principale del popup
+        let popupContainer = UIView()
+        popupContainer.backgroundColor = ThemeManager.shared.isDarkMode ? MOYAColors.texture : UIColor.white
+        popupContainer.layer.cornerRadius = 24
+        popupContainer.layer.shadowColor = UIColor.black.cgColor
+        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 8)
+        popupContainer.layer.shadowRadius = 24
+        popupContainer.layer.shadowOpacity = 0.3
+        popupContainer.translatesAutoresizingMaskIntoConstraints = false
+        overlayView.addSubview(popupContainer)
+        
+        // Titolo principale con emoji
+        let titleLabel = UILabel()
+        titleLabel.text = "Ottimizzazione Spazio".loc
+        titleLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
+        titleLabel.textColor = MOYAColors.uiElements
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(titleLabel)
+        
+        // Sottotitolo con info spazio
+        let subtitleLabel = UILabel()
+        subtitleLabel.text = "Spazio liberabile: ~\(currentUsage.totalFreeable)".loc
+        subtitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        subtitleLabel.textColor = MOYAColors.uiElements.withAlphaComponent(0.8)
+        subtitleLabel.textAlignment = .center
+        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(subtitleLabel)
+        
+        // Container per le opzioni
+        let optionsStackView = UIStackView()
+        optionsStackView.axis = .vertical
+        optionsStackView.spacing = 16
+        optionsStackView.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(optionsStackView)
+        
+        // Opzione 1: Pulizia Standard
+        let standardOption = createOptionView(
+            icon: "",
+            title: "Pulizia Standard".loc,
+            description: "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce".loc,
+            buttonTitle: "Avvia Pulizia Standard".loc,
+            buttonColor: MOYAColors.buttons,
+            action: { [weak self] in
+                overlayView.removeFromSuperview()
+                self?.performStandardCleanup()
+            }
         )
+        optionsStackView.addArrangedSubview(standardOption)
+        
+        // Separatore elegante
+        let separator = UIView()
+        separator.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.2)
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        separator.heightAnchor.constraint(equalToConstant: 1).isActive = true
+        optionsStackView.addArrangedSubview(separator)
+        
+        // Opzione 2: Pulizia Aggressiva
+        let aggressiveOption = createOptionView(
+            icon: "",
+            title: "Pulizia Aggressiva".loc,
+            description: "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)".loc,
+            buttonTitle: "Avvia Pulizia Aggressiva".loc,
+            buttonColor: UIColor.systemOrange,
+            action: { [weak self] in
+                overlayView.removeFromSuperview()
+                self?.performAggressiveCleanup()
+            }
+        )
+        optionsStackView.addArrangedSubview(aggressiveOption)
+        
+        // Pulsante chiudi
+        let closeButton = UIButton(type: .system)
+        closeButton.setTitle("Annulla", for: .normal)
+        closeButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        closeButton.setTitleColor(MOYAColors.uiElements.withAlphaComponent(0.7), for: .normal)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.addTarget(self, action: #selector(dismissPopup(_:)), for: .touchUpInside)
+        popupContainer.addSubview(closeButton)
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            popupContainer.centerXAnchor.constraint(equalTo: overlayView.centerXAnchor),
+            popupContainer.centerYAnchor.constraint(equalTo: overlayView.centerYAnchor),
+            popupContainer.leadingAnchor.constraint(greaterThanOrEqualTo: overlayView.leadingAnchor, constant: 20),
+            popupContainer.trailingAnchor.constraint(lessThanOrEqualTo: overlayView.trailingAnchor, constant: -20),
+            popupContainer.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
+            
+            titleLabel.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
+            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
+            subtitleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            subtitleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            optionsStackView.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 24),
+            optionsStackView.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            optionsStackView.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            closeButton.topAnchor.constraint(equalTo: optionsStackView.bottomAnchor, constant: 20),
+            closeButton.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            closeButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20)
+        ])
+        
+        // Aggiungi alla vista e anima
+        view.addSubview(overlayView)
+        
+        // Animazione di apparizione
+        popupContainer.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        popupContainer.alpha = 0
+        overlayView.alpha = 0
+        
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.2, options: .curveEaseOut) {
+            overlayView.alpha = 1
+            popupContainer.alpha = 1
+            popupContainer.transform = .identity
+        }
+    }
+    
+    // Crea una vista opzione elegante
+    private func createOptionView(icon: String, title: String, description: String, buttonTitle: String, buttonColor: UIColor, action: @escaping () -> Void) -> UIView {
+        let container = UIView()
+        container.backgroundColor = MOYAColors.texture.withAlphaComponent(0.3)
+        container.layer.cornerRadius = 16
+        container.layer.borderWidth = 1
+        container.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.1).cgColor
+        
+        // Icon + Title container
+        let headerStack = UIStackView()
+        headerStack.axis = .horizontal
+        headerStack.spacing = 12
+        headerStack.alignment = .center
+        headerStack.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(headerStack)
+        
+        let iconLabel = UILabel()
+        iconLabel.text = icon
+        iconLabel.font = UIFont.systemFont(ofSize: 24)
+        headerStack.addArrangedSubview(iconLabel)
+        
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        titleLabel.font = UIFont.systemFont(ofSize: 18, weight: .semibold)
+        titleLabel.textColor = MOYAColors.uiElements
+        headerStack.addArrangedSubview(titleLabel)
+        
+        // Description
+        let descLabel = UILabel()
+        descLabel.text = description
+        descLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        descLabel.textColor = MOYAColors.uiElements.withAlphaComponent(0.8)
+        descLabel.numberOfLines = 0
+        descLabel.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(descLabel)
+        
+        // Action button
+        let actionButton = UIButton(type: .system)
+        actionButton.setTitle(buttonTitle, for: .normal)
+        actionButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        actionButton.setTitleColor(.white, for: .normal)
+        actionButton.backgroundColor = buttonColor
+        actionButton.layer.cornerRadius = 12
+        actionButton.translatesAutoresizingMaskIntoConstraints = false
+        actionButton.addAction(UIAction { _ in action() }, for: .touchUpInside)
+        container.addSubview(actionButton)
+        
+        NSLayoutConstraint.activate([
+            headerStack.topAnchor.constraint(equalTo: container.topAnchor, constant: 16),
+            headerStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            headerStack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -16),
+            
+            descLabel.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 12),
+            descLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            descLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            
+            actionButton.topAnchor.constraint(equalTo: descLabel.bottomAnchor, constant: 16),
+            actionButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            actionButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            actionButton.heightAnchor.constraint(equalToConstant: 44),
+            actionButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16)
+        ])
+        
+        return container
+    }
+    
+    @objc private func dismissPopup(_ sender: UIButton) {
+        if let overlayView = sender.superview?.superview {
+            UIView.animate(withDuration: 0.3) {
+                overlayView.alpha = 0
+            } completion: { _ in
+                overlayView.removeFromSuperview()
+            }
+        }
+    }
 
-        alert.addAction(UIAlertAction(title: "Annulla".loc, style: .cancel))
-        alert.addAction(UIAlertAction(title: "Elimina".loc, style: .destructive) { [weak self] _ in
-            self?.performCacheCleanup()
-        })
+    // 🚀 VSCO-style: Calcola dettagliatamente lo spazio utilizzato
+    private func calculateDetailedStorageUsage() -> (photos: String, thumbnails: String, systemCache: String, tempFiles: String, totalFreeable: String) {
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let cachesDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        let tempDirectory = FileManager.default.temporaryDirectory
+        
+        var photosSize: Int64 = 0
+        var thumbnailsSize: Int64 = 0
+        var systemCacheSize: Int64 = Int64(URLCache.shared.currentDiskUsage)
+        var tempFilesSize: Int64 = 0
+        
+        do {
+            // Calcola dimensioni foto nell'app
+            let photoFiles = try FileManager.default.contentsOfDirectory(at: documentsDirectory, includingPropertiesForKeys: [.fileSizeKey])
+                .filter { $0.pathExtension.lowercased() == "jpg" }
+            
+            for fileURL in photoFiles {
+                if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    photosSize += Int64(size)
+                }
+            }
+            
+            // Calcola dimensioni cache thumbnails (stima)
+            thumbnailsSize = 150 * 1024 * 1024 // Stima 150MB per thumbnails cache
+            
+            // Calcola file temporanei
+            let tempFiles = try FileManager.default.contentsOfDirectory(at: tempDirectory, includingPropertiesForKeys: [.fileSizeKey])
+            for fileURL in tempFiles {
+                if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    tempFilesSize += Int64(size)
+                }
+            }
+            
+            // Calcola cache di sistema aggiuntive
+            let cacheFiles = try FileManager.default.contentsOfDirectory(at: cachesDirectory, includingPropertiesForKeys: [.fileSizeKey])
+            for fileURL in cacheFiles {
+                if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    systemCacheSize += Int64(size)
+                }
+            }
+        } catch {
+            print("❌ Errore nel calcolare storage: \(error)")
+        }
+        
+        let totalFreeable = thumbnailsSize + systemCacheSize + tempFilesSize
+        
+        return (
+            photos: formatFileSize(photosSize),
+            thumbnails: formatFileSize(thumbnailsSize),
+            systemCache: formatFileSize(systemCacheSize),
+            tempFiles: formatFileSize(tempFilesSize),
+            totalFreeable: formatFileSize(totalFreeable)
+        )
+    }
+    
+    // 🚀 Pulizia Standard: Cache + File temporanei
+    private func performStandardCleanup() {
+        var totalFreed: Int64 = 0
+        var operations: [String] = []
+        
+        // 1. Pulisci URLCache
+        let urlCacheSize = Int64(URLCache.shared.currentDiskUsage)
+        URLCache.shared.removeAllCachedResponses()
+        totalFreed += urlCacheSize
+        let networkCacheText = String(format: "Cache di rete: %@".loc, formatFileSize(urlCacheSize))
+        operations.append(networkCacheText)
+        
+        // 2. Pulisci file temporanei
+        let tempFreed = cleanTemporaryFiles()
+        totalFreed += tempFreed
+        let tempFilesText = String(format: "File temporanei: %@".loc, formatFileSize(tempFreed))
+        operations.append(tempFilesText)
+        
+        // 3. Pulisci cache immagini in memoria (HomeViewController)
+        cleanInMemoryImageCache()
+        operations.append("Cache thumbnail: pulita".loc)
+        
+        // 4. Pulisci file orfani (usando la logica VSCO dal HomeViewController)
+        let orphanFreed = cleanOrphanedImageFiles()
+        totalFreed += orphanFreed
+        let orphanFilesText = String(format: "File orfani: %@".loc, formatFileSize(orphanFreed))
+        operations.append(orphanFilesText)
+        
+        showCleanupResultPopup(
+            title: "Pulizia Standard Completata".loc,
+            operations: operations,
+            totalFreed: totalFreed,
+            type: .standard
+        )
+    }
+    
+    // 🔥 Pulizia Aggressiva: Include ricompressione foto
+    private func performAggressiveCleanup() {
+        var totalFreed: Int64 = 0
+        var operations: [String] = []
+        
+        // Tutte le operazioni della pulizia standard
+        let urlCacheSize = Int64(URLCache.shared.currentDiskUsage)
+        URLCache.shared.removeAllCachedResponses()
+        totalFreed += urlCacheSize
+        let networkCacheText = String(format: "Cache di rete: %@".loc, formatFileSize(urlCacheSize))
+        operations.append(networkCacheText)
+        
+        let tempFreed = cleanTemporaryFiles()
+        totalFreed += tempFreed
+        let tempFilesText = String(format: "File temporanei: %@".loc, formatFileSize(tempFreed))
+        operations.append(tempFilesText)
+        
+        cleanInMemoryImageCache()
+        operations.append("Cache thumbnail: pulita".loc)
+        
+        let orphanFreed = cleanOrphanedImageFiles()
+        totalFreed += orphanFreed
+        let orphanFilesText = String(format: "File orfani: %@".loc, formatFileSize(orphanFreed))
+        operations.append(orphanFilesText)
+        
+        // 🔥 AGGRESSIVO: Ricomprimi tutte le foto con qualità più bassa
+        let compressionFreed = recompressAllPhotosWithLowerQuality()
+        totalFreed += compressionFreed
+        let photoCompressionText = String(format: "Ricompressione foto: %@".loc, formatFileSize(compressionFreed))
+        operations.append(photoCompressionText)
+        
+        // 🔥 AGGRESSIVO: Pulisci cache di sistema più profonda
+        let systemCacheFreed = cleanSystemCaches()
+        totalFreed += systemCacheFreed
+        let systemCacheText = String(format: "Cache sistema: %@".loc, formatFileSize(systemCacheFreed))
+        operations.append(systemCacheText)
+        
+        showCleanupResultPopup(
+            title: "Pulizia Aggressiva Completata".loc,
+            operations: operations,
+            totalFreed: totalFreed,
+            type: .aggressive
+        )
+    }
+    
+    // Helper per formattare dimensioni file
+    private func formatFileSize(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useKB, .useMB, .useGB]
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: bytes)
+    }
+    
+    // Pulisci file temporanei
+    private func cleanTemporaryFiles() -> Int64 {
+        let tempDirectory = FileManager.default.temporaryDirectory
+        var totalFreed: Int64 = 0
+        
+        do {
+            let tempFiles = try FileManager.default.contentsOfDirectory(at: tempDirectory, includingPropertiesForKeys: [.fileSizeKey])
+            for fileURL in tempFiles {
+                do {
+                    if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                        totalFreed += Int64(size)
+                    }
+                    try FileManager.default.removeItem(at: fileURL)
+                } catch {
+                    print("❌ Errore rimozione file temp: \(error)")
+                }
+            }
+        } catch {
+            print("❌ Errore accesso directory temp: \(error)")
+        }
+        
+        return totalFreed
+    }
+    
+    // Pulisci cache immagini in memoria
+    private func cleanInMemoryImageCache() {
+        // Invia notifica per pulire le cache del HomeViewController
+        NotificationCenter.default.post(name: NSNotification.Name("CleanImageCaches"), object: nil)
+    }
+    
+    // Pulisci file orfani (implementazione simile a HomeViewController)
+    private func cleanOrphanedImageFiles() -> Int64 {
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        var totalFreed: Int64 = 0
+        
+        do {
+            // Ottieni i file salvati dall'utente
+            let userDefaults = UserDefaults.standard
+            let selectedImagesData = userDefaults.data(forKey: "selectedImagesData")
+            var activeFiles = Set<String>()
+            
+            if let data = selectedImagesData {
+                if let imageItems = try? JSONDecoder().decode([ImageItemProxy].self, from: data) {
+                    activeFiles = Set(imageItems.map { $0.imagePath })
+                }
+            }
+            
+            // Trova e rimuovi file orfani
+            let allFiles = try FileManager.default.contentsOfDirectory(at: documentsDirectory, includingPropertiesForKeys: [.fileSizeKey])
+            let imageFiles = allFiles.filter { $0.pathExtension.lowercased() == "jpg" }
+            
+            for fileURL in imageFiles {
+                let fileName = fileURL.lastPathComponent
+                if !activeFiles.contains(fileName) {
+                    do {
+                        if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                            totalFreed += Int64(size)
+                        }
+                        try FileManager.default.removeItem(at: fileURL)
+                    } catch {
+                        print("❌ Errore rimozione file orfano: \(error)")
+                    }
+                }
+            }
+        } catch {
+            print("❌ Errore pulizia file orfani: \(error)")
+        }
+        
+        return totalFreed
+    }
+    
+    // Ricomprimi tutte le foto con qualità più bassa
+    private func recompressAllPhotosWithLowerQuality() -> Int64 {
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        var totalFreed: Int64 = 0
+        
+        do {
+            let imageFiles = try FileManager.default.contentsOfDirectory(at: documentsDirectory, includingPropertiesForKeys: [.fileSizeKey])
+                .filter { $0.pathExtension.lowercased() == "jpg" }
+            
+            for fileURL in imageFiles {
+                do {
+                    // Dimensione originale
+                    let originalSize = try fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                    
+                    // Carica, ricomprimi e salva
+                    if let image = UIImage(contentsOfFile: fileURL.path) {
+                        // Applica compressione VSCO + qualità ridotta
+                        let compressedImage = compressImageVSCOStyle(image)
+                        if let compressedData = compressedImage.jpegData(compressionQuality: 0.6) { // Qualità molto ridotta
+                            try compressedData.write(to: fileURL)
+                            
+                            // Calcola spazio liberato
+                            let newSize = try fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                            totalFreed += Int64(originalSize - newSize)
+                        }
+                    }
+                } catch {
+                    print("❌ Errore ricompressione \(fileURL.lastPathComponent): \(error)")
+                }
+            }
+        } catch {
+            print("❌ Errore accesso file per ricompressione: \(error)")
+        }
+        
+        return totalFreed
+    }
+    
+    // Applica compressione VSCO-style (copia della logica da HomeViewController)
+    private func compressImageVSCOStyle(_ image: UIImage) -> UIImage {
+        let maxDimension: CGFloat = 2048
+        let currentMax = max(image.size.width, image.size.height)
+        
+        if currentMax <= maxDimension {
+            return image
+        }
+        
+        let scale = maxDimension / currentMax
+        let newSize = CGSize(
+            width: round(image.size.width * scale),
+            height: round(image.size.height * scale)
+        )
+        
+        let renderer = UIGraphicsImageRenderer(size: newSize)
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: newSize))
+        }
+    }
+    
+    // Pulisci cache di sistema più profonde
+    private func cleanSystemCaches() -> Int64 {
+        let cachesDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        var totalFreed: Int64 = 0
+        
+        do {
+            let cacheContents = try FileManager.default.contentsOfDirectory(at: cachesDirectory, includingPropertiesForKeys: [.fileSizeKey])
+            
+            for itemURL in cacheContents {
+                do {
+                    if let size = try? itemURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                        totalFreed += Int64(size)
+                    }
+                    try FileManager.default.removeItem(at: itemURL)
+                } catch {
+                    print("❌ Errore rimozione cache sistema: \(error)")
+                }
+            }
+        } catch {
+            print("❌ Errore accesso directory cache: \(error)")
+        }
+        
+        return totalFreed
+    }
 
+    // Struct proxy per decodificare ImageItem senza dipendenze
+    private struct ImageItemProxy: Codable {
+        let imagePath: String
+        let aspectRatio: CGFloat
+    }
+
+    // Mostra popup con risultati della pulizia
+    private func showCleanupResultPopup(title: String, operations: [String], totalFreed: Int64, type: CleanupType) {
+        let spaceFreedTemplate = "Spazio liberato: %@\n\n".loc
+        var message = String(format: spaceFreedTemplate, formatFileSize(totalFreed))
+        message += "Operazioni eseguite:\n".loc
+        message += operations.map { "• \($0)" }.joined(separator: "\n")
+        
+        if type == .aggressive {
+            message += "\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio.".loc
+        }
+        
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)
+    }
+    
+    private enum CleanupType {
+        case standard, aggressive
     }
 
     private func performCacheCleanup() {

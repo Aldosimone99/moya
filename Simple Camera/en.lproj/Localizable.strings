@@ -168,3 +168,27 @@
 "Folders Unlocked" = "Folders Unlocked!";
 "Unlock Success Message" = "You have access to all filter folders\nfor the next 5 minutes!";
 "Perfect" = "Perfect!";
+
+/* Space Optimization */
+"Ottimizza Spazio" = "Optimize Storage";
+"Ottimizzazione Spazio" = "Storage Optimization";
+"Spazio liberabile: ~%@\n\n" = "Space available: ~%@\n\n";
+"Pulizia Standard" = "Standard Cleanup";
+"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Removes network cache and temporary files\n• Cleans obsolete thumbnails\n• Removes orphaned files\n• Safe and fast";
+"Avvia Pulizia Standard" = "Start Standard Cleanup";
+"Pulizia Aggressiva" = "Aggressive Cleanup";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Everything from standard cleanup\n• Recompress photos with reduced quality (60%)\n• Deep system cache cleaning\n• Maximum space savings (-70-80%)";
+"Avvia Pulizia Aggressiva" = "Start Aggressive Cleanup";
+"Pulizia Standard Completata" = "Standard Cleanup Completed";
+"Pulizia Aggressiva Completata" = "Aggressive Cleanup Completed";
+"Spazio liberato: %@\n\n" = "Space freed: %@\n\n";
+"Operazioni eseguite:\n" = "Operations performed:\n";
+"\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio." = "\n\n⚠️ Photo quality has been reduced to maximize space savings.";
+
+/* Operation Details */
+"Cache di rete: %@" = "Network cache: %@";
+"File temporanei: %@" = "Temporary files: %@";
+"Cache thumbnail: pulita" = "Thumbnail cache: cleaned";
+"File orfani: %@" = "Orphaned files: %@";
+"Ricompressione foto: %@" = "Photo recompression: %@";
+"Cache sistema: %@" = "System cache: %@";

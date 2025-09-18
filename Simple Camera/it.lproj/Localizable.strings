@@ -196,3 +196,27 @@
 "Folders Unlocked" = "Cartelle Sbloccate!";
 "Unlock Success Message" = "Hai accesso a tutte le cartelle filtri\nper i prossimi 5 minuti!";
 "Perfect" = "Perfetto!";
+
+/* Space Optimization */
+"Ottimizza Spazio" = "Ottimizza Spazio";
+"Ottimizzazione Spazio" = "Ottimizzazione Spazio";
+"Spazio liberabile: ~%@\n\n" = "Spazio liberabile: ~%@\n\n";
+"Pulizia Standard" = "Pulizia Standard";
+"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce";
+"Avvia Pulizia Standard" = "Avvia Pulizia Standard";
+"Pulizia Aggressiva" = "Pulizia Aggressiva";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)";
+"Avvia Pulizia Aggressiva" = "Avvia Pulizia Aggressiva";
+"Pulizia Standard Completata" = "Pulizia Standard Completata";
+"Pulizia Aggressiva Completata" = "Pulizia Aggressiva Completata";
+"Spazio liberato: %@\n\n" = "Spazio liberato: %@\n\n";
+"Operazioni eseguite:\n" = "Operazioni eseguite:\n";
+"\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio." = "\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio.";
+
+/* Operation Details */
+"Cache di rete: %@" = "Cache di rete: %@";
+"File temporanei: %@" = "File temporanei: %@";
+"Cache thumbnail: pulita" = "Cache thumbnail: pulita";
+"File orfani: %@" = "File orfani: %@";
+"Ricompressione foto: %@" = "Ricompressione foto: %@";
+"Cache sistema: %@" = "Cache sistema: %@";
