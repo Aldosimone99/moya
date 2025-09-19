@@ -216,6 +216,16 @@
 "I tuoi acquisti sono stati ripristinati con successo." = "Your purchases have been successfully restored.";
 "Nessun acquisto trovato per questo account." = "No purchases found for this account.";
 
+/* Purchase Completion Messages */
+"Abbonamento mensile attivato con successo!" = "Monthly subscription activated successfully!";
+"Abbonamento annuale attivato con successo!" = "Annual subscription activated successfully!";
+"Acquisto Completato" = "Purchase Completed";
+"Errore Acquisto" = "Purchase Error";
+"Errore sconosciuto" = "Unknown error";
+
 /* Updated Settings Sections */
 "Ottimizza Spazio" = "Optimize Space";
 "Ottimizzazione Spazio" = "Space Optimization";
+
+/* Error Messages */
+"Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Unable to open Terms of Use. Check your internet connection.";

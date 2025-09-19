@@ -186,6 +186,13 @@
 "I tuoi acquisti sono stati ripristinati con successo." = "Tus compras han sido restauradas exitosamente.";
 "Nessun acquisto trovato per questo account." = "No se encontraron compras para esta cuenta.";
 
+/* Purchase Completion Messages */
+"Abbonamento mensile attivato con successo!" = "¡Suscripción mensual activada con éxito!";
+"Abbonamento annuale attivato con successo!" = "¡Suscripción anual activada con éxito!";
+"Acquisto Completato" = "Compra Completada";
+"Errore Acquisto" = "Error de Compra";
+"Errore sconosciuto" = "Error desconocido";
+
 /* Updated Settings Sections */
 "Acquisti In-App" = "Compras In-App";
 "Ripristina Acquisti" = "Restaurar Compras";
@@ -203,4 +210,7 @@
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Todo de la limpieza estándar\n• Recomprime fotos con calidad reducida (60%)\n• Limpieza profunda de caché del sistema\n• Máximo ahorro de espacio (-70-80%)";
 "Avvia Pulizia Aggressiva" = "Iniciar Limpieza Agresiva";
 "OK" = "OK";
+
+/* Error Messages */
+"Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "No se puede abrir los Términos de Uso. Verifica tu conexión a internet.";
 

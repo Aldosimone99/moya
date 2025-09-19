@@ -134,7 +134,7 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             ]),
             SettingsSection(title: "Privacy e Termini".loc, items: [
                 SettingsItem(title: "Privacy Policy".loc, icon: "hand.raised.circle", action: { [weak self] in self?.openPrivacyPolicy() }),
-                SettingsItem(title: "Termini di Utilizzo".loc, icon: "doc.text.circle", action: { [weak self] in self?.openTermsOfUse() })
+                SettingsItem(title: "Termini di Utilizzo".loc, icon: "doc.text", action: { [weak self] in self?.openTermsOfUse() })
             ]),
             SettingsSection(title: "Social e Supporto".loc, items: [
                 SettingsItem(title: "Instagram".loc, icon: "camera", action: { [weak self] in self?.openInstagram() }),
@@ -1546,9 +1546,9 @@ extension SettingsViewController {
         
         // Bottone Mensile
         let monthlyButton = createPremiumButton(
-            title: "📱 Sottoscrizione Mensile",
+            title: "📱 Sottoscrizione Mensile".loc,
             subtitle: "€1,00/mese",
-            additionalInfo: "Si rinnova automaticamente ogni mese",
+            additionalInfo: "Si rinnova automaticamente ogni mese".loc,
             isHighlighted: false
         )
         monthlyButton.addTarget(self, action: #selector(monthlyButtonTapped), for: .touchUpInside)
@@ -1556,9 +1556,9 @@ extension SettingsViewController {
         
         // Bottone Annuale (evidenziato)
         let yearlyButton = createPremiumButton(
-            title: "💎 Sottoscrizione Annuale",
+            title: "💎 Sottoscrizione Annuale".loc,
             subtitle: "€10,00/anno",
-            additionalInfo: "Si rinnova automaticamente ogni anno • Risparmia 17%",
+            additionalInfo: "Si rinnova automaticamente ogni anno • Risparmia 17%".loc,
             isHighlighted: true
         )
         yearlyButton.addTarget(self, action: #selector(yearlyButtonTapped), for: .touchUpInside)

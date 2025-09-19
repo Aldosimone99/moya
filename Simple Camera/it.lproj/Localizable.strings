@@ -243,3 +243,13 @@
 "🔄 Ripristina Acquisti" = "🔄 Ripristina Acquisti";
 "I tuoi acquisti sono stati ripristinati con successo." = "I tuoi acquisti sono stati ripristinati con successo.";
 "Nessun acquisto trovato per questo account." = "Nessun acquisto trovato per questo account.";
+
+/* Purchase Completion Messages */
+"Abbonamento mensile attivato con successo!" = "Abbonamento mensile attivato con successo!";
+"Abbonamento annuale attivato con successo!" = "Abbonamento annuale attivato con successo!";
+"Acquisto Completato" = "Acquisto Completato";
+"Errore Acquisto" = "Errore Acquisto";
+"Errore sconosciuto" = "Errore sconosciuto";
+
+/* Error Messages */
+"Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet.";

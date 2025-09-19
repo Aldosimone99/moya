@@ -172,6 +172,13 @@
 "I tuoi acquisti sono stati ripristinati con successo." = "Ваши покупки успешно восстановлены.";
 "Nessun acquisto trovato per questo account." = "Покупки для этого аккаунта не найдены.";
 
+/* Purchase Completion Messages */
+"Abbonamento mensile attivato con successo!" = "Месячная подписка успешно активирована!";
+"Abbonamento annuale attivato con successo!" = "Годовая подписка успешно активирована!";
+"Acquisto Completato" = "Покупка Завершена";
+"Errore Acquisto" = "Ошибка Покупки";
+"Errore sconosciuto" = "Неизвестная ошибка";
+
 /* Updated Settings Sections */
 "Acquisti In-App" = "Покупки в Приложении";
 "Ripristina Acquisti" = "Восстановить Покупки";
@@ -189,5 +196,8 @@
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Всё из стандартной очистки\n• Пережимает фото с пониженным качеством (60%)\n• Глубокая очистка системного кэша\n• Максимальная экономия места (-70-80%)";
 "Avvia Pulizia Aggressiva" = "Запустить Агрессивную Очистку";
 "OK" = "ОК";
+
+/* Error Messages */
+"Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Невозможно открыть Условия Использования. Проверьте подключение к интернету.";
 
 

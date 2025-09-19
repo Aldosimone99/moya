@@ -182,6 +182,13 @@
 "I tuoi acquisti sono stati ripristinati con successo." = "您的購買已成功恢復。";
 "Nessun acquisto trovato per questo account." = "未找到此賬戶的購買記錄。";
 
+/* Purchase Completion Messages */
+"Abbonamento mensile attivato con successo!" = "月度訂閱激活成功！";
+"Abbonamento annuale attivato con successo!" = "年度訂閱激活成功！";
+"Acquisto Completato" = "購買完成";
+"Errore Acquisto" = "購買錯誤";
+"Errore sconosciuto" = "未知錯誤";
+
 /* Updated Settings Sections */
 "Acquisti In-App" = "應用內購買";
 "Ripristina Acquisti" = "恢復購買";
@@ -199,4 +206,7 @@
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• 包含標準清理的所有內容\n• 用降低質量(60%)重新壓縮照片\n• 深度系統緩存清理\n• 最大空間節省(-70-80%)";
 "Avvia Pulizia Aggressiva" = "開始激進清理";
 "OK" = "確定";
+
+/* Error Messages */
+"Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "無法打開使用條款。請檢查您的網絡連接。";
 
