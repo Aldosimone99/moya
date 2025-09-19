@@ -352,7 +352,7 @@
 				INFOPLIST_FILE = "Simple Camera/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = moya;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Abbiamo bisogno della fotocamera per scattare foto";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Quest'app ha bisogno di accedere alla fotocamera per catturare foto con filtri cinematografici applicati in tempo reale. Ad esempio, potrai scattare selfie o foto di paesaggi mentre visualizzi in anteprima l'effetto dei filtri analogici direttamente sullo schermo della fotocamera.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Abbiamo bisogno di accedere alla libreria per salvare le foto";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -392,7 +392,7 @@
 				INFOPLIST_FILE = "Simple Camera/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = moya;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Abbiamo bisogno della fotocamera per scattare foto";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Quest'app ha bisogno di accedere alla fotocamera per catturare foto con filtri cinematografici applicati in tempo reale. Ad esempio, potrai scattare selfie o foto di paesaggi mentre visualizzi in anteprima l'effetto dei filtri analogici direttamente sullo schermo della fotocamera.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Abbiamo bisogno di accedere alla libreria per salvare le foto";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

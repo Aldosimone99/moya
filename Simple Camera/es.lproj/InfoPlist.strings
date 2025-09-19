@@ -1,0 +1,2 @@
+/* Camera Usage Description */
+"NSCameraUsageDescription" = "Esta aplicación necesita acceder a la cámara para capturar fotos con filtros cinematográficos aplicados en tiempo real. Por ejemplo, puedes tomar selfies o fotos de paisajes mientras previsualizas el efecto de los filtros analógicos directamente en la pantalla de la cámara.";

@@ -443,6 +443,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         setupTabBar()
         setupCollectionView()
 
+        // 🚀 NUOVO: Precarica thumbnail in background per performance migliori
+        preloadImageThumbnails()
+
         // Importa immagine condivisa tramite Share Extension
         importSharedImageIfAvailable()
 
@@ -494,6 +497,69 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
         
         print("🚀 Cache VSCO-style configurata: \(thumbnailCache.countLimit) thumb, \(previewCache.countLimit) preview")
+    }
+    
+    // 🚀 NUOVO: Precarica thumbnail in background per startup veloce
+    private func preloadImageThumbnails() {
+        guard !selectedImages.isEmpty else { return }
+        
+        print("🚀 Avvio precaricamento di \(selectedImages.count) thumbnail per performance ottimali")
+        
+        // Carica le prime 20 immagini immediatamente (quelle visibili)
+        let priorityImages = Array(selectedImages.prefix(20))
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            
+            for (index, imageItem) in priorityImages.enumerated() {
+                let cacheKey = imageItem.imagePath as NSString
+                
+                // Salta se già in cache
+                if self.thumbnailCache.object(forKey: cacheKey) != nil {
+                    continue
+                }
+                
+                // Genera thumbnail VSCO-style
+                if let image = imageItem.image {
+                    let thumbnail = self.createVSCOThumbnail(from: image)
+                    self.thumbnailCache.setObject(thumbnail, forKey: cacheKey)
+                    
+                    // Aggiorna UI progressivamente solo per le prime immagini
+                    if index < 9 { // Prime 9 = 3x3 griglia visibile
+                        DispatchQueue.main.async {
+                            let indexPath = IndexPath(item: index, section: 0)
+                            let visibleIndexPaths = self.collectionView.indexPathsForVisibleItems
+                            if visibleIndexPaths.contains(indexPath) {
+                                self.collectionView.reloadItems(at: [indexPath])
+                            }
+                        }
+                    }
+                }
+                
+                // Pausa tra le immagini per non bloccare l'UI
+                usleep(10000) // 10ms di pausa
+            }
+            
+            // Precarica il resto delle immagini a priorità più bassa
+            let remainingImages = Array(selectedImages.dropFirst(20))
+            
+            DispatchQueue.global(qos: .background).async {
+                for imageItem in remainingImages {
+                    let cacheKey = imageItem.imagePath as NSString
+                    
+                    if self.thumbnailCache.object(forKey: cacheKey) == nil,
+                       let image = imageItem.image {
+                        let thumbnail = self.createVSCOThumbnail(from: image)
+                        self.thumbnailCache.setObject(thumbnail, forKey: cacheKey)
+                    }
+                    
+                    // Pausa più lunga per il background loading
+                    usleep(50000) // 50ms di pausa
+                }
+                
+                print("✅ Precaricamento thumbnail completato!")
+            }
+        }
     }
 
     // 🚀 VSCO-style: Pulizia automatica periodica quando l'app appare

@@ -1,3 +1,23 @@
+/*
+ * IMPORTANTE: CONFORMITÀ APPLE APP STORE GUIDELINES 3.1.2
+ * 
+ * Questo file è stato aggiornato per includere i link richiesti da Apple
+ * per le app con sottoscrizioni auto-rinnovabili:
+ * 
+ * 1. ✅ Privacy Policy link (sezione "Privacy e Termini")
+ * 2. ✅ Terms of Use (EULA) link (sezione "Privacy e Termini") 
+ * 3. ✅ Informazioni sottoscrizione nel popup premium:
+ *    - Titolo sottoscrizione ("Sottoscrizione Mensile/Annuale")
+ *    - Durata ("Si rinnova automaticamente ogni mese/anno")
+ *    - Prezzo ("€1,00/mese", "€10,00/anno")
+ * 4. ✅ Link funzionali a Privacy e Terms nel popup premium
+ * 
+ * AZIONI RICHIESTE:
+ * - Sostituisci gli URL placeholder in openPrivacyPolicy() e openTermsOfUse()
+ * - Assicurati che i link siano funzionali prima di sottomettere
+ * - Aggiungi i link anche nei metadati dell'App Store Connect
+ */
+
 import UIKit
 import SwiftUI
 
@@ -110,6 +130,10 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             ]),
             SettingsSection(title: "Gestione Dati".loc, items: [
                 SettingsItem(title: "Ottimizza Spazio".loc, icon: "arrow.3.trianglepath", action: { [weak self] in self?.clearCache() })
+            ]),
+            SettingsSection(title: "Privacy e Termini".loc, items: [
+                SettingsItem(title: "Privacy Policy".loc, icon: "hand.raised.circle", action: { [weak self] in self?.openPrivacyPolicy() }),
+                SettingsItem(title: "Termini di Utilizzo".loc, icon: "doc.text.circle", action: { [weak self] in self?.openTermsOfUse() })
             ]),
             SettingsSection(title: "Social e Supporto".loc, items: [
                 SettingsItem(title: "Instagram".loc, icon: "camera", action: { [weak self] in self?.openInstagram() }),
@@ -357,15 +381,6 @@ extension SettingsViewController {
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         popupContainer.addSubview(titleLabel)
         
-        // Sottotitolo con info spazio
-        let subtitleLabel = UILabel()
-        subtitleLabel.text = "Spazio liberabile: ~\(currentUsage.totalFreeable)".loc
-        subtitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        subtitleLabel.textColor = MOYAColors.uiElements.withAlphaComponent(0.8)
-        subtitleLabel.textAlignment = .center
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        popupContainer.addSubview(subtitleLabel)
-        
         // Container per le opzioni
         let optionsStackView = UIStackView()
         optionsStackView.axis = .vertical
@@ -429,11 +444,7 @@ extension SettingsViewController {
             titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
             titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
             
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
-            subtitleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
-            subtitleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            
-            optionsStackView.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 24),
+            optionsStackView.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 24),
             optionsStackView.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
             optionsStackView.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
             
@@ -895,6 +906,31 @@ extension SettingsViewController {
             } else {
                 showAlert(title: "Impossibile aprire impostazioni".loc, message: "Non è stato possibile aprire le impostazioni di sistema.".loc)
             }
+        }
+    }
+
+    private func openPrivacyPolicy() {
+        // URL della privacy policy - IMPORTANTE: Sostituisci con il tuo URL reale
+        // Esempio: https://your-domain.com/privacy-policy
+        let privacyURL = URL(string: "https://your-website.com/privacy-policy")!
+        
+        if UIApplication.shared.canOpenURL(privacyURL) {
+            UIApplication.shared.open(privacyURL)
+        } else {
+            showAlert(title: "Errore".loc, message: "Impossibile aprire la Privacy Policy. Verifica la connessione internet.".loc)
+        }
+    }
+
+    private func openTermsOfUse() {
+        // URL dei termini di utilizzo - IMPORTANTE: Sostituisci con il tuo URL reale  
+        // Esempio: https://your-domain.com/terms-of-use
+        // In alternativa, puoi usare i Terms of Use standard di Apple
+        let termsURL = URL(string: "https://your-website.com/terms-of-use")!
+        
+        if UIApplication.shared.canOpenURL(termsURL) {
+            UIApplication.shared.open(termsURL)
+        } else {
+            showAlert(title: "Errore".loc, message: "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet.".loc)
         }
     }
 
@@ -1506,8 +1542,8 @@ extension SettingsViewController {
         
         // Bottone Mensile
         let monthlyButton = createPremiumButton(
-            title: "📱 Mensile - €1,00/mese".loc,
-            subtitle: nil,
+            title: "📱 Sottoscrizione Mensile - €1,00/mese".loc,
+            subtitle: "Si rinnova automaticamente ogni mese".loc,
             isHighlighted: false
         )
         monthlyButton.addTarget(self, action: #selector(monthlyButtonTapped), for: .touchUpInside)
@@ -1515,12 +1551,36 @@ extension SettingsViewController {
         
         // Bottone Annuale (evidenziato)
         let yearlyButton = createPremiumButton(
-            title: "� Annuale - €10,00/anno".loc,
-            subtitle: "Risparmia 17%".loc,
+            title: "💎 Sottoscrizione Annuale - €10,00/anno".loc,
+            subtitle: "Si rinnova automaticamente ogni anno • Risparmia 17%".loc,
             isHighlighted: true
         )
         yearlyButton.addTarget(self, action: #selector(yearlyButtonTapped), for: .touchUpInside)
         popupContainer.addSubview(yearlyButton)
+        
+        // Container per i link privacy e termini
+        let linksContainer = UIStackView()
+        linksContainer.axis = .horizontal
+        linksContainer.distribution = .fillEqually
+        linksContainer.spacing = 16
+        linksContainer.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(linksContainer)
+        
+        // Bottone Privacy Policy
+        let privacyButton = UIButton(type: .system)
+        privacyButton.setTitle("Privacy Policy".loc, for: .normal)
+        privacyButton.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        privacyButton.setTitleColor(MOYAColors.uiElements.withAlphaComponent(0.8), for: .normal)
+        privacyButton.addTarget(self, action: #selector(openPrivacyPolicyFromPopup), for: .touchUpInside)
+        linksContainer.addArrangedSubview(privacyButton)
+        
+        // Bottone Terms of Use
+        let termsButton = UIButton(type: .system)
+        termsButton.setTitle("Termini di Utilizzo".loc, for: .normal)
+        termsButton.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        termsButton.setTitleColor(MOYAColors.uiElements.withAlphaComponent(0.8), for: .normal)
+        termsButton.addTarget(self, action: #selector(openTermsOfUseFromPopup), for: .touchUpInside)
+        linksContainer.addArrangedSubview(termsButton)
         
         // Bottone Annulla
         let cancelButton = UIButton(type: .system)
@@ -1564,8 +1624,14 @@ extension SettingsViewController {
             yearlyButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
             yearlyButton.heightAnchor.constraint(equalToConstant: 56),
             
+            // Links container
+            linksContainer.topAnchor.constraint(equalTo: yearlyButton.bottomAnchor, constant: 16),
+            linksContainer.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            linksContainer.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            linksContainer.heightAnchor.constraint(equalToConstant: 30),
+            
             // Cancel button
-            cancelButton.topAnchor.constraint(equalTo: yearlyButton.bottomAnchor, constant: 16),
+            cancelButton.topAnchor.constraint(equalTo: linksContainer.bottomAnchor, constant: 16),
             cancelButton.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
             cancelButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20),
             cancelButton.heightAnchor.constraint(equalToConstant: 44)
@@ -1692,6 +1758,16 @@ extension SettingsViewController {
             backdrop.removeFromSuperview()
             self.premiumPopupBackdrop = nil
         }
+    }
+    
+    @objc private func openPrivacyPolicyFromPopup() {
+        dismissPremiumPopup()
+        openPrivacyPolicy()
+    }
+    
+    @objc private func openTermsOfUseFromPopup() {
+        dismissPremiumPopup()
+        openTermsOfUse()
     }
     
     private func purchaseMonthlySubscription() {

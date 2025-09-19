@@ -1,0 +1,2 @@
+/* Camera Usage Description */
+"NSCameraUsageDescription" = "此應用程式需要存取相機以拍攝即時套用電影濾鏡的照片。例如，您可以在相機螢幕上直接預覽類比濾鏡效果的同時拍攝自拍照或風景照片。";
