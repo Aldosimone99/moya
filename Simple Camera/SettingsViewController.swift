@@ -1129,11 +1129,9 @@ extension SettingsViewController {
         messageLabel.translatesAutoresizingMaskIntoConstraints = false
         popupContainer.addSubview(messageLabel)
         
-        // Bottone Ripristina
-        let restoreButton = createPremiumButton(
+        // Bottone Ripristina (ora centrato)
+        let restoreButton = createCenteredButton(
             title: "🔄 Ripristina Acquisti".loc,
-            subtitle: nil,
-            additionalInfo: nil,
             isHighlighted: true
         )
         restoreButton.addTarget(self, action: #selector(performRestorePurchases), for: .touchUpInside)
@@ -1289,11 +1287,9 @@ extension SettingsViewController {
         messageLabel.translatesAutoresizingMaskIntoConstraints = false
         popupContainer.addSubview(messageLabel)
         
-        // Bottone OK
-        let okButton = createPremiumButton(
+        // Bottone OK (ora centrato)
+        let okButton = createCenteredButton(
             title: "OK".loc,
-            subtitle: nil,
-            additionalInfo: nil,
             isHighlighted: false
         )
         okButton.addTarget(self, action: #selector(dismissErrorPopup(_:)), for: .touchUpInside)
@@ -1416,11 +1412,9 @@ extension SettingsViewController {
         messageLabel.translatesAutoresizingMaskIntoConstraints = false
         popupContainer.addSubview(messageLabel)
         
-        // Bottone OK
-        let okButton = createPremiumButton(
+        // Bottone OK (ora centrato)
+        let okButton = createCenteredButton(
             title: "OK".loc,
-            subtitle: nil,
-            additionalInfo: nil,
             isHighlighted: true
         )
         okButton.addTarget(self, action: #selector(dismissSuccessPopup(_:)), for: .touchUpInside)
@@ -1547,7 +1541,7 @@ extension SettingsViewController {
         // Bottone Mensile
         let monthlyButton = createPremiumButton(
             title: "📱 Sottoscrizione Mensile".loc,
-            subtitle: "€1,00/mese",
+            subtitle: "€1,00/" + "mese".loc,
             additionalInfo: "Si rinnova automaticamente ogni mese".loc,
             isHighlighted: false
         )
@@ -1557,8 +1551,8 @@ extension SettingsViewController {
         // Bottone Annuale (evidenziato)
         let yearlyButton = createPremiumButton(
             title: "💎 Sottoscrizione Annuale".loc,
-            subtitle: "€10,00/anno",
-            additionalInfo: "Si rinnova automaticamente ogni anno • Risparmia 17%".loc,
+            subtitle: "€10,00/" + "anno".loc,
+            additionalInfo: "Si rinnova automaticamente ogni anno".loc,
             isHighlighted: true
         )
         yearlyButton.addTarget(self, action: #selector(yearlyButtonTapped), for: .touchUpInside)
@@ -1754,6 +1748,51 @@ extension SettingsViewController {
             contentContainer.leadingAnchor.constraint(equalTo: mainContainer.leadingAnchor),
             contentContainer.trailingAnchor.constraint(equalTo: mainContainer.trailingAnchor),
             contentContainer.bottomAnchor.constraint(equalTo: mainContainer.bottomAnchor)
+        ])
+        
+        // Effetto di feedback al tocco
+        button.addTarget(self, action: #selector(buttonTouchDown(_:)), for: .touchDown)
+        button.addTarget(self, action: #selector(buttonTouchUp(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        
+        return button
+    }
+    
+    // Metodo per creare bottoni con contenuto centrato (per restore purchases, OK buttons, etc.)
+    private func createCenteredButton(title: String, isHighlighted: Bool) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.backgroundColor = isHighlighted ? MOYAColors.buttons : MOYAColors.background
+        button.layer.cornerRadius = 16
+        button.layer.borderWidth = isHighlighted ? 0 : 1.5
+        button.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.3).cgColor
+        button.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Container principale centrato
+        let mainContainer = UIView()
+        mainContainer.isUserInteractionEnabled = false
+        mainContainer.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(mainContainer)
+        
+        // Label del titolo centrata
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        titleLabel.textColor = isHighlighted ? .white : MOYAColors.uiElements
+        titleLabel.textAlignment = .center
+        titleLabel.numberOfLines = 1
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        mainContainer.addSubview(titleLabel)
+        
+        // Layout constraints per centrare completamente
+        NSLayoutConstraint.activate([
+            mainContainer.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 16),
+            mainContainer.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -16),
+            mainContainer.topAnchor.constraint(equalTo: button.topAnchor, constant: 12),
+            mainContainer.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -12),
+            
+            titleLabel.centerXAnchor.constraint(equalTo: mainContainer.centerXAnchor),
+            titleLabel.centerYAnchor.constraint(equalTo: mainContainer.centerYAnchor),
+            titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: mainContainer.leadingAnchor),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: mainContainer.trailingAnchor)
         ])
         
         // Effetto di feedback al tocco

@@ -170,7 +170,7 @@
 "📱 Sottoscrizione Mensile" = "📱 月度訂閱";
 "💎 Sottoscrizione Annuale" = "💎 年度訂閱";
 "Si rinnova automaticamente ogni mese" = "每月自動續訂";
-"Si rinnova automaticamente ogni anno • Risparmia 17%" = "每年自動續訂 • 節省 17%";
+"Si rinnova automaticamente ogni anno" = "每年自動續訂";
 
 /* Premium Banner */
 "premium_banner_message" = "✨ 發現 moya Premium：專業濾鏡、零廣告和無限攝影體驗。";
@@ -206,6 +206,10 @@
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• 包含標準清理的所有內容\n• 用降低質量(60%)重新壓縮照片\n• 深度系統緩存清理\n• 最大空間節省(-70-80%)";
 "Avvia Pulizia Aggressiva" = "開始激進清理";
 "OK" = "確定";
+
+/* Time Units */
+"mese" = "月";
+"anno" = "年";
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "無法打開使用條款。請檢查您的網絡連接。";

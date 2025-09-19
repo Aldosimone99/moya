@@ -160,7 +160,7 @@
 "📱 Sottoscrizione Mensile" = "📱 Месячная Подписка";
 "💎 Sottoscrizione Annuale" = "💎 Годовая Подписка";
 "Si rinnova automaticamente ogni mese" = "Автоматически продлевается каждый месяц";
-"Si rinnova automaticamente ogni anno • Risparmia 17%" = "Автоматически продлевается каждый год • Экономия 17%";
+"Si rinnova automaticamente ogni anno" = "Автоматически продлевается каждый год";
 
 /* Premium Banner */
 "premium_banner_message" = "✨ Откройте moya Premium: профессиональные фильтры, без рекламы и безграничный фотографический опыт.";
@@ -196,6 +196,10 @@
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Всё из стандартной очистки\n• Пережимает фото с пониженным качеством (60%)\n• Глубокая очистка системного кэша\n• Максимальная экономия места (-70-80%)";
 "Avvia Pulizia Aggressiva" = "Запустить Агрессивную Очистку";
 "OK" = "ОК";
+
+/* Time Units */
+"mese" = "месяц";
+"anno" = "год";
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Невозможно открыть Условия Использования. Проверьте подключение к интернету.";

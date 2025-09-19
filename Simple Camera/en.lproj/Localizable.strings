@@ -204,7 +204,7 @@
 "📱 Sottoscrizione Mensile" = "📱 Monthly Subscription";
 "💎 Sottoscrizione Annuale" = "💎 Annual Subscription";
 "Si rinnova automaticamente ogni mese" = "Automatically renews every month";
-"Si rinnova automaticamente ogni anno • Risparmia 17%" = "Automatically renews every year • Save 17%";
+"Si rinnova automaticamente ogni anno" = "Automatically renews every year";
 
 /* Premium Banner */
 "premium_banner_message" = "✨ Discover moya Premium: professional filters, zero ads and limitless photography experience.";
@@ -226,6 +226,10 @@
 /* Updated Settings Sections */
 "Ottimizza Spazio" = "Optimize Space";
 "Ottimizzazione Spazio" = "Space Optimization";
+
+/* Time Units */
+"mese" = "month";
+"anno" = "year";
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Unable to open Terms of Use. Check your internet connection.";

@@ -184,7 +184,7 @@
 "📱 Sottoscrizione Mensile" = "📱 Monatsabonnement";
 "💎 Sottoscrizione Annuale" = "💎 Jahresabonnement";
 "Si rinnova automaticamente ogni mese" = "Verlängert sich automatisch jeden Monat";
-"Si rinnova automaticamente ogni anno • Risparmia 17%" = "Verlängert sich automatisch jedes Jahr • Sparen Sie 17%";
+"Si rinnova automaticamente ogni anno" = "Verlängert sich automatisch jedes Jahr";
 
 /* Premium Banner */
 "premium_banner_message" = "✨ Entdecken Sie moya Premium: professionelle Filter, keine Werbung und grenzenlose Fotografie-Erfahrung.";
@@ -220,6 +220,10 @@
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Alles von der Standard-Bereinigung\n• Komprimiert Fotos mit reduzierter Qualität (60%)\n• Tiefe System-Cache-Bereinigung\n• Maximale Speicherersparnis (-70-80%)";
 "Avvia Pulizia Aggressiva" = "Aggressive Bereinigung Starten";
 "OK" = "OK";
+
+/* Time Units */
+"mese" = "Monat";
+"anno" = "Jahr";
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Nutzungsbedingungen können nicht geöffnet werden. Überprüfen Sie Ihre Internetverbindung.";
