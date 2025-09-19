@@ -192,3 +192,30 @@
 "File orfani: %@" = "Orphaned files: %@";
 "Ricompressione foto: %@" = "Photo recompression: %@";
 "Cache sistema: %@" = "System cache: %@";
+
+/* New Privacy and Terms Section */
+"Privacy e Termini" = "Privacy & Terms";
+"Privacy Policy" = "Privacy Policy";
+"Termini di Utilizzo" = "Terms of Use";
+
+/* Updated Premium Popup */
+"Premium" = "Premium";
+"Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni." = "Unlock all moya premium features:\n\n• Live real-time camera filters\n• Professional filter collections\n• Remove all advertisements\n\nFor an uninterrupted photography experience.";
+"📱 Sottoscrizione Mensile" = "📱 Monthly Subscription";
+"💎 Sottoscrizione Annuale" = "💎 Annual Subscription";
+"Si rinnova automaticamente ogni mese" = "Automatically renews every month";
+"Si rinnova automaticamente ogni anno • Risparmia 17%" = "Automatically renews every year • Save 17%";
+
+/* Premium Banner */
+"premium_banner_message" = "✨ Discover moya Premium: professional filters, zero ads and limitless photography experience.";
+"Discover" = "Discover";
+
+/* Restore Purchases */
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Restore your previous purchases linked to your Apple ID account.";
+"🔄 Ripristina Acquisti" = "🔄 Restore Purchases";
+"I tuoi acquisti sono stati ripristinati con successo." = "Your purchases have been successfully restored.";
+"Nessun acquisto trovato per questo account." = "No purchases found for this account.";
+
+/* Updated Settings Sections */
+"Ottimizza Spazio" = "Optimize Space";
+"Ottimizzazione Spazio" = "Space Optimization";

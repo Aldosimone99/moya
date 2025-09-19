@@ -155,3 +155,43 @@
 "Unlock Success Message" = "您可以访问所有滤镜文件夹\n接下来5分钟！";
 "Perfect" = "完美！";
 
+/* New Privacy and Terms Section */
+"Privacy e Termini" = "隐私与条款";
+"Privacy Policy" = "隐私政策";
+"Termini di Utilizzo" = "使用条款";
+
+/* Updated Premium Popup */
+"Premium" = "高级版";
+"📱 Sottoscrizione Mensile" = "📱 月度订阅";
+"💎 Sottoscrizione Annuale" = "💎 年度订阅";
+"Si rinnova automaticamente ogni mese" = "每月自动续订";
+"Si rinnova automaticamente ogni anno • Risparmia 17%" = "每年自动续订 • 节省 17%";
+
+/* Premium Banner */
+"premium_banner_message" = "✨ 发现 moya Premium：专业滤镜、零广告和无限摄影体验。";
+"Discover" = "发现";
+
+/* Restore Purchases */
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "恢复与您的Apple ID账户关联的先前购买。";
+"🔄 Ripristina Acquisti" = "🔄 恢复购买";
+"I tuoi acquisti sono stati ripristinati con successo." = "您的购买已成功恢复。";
+"Nessun acquisto trovato per questo account." = "未找到此账户的购买记录。";
+
+/* Updated Settings Sections */
+"Acquisti In-App" = "应用内购买";
+"Ripristina Acquisti" = "恢复购买";
+"Gestione Dati" = "数据管理";
+"Ottimizza Spazio" = "优化空间";
+"Social e Supporto" = "社交与支持";
+"Invia Feedback" = "发送反馈";
+"Personalizzazione" = "个性化";
+"Lingua" = "语言";
+"Ottimizzazione Spazio" = "空间优化";
+"Pulizia Standard" = "标准清理";
+"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• 删除网络缓存和临时文件\n• 清理过时缩略图\n• 移除孤立文件\n• 安全快速";
+"Avvia Pulizia Standard" = "开始标准清理";
+"Pulizia Aggressiva" = "激进清理";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• 包含标准清理的所有内容\n• 用降低质量(60%)重新压缩照片\n• 深度系统缓存清理\n• 最大空间节省(-70-80%)";
+"Avvia Pulizia Aggressiva" = "开始激进清理";
+"OK" = "确定";
+

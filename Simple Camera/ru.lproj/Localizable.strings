@@ -150,4 +150,44 @@
 "Unlock Success Message" = "У вас есть доступ ко всем папкам фильтров\nна следующие 5 минут!";
 "Perfect" = "Отлично!";
 
+/* New Privacy and Terms Section */
+"Privacy e Termini" = "Конфиденциальность и Условия";
+"Privacy Policy" = "Политика Конфиденциальности";
+"Termini di Utilizzo" = "Условия Использования";
+
+/* Updated Premium Popup */
+"Premium" = "Премиум";
+"📱 Sottoscrizione Mensile" = "📱 Месячная Подписка";
+"💎 Sottoscrizione Annuale" = "💎 Годовая Подписка";
+"Si rinnova automaticamente ogni mese" = "Автоматически продлевается каждый месяц";
+"Si rinnova automaticamente ogni anno • Risparmia 17%" = "Автоматически продлевается каждый год • Экономия 17%";
+
+/* Premium Banner */
+"premium_banner_message" = "✨ Откройте moya Premium: профессиональные фильтры, без рекламы и безграничный фотографический опыт.";
+"Discover" = "Открыть";
+
+/* Restore Purchases */
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Восстановите ваши предыдущие покупки, связанные с вашим Apple ID.";
+"🔄 Ripristina Acquisti" = "🔄 Восстановить Покупки";
+"I tuoi acquisti sono stati ripristinati con successo." = "Ваши покупки успешно восстановлены.";
+"Nessun acquisto trovato per questo account." = "Покупки для этого аккаунта не найдены.";
+
+/* Updated Settings Sections */
+"Acquisti In-App" = "Покупки в Приложении";
+"Ripristina Acquisti" = "Восстановить Покупки";
+"Gestione Dati" = "Управление Данными";
+"Ottimizza Spazio" = "Оптимизация Места";
+"Social e Supporto" = "Социальные Сети и Поддержка";
+"Invia Feedback" = "Отправить Отзыв";
+"Personalizzazione" = "Персонализация";
+"Lingua" = "Язык";
+"Ottimizzazione Spazio" = "Оптимизация Места";
+"Pulizia Standard" = "Стандартная Очистка";
+"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Удаляет сетевой кэш и временные файлы\n• Очищает устаревшие миниатюры\n• Удаляет потерянные файлы\n• Безопасно и быстро";
+"Avvia Pulizia Standard" = "Запустить Стандартную Очистку";
+"Pulizia Aggressiva" = "Агрессивная Очистка";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Всё из стандартной очистки\n• Пережимает фото с пониженным качеством (60%)\n• Глубокая очистка системного кэша\n• Максимальная экономия места (-70-80%)";
+"Avvia Pulizia Aggressiva" = "Запустить Агрессивную Очистку";
+"OK" = "ОК";
+
 

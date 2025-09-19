@@ -174,3 +174,43 @@
 "Unlock Success Message" = "Sie haben Zugang zu allen Filter-Ordnern\nfür die nächsten 5 Minuten!";
 "Perfect" = "Perfekt!";
 
+/* New Privacy and Terms Section */
+"Privacy e Termini" = "Datenschutz und Bedingungen";
+"Privacy Policy" = "Datenschutzerklärung";
+"Termini di Utilizzo" = "Nutzungsbedingungen";
+
+/* Updated Premium Popup */
+"Premium" = "Premium";
+"📱 Sottoscrizione Mensile" = "📱 Monatsabonnement";
+"💎 Sottoscrizione Annuale" = "💎 Jahresabonnement";
+"Si rinnova automaticamente ogni mese" = "Verlängert sich automatisch jeden Monat";
+"Si rinnova automaticamente ogni anno • Risparmia 17%" = "Verlängert sich automatisch jedes Jahr • Sparen Sie 17%";
+
+/* Premium Banner */
+"premium_banner_message" = "✨ Entdecken Sie moya Premium: professionelle Filter, keine Werbung und grenzenlose Fotografie-Erfahrung.";
+"Discover" = "Entdecken";
+
+/* Restore Purchases */
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Stellen Sie Ihre früheren Käufe wieder her, die mit Ihrer Apple ID verknüpft sind.";
+"🔄 Ripristina Acquisti" = "🔄 Käufe Wiederherstellen";
+"I tuoi acquisti sono stati ripristinati con successo." = "Ihre Käufe wurden erfolgreich wiederhergestellt.";
+"Nessun acquisto trovato per questo account." = "Keine Käufe für dieses Konto gefunden.";
+
+/* Updated Settings Sections */
+"Acquisti In-App" = "In-App-Käufe";
+"Ripristina Acquisti" = "Käufe Wiederherstellen";
+"Gestione Dati" = "Datenverwaltung";
+"Ottimizza Spazio" = "Speicher Optimieren";
+"Social e Supporto" = "Social und Support";
+"Invia Feedback" = "Feedback Senden";
+"Personalizzazione" = "Personalisierung";
+"Lingua" = "Sprache";
+"Ottimizzazione Spazio" = "Speicheroptimierung";
+"Pulizia Standard" = "Standard-Bereinigung";
+"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Löscht Netzwerk-Cache und temporäre Dateien\n• Bereinigt veraltete Thumbnails\n• Entfernt verwaiste Dateien\n• Sicher und schnell";
+"Avvia Pulizia Standard" = "Standard-Bereinigung Starten";
+"Pulizia Aggressiva" = "Aggressive Bereinigung";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Alles von der Standard-Bereinigung\n• Komprimiert Fotos mit reduzierter Qualität (60%)\n• Tiefe System-Cache-Bereinigung\n• Maximale Speicherersparnis (-70-80%)";
+"Avvia Pulizia Aggressiva" = "Aggressive Bereinigung Starten";
+"OK" = "OK";
+

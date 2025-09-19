@@ -164,3 +164,43 @@
 "Unlock Success Message" = "Tienes acceso a todas las carpetas de filtros\n¡por los próximos 5 minutos!";
 "Perfect" = "¡Perfecto!";
 
+/* New Privacy and Terms Section */
+"Privacy e Termini" = "Privacidad y Términos";
+"Privacy Policy" = "Política de Privacidad";
+"Termini di Utilizzo" = "Términos de Uso";
+
+/* Updated Premium Popup */
+"Premium" = "Premium";
+"📱 Sottoscrizione Mensile" = "📱 Suscripción Mensual";
+"💎 Sottoscrizione Annuale" = "💎 Suscripción Anual";
+"Si rinnova automaticamente ogni mese" = "Se renueva automáticamente cada mes";
+"Si rinnova automaticamente ogni anno • Risparmia 17%" = "Se renueva automáticamente cada año • Ahorra 17%";
+
+/* Premium Banner */
+"premium_banner_message" = "✨ Descubre moya Premium: filtros profesionales, cero anuncios y experiencia fotográfica sin límites.";
+"Discover" = "Descubrir";
+
+/* Restore Purchases */
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Restaura tus compras anteriores vinculadas a tu cuenta de Apple ID.";
+"🔄 Ripristina Acquisti" = "🔄 Restaurar Compras";
+"I tuoi acquisti sono stati ripristinati con successo." = "Tus compras han sido restauradas exitosamente.";
+"Nessun acquisto trovato per questo account." = "No se encontraron compras para esta cuenta.";
+
+/* Updated Settings Sections */
+"Acquisti In-App" = "Compras In-App";
+"Ripristina Acquisti" = "Restaurar Compras";
+"Gestione Dati" = "Gestión de Datos";
+"Ottimizza Spazio" = "Optimizar Espacio";
+"Social e Supporto" = "Social y Soporte";
+"Invia Feedback" = "Enviar Comentarios";
+"Personalizzazione" = "Personalización";
+"Lingua" = "Idioma";
+"Ottimizzazione Spazio" = "Optimización de Espacio";
+"Pulizia Standard" = "Limpieza Estándar";
+"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Elimina caché de red y archivos temporales\n• Limpia miniaturas obsoletas\n• Remueve archivos huérfanos\n• Seguro y rápido";
+"Avvia Pulizia Standard" = "Iniciar Limpieza Estándar";
+"Pulizia Aggressiva" = "Limpieza Agresiva";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Todo de la limpieza estándar\n• Recomprime fotos con calidad reducida (60%)\n• Limpieza profunda de caché del sistema\n• Máximo ahorro de espacio (-70-80%)";
+"Avvia Pulizia Aggressiva" = "Iniciar Limpieza Agresiva";
+"OK" = "OK";
+

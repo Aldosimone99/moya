@@ -4,18 +4,19 @@
  * Questo file è stato aggiornato per includere i link richiesti da Apple
  * per le app con sottoscrizioni auto-rinnovabili:
  * 
- * 1. ✅ Privacy Policy link (sezione "Privacy e Termini")
- * 2. ✅ Terms of Use (EULA) link (sezione "Privacy e Termini") 
+ * 1. ✅ Privacy Policy link (sezione "Privacy e Termini") - https://moyafilm.it/privacy
+ * 2. ✅ Terms of Use (EULA) link (sezione "Privacy e Termini") - https://moyafilm.it/terms
  * 3. ✅ Informazioni sottoscrizione nel popup premium:
  *    - Titolo sottoscrizione ("Sottoscrizione Mensile/Annuale")
  *    - Durata ("Si rinnova automaticamente ogni mese/anno")
  *    - Prezzo ("€1,00/mese", "€10,00/anno")
  * 4. ✅ Link funzionali a Privacy e Terms nel popup premium
+ * 5. ✅ Layout ottimizzato per testi lunghi in italiano
  * 
  * AZIONI RICHIESTE:
- * - Sostituisci gli URL placeholder in openPrivacyPolicy() e openTermsOfUse()
- * - Assicurati che i link siano funzionali prima di sottomettere
- * - Aggiungi i link anche nei metadati dell'App Store Connect
+ * - ✅ URL configurati correttamente per moyafilm.it
+ * - ✅ Assicurati che i link siano funzionali prima di sottomettere
+ * - ⚠️  Aggiungi i link anche nei metadati dell'App Store Connect
  */
 
 import UIKit
@@ -912,7 +913,7 @@ extension SettingsViewController {
     private func openPrivacyPolicy() {
         // URL della privacy policy - IMPORTANTE: Sostituisci con il tuo URL reale
         // Esempio: https://your-domain.com/privacy-policy
-        let privacyURL = URL(string: "https://your-website.com/privacy-policy")!
+        let privacyURL = URL(string: "https://moyafilm.it/privacy")!
         
         if UIApplication.shared.canOpenURL(privacyURL) {
             UIApplication.shared.open(privacyURL)
@@ -925,7 +926,7 @@ extension SettingsViewController {
         // URL dei termini di utilizzo - IMPORTANTE: Sostituisci con il tuo URL reale  
         // Esempio: https://your-domain.com/terms-of-use
         // In alternativa, puoi usare i Terms of Use standard di Apple
-        let termsURL = URL(string: "https://your-website.com/terms-of-use")!
+        let termsURL = URL(string: "https://moyafilm.it/terms")!
         
         if UIApplication.shared.canOpenURL(termsURL) {
             UIApplication.shared.open(termsURL)
@@ -1132,6 +1133,7 @@ extension SettingsViewController {
         let restoreButton = createPremiumButton(
             title: "🔄 Ripristina Acquisti".loc,
             subtitle: nil,
+            additionalInfo: nil,
             isHighlighted: true
         )
         restoreButton.addTarget(self, action: #selector(performRestorePurchases), for: .touchUpInside)
@@ -1291,6 +1293,7 @@ extension SettingsViewController {
         let okButton = createPremiumButton(
             title: "OK".loc,
             subtitle: nil,
+            additionalInfo: nil,
             isHighlighted: false
         )
         okButton.addTarget(self, action: #selector(dismissErrorPopup(_:)), for: .touchUpInside)
@@ -1417,6 +1420,7 @@ extension SettingsViewController {
         let okButton = createPremiumButton(
             title: "OK".loc,
             subtitle: nil,
+            additionalInfo: nil,
             isHighlighted: true
         )
         okButton.addTarget(self, action: #selector(dismissSuccessPopup(_:)), for: .touchUpInside)
@@ -1542,8 +1546,9 @@ extension SettingsViewController {
         
         // Bottone Mensile
         let monthlyButton = createPremiumButton(
-            title: "📱 Sottoscrizione Mensile - €1,00/mese".loc,
-            subtitle: "Si rinnova automaticamente ogni mese".loc,
+            title: "📱 Sottoscrizione Mensile",
+            subtitle: "€1,00/mese",
+            additionalInfo: "Si rinnova automaticamente ogni mese",
             isHighlighted: false
         )
         monthlyButton.addTarget(self, action: #selector(monthlyButtonTapped), for: .touchUpInside)
@@ -1551,8 +1556,9 @@ extension SettingsViewController {
         
         // Bottone Annuale (evidenziato)
         let yearlyButton = createPremiumButton(
-            title: "💎 Sottoscrizione Annuale - €10,00/anno".loc,
-            subtitle: "Si rinnova automaticamente ogni anno • Risparmia 17%".loc,
+            title: "💎 Sottoscrizione Annuale",
+            subtitle: "€10,00/anno",
+            additionalInfo: "Si rinnova automaticamente ogni anno • Risparmia 17%",
             isHighlighted: true
         )
         yearlyButton.addTarget(self, action: #selector(yearlyButtonTapped), for: .touchUpInside)
@@ -1616,13 +1622,13 @@ extension SettingsViewController {
             monthlyButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 24),
             monthlyButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
             monthlyButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            monthlyButton.heightAnchor.constraint(equalToConstant: 56),
+            monthlyButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 85), // Aumentato da 75 a 85 per 3 righe
             
             // Yearly button
             yearlyButton.topAnchor.constraint(equalTo: monthlyButton.bottomAnchor, constant: 12),
             yearlyButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
             yearlyButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            yearlyButton.heightAnchor.constraint(equalToConstant: 56),
+            yearlyButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 85), // Aumentato da 75 a 85 per 3 righe
             
             // Links container
             linksContainer.topAnchor.constraint(equalTo: yearlyButton.bottomAnchor, constant: 16),
@@ -1649,7 +1655,7 @@ extension SettingsViewController {
         backdrop.addGestureRecognizer(tapGesture)
     }
     
-    private func createPremiumButton(title: String, subtitle: String?, isHighlighted: Bool) -> UIButton {
+    private func createPremiumButton(title: String, subtitle: String?, additionalInfo: String? = nil, isHighlighted: Bool) -> UIButton {
         let button = UIButton(type: .custom)
         button.backgroundColor = isHighlighted ? MOYAColors.buttons : MOYAColors.background
         button.layer.cornerRadius = 16
@@ -1668,6 +1674,7 @@ extension SettingsViewController {
         contentContainer.axis = .horizontal
         contentContainer.spacing = 8
         contentContainer.alignment = .center
+        contentContainer.distribution = .fill // Aggiungiamo distribution per gestire meglio lo spazio
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
         mainContainer.addSubview(contentContainer)
         
@@ -1678,15 +1685,19 @@ extension SettingsViewController {
             emojiLabel.text = emoji
             emojiLabel.font = UIFont.systemFont(ofSize: 20)
             emojiLabel.translatesAutoresizingMaskIntoConstraints = false
-            emojiLabel.widthAnchor.constraint(equalToConstant: 24).isActive = true
+            emojiLabel.setContentHuggingPriority(.required, for: .horizontal) // Emoji mantiene la sua dimensione
+            emojiLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
             contentContainer.addArrangedSubview(emojiLabel)
         }
         
         // Container per il testo (verticale)
         let textStack = UIStackView()
         textStack.axis = .vertical
-        textStack.spacing = 2
+        textStack.spacing = 4 // Aumentato da 2 a 4 per più spazio tra titolo e sottotitolo
         textStack.alignment = .leading
+        textStack.distribution = .fillProportionally
+        textStack.setContentHuggingPriority(.defaultLow, for: .horizontal) // Il testo può espandersi
+        textStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textStack.translatesAutoresizingMaskIntoConstraints = false
         contentContainer.addArrangedSubview(textStack)
         
@@ -1694,25 +1705,51 @@ extension SettingsViewController {
         let titleLabel = UILabel()
         let cleanTitle = title.replacingOccurrences(of: "💎 ", with: "").replacingOccurrences(of: "📱 ", with: "").replacingOccurrences(of: "🔄 ", with: "")
         titleLabel.text = cleanTitle
-        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold) // Ripristinato a 16 da 15
         titleLabel.textColor = isHighlighted ? .white : MOYAColors.uiElements
+        titleLabel.numberOfLines = 2 // Permetti 2 linee per il titolo
+        titleLabel.adjustsFontSizeToFitWidth = false // Disabilitiamo la riduzione automatica
+        titleLabel.lineBreakMode = .byWordWrapping
+        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal) // Può espandersi orizzontalmente
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         textStack.addArrangedSubview(titleLabel)
         
-        // Sottotitolo se presente
+        // Sottotitolo se presente (prezzo)
         if let subtitle = subtitle {
             let subtitleLabel = UILabel()
             subtitleLabel.text = subtitle
-            subtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
-            subtitleLabel.textColor = isHighlighted ? UIColor.white.withAlphaComponent(0.9) : MOYAColors.buttons
+            subtitleLabel.font = UIFont.systemFont(ofSize: 15, weight: .bold) // Font più grande e bold per il prezzo
+            subtitleLabel.textColor = isHighlighted ? UIColor.white : MOYAColors.buttons
+            subtitleLabel.numberOfLines = 1
+            subtitleLabel.lineBreakMode = .byTruncatingTail
+            subtitleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
             textStack.addArrangedSubview(subtitleLabel)
         }
         
+        // Informazioni aggiuntive se presenti
+        if let additionalInfo = additionalInfo {
+            let additionalLabel = UILabel()
+            additionalLabel.text = additionalInfo
+            additionalLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium) // Font più piccolo per info aggiuntive
+            additionalLabel.textColor = isHighlighted ? UIColor.white.withAlphaComponent(0.85) : MOYAColors.uiElements.withAlphaComponent(0.7)
+            additionalLabel.numberOfLines = 2
+            additionalLabel.lineBreakMode = .byWordWrapping
+            additionalLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            additionalLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            additionalLabel.translatesAutoresizingMaskIntoConstraints = false
+            textStack.addArrangedSubview(additionalLabel)
+        }
+        
         // Layout constraints
         NSLayoutConstraint.activate([
-            mainContainer.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-            mainContainer.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            mainContainer.topAnchor.constraint(equalTo: button.topAnchor, constant: 12),
+            mainContainer.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 12), // Ridotto da 16 a 12
+            mainContainer.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -12), // Ridotto da -16 a -12
+            mainContainer.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -12),
+            
             contentContainer.topAnchor.constraint(equalTo: mainContainer.topAnchor),
             contentContainer.leadingAnchor.constraint(equalTo: mainContainer.leadingAnchor),
             contentContainer.trailingAnchor.constraint(equalTo: mainContainer.trailingAnchor),

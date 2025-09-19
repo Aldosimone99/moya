@@ -174,3 +174,42 @@
 "Unlock Success Message" = "Vous avez accès à tous les dossiers de filtres\npendant les 5 prochaines minutes !";
 "Perfect" = "Parfait !";
 
+/* New Privacy and Terms Section */
+"Privacy e Termini" = "Confidentialité et Conditions";
+"Privacy Policy" = "Politique de Confidentialité";
+"Termini di Utilizzo" = "Conditions d'Utilisation";
+
+/* Updated Premium Popup */
+"Premium" = "Premium";
+"📱 Sottoscrizione Mensile" = "📱 Abonnement Mensuel";
+"💎 Sottoscrizione Annuale" = "💎 Abonnement Annuel";
+"Si rinnova automaticamente ogni mese" = "Se renouvelle automatiquement chaque mois";
+"Si rinnova automaticamente ogni anno • Risparmia 17%" = "Se renouvelle automatiquement chaque année • Économisez 17%";
+
+/* Premium Banner */
+"Discover" = "Découvrir";
+
+/* Restore Purchases */
+"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Restaurez vos achats précédents liés à votre compte Apple ID.";
+"🔄 Ripristina Acquisti" = "🔄 Restaurer les Achats";
+"I tuoi acquisti sono stati ripristinati con successo." = "Vos achats ont été restaurés avec succès.";
+"Nessun acquisto trovato per questo account." = "Aucun achat trouvé pour ce compte.";
+
+/* Updated Settings Sections */
+"Acquisti In-App" = "Achats In-App";
+"Ripristina Acquisti" = "Restaurer Achats";
+"Gestione Dati" = "Gestion Données";
+"Ottimizza Spazio" = "Optimiser Espace";
+"Social e Supporto" = "Social et Support";
+"Invia Feedback" = "Envoyer Commentaires";
+"Personalizzazione" = "Personnalisation";
+"Lingua" = "Langue";
+"Ottimizzazione Spazio" = "Optimisation Espace";
+"Pulizia Standard" = "Nettoyage Standard";
+"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Supprime le cache réseau et les fichiers temporaires\n• Nettoie les miniatures obsolètes\n• Supprime les fichiers orphelins\n• Sûr et rapide";
+"Avvia Pulizia Standard" = "Démarrer Nettoyage Standard";
+"Pulizia Aggressiva" = "Nettoyage Agressif";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Tout du nettoyage standard\n• Recompresse les photos avec qualité réduite (60%)\n• Nettoyage cache système profond\n• Économie d'espace maximale (-70-80%)";
+"Avvia Pulizia Aggressiva" = "Démarrer Nettoyage Agressif";
+"OK" = "OK";
+
