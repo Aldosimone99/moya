@@ -380,7 +380,6 @@ private var useMetalPreview: Bool = true
         }
         
         // Crea automaticamente la barra dei filtri all'avvio
-        setupFiltersBarWithManager()
         updateUIForCurrentMode()
         NotificationCenter.default.addObserver(self, selector: #selector(onGrainIntensityChanged(_:)), name: Notification.Name("MoyaGrainIntensityDidChange"), object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(onGrainTypeChanged(_:)), name: Notification.Name("MoyaGrainTypeDidChange"), object: nil)
@@ -519,9 +518,19 @@ private var useMetalPreview: Bool = true
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
 
-        // Assicurati che la UI dei filtri sia sincronizzata
-        if filtersBarHostingController != nil {
-            updateUIForCurrentMode()
+        // Assicurati che la UI dei filtri sia sincronizzata solo se necessario
+        // Evita chiamate inutili che potrebbero causare flash
+        if filtersBarHostingController != nil && currentEditMode == .filters {
+            // Solo se la barra non è già visibile correttamente
+            let barView = filtersBarHostingController?.view
+            let needsUpdate = barView?.isHidden == true || barView?.alpha != 1.0 || barView?.superview == nil
+            
+            if needsUpdate {
+                print("🔄 viewDidAppear: Aggiornamento UI filtri necessario")
+                updateUIForCurrentMode()
+            } else {
+                print("✅ viewDidAppear: UI filtri già configurata correttamente")
+            }
         }
 
         // DEBUG: Controlla stato immagini
@@ -3333,20 +3342,27 @@ private var useMetalPreview: Bool = true
             if filtersBarHostingController == nil {
                 print("🔧 Creando nuova PhotoEditFiltersBarView")
                 setupFiltersBarWithManager()
-            }
-            // Animazione fluida per la comparsa della barra filtri
-            if let barView = filtersBarHostingController?.view {
-                view.bringSubviewToFront(barView)
-                
-                // Se la barra è nascosta, animala in entrata
-                if barView.isHidden || barView.alpha < 1.0 {
+                // Prima creazione: mostra immediatamente senza animazione
+                if let barView = filtersBarHostingController?.view {
+                    view.bringSubviewToFront(barView)
                     barView.isHidden = false
-                    barView.alpha = 0
-                    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-                        barView.alpha = 1
+                    barView.alpha = 1.0
+                }
+            } else {
+                // Barra già esistente: animazione fluida per la comparsa
+                if let barView = filtersBarHostingController?.view {
+                    view.bringSubviewToFront(barView)
+                    
+                    // Se la barra è nascosta, animala in entrata
+                    if barView.isHidden || barView.alpha < 1.0 {
+                        barView.isHidden = false
+                        barView.alpha = 0
+                        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+                            barView.alpha = 1
+                        }
+                    } else {
+                        barView.isHidden = false
                     }
-                } else {
-                    barView.isHidden = false
                 }
             }
             print("✅ Modalità filtri attiva - PhotoEditFiltersBarView visibile")
