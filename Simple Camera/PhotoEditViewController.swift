@@ -2756,6 +2756,43 @@ private var useMetalPreview: Bool = true
             }
         }
         
+        // NAVIGAZIONE GERARCHICA: Se siamo in modalità grana o blur, torna prima ai filtri
+        if isShowingGrainMode || isGrainIntensityBarVisible {
+            print("🔙 Uscita da modalità grana - ritorno ai filtri")
+            isShowingGrainMode = false
+            hideGrainIndicators() // Nasconde i pallini della grana
+            // Rimuove anche l'indicatore del tipo di grana se presente
+            if let grainTypeIndicator = view.viewWithTag(888) {
+                grainTypeIndicator.removeFromSuperview()
+            }
+            hideGrainIntensityBar(showFiltersBar: false) // Non mostrare qui la barra filtri
+            // Update grain button appearance to neutral state
+            updateGrainButtonAppearance()
+            // Assicurati che la modalità corrente sia impostata su filtri
+            currentEditMode = .filters
+            // Piccolo delay per permettere alle animazioni di completarsi
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.updateUIForCurrentMode() // Questo si occuperà di mostrare la barra filtri
+            }
+            return
+        }
+        
+        if isShowingBlurMode || isBlurIntensityBarVisible {
+            print("🔙 Uscita da modalità blur - ritorno ai filtri")
+            isShowingBlurMode = false
+            hideBlurIntensityBar(showFiltersBar: false) // Non mostrare qui la barra filtri
+            // Update blur button appearance to neutral state
+            updateBlurButtonAppearance()
+            // Assicurati che la modalità corrente sia impostata su filtri
+            currentEditMode = .filters
+            // Piccolo delay per permettere alle animazioni di completarsi
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.updateUIForCurrentMode() // Questo si occuperà di mostrare la barra filtri
+            }
+            return
+        }
+        
+        // Se non siamo in modalità grana/blur, procedi con il comportamento normale
         // Controlla se ci sono modifiche prima di uscire
         if hasUnsavedChanges() {
             showSaveChangesAlert()
@@ -3297,10 +3334,20 @@ private var useMetalPreview: Bool = true
                 print("🔧 Creando nuova PhotoEditFiltersBarView")
                 setupFiltersBarWithManager()
             }
-            filtersBarHostingController?.view.isHidden = false
-            // Assicurati che sia sempre sopra
+            // Animazione fluida per la comparsa della barra filtri
             if let barView = filtersBarHostingController?.view {
                 view.bringSubviewToFront(barView)
+                
+                // Se la barra è nascosta, animala in entrata
+                if barView.isHidden || barView.alpha < 1.0 {
+                    barView.isHidden = false
+                    barView.alpha = 0
+                    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+                        barView.alpha = 1
+                    }
+                } else {
+                    barView.isHidden = false
+                }
             }
             print("✅ Modalità filtri attiva - PhotoEditFiltersBarView visibile")
         case .tools:
@@ -4409,6 +4456,10 @@ extension PhotoEditViewController {
             isShowingGrainMode = false
             
             hideGrainIndicators()
+            // Rimuove anche l'indicatore del tipo di grana se presente
+            if let grainTypeIndicator = view.viewWithTag(888) {
+                grainTypeIndicator.removeFromSuperview()
+            }
             hideGrainIntensityBar(showFiltersBar: true)
             
             print("✅ Modalità grana UI disattivata - effetto grana mantenuto")
