@@ -120,7 +120,11 @@
 "Funzionalità Premium in arrivo!" = "高级功能即将推出！";
 
 // 删除图片确认弹窗
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "此操作无法撤销。\n图片将从您的收藏中永久删除。";
+"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "此操作无法撤销。\n图片将从您的收藏中删除，但会保留在设备图库中。";
+
+// 多选 - 删除消息
+"Elimina immagini" = "删除图片";
+"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作无法撤销。\n%d张图片将从您的收藏中删除，但会保留在设备图库中。";
 
 // 颗粒强度控制
 "Intensità grana" = "颗粒强度";

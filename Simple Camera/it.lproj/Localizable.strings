@@ -133,11 +133,11 @@
 "Importazione parziale" = "Importazione parziale";
 
 // Popup eliminazione immagine
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione.";
+"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo.";
 
 // Selezione multipla - Messaggi eliminazione
 "Elimina immagini" = "Elimina immagini";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse definitivamente dalla tua collezione." = "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse definitivamente dalla tua collezione.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo.";
 
 // Selezione multipla - Toast messaggi salvataggio
 "Immagine salvata nel rullino foto" = "Immagine salvata nel rullino foto";

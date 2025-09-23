@@ -95,11 +95,11 @@
 "Importazione parziale" = "Partial Import";
 
 // Delete image confirmation popup
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "This action cannot be undone.\nThe image will be permanently removed from your collection.";
+"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "This action cannot be undone.\nThe image will be removed from your collection but will remain in the device gallery.";
 
 // Multi-selection - Delete messages
 "Elimina immagini" = "Delete Images";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse definitivamente dalla tua collezione." = "This action cannot be undone.\nThe %d images will be permanently removed from your collection.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe %d images will be removed from your collection but will remain in the device gallery.";
 
 // Multi-selection - Save toast messages
 "Immagine salvata nel rullino foto" = "Image saved to photo roll";

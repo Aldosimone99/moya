@@ -115,7 +115,11 @@
 "Annulla" = "Отмена";
 
 // Всплывающее окно подтверждения удаления изображения
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa definitivamente dalla tua collezione." = "Это действие нельзя отменить.\nИзображение будет навсегда удалено из вашей коллекции.";
+"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Это действие нельзя отменить.\nИзображение будет удалено из вашей коллекции, но останется в галерее устройства.";
+
+// Множественный выбор - Сообщения об удалении
+"Elimina immagini" = "Удалить изображения";
+"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\n%d изображений будут удалены из вашей коллекции, но останутся в галерее устройства.";
 
 // Элементы управления интенсивностью зерна
 "Intensità grana" = "Интенсивность зерна";
