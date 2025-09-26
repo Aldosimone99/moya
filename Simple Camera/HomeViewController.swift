@@ -305,13 +305,15 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private struct ImageItem: Codable {
         let imagePath: String  // Path per l'immagine salvata
         let aspectRatio: CGFloat
+        let originalIdentifier: String?  // Identifier dell'immagine originale (se è stata modificata)
         var image: UIImage? {
             // Carica l'immagine dal path quando necessario
             return ImageItem.loadImageFromPath(imagePath)  // Corretto per usare il metodo statico
         }
         
-        init(image: UIImage, savePath: String? = nil) {
+        init(image: UIImage, savePath: String? = nil, originalIdentifier: String? = nil) {
             self.aspectRatio = image.size.width / image.size.height
+            self.originalIdentifier = originalIdentifier
             
             // Genera un nome di file univoco se non specificato
             let fileName = savePath ?? UUID().uuidString + ".jpg"
@@ -391,11 +393,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             let container = try decoder.container(keyedBy: CodingKeys.self)
             imagePath = try container.decode(String.self, forKey: .imagePath)
             aspectRatio = try container.decode(CGFloat.self, forKey: .aspectRatio)
+            // Supporto per retrocompatibilità: originalIdentifier può essere nil se non presente
+            originalIdentifier = try container.decodeIfPresent(String.self, forKey: .originalIdentifier)
         }
         
         // Necessario per Codable
         enum CodingKeys: String, CodingKey {
-            case imagePath, aspectRatio
+            case imagePath, aspectRatio, originalIdentifier
         }
     }
     
@@ -1676,11 +1680,22 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
         // Salva l'indice in una variabile locale per evitare problemi di cancellazione
         let editingIndex = index
-        let imagePath = selectedImages[index].imagePath
+        let imageItem = selectedImages[index]
+        let imagePath = imageItem.imagePath
 
-        // Per le foto scattate dall'app, usa l'imagePath senza estensione come identificatore
-        let identifier = imagePath.replacingOccurrences(of: ".jpg", with: "")
-        print("🔑 Aprendo editor per foto con ID: \(identifier), path: \(imagePath)")
+        // Usa l'originalIdentifier se disponibile, altrimenti l'imagePath senza estensione
+        let identifier: String
+        if let originalId = imageItem.originalIdentifier {
+            identifier = originalId
+            print("🔑 Aprendo editor per foto GIÀ MODIFICATA con original ID: \(originalId), path: \(imagePath)")
+            print("🔍 DEBUG: imageItem ha originalIdentifier = \(originalId)")
+        } else {
+            identifier = imagePath.replacingOccurrences(of: ".jpg", with: "")
+            print("🔑 Aprendo editor per foto ORIGINALE con ID: \(identifier), path: \(imagePath)")
+            print("🔍 DEBUG: imageItem NON ha originalIdentifier")
+        }
+
+        print("🔍 DEBUG: Passando identifier '\(identifier)' al PhotoEditViewController")
 
         // Crea un controller per l'editing delle foto - CON identificatore per caricare modifiche salvate
         let editVC = PhotoEditViewController(image: image, identifier: identifier)
@@ -1689,20 +1704,30 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         editVC.onImageEdited = { [weak self] editedImage in
             guard let self = self else { return }
 
-            let originalPath = self.selectedImages[editingIndex].imagePath
+            let currentImageItem = self.selectedImages[editingIndex]
+            let originalPath = currentImageItem.imagePath
+            
+            // Determina l'identifier originale: se già presente lo usa, altrimenti usa l'identifier corrente
+            let originalIdentifier = currentImageItem.originalIdentifier ?? identifier
+            
+            print("🔄 Immagine modificata - Original identifier: \(originalIdentifier)")
+            print("🔍 DEBUG Callback:")
+            print("   📝 currentImageItem.originalIdentifier = \(currentImageItem.originalIdentifier?.description ?? "nil")")
+            print("   🆔 identifier corrente = \(identifier)")
+            print("   🎯 originalIdentifier finale = \(originalIdentifier)")
 
-            // Salva direttamente l'immagine modificata sul disco
+            // Salva direttamente l'immagine modificata sul disco (sovrascrivendo quella precedente)
             if self.saveImageToDisk(editedImage, at: originalPath) {
                 // Aggiorna la cache della thumbnail (se presente)
                 let cacheKey = originalPath as NSString
                 self.thumbnailCache.removeObject(forKey: cacheKey)
 
-                // Crea un nuovo ImageItem con l'immagine modificata e lo stesso path
-                let newImageItem = ImageItem(image: editedImage, savePath: originalPath)
+                // Crea un nuovo ImageItem con l'immagine modificata, lo stesso path MA con l'originalIdentifier
+                let newImageItem = ImageItem(image: editedImage, savePath: originalPath, originalIdentifier: originalIdentifier)
                 self.selectedImages[editingIndex] = newImageItem
                 self.saveImages()
 
-                print("✅ Immagine modificata salvata con successo al path: \(originalPath)")
+                print("✅ Immagine modificata salvata con successo al path: \(originalPath), original ID: \(originalIdentifier)")
 
                 // Aggiorna la visualizzazione della cella modificata
                 DispatchQueue.main.async {
@@ -1754,8 +1779,21 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             // Ordina gli indici in ordine decrescente per rimuovere dal fondo verso l'alto
             let sortedIndices = self.selectedImageIndices.sorted(by: >)
             
-            // Rimuovi le immagini dall'array
+            // Rimuovi le immagini dall'array e pulisci i file associati
             for index in sortedIndices {
+                let imageItem = self.selectedImages[index]
+                
+                // 🗑️ PULIZIA: Rimuovi anche il file originale se esiste
+                if let originalId = imageItem.originalIdentifier {
+                    let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+                    let originalImageURL = documentsDirectory.appendingPathComponent("original_\(originalId).jpg")
+                    
+                    if FileManager.default.fileExists(atPath: originalImageURL.path) {
+                        try? FileManager.default.removeItem(at: originalImageURL)
+                        print("🗑️ Rimosso file originale: original_\(originalId).jpg")
+                    }
+                }
+                
                 self.selectedImages.remove(at: index)
             }
             
@@ -1905,22 +1943,46 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     func openPhotoEditFromGallery(_ image: UIImage) {
-        // Genera un identificatore univoco per le foto dalla galleria se non ne hanno uno
-        var identifier = checkIfPhotoWasEdited(image)
-        if identifier == nil {
-            // Genera un identificatore basato su hash dell'immagine e timestamp
-            let imageData = image.jpegData(compressionQuality: 0.8) ?? Data()
-            let hash = imageData.hashValue
-            identifier = "gallery_\(hash)_\(Int(Date().timeIntervalSince1970))"
-            print("🆕 Generato nuovo identificatore per foto galleria: \(identifier!)")
+        // Controlla se questa immagine è stata già modificata in precedenza
+        let identifier = checkIfPhotoWasEdited(image)
+        
+        if let existingIdentifier = identifier {
+            print("🔍 Foto riconosciuta, usando identificatore esistente: \(existingIdentifier)")
         } else {
-            print("🔍 Foto già modificata, usando identificatore esistente: \(identifier!)")
+            print("🆕 Nuova foto dalla galleria")
         }
         
         let photoEditor = PhotoEditViewController(image: image, identifier: identifier)
         
         photoEditor.onImageEdited = { [weak self] editedImage in
-            // Gestisci l'immagine modificata
+            // Gestisci l'immagine modificata dalla galleria
+            // Aggiungi l'immagine modificata alla collezione se non è già presente
+            if let identifier = identifier {
+                // Controlla se l'immagine è già nella collezione
+                let alreadyInCollection = self?.selectedImages.contains { imageItem in
+                    return imageItem.originalIdentifier == identifier
+                } ?? false
+                
+                if !alreadyInCollection {
+                    // Aggiungi la nuova immagine modificata alla collezione
+                    let newImageItem = ImageItem(image: editedImage, originalIdentifier: identifier)
+                    self?.selectedImages.insert(newImageItem, at: 0)
+                    self?.saveImages()
+                    
+                    DispatchQueue.main.async {
+                        self?.updateEmptyStateVisibility()
+                        self?.collectionView.reloadData()
+                        
+                        // Scroll all'inizio per mostrare la nuova immagine
+                        if !(self?.selectedImages.isEmpty ?? true) {
+                            self?.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), at: .top, animated: true)
+                        }
+                    }
+                    
+                    print("✅ Immagine dalla galleria aggiunta alla collezione con original ID: \(identifier)")
+                }
+            }
+            
             self?.refreshLatestPhotos()
         }
         
@@ -1930,11 +1992,31 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Controlla se questa foto è stata modificata in precedenza
     private func checkIfPhotoWasEdited(_ image: UIImage) -> String? {
-        // Implementazione semplificata: confrontare hash o dati dell'immagine con quelle salvate
-        // In una implementazione reale, potrebbe usare i metadati o un algoritmo di confronto immagini
-        let _ = UserDefaults.standard.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]] ?? [:]
-        // RIMOSSA reference a LomoChrome92Filter
-        return nil // Per ora sempre nil (implementazione vera da completare)
+        // Scorri tutte le immagini nella collezione per vedere se ce n'è una con originalIdentifier
+        for imageItem in selectedImages {
+            // Se l'immagine corrente ha lo stesso aspetto ratio e dimensioni approssimative
+            if let storedImage = imageItem.image,
+               abs(storedImage.size.width - image.size.width) < 10 && 
+               abs(storedImage.size.height - image.size.height) < 10 {
+                
+                // Se ha un originalIdentifier, questa è un'immagine già modificata
+                if let originalId = imageItem.originalIdentifier {
+                    print("🔍 Trovata immagine già modificata con original ID: \(originalId)")
+                    return originalId
+                }
+            }
+        }
+        
+        // Se non trova corrispondenze, potrebbe essere una nuova immagine dalla galleria
+        // Genera un hash dell'immagine per creare un identifier univoco
+        if let imageData = image.jpegData(compressionQuality: 0.8) {
+            let hash = imageData.hashValue
+            let newIdentifier = "gallery_\(abs(hash))_\(Int(Date().timeIntervalSince1970))"
+            print("🆕 Creato nuovo identifier per immagine galleria: \(newIdentifier)")
+            return newIdentifier
+        }
+        
+        return nil
     }
     
     // MARK: - Filter Preloading
@@ -2070,6 +2152,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             
             for fileURL in imageFiles {
                 let fileName = fileURL.lastPathComponent
+                
+                // ❌ SKIP: Non rimuovere MAI i file originali (necessari per re-editing)
+                if fileName.hasPrefix("original_") {
+                    continue
+                }
                 
                 // Rimuovi file orfani (non più referenziati)
                 if !activeFiles.contains(fileName) {

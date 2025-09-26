@@ -296,7 +296,19 @@ private var useMetalPreview: Bool = true
     }
     
     convenience init(image: UIImage, identifier: String?) {
-        self.init(image: image)
+        // 🔧 FIX: Carica prima l'immagine originale se esiste
+        var imageToUse = image
+        if let id = identifier {
+            if let originalImageFromDisk = Self.loadOriginalImageStatic(withIdentifier: id) {
+                print("🔍 DEBUG: Costruttore - trovata immagine ORIGINALE su disco per ID \(id)")
+                print("🔍 DEBUG: Sostituendo immagine modificata (\(image.size)) con originale (\(originalImageFromDisk.size))")
+                imageToUse = originalImageFromDisk
+            } else {
+                print("🔍 DEBUG: Costruttore - nessuna immagine originale trovata per ID \(id), uso quella ricevuta")
+            }
+        }
+        
+        self.init(image: imageToUse)
         if let id = identifier {
             self.photoIdentifier = id
             print("📷 PhotoEditViewController inizializzato con identificatore: \(id)")
@@ -619,22 +631,9 @@ private var useMetalPreview: Bool = true
         print("🔍 ===== checkForSavedEdits INIZIO =====")
         print("🔍 checkForSavedEdits per identifier: \(identifier)")
         
-        // 1. CARICA L'IMMAGINE ORIGINALE DAL DISCO (se esiste)
-        if let originalImageFromDisk = loadOriginalImage(withIdentifier: identifier) {
-            print("✅ Sostituendo l'immagine del costruttore con l'ORIGINALE dal disco")
-            self.originalImage = originalImageFromDisk
-            self.currentImage = originalImageFromDisk
-            
-            // Aggiorna anche le referenze per GPU processing
-            self.originalCIImage = CIImage(image: originalImageFromDisk)
-            
-            if let cgImage = originalImageFromDisk.cgImage {
-                self.baseImageForAdjustment = CIImage(cgImage: cgImage)
-            }
-            print("📸 Immagine originale caricata dal disco: \(originalImageFromDisk.size)")
-        } else {
-            print("⚠️ Nessuna immagine originale su disco - uso quella corrente")
-        }
+        // 1. CARICA L'IMMAGINE ORIGINALE DAL DISCO (se esiste e non l'abbiamo già caricata)
+        // Se abbiamo già caricato l'originale nel costruttore, saltiamo questo step
+        print("🔍 DEBUG: Controllo se devo ricaricare l'immagine originale...")
         
         // 2. CARICA I PARAMETRI SALVATI
         print("🔍 Caricamento parametri salvati...")
@@ -1310,10 +1309,43 @@ private var useMetalPreview: Bool = true
         }
     }
     
+    // MARK: - Static Helper Methods
+    private static func loadOriginalImageStatic(withIdentifier identifier: String) -> UIImage? {
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        // Cerca sempre l'immagine ORIGINALE intatta
+        let originalImageURL = documentsDirectory.appendingPathComponent("original_\(identifier).jpg")
+        
+        print("🔍 DEBUG loadOriginalImageStatic:")
+        print("   🆔 Identifier: \(identifier)")
+        print("   📂 Cercando: \(originalImageURL.path)")
+        
+        if FileManager.default.fileExists(atPath: originalImageURL.path) {
+            let loadedImage = UIImage(contentsOfFile: originalImageURL.path)
+            print("✅ Immagine ORIGINALE caricata dal disco (statico): \(originalImageURL.path)")
+            return loadedImage
+        } else {
+            print("⚠️ File immagine originale non trovato (statico): \(originalImageURL.path)")
+            return nil
+        }
+    }
+
     private func loadOriginalImage(withIdentifier identifier: String) -> UIImage? {
         let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         // Cerca sempre l'immagine ORIGINALE intatta
         let originalImageURL = documentsDirectory.appendingPathComponent("original_\(identifier).jpg")
+        
+        print("🔍 DEBUG loadOriginalImage:")
+        print("   🆔 Identifier: \(identifier)")
+        print("   📂 Cercando: \(originalImageURL.path)")
+        
+        // Lista tutti i file nella directory per debug
+        if let files = try? FileManager.default.contentsOfDirectory(atPath: documentsDirectory.path) {
+            let relevantFiles = files.filter { $0.contains(identifier) || $0.hasPrefix("original_") }
+            print("   📁 File correlati all'identifier nella directory:")
+            for file in relevantFiles {
+                print("      📄 \(file)")
+            }
+        }
         
         if FileManager.default.fileExists(atPath: originalImageURL.path) {
             let loadedImage = UIImage(contentsOfFile: originalImageURL.path)
