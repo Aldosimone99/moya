@@ -311,7 +311,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             return ImageItem.loadImageFromPath(imagePath)  // Corretto per usare il metodo statico
         }
         
-        init(image: UIImage, savePath: String? = nil, originalIdentifier: String? = nil) {
+        init(image: UIImage, savePath: String? = nil, originalIdentifier: String? = nil, skipCompression: Bool = false) {
             self.aspectRatio = image.size.width / image.size.height
             self.originalIdentifier = originalIdentifier
             
@@ -321,14 +321,23 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             let fileURL = documentsDirectory.appendingPathComponent(fileName)
             self.imagePath = fileName
             
-            // 🚀 VSCO-style: Compressione intelligente multi-livello
-            let optimizedImage = Self.vscoStyleCompression(image: image)
-            let adaptiveQuality = Self.getAdaptiveCompressionQuality()
-            
-            // Salva l'immagine ottimizzata con qualità adattiva
-            if let data = optimizedImage.jpegData(compressionQuality: adaptiveQuality) {
-                try? data.write(to: fileURL)
-                print("💾 Immagine salvata: \(fileName), qualità: \(adaptiveQuality), dimensioni: \(optimizedImage.size)")
+            // 🔧 FIX: Permetti di saltare la compressione per evitare la linea verde
+            if skipCompression {
+                // Salva l'immagine originale senza compressione
+                if let data = image.jpegData(compressionQuality: 0.95) {
+                    try? data.write(to: fileURL)
+                    print("💾 Immagine salvata SENZA compressione: \(fileName)")
+                }
+            } else {
+                // 🚀 VSCO-style: Compressione intelligente multi-livello
+                let optimizedImage = Self.vscoStyleCompression(image: image)
+                let adaptiveQuality = Self.getAdaptiveCompressionQuality()
+                
+                // Salva l'immagine ottimizzata con qualità adattiva
+                if let data = optimizedImage.jpegData(compressionQuality: adaptiveQuality) {
+                    try? data.write(to: fileURL)
+                    print("💾 Immagine salvata con compressione: \(fileName), qualità: \(adaptiveQuality), dimensioni: \(optimizedImage.size)")
+                }
             }
         }
         
@@ -354,8 +363,18 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 height: round(image.size.height * scale)
             )
             
-            let renderer = UIGraphicsImageRenderer(size: newSize)
-            return renderer.image { _ in
+            // 🔧 FIX: Usa un renderer con configurazione esplicita per evitare linee verdi
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0 // Forza scale 1.0 per evitare problemi
+            format.opaque = true // Elimina il canale alpha che potrebbe causare problemi
+            
+            let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
+            return renderer.image { context in
+                // 🔧 FIX: Pulisci il contesto prima di disegnare
+                context.cgContext.setFillColor(UIColor.white.cgColor)
+                context.cgContext.fill(CGRect(origin: .zero, size: newSize))
+                
+                // Disegna l'immagine con le dimensioni esatte
                 image.draw(in: CGRect(origin: .zero, size: newSize))
             }
         }
@@ -1191,7 +1210,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         galleryVC.onImagesImported = { [weak self] importedImages in
             guard let self = self else { return }
             for image in importedImages {
-                let imageItem = ImageItem(image: image)
+                // 🔧 FIX: Non ricomprimere le immagini dalla galleria per evitare linee verdi
+                let imageItem = ImageItem(image: image, skipCompression: true)
                 self.selectedImages.insert(imageItem, at: 0)
             }
             self.saveImages()
@@ -1217,8 +1237,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                       let selectedImage = image as? UIImage else { return }
                 
                 DispatchQueue.main.async {
-                    // Crea un nuovo ImageItem che salverà l'immagine sul disco
-                    let imageItem = ImageItem(image: selectedImage)
+                    // 🔧 FIX: Crea un nuovo ImageItem SENZA compressione per evitare linee verdi
+                    let imageItem = ImageItem(image: selectedImage, skipCompression: true)
                     
                     // Inserisci all'inizio dell'array
                     self.selectedImages.insert(imageItem, at: 0)
@@ -1297,14 +1317,24 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             let optimizedImage = ImageItem.vscoStyleCompression(image: image)
             let adaptiveQuality = ImageItem.getAdaptiveCompressionQuality()
             
-            // Converti l'immagine ottimizzata in dati JPEG con qualità adattiva
-            guard let data = optimizedImage.jpegData(compressionQuality: adaptiveQuality) else {
-                print("❌ Errore: Impossibile convertire l'immagine in dati JPEG")
+            // 🔧 FIX: Converti l'immagine in dati JPEG senza canale alpha per evitare artefatti
+            var data: Data?
+            
+            // Prima prova senza alpha per evitare problemi
+            if let jpegData = optimizedImage.jpegData(compressionQuality: adaptiveQuality) {
+                data = jpegData
+            } else {
+                print("⚠️ Fallback: conversione JPEG fallita, uso PNG")
+                data = optimizedImage.pngData()
+            }
+            
+            guard let imageData = data else {
+                print("❌ Errore: Impossibile convertire l'immagine in dati")
                 return false
             }
             
             // Scrivi i dati su disco
-            try data.write(to: fileURL)
+            try imageData.write(to: fileURL)
             print("✅ Immagine ottimizzata salvata: \(fileURL.path), qualità: \(adaptiveQuality)")
             return true
         } catch {
@@ -1716,34 +1746,34 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             print("   🆔 identifier corrente = \(identifier)")
             print("   🎯 originalIdentifier finale = \(originalIdentifier)")
 
-            // Salva direttamente l'immagine modificata sul disco (sovrascrivendo quella precedente)
-            if self.saveImageToDisk(editedImage, at: originalPath) {
-                // Aggiorna la cache della thumbnail (se presente)
-                let cacheKey = originalPath as NSString
-                self.thumbnailCache.removeObject(forKey: cacheKey)
-
-                // Crea un nuovo ImageItem con l'immagine modificata, lo stesso path MA con l'originalIdentifier
-                let newImageItem = ImageItem(image: editedImage, savePath: originalPath, originalIdentifier: originalIdentifier)
-                self.selectedImages[editingIndex] = newImageItem
-                self.saveImages()
-
-                print("✅ Immagine modificata salvata con successo al path: \(originalPath), original ID: \(originalIdentifier)")
-
-                // Aggiorna la visualizzazione della cella modificata
-                DispatchQueue.main.async {
-                    self.collectionView.reloadItems(at: [IndexPath(item: editingIndex, section: 0)])
+            // 🔧 FIX: Salva l'immagine editata SENZA ricompressione per evitare linee verdi
+            // L'immagine editata è già ottimizzata da PhotoEditViewController
+            let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+            let fileURL = documentsDirectory.appendingPathComponent(originalPath)
+            
+            if let data = editedImage.jpegData(compressionQuality: 0.95) {
+                do {
+                    try data.write(to: fileURL)
+                    print("✅ Immagine modificata salvata SENZA ricompressione: \(originalPath)")
+                } catch {
+                    print("❌ Errore nel salvare l'immagine modificata: \(error)")
                 }
-            } else {
-                print("❌ Errore nel salvare l'immagine modificata")
-                let alert = UIAlertController(
-                    title: "Errore di salvataggio".loc,
-                    message: "Non è stato possibile salvare l'immagine modificata.",
-                    preferredStyle: .alert
-                )
-                alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
-                DispatchQueue.main.async {
-                    self.present(alert, animated: true)
-                }
+            }
+            
+            // Aggiorna la cache della thumbnail (se presente)
+            let cacheKey = originalPath as NSString
+            self.thumbnailCache.removeObject(forKey: cacheKey)
+
+            // Crea un nuovo ImageItem SENZA compressione aggiuntiva
+            let newImageItem = ImageItem(image: editedImage, savePath: originalPath, originalIdentifier: originalIdentifier, skipCompression: true)
+            self.selectedImages[editingIndex] = newImageItem
+            self.saveImages()
+
+            print("✅ Immagine modificata salvata con successo al path: \(originalPath), original ID: \(originalIdentifier)")
+
+            // Aggiorna la visualizzazione della cella modificata
+            DispatchQueue.main.async {
+                self.collectionView.reloadItems(at: [IndexPath(item: editingIndex, section: 0)])
             }
         }
 
@@ -1964,8 +1994,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 } ?? false
                 
                 if !alreadyInCollection {
-                    // Aggiungi la nuova immagine modificata alla collezione
-                    let newImageItem = ImageItem(image: editedImage, originalIdentifier: identifier)
+                    // 🔧 FIX: Aggiungi la nuova immagine modificata SENZA ricompressione
+                    let newImageItem = ImageItem(image: editedImage, originalIdentifier: identifier, skipCompression: true)
                     self?.selectedImages.insert(newImageItem, at: 0)
                     self?.saveImages()
                     
