@@ -6,6 +6,7 @@ import AVFoundation
 import AVKit
 import MetalKit
 import VideoToolbox
+import Photos
 
 class VideoEditViewController: UIViewController {
     
@@ -25,24 +26,10 @@ class VideoEditViewController: UIViewController {
     private var totalTimeLabel: UILabel!
     private var videoControlsContainer: UIView!
     
-    // UI Elements (mirrored from PhotoEditViewController)
-    private var applyButton: UIButton!
+    // UI Elements (simplified from PhotoEditViewController)
     private var cancelButton: UIButton!
-
-    private var modeButtons: [UIButton] = []
-    private var editModeSegmentedControl: UISegmentedControl!
+    private var saveButton: UIButton!
     private var filtersBarHostingController: UIHostingController<AnyView>?
-    private var toolsBarHostingController: UIHostingController<AnyView>?
-    private var filtersToggleButton: UIButton!
-    private var isFiltersVisible = false
-    
-    // Edit modes (simplified for video)
-    enum EditMode: Int {
-        case filters = 0
-        case tools = 1
-    }
-    
-    private var currentEditMode: EditMode = .filters
     private let context = CIContext()
     private var selectedFilterIndex = 0
     private let filterManager = FilterManager.shared
@@ -181,6 +168,9 @@ class VideoEditViewController: UIViewController {
             self?.updatePlayPauseButton()
         }
         
+        // Setup filters bar (always visible like PhotoEditViewController)
+        setupFiltersBarWithManager()
+        
         print("🎯 Video edit interface ready")
     }
     
@@ -231,62 +221,57 @@ extension VideoEditViewController {
         view.addSubview(videoPreviewView)
         
         NSLayoutConstraint.activate([
-            videoPreviewView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            videoPreviewView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 60),
             videoPreviewView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             videoPreviewView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            videoPreviewView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -150)
+            videoPreviewView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -180)
         ])
     }
     
     private func setupBasicControls() {
-        // Apply button
-        applyButton = UIButton(type: .system)
-        applyButton.setTitle("Salva", for: .normal)
-        applyButton.setTitleColor(.white, for: .normal)
-        applyButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        applyButton.backgroundColor = UIColor.systemBlue
-        applyButton.layer.cornerRadius = 25
-        applyButton.addTarget(self, action: #selector(saveButtonTapped), for: .touchUpInside)
-        applyButton.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(applyButton)
-        
-        // Cancel button
+        // Cancel button (styled like save button with MOYA colors)
         cancelButton = UIButton(type: .system)
-        cancelButton.setTitle("✕", for: .normal)
-        cancelButton.setTitleColor(.white, for: .normal)
-        cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .medium)
-        cancelButton.backgroundColor = UIColor.black.withAlphaComponent(0.6)
-        cancelButton.layer.cornerRadius = 20
+        cancelButton.setImage(UIImage(systemName: "xmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
+        cancelButton.tintColor = .white
+        cancelButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        cancelButton.layer.cornerRadius = 25
+        cancelButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        cancelButton.layer.borderWidth = 1
+        cancelButton.layer.shadowColor = UIColor.black.cgColor
+        cancelButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        cancelButton.layer.shadowRadius = 4
+        cancelButton.layer.shadowOpacity = 0.25
         cancelButton.addTarget(self, action: #selector(cancelButtonTapped), for: .touchUpInside)
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancelButton)
         
-        // Filters toggle button
-        filtersToggleButton = UIButton(type: .system)
-        filtersToggleButton.setImage(UIImage(systemName: "camera.filters"), for: .normal)
-        filtersToggleButton.tintColor = .white
-        filtersToggleButton.backgroundColor = UIColor.black.withAlphaComponent(0.6)
-        filtersToggleButton.layer.cornerRadius = 20
-        filtersToggleButton.addTarget(self, action: #selector(filtersToggleButtonTapped), for: .touchUpInside)
-        filtersToggleButton.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(filtersToggleButton)
+        // Save button (styled like PhotoEditViewController applyButton)
+        saveButton = UIButton(type: .system)
+        saveButton.setImage(UIImage(systemName: "checkmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
+        saveButton.tintColor = .white
+        saveButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        saveButton.layer.cornerRadius = 25
+        saveButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        saveButton.layer.borderWidth = 1
+        saveButton.layer.shadowColor = UIColor.black.cgColor
+        saveButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        saveButton.layer.shadowRadius = 4
+        saveButton.layer.shadowOpacity = 0.25
+        saveButton.addTarget(self, action: #selector(saveVideoButtonTapped), for: .touchUpInside)
+        saveButton.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(saveButton)
         
         // Button constraints
         NSLayoutConstraint.activate([
             cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
             cancelButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            cancelButton.widthAnchor.constraint(equalToConstant: 40),
-            cancelButton.heightAnchor.constraint(equalToConstant: 40),
+            cancelButton.widthAnchor.constraint(equalToConstant: 50),
+            cancelButton.heightAnchor.constraint(equalToConstant: 50),
             
-            filtersToggleButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
-            filtersToggleButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            filtersToggleButton.widthAnchor.constraint(equalToConstant: 40),
-            filtersToggleButton.heightAnchor.constraint(equalToConstant: 40),
-            
-            applyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            applyButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
-            applyButton.widthAnchor.constraint(equalToConstant: 80),
-            applyButton.heightAnchor.constraint(equalToConstant: 50)
+            saveButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            saveButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            saveButton.widthAnchor.constraint(equalToConstant: 50),
+            saveButton.heightAnchor.constraint(equalToConstant: 50)
         ])
     }
     
@@ -570,60 +555,13 @@ extension VideoEditViewController {
     }
     
     private func setupEditModeButtons() {
-        // Create mode buttons container
-        let modeButtonsContainer = UIView()
-        modeButtonsContainer.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        modeButtonsContainer.layer.cornerRadius = 25
-        modeButtonsContainer.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(modeButtonsContainer)
-        
-        // Create mode buttons (only filters and tools)
-        let filtersButton = createEditModeButton(title: "Filtri", image: "camera.filters", mode: .filters)
-        let toolsButton = createEditModeButton(title: "Strumenti", image: "slider.horizontal.3", mode: .tools)
-        
-        modeButtons = [filtersButton, toolsButton]
-        
-        // Add buttons to container
-        let stackView = UIStackView(arrangedSubviews: modeButtons)
-        stackView.axis = .horizontal
-        stackView.distribution = .fillEqually
-        stackView.spacing = 0
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-        modeButtonsContainer.addSubview(stackView)
-        
-        // Constraints (adjusted width for 2 buttons)
-        NSLayoutConstraint.activate([
-            modeButtonsContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            modeButtonsContainer.bottomAnchor.constraint(equalTo: videoControlsContainer.topAnchor, constant: -16),
-            modeButtonsContainer.heightAnchor.constraint(equalToConstant: 50),
-            modeButtonsContainer.widthAnchor.constraint(equalToConstant: 120),
-            
-            stackView.topAnchor.constraint(equalTo: modeButtonsContainer.topAnchor),
-            stackView.leadingAnchor.constraint(equalTo: modeButtonsContainer.leadingAnchor),
-            stackView.trailingAnchor.constraint(equalTo: modeButtonsContainer.trailingAnchor),
-            stackView.bottomAnchor.constraint(equalTo: modeButtonsContainer.bottomAnchor)
-        ])
-        
-        // Select filters mode by default
-        updateModeButtonsAppearance()
+        // Rimuoviamo questa funzione dato che non abbiamo più le modalità di editing
+        // Nel nuovo layout abbiamo solo la barra dei filtri sempre visibile
     }
     
-    private func createEditModeButton(title: String, image: String, mode: EditMode) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setTitle(title, for: .normal)
-        button.setImage(UIImage(systemName: image), for: .normal)
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 10, weight: .medium)
-        button.tintColor = .white
-        button.setTitleColor(.white, for: .normal)
-        
-        // Layout
-        button.titleEdgeInsets = UIEdgeInsets(top: 28, left: -20, bottom: 0, right: 0)
-        button.imageEdgeInsets = UIEdgeInsets(top: -10, left: 0, bottom: 0, right: 0)
-        
-        button.tag = mode.rawValue
-        button.addTarget(self, action: #selector(editModeButtonTapped), for: .touchUpInside)
-        
-        return button
+    private func createEditModeButton(title: String, image: String, mode: Int) -> UIButton {
+        // Rimuoviamo questa funzione dato che non usiamo più i bottoni delle modalità
+        return UIButton()
     }
     
 
@@ -779,57 +717,6 @@ extension VideoEditViewController {
         print("   🎬 Playing: \(isPlaying)")
     }
     
-    private func updateFiltersVisibility() {
-        if isFiltersVisible {
-            // Show filters bar
-            setupFiltersBarWithManager()
-            // Update button appearance
-            filtersToggleButton.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.8)
-            filtersToggleButton.setImage(UIImage(systemName: "camera.filters.fill"), for: .normal)
-        } else {
-            // Hide filters bar
-            hideAllEditBars()
-            // Update button appearance
-            filtersToggleButton.backgroundColor = UIColor.black.withAlphaComponent(0.6)
-            filtersToggleButton.setImage(UIImage(systemName: "camera.filters"), for: .normal)
-        }
-    }
-    
-    private func updateUIForCurrentMode() {
-        print("🔄 Updating UI for current mode: \(currentEditMode)")
-        
-        // Don't automatically show bars - only show when toggle is active
-        if !isFiltersVisible {
-            hideAllEditBars()
-            return
-        }
-        
-        // Hide all existing bars
-        hideAllEditBars()
-        
-        switch currentEditMode {
-        case .filters:
-            setupFiltersBarWithManager()
-        case .tools:
-            setupToolsBar()
-        }
-        
-        // Update mode buttons appearance
-        updateModeButtonsAppearance()
-    }
-    
-    private func updateModeButtonsAppearance() {
-        for (index, button) in modeButtons.enumerated() {
-            if index == currentEditMode.rawValue {
-                button.backgroundColor = UIColor.white.withAlphaComponent(0.2)
-                button.layer.cornerRadius = 8
-            } else {
-                button.backgroundColor = UIColor.clear
-                button.layer.cornerRadius = 0
-            }
-        }
-    }
-    
     // MARK: - Helper Methods
     
     private func cancelAllOperations() {
@@ -844,14 +731,6 @@ extension VideoEditViewController {
         memoryManager.unregisterCacheUsage(estimatedMemory, identifier: "video_asset")
     }
     
-    private func hideAllEditBars() {
-        filtersBarHostingController?.view.removeFromSuperview()
-        filtersBarHostingController = nil
-        
-        toolsBarHostingController?.view.removeFromSuperview()
-        toolsBarHostingController = nil
-    }
-    
 
 }
 
@@ -862,37 +741,40 @@ extension VideoEditViewController {
         dismiss(animated: true)
     }
     
-    @objc private func saveButtonTapped() {
+    @objc private func saveVideoButtonTapped() {
+        // Show activity indicator
+        showProgressIndicator()
+        
         // Export video with applied filters
         exportVideoWithFilters()
     }
     
-    @objc private func editModeButtonTapped(_ sender: UIButton) {
-        let newMode = EditMode(rawValue: sender.tag) ?? .filters
-        if newMode != currentEditMode {
-            currentEditMode = newMode
-            updateUIForCurrentMode()
-        }
+    private func showProgressIndicator() {
+        // Create and show a loading indicator
+        let alert = UIAlertController(title: "Salvando video", message: "Applicando filtri e salvando...", preferredStyle: .alert)
+        
+        let loadingIndicator = UIActivityIndicatorView(style: .medium)
+        loadingIndicator.hidesWhenStopped = true
+        loadingIndicator.startAnimating()
+        
+        alert.setValue(loadingIndicator, forKey: "accessoryView")
+        present(alert, animated: true)
     }
     
-    @objc private func filtersToggleButtonTapped() {
-        isFiltersVisible.toggle()
-        updateFiltersVisibility()
+    private func hideProgressIndicator() {
+        dismiss(animated: true)
     }
     
 
     
-    // MARK: - Placeholder Methods (to be implemented)
+    // MARK: - Video Export Methods
     
     private func exportVideoWithFilters() {
         print("🎬 Starting video export with filters...")
         
-        // Show progress indicator
-        showExportProgressIndicator()
-        
         // Create export session
         guard let exportSession = createExportSession() else {
-            hideExportProgressIndicator()
+            hideProgressIndicator()
             showExportErrorAlert(message: "Failed to create export session")
             return
         }
@@ -988,7 +870,7 @@ extension VideoEditViewController {
 
     
     private func handleExportCompletion(_ exportSession: AVAssetExportSession) {
-        hideExportProgressIndicator()
+        hideProgressIndicator()
         
         switch exportSession.status {
         case .completed:
@@ -1010,15 +892,85 @@ extension VideoEditViewController {
     }
     
     private func handleExportSuccess(outputURL: URL) {
+        // Save video to Photos library
+        saveVideoToPhotosLibrary(url: outputURL)
+        
         // Call completion callback
         onVideoEdited?(outputURL)
-        
-        // Show success feedback
-        showExportSuccessAlert(outputURL: outputURL)
         
         // Provide haptic feedback
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
+    }
+    
+    private func saveVideoToPhotosLibrary(url: URL) {
+        // Check authorization
+        PHPhotoLibrary.requestAuthorization { status in
+            DispatchQueue.main.async {
+                switch status {
+                case .authorized, .limited:
+                    // Save the video
+                    PHPhotoLibrary.shared().performChanges({
+                        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                    }) { success, error in
+                        DispatchQueue.main.async {
+                            if success {
+                                print("✅ Video saved to Photos library successfully")
+                                self.showSaveSuccessAlert()
+                            } else {
+                                print("❌ Failed to save video: \(error?.localizedDescription ?? "Unknown error")")
+                                self.showSaveErrorAlert(message: error?.localizedDescription ?? "Failed to save video")
+                            }
+                        }
+                    }
+                    
+                case .denied, .restricted:
+                    self.showSaveErrorAlert(message: "Access to photo library is required to save videos")
+                    
+                case .notDetermined:
+                    self.showSaveErrorAlert(message: "Photo library access not determined")
+                    
+                @unknown default:
+                    self.showSaveErrorAlert(message: "Unknown photo library authorization status")
+                }
+            }
+        }
+    }
+    
+    private func showSaveSuccessAlert() {
+        let alert = UIAlertController(
+            title: "Video Salvato",
+            message: "Il video è stato salvato nella tua galleria foto con successo!",
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            self.dismiss(animated: true)
+        })
+        
+        present(alert, animated: true)
+    }
+    
+    private func showSaveErrorAlert(message: String) {
+        let alert = UIAlertController(
+            title: "Errore nel Salvataggio",
+            message: message,
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+    
+    private func showExportErrorAlert(message: String) {
+        let alert = UIAlertController(
+            title: "Errore nell'Export",
+            message: message,
+            preferredStyle: .alert
+        )
+        
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
     
     // MARK: - Export UI Helpers
@@ -1063,61 +1015,7 @@ extension VideoEditViewController {
         ])
     }
     
-    private func hideExportProgressIndicator() {
-        view.subviews.first { $0.tag == 9999 }?.removeFromSuperview()
-    }
-    
-    private func showExportSuccessAlert(outputURL: URL) {
-        let alert = UIAlertController(
-            title: "🎉 Export Completato",
-            message: "Il video è stato salvato con successo!",
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "Salva nella Libreria", style: .default) { _ in
-            self.saveVideoToLibrary(url: outputURL)
-        })
-        
-        alert.addAction(UIAlertAction(title: "Condividi", style: .default) { _ in
-            self.shareVideo(url: outputURL)
-        })
-        
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
-        
-        present(alert, animated: true)
-    }
-    
-    private func showExportErrorAlert(message: String) {
-        let alert = UIAlertController(
-            title: "❌ Errore Export",
-            message: message,
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
-    }
-    
-    private func saveVideoToLibrary(url: URL) {
-        // Save to photo library (requires permission)
-        print("💾 Saving video to photo library: \(url)")
-        // Implementation depends on photo library permissions
-    }
-    
-    private func shareVideo(url: URL) {
-        let activityController = UIActivityViewController(
-            activityItems: [url],
-            applicationActivities: nil
-        )
-        
-        // For iPad
-        if let popover = activityController.popoverPresentationController {
-            popover.sourceView = applyButton
-            popover.sourceRect = applyButton.bounds
-        }
-        
-        present(activityController, animated: true)
-    }
+    // MARK: - Filters Bar Setup
     
     private func setupFiltersBarWithManager() {
         print("🎨 Setting up filters bar for video...")
@@ -1135,11 +1033,11 @@ extension VideoEditViewController {
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
         
-        // Set constraints
+        // Set constraints for filters bar at bottom (moved lower)
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -160),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -40),
             hostingController.view.heightAnchor.constraint(equalToConstant: 100)
         ])
         
@@ -1242,72 +1140,6 @@ extension VideoEditViewController {
             
             // Apply the composition to the player
             playerItem.videoComposition = videoComposition
-        }
-    }
-    
-    private func setupToolsBar() {
-        print("🔧 Setting up tools bar for video...")
-        
-        // Create tools bar view (similar to photo editing)
-        let toolsBarView = createVideoToolsBarView()
-        let hostingController = UIHostingController(rootView: AnyView(toolsBarView))
-        
-        // Configure hosting controller
-        hostingController.view.backgroundColor = UIColor.clear
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Add to view hierarchy
-        addChild(hostingController)
-        view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
-        
-        // Set constraints
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -160),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 100)
-        ])
-        
-        self.toolsBarHostingController = hostingController
-        print("✅ Video tools bar setup completed")
-    }
-    
-    private func createVideoToolsBarView() -> PhotoEditToolsView {
-        return PhotoEditToolsView(
-            brightness: Binding(
-                get: { self.brightness },
-                set: { self.brightness = $0; self.updateVideoWithAdjustments() }
-            ),
-            contrast: Binding(
-                get: { self.contrast },
-                set: { self.contrast = $0; self.updateVideoWithAdjustments() }
-            ),
-            saturation: Binding(
-                get: { self.saturation },
-                set: { self.saturation = $0; self.updateVideoWithAdjustments() }
-            ),
-            exposure: Binding(
-                get: { self.exposure },
-                set: { self.exposure = $0; self.updateVideoWithAdjustments() }
-            ),
-            shadows: Binding(
-                get: { self.shadows },
-                set: { self.shadows = $0; self.updateVideoWithAdjustments() }
-            ),
-            highlights: Binding(
-                get: { self.highlights },
-                set: { self.highlights = $0; self.updateVideoWithAdjustments() }
-            )
-        )
-    }
-    
-    private func updateVideoWithAdjustments() {
-        // Update video composition with new adjustment values
-        if selectedFilterIndex > 0 || hasAnyVideoAdjustments() {
-            createVideoCompositionWithFilter(at: selectedFilterIndex)
-        } else {
-            removeVideoComposition()
         }
     }
     
