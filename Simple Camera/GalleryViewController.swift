@@ -487,11 +487,11 @@ class GalleryViewController: UIViewController,
     
     // MARK: - UICollectionViewDelegateFlowLayout
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let leftRightPadding: CGFloat = 20 + 20 // padding a sinistra e destra della collectionView
         let spacing: CGFloat = 10
         let itemsPerRow: CGFloat = 3 // 3 foto per riga
         let totalSpacing = spacing * (itemsPerRow - 1)
-        let availableWidth = collectionView.bounds.width - leftRightPadding
+        // Usa la larghezza effettiva della collection view (che già esclude i padding laterali)
+        let availableWidth = collectionView.bounds.width
         let itemWidth = (availableWidth - totalSpacing) / itemsPerRow
         return CGSize(width: itemWidth, height: itemWidth)
     }
