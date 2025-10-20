@@ -85,7 +85,6 @@ class KodakGoldFilter {
     // Apply the KodakGold filter using CUBE file
     func applyKodakGold(to image: UIImage) -> UIImage? {
         return autoreleasepool { () -> UIImage? in
-            print("🎞️ Tentativo di applicare KodakGold200 a immagine")
             
             guard let filter = loadCUBEFilter() else {
                 print("❌ Impossibile caricare il filtro KodakGold200")
@@ -97,11 +96,9 @@ class KodakGoldFilter {
             if let existingCIImage = image.ciImage {
                 // L'immagine ha già un CIImage (tipico per immagini elaborate)
                 ciImage = existingCIImage
-                print("✅ Usando CIImage esistente dall'UIImage")
             } else if let cgImage = image.cgImage {
                 // L'immagine ha un CGImage (tipico per immagini da file o fotocamera)
                 ciImage = CIImage(cgImage: cgImage)
-                print("✅ Creato CIImage da CGImage")
             } else {
                 print("❌ UIImage non ha né cgImage né ciImage disponibili")
                 return nil
@@ -123,7 +120,6 @@ class KodakGoldFilter {
                 }
                 
                 let resultImage = UIImage(cgImage: resultCGImage, scale: image.scale, orientation: image.imageOrientation)
-                print("✅ Filtro KodakGold200 applicato con successo")
                 return resultImage
             }
         }

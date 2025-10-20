@@ -83,6 +83,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     private let ciContext = CIContext(options: [
         CIContextOption.useSoftwareRenderer: false,
         CIContextOption.cacheIntermediates: true,
+        CIContextOption.priorityRequestLow: false,
+        CIContextOption.allowLowPower: false,
         CIContextOption.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
         CIContextOption.outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
     ])
@@ -91,7 +93,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     
     // Cache for performance optimization
     private var lastFilterName: String?
-    private var cachedFilters: [String: CIImage] = [:]
+    private var cachedFilter: CIFilter?
+    private let maxCachedFilters = 3
     
     // MARK: - AVVideoCompositing Protocol Methods
     
@@ -193,7 +196,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     }
     
     private func applyColorFilter(to image: CIImage, filterName: String) -> CIImage? {
-        // Use Core Image filters directly for better performance
+        // Use Core Image filters directly for much better performance in video
         return applyCoreImageFilter(to: image, filterName: filterName)
     }
     
@@ -204,31 +207,54 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
             return applyKodakEktarFilter(to: image)
         case "ilford hp5":
             return applyIlfordHP5Filter(to: image)
-        case "fuji pro 400h":
-            return applyFujiPro400HFilter(to: image)
+        case "fuji pro 400h", "fuji velvia":
+            return applyFujiFilter(to: image)
         case "agfa vista":
             return applyAgfaVistaFilter(to: image)
         case "cinestill 800t":
             return applyCinestill800TFilter(to: image)
+        case "kodak gold 200", "kodak gold":
+            return applyKodakGoldFilter(to: image)
+        case "kodak portra 400", "kodak portra 800":
+            return applyKodakPortraFilter(to: image)
+        case "mono", "monochrome", "black and white":
+            return applyMonochromeFilter(to: image)
         default:
-            // Fall back to FilterManager for other filters, but cache the result
-            return applyFilterManagerFilter(to: image, filterName: filterName)
+            // Use simplified Core Image filters to avoid FilterManager overhead
+            return applyGenericColorFilter(to: image, filterName: filterName)
         }
     }
     
-    private func applyFilterManagerFilter(to image: CIImage, filterName: String) -> CIImage? {
-        // Only use FilterManager as fallback and optimize the conversion using shared context
-        guard let cgImage = ciContext.createCGImage(image, from: image.extent) else {
-            return nil
+    private func applyGenericColorFilter(to image: CIImage, filterName: String) -> CIImage? {
+        // Apply a generic color enhancement instead of using FilterManager for unknown filters
+        // This avoids the expensive CIImage -> UIImage -> CIImage conversion
+        var workingImage = image
+        
+        // Apply subtle color enhancement based on filter name patterns
+        if filterName.lowercased().contains("warm") {
+            // Warm filter
+            let temperatureFilter = CIFilter.temperatureAndTint()
+            temperatureFilter.inputImage = workingImage
+            temperatureFilter.neutral = CIVector(x: 6800, y: 5)
+            temperatureFilter.targetNeutral = CIVector(x: 6500, y: 0)
+            workingImage = temperatureFilter.outputImage ?? workingImage
+        } else if filterName.lowercased().contains("cool") {
+            // Cool filter
+            let temperatureFilter = CIFilter.temperatureAndTint()
+            temperatureFilter.inputImage = workingImage
+            temperatureFilter.neutral = CIVector(x: 6200, y: -5)
+            temperatureFilter.targetNeutral = CIVector(x: 6500, y: 0)
+            workingImage = temperatureFilter.outputImage ?? workingImage
+        } else {
+            // Default: slight saturation boost
+            let colorFilter = CIFilter.colorControls()
+            colorFilter.inputImage = workingImage
+            colorFilter.saturation = 1.1
+            colorFilter.contrast = 1.05
+            workingImage = colorFilter.outputImage ?? workingImage
         }
         
-        let uiImage = UIImage(cgImage: cgImage)
-        guard let filteredUIImage = filterManager.applyFilter(named: filterName, to: uiImage),
-              let filteredCIImage = CIImage(image: filteredUIImage) else {
-            return nil
-        }
-        
-        return filteredCIImage
+        return workingImage
     }
     
     // Optimized Core Image filter implementations
@@ -274,10 +300,10 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         return contrastFilter.outputImage ?? workingImage
     }
     
-    private func applyFujiPro400HFilter(to image: CIImage) -> CIImage {
+    private func applyFujiFilter(to image: CIImage) -> CIImage {
         var workingImage = image
         
-        // Fuji Pro 400H: soft pastels, reduced contrast
+        // Fuji: soft pastels, reduced contrast
         let colorMatrix = CIFilter.colorMatrix()
         colorMatrix.inputImage = workingImage
         colorMatrix.rVector = CIVector(x: 1.02, y: 0.02, z: 0.0, w: 0.0)
@@ -294,6 +320,57 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         contrastFilter.contrast = 0.92
         
         return contrastFilter.outputImage ?? workingImage
+    }
+    
+    private func applyKodakGoldFilter(to image: CIImage) -> CIImage {
+        var workingImage = image
+        
+        // Kodak Gold: warm, vintage look
+        let colorMatrix = CIFilter.colorMatrix()
+        colorMatrix.inputImage = workingImage
+        colorMatrix.rVector = CIVector(x: 1.08, y: 0.05, z: 0.02, w: 0.0)
+        colorMatrix.gVector = CIVector(x: 0.02, y: 1.05, z: 0.0, w: 0.0)
+        colorMatrix.bVector = CIVector(x: 0.0, y: 0.0, z: 0.92, w: 0.0)
+        
+        if let output = colorMatrix.outputImage {
+            workingImage = output
+        }
+        
+        // Add warmth
+        let temperatureFilter = CIFilter.temperatureAndTint()
+        temperatureFilter.inputImage = workingImage
+        temperatureFilter.neutral = CIVector(x: 6900, y: 8)
+        temperatureFilter.targetNeutral = CIVector(x: 6500, y: 0)
+        
+        return temperatureFilter.outputImage ?? workingImage
+    }
+    
+    private func applyKodakPortraFilter(to image: CIImage) -> CIImage {
+        var workingImage = image
+        
+        // Kodak Portra: natural skin tones, balanced colors
+        let colorMatrix = CIFilter.colorMatrix()
+        colorMatrix.inputImage = workingImage
+        colorMatrix.rVector = CIVector(x: 1.05, y: 0.02, z: 0.0, w: 0.0)
+        colorMatrix.gVector = CIVector(x: 0.01, y: 1.04, z: 0.01, w: 0.0)
+        colorMatrix.bVector = CIVector(x: 0.0, y: 0.0, z: 0.98, w: 0.0)
+        
+        if let output = colorMatrix.outputImage {
+            workingImage = output
+        }
+        
+        // Slight saturation boost
+        let colorFilter = CIFilter.colorControls()
+        colorFilter.inputImage = workingImage
+        colorFilter.saturation = 1.08
+        
+        return colorFilter.outputImage ?? workingImage
+    }
+    
+    private func applyMonochromeFilter(to image: CIImage) -> CIImage {
+        let monoFilter = CIFilter.photoEffectMono()
+        monoFilter.inputImage = image
+        return monoFilter.outputImage ?? image
     }
     
     private func applyAgfaVistaFilter(to image: CIImage) -> CIImage {

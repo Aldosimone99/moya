@@ -950,8 +950,10 @@ extension VideoEditViewController {
         let videoSize = naturalSize.applying(transform)
         let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
         
-        videoComposition.renderSize = renderSize
-        videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS
+        // Optimize rendering size for better performance
+        let optimizedSize = optimizeRenderSize(renderSize)
+        videoComposition.renderSize = optimizedSize
+        videoComposition.frameDuration = CMTime(value: 1, timescale: 24) // 24 FPS for better performance
         
         // Create custom video composition instruction with filter parameters
         let instruction = VideoFilterInstruction(
@@ -982,6 +984,25 @@ extension VideoEditViewController {
         return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 ||
                exposure != 0.0 || shadows != 0.0 || highlights != 0.0 ||
                temperature != 0.0 || tint != 0.0
+    }
+    
+    private func optimizeRenderSize(_ originalSize: CGSize) -> CGSize {
+        // Limit render size for better performance while maintaining quality
+        let maxDimension: CGFloat = 1080 // Max 1080p for smooth playback
+        
+        if originalSize.width <= maxDimension && originalSize.height <= maxDimension {
+            return originalSize
+        }
+        
+        let aspectRatio = originalSize.width / originalSize.height
+        
+        if originalSize.width > originalSize.height {
+            // Landscape
+            return CGSize(width: maxDimension, height: maxDimension / aspectRatio)
+        } else {
+            // Portrait
+            return CGSize(width: maxDimension * aspectRatio, height: maxDimension)
+        }
     }
     
     private func handleExportCompletion(_ exportSession: AVAssetExportSession) {
@@ -1158,10 +1179,9 @@ extension VideoEditViewController {
                 self?.selectVideoFilter(at: index)
             },
             onPremiumRequired: { [weak self] in
-                print("💎 Premium required for video filter")
-                self?.showPremiumRequiredAlert()
+                // Video filters are free - no premium required
             },
-            isCurrentPhotoUnlocked: false // For video we'll handle premium differently
+            isCurrentPhotoUnlocked: true // Video filters are always unlocked
         )
     }
     
@@ -1212,10 +1232,10 @@ extension VideoEditViewController {
             let videoSize = naturalSize.applying(transform)
             let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
             
-            videoComposition.renderSize = renderSize
-            videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS
-            
-            // Create custom video composition instruction with filter parameters
+        // Optimize rendering size for better performance during export
+        let optimizedSize = optimizeRenderSize(renderSize)
+        videoComposition.renderSize = optimizedSize
+        videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS for export            // Create custom video composition instruction with filter parameters
             let filterInstruction = VideoFilterInstruction(
                 timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
                 sourceTrackID: track.trackID,
@@ -1240,17 +1260,6 @@ extension VideoEditViewController {
             // Apply the composition to the player
             playerItem.videoComposition = videoComposition
         }
-    }
-    
-    private func showPremiumRequiredAlert() {
-        let alert = UIAlertController(
-            title: "Premium Required",
-            message: "This filter requires a premium subscription.",
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
     }
     
     private func setupToolsBar() {
