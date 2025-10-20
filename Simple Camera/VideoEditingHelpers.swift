@@ -12,7 +12,7 @@ extension UIViewController {
     func presentVideoEditor(
         with videoAsset: AVAsset,
         identifier: String? = nil,
-        completion: ((URL) -> Void)? = nil
+        completion: ((URL, UIImage) -> Void)? = nil
     ) {
         let videoEditVC = VideoEditViewController(videoAsset: videoAsset, identifier: identifier)
         
@@ -34,7 +34,7 @@ extension UIViewController {
     func presentVideoEditor(
         with videoURL: URL,
         identifier: String? = nil,
-        completion: ((URL) -> Void)? = nil
+        completion: ((URL, UIImage) -> Void)? = nil
     ) {
         let videoAsset = AVAsset(url: videoURL)
         presentVideoEditor(with: videoAsset, identifier: identifier, completion: completion)

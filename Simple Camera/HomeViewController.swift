@@ -1315,16 +1315,46 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         present(galleryVC, animated: true)
     }
     
-    private func openVideoEditViewController(with videoURL: URL) {
+    private func openVideoEditViewController(with videoURL: URL, editingIndex: Int? = nil) {
         let videoAsset = AVAsset(url: videoURL)
         let videoEditVC = VideoEditViewController(videoAsset: videoAsset)
         videoEditVC.modalPresentationStyle = UIModalPresentationStyle.fullScreen
         
         // Callback per quando il video viene modificato e salvato
-        videoEditVC.onVideoEdited = { [weak self] (editedVideoURL: URL) in
-            // Per ora, mostriamo solo un messaggio che il video è stato modificato
-            print("✅ Video modificato e salvato: \(editedVideoURL)")
-            // In futuro qui potremmo aggiungere il video modificato alla collezione
+        videoEditVC.onVideoEdited = { [weak self] (editedVideoURL: URL, thumbnail: UIImage) in
+            guard let self = self else { return }
+            
+            // Crea ImageItem per il video (questo salverà il video nello storage dell'app)
+            let videoItem = ImageItem(videoURL: editedVideoURL, thumbnail: thumbnail)
+            
+            DispatchQueue.main.async {
+                if let index = editingIndex {
+                    // 🔄 SOVRASCRIVI il video esistente (comportamento VSCO-style)
+                    print("🔄 Sovrascrivendo video esistente all'indice \(index)")
+                    
+                    // Rimuovi il file video precedente se esiste
+                    let oldItem = self.selectedImages[index]
+                    if let oldVideoURL = oldItem.videoURL {
+                        self.removeVideoFile(at: oldVideoURL)
+                    }
+                    
+                    // Sostituisci l'elemento esistente
+                    self.selectedImages[index] = videoItem
+                    
+                    // Aggiorna solo quella cella specifica per performance migliori
+                    let indexPath = IndexPath(item: index, section: 0)
+                    self.collectionView.reloadItems(at: [indexPath])
+                    
+                    print("✅ Video esistente sostituito con successo all'indice \(index)")
+                } else {
+                    // ➕ AGGIUNGI nuovo video (quando importato da gallery)
+                    self.selectedImages.insert(videoItem, at: 0)
+                    self.collectionView.reloadData()
+                    print("✅ Nuovo video aggiunto alla collezione: \(editedVideoURL)")
+                }
+                
+                self.saveImages()
+            }
         }
         
         present(videoEditVC, animated: true)
@@ -1822,10 +1852,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
         let imageItem = selectedImages[index]
         
+        // Salva l'indice in una variabile locale per evitare problemi di cancellazione
+        let editingIndex = index
+        
         // 📹 Se è un video, apri VideoEditViewController
         if imageItem.isVideo {
             if let videoURL = imageItem.videoURL {
-                openVideoEditViewController(with: videoURL)
+                openVideoEditViewController(with: videoURL, editingIndex: editingIndex)
             }
             return
         }
@@ -1833,8 +1866,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // 📸 Se è un'immagine, continua con PhotoEditViewController
         guard let image = imageItem.image else { return }
         
-        // Salva l'indice in una variabile locale per evitare problemi di cancellazione
-        let editingIndex = index
         let imagePath = imageItem.imagePath
 
         // Usa l'originalIdentifier se disponibile, altrimenti l'imagePath senza estensione
@@ -2340,6 +2371,19 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             
         } catch {
             print("❌ Errore durante smart cleanup: \(error)")
+        }
+    }
+    
+    // MARK: - Video File Management
+    
+    private func removeVideoFile(at url: URL) {
+        do {
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+                print("🗑️ File video precedente rimosso: \(url.lastPathComponent)")
+            }
+        } catch {
+            print("❌ Errore rimozione video precedente: \(error.localizedDescription)")
         }
     }
     

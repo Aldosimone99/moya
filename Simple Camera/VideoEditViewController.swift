@@ -18,6 +18,7 @@ class VideoEditViewController: UIViewController {
     private var playerLayer: AVPlayerLayer!
     private var player: AVPlayer!
     private var playerItem: AVPlayerItem!
+    private var progressAlert: UIAlertController?
     
     // Video controls
     private var playPauseButton: UIButton!
@@ -35,6 +36,9 @@ class VideoEditViewController: UIViewController {
     private let filterManager = FilterManager.shared
     private var filters: [String] { filterManager.filters }
     
+    // Prevenzione loop infinito
+    private var isApplyingFilter: Bool = false
+    
     // Video-specific properties
     private var videoComposition: AVMutableVideoComposition?
     private var ciContext: CIContext!
@@ -42,7 +46,7 @@ class VideoEditViewController: UIViewController {
     private var exportProgress: Float = 0.0
     
     // Callback for video editing completion
-    var onVideoEdited: ((URL) -> Void)?
+    var onVideoEdited: ((URL, UIImage) -> Void)?
     
     // Video identifier
     private var videoIdentifier: String?
@@ -523,11 +527,11 @@ extension VideoEditViewController {
         totalTimeLabel.translatesAutoresizingMaskIntoConstraints = false
         videoControlsContainer.addSubview(totalTimeLabel)
         
-        // Constraints
+        // Constraints - overlay controls on top of video preview like iOS Gallery
         NSLayoutConstraint.activate([
             videoControlsContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             videoControlsContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            videoControlsContainer.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -80),
+            videoControlsContainer.bottomAnchor.constraint(equalTo: videoPreviewView.bottomAnchor, constant: -20),
             videoControlsContainer.heightAnchor.constraint(equalToConstant: 60),
             
             playPauseButton.leadingAnchor.constraint(equalTo: videoControlsContainer.leadingAnchor, constant: 12),
@@ -750,19 +754,28 @@ extension VideoEditViewController {
     }
     
     private func showProgressIndicator() {
-        // Create and show a loading indicator
-        let alert = UIAlertController(title: "Salvando video", message: "Applicando filtri e salvando...", preferredStyle: .alert)
+        // Create and show a simple alert with loading message
+        progressAlert = UIAlertController(title: "Salvando video", message: "Applicando filtri e salvando...\n\n", preferredStyle: .alert)
         
+        // Add activity indicator programmatically to the message area
         let loadingIndicator = UIActivityIndicatorView(style: .medium)
         loadingIndicator.hidesWhenStopped = true
         loadingIndicator.startAnimating()
+        loadingIndicator.translatesAutoresizingMaskIntoConstraints = false
         
-        alert.setValue(loadingIndicator, forKey: "accessoryView")
-        present(alert, animated: true)
+        progressAlert?.view.addSubview(loadingIndicator)
+        NSLayoutConstraint.activate([
+            loadingIndicator.centerXAnchor.constraint(equalTo: progressAlert!.view.centerXAnchor),
+            loadingIndicator.bottomAnchor.constraint(equalTo: progressAlert!.view.bottomAnchor, constant: -50)
+        ])
+        
+        present(progressAlert!, animated: true)
     }
     
     private func hideProgressIndicator() {
-        dismiss(animated: true)
+        progressAlert?.dismiss(animated: true) {
+            self.progressAlert = nil
+        }
     }
     
 
@@ -892,15 +905,24 @@ extension VideoEditViewController {
     }
     
     private func handleExportSuccess(outputURL: URL) {
-        // Save video to Photos library
-        saveVideoToPhotosLibrary(url: outputURL)
-        
-        // Call completion callback
-        onVideoEdited?(outputURL)
-        
-        // Provide haptic feedback
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
+        DispatchQueue.main.async {
+            // Generate thumbnail for the video
+            guard let thumbnail = self.generateVideoThumbnail(from: outputURL) else {
+                self.showExportErrorAlert(message: "Failed to generate video thumbnail")
+                return
+            }
+            
+            // Call completion callback with video URL and thumbnail
+            // HomeViewController will create the ImageItem internally
+            self.onVideoEdited?(outputURL, thumbnail)
+            
+            // Provide haptic feedback
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(.success)
+            
+            // Show success message and dismiss
+            self.showSaveSuccessAlert()
+        }
     }
     
     private func saveVideoToPhotosLibrary(url: URL) {
@@ -1066,7 +1088,11 @@ extension VideoEditViewController {
     }
     
     private func selectVideoFilter(at index: Int) {
-        guard index != selectedFilterIndex else { return }
+        NSLog("🎬 [VideoEdit] selectVideoFilter chiamato con indice: \(index), attuale: \(selectedFilterIndex)")
+        guard index != selectedFilterIndex else { 
+            NSLog("🎬 [VideoEdit] Filtro già selezionato, return")
+            return 
+        }
         
         selectedFilterIndex = index
         
@@ -1079,27 +1105,61 @@ extension VideoEditViewController {
     }
     
     private func applyVideoFilter(at index: Int) {
-        guard index >= 0 && index < filters.count else { return }
+        NSLog("🎬 [VideoEdit] applyVideoFilter chiamato con indice: \(index)")
+        
+        // Prevenzione loop infinito
+        guard !isApplyingFilter else {
+            NSLog("🎬 [VideoEdit] ⚠️  Prevenzione loop infinito - filtro già in applicazione")
+            return
+        }
+        
+        isApplyingFilter = true
+        defer { 
+            // Reset flag dopo un piccolo delay per evitare conflitti
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.isApplyingFilter = false
+            }
+        }
+        
+        guard index >= 0 && index < filters.count else { 
+            NSLog("🎬 [VideoEdit] ❌ Invalid filter index: \(index), available: \(filters.count)")
+            return 
+        }
+        
+        NSLog("🎬 [VideoEdit] 🎨 Applying video filter at index: \(index)")
+        NSLog("🎬 [VideoEdit] 🎨 Filter name: \(filters[index])")
         
         if index == 0 {
             // Remove all filters (normal)
+            NSLog("🎬 [VideoEdit] 🔄 Removing video composition (normal filter)")
             removeVideoComposition()
         } else {
             // Apply filter using video composition
+            NSLog("🎬 [VideoEdit] 🔄 Creating video composition with filter")
             createVideoCompositionWithFilter(at: index)
         }
     }
     
     private func removeVideoComposition() {
-        print("🔄 Removing video composition (normal filter)")
+        NSLog("🔄 [VideoEdit] Removing video composition (normal filter)")
+        // Force reset of video composition
         playerItem.videoComposition = nil
+        
+        // Force seek to refresh the player
+        if let currentTime = player?.currentTime() {
+            player?.seek(to: currentTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
     }
     
     private func createVideoCompositionWithFilter(at index: Int) {
+        NSLog("🎬 [VideoEdit] createVideoCompositionWithFilter chiamato con indice: \(index)")
+        
         guard let filterName = filterManager.filterName(at: index) else {
-            print("❌ No filter name found for index: \(index)")
+            NSLog("🎬 [VideoEdit] ❌ No filter name found for index: \(index)")
             return
         }
+        
+        NSLog("🎬 [VideoEdit] 🎨 Creating video composition with filter: '\(filterName)' at index: \(index)")
         
         let videoComposition = AVMutableVideoComposition()
         
@@ -1111,6 +1171,11 @@ extension VideoEditViewController {
             // Determine the correct size and transform
             let videoSize = naturalSize.applying(transform)
             let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
+            
+            NSLog("🎬 [VideoEdit] 🎨 Video composition setup:")
+            NSLog("🎬 [VideoEdit]    📹 Natural size: \(naturalSize)")
+            NSLog("🎬 [VideoEdit]    📹 Transform: \(transform)")
+            NSLog("🎬 [VideoEdit]    📹 Render size: \(renderSize)")
             
             // Use original render size for export to maintain quality
             videoComposition.renderSize = renderSize
@@ -1133,18 +1198,53 @@ extension VideoEditViewController {
                 tint: tint
             )
             
+            NSLog("🎬 [VideoEdit] ✅ Created VideoFilterInstruction:")
+            NSLog("🎬 [VideoEdit]    🎯 Filter name: '\(filterName)'")
+            NSLog("🎬 [VideoEdit]    🎯 Filter index: \(index)")
+            NSLog("🎬 [VideoEdit]    📏 Time range: \(CMTimeRange(start: .zero, duration: originalVideoAsset.duration))")
+            NSLog("🎬 [VideoEdit]    🆔 Track ID: \(track.trackID)")
+            
             videoComposition.instructions = [filterInstruction]
             
             // Custom compositor for Core Image filters
             videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
             
             // Apply the composition to the player
+            NSLog("🎬 [VideoEdit] ✅ Applying video composition to player item")
+            
+            // Force clear any existing composition first
+            playerItem.videoComposition = nil
+            
+            // Apply new composition
             playerItem.videoComposition = videoComposition
+            
+            // Force seek to refresh the player with new composition
+            if let currentTime = player?.currentTime() {
+                player?.seek(to: currentTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                    NSLog("🎬 [VideoEdit] ✅ Player refreshed with new composition")
+                }
+            }
+            
+        } else {
+            NSLog("🎬 [VideoEdit] ❌ No video track found in asset")
         }
     }
     
-
-    
+    private func generateVideoThumbnail(from videoURL: URL, at time: TimeInterval = 1.0) -> UIImage? {
+        let asset = AVAsset(url: videoURL)
+        let imageGenerator = AVAssetImageGenerator(asset: asset)
+        imageGenerator.appliesPreferredTrackTransform = true
+        
+        let time = CMTime(seconds: time, preferredTimescale: 600)
+        
+        do {
+            let cgImage = try imageGenerator.copyCGImage(at: time, actualTime: nil)
+            return UIImage(cgImage: cgImage)
+        } catch {
+            print("❌ Error generating video thumbnail: \(error)")
+            return nil
+        }
+    }
 
 }
 
