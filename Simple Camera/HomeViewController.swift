@@ -301,19 +301,37 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     ]
     
     
-    // Modificato per supportare la persistenza
+    // Enum per il tipo di media
+    private enum MediaType: String, Codable {
+        case image
+        case video
+    }
+    
+    // Modificato per supportare la persistenza e video
     private struct ImageItem: Codable {
-        let imagePath: String  // Path per l'immagine salvata
+        let imagePath: String  // Path per l'immagine/video salvato
         let aspectRatio: CGFloat
-        let originalIdentifier: String?  // Identifier dell'immagine originale (se è stata modificata)
+        let originalIdentifier: String?  // Identifier del media originale (se è stato modificato)
+        let mediaType: MediaType  // Tipo di media (immagine o video)
+        let videoPath: String?  // Path del video originale (solo per video)
+        let duration: TimeInterval?  // Durata del video (solo per video)
+        
         var image: UIImage? {
             // Carica l'immagine dal path quando necessario
             return ImageItem.loadImageFromPath(imagePath)  // Corretto per usare il metodo statico
         }
         
+        var isVideo: Bool {
+            return mediaType == .video
+        }
+        
+        // Inizializzatore per immagini
         init(image: UIImage, savePath: String? = nil, originalIdentifier: String? = nil, skipCompression: Bool = false) {
             self.aspectRatio = image.size.width / image.size.height
             self.originalIdentifier = originalIdentifier
+            self.mediaType = .image
+            self.videoPath = nil
+            self.duration = nil
             
             // Genera un nome di file univoco se non specificato
             let fileName = savePath ?? UUID().uuidString + ".jpg"
@@ -339,6 +357,45 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                     print("💾 Immagine salvata con compressione: \(fileName), qualità: \(adaptiveQuality), dimensioni: \(optimizedImage.size)")
                 }
             }
+        }
+        
+        // Inizializzatore per video
+        init(videoURL: URL, thumbnail: UIImage, originalIdentifier: String? = nil) {
+            // Salva il thumbnail
+            let thumbnailFileName = UUID().uuidString + "_thumb.jpg"
+            let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+            let thumbnailURL = documentsDirectory.appendingPathComponent(thumbnailFileName)
+            
+            if let data = thumbnail.jpegData(compressionQuality: 0.8) {
+                try? data.write(to: thumbnailURL)
+            }
+            
+            self.imagePath = thumbnailFileName
+            self.aspectRatio = thumbnail.size.width / thumbnail.size.height
+            self.originalIdentifier = originalIdentifier
+            self.mediaType = .video
+            self.videoPath = videoURL.lastPathComponent
+            
+            // Ottieni la durata del video
+            let asset = AVAsset(url: videoURL)
+            self.duration = CMTimeGetSeconds(asset.duration)
+            
+            // Copia il video nella directory dei documenti
+            let videoFileName = UUID().uuidString + ".mp4"
+            let videoFileURL = documentsDirectory.appendingPathComponent(videoFileName)
+            do {
+                try FileManager.default.copyItem(at: videoURL, to: videoFileURL)
+                print("📹 Video salvato: \(videoFileName)")
+            } catch {
+                print("❌ Errore nel salvare video: \(error)")
+            }
+        }
+        
+        // Ottieni l'URL del video salvato
+        var videoURL: URL? {
+            guard let videoPath = videoPath else { return nil }
+            let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+            return documentsDirectory.appendingPathComponent(videoPath)
         }
         
         // Carica un'immagine dal suo path (mantenuto statico)
@@ -414,11 +471,16 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             aspectRatio = try container.decode(CGFloat.self, forKey: .aspectRatio)
             // Supporto per retrocompatibilità: originalIdentifier può essere nil se non presente
             originalIdentifier = try container.decodeIfPresent(String.self, forKey: .originalIdentifier)
+            
+            // Supporto per retrocompatibilità: i nuovi campi per video potrebbero non essere presenti
+            mediaType = try container.decodeIfPresent(MediaType.self, forKey: .mediaType) ?? .image
+            videoPath = try container.decodeIfPresent(String.self, forKey: .videoPath)
+            duration = try container.decodeIfPresent(TimeInterval.self, forKey: .duration)
         }
         
         // Necessario per Codable
         enum CodingKeys: String, CodingKey {
-            case imagePath, aspectRatio, originalIdentifier
+            case imagePath, aspectRatio, originalIdentifier, mediaType, videoPath, duration
         }
     }
     
@@ -1222,7 +1284,50 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             }
             // Messaggio di conferma rimosso
         }
+        
+        galleryVC.onVideosImported = { [weak self] importedVideoURLs in
+            guard let self = self else { return }
+            for videoURL in importedVideoURLs {
+                // Genera thumbnail per il video
+                let asset = AVAsset(url: videoURL)
+                let imageGenerator = AVAssetImageGenerator(asset: asset)
+                imageGenerator.appliesPreferredTrackTransform = true
+                
+                do {
+                    let cgImage = try imageGenerator.copyCGImage(at: CMTime.zero, actualTime: nil)
+                    let thumbnail = UIImage(cgImage: cgImage)
+                    
+                    // Crea ImageItem per il video
+                    let videoItem = ImageItem(videoURL: videoURL, thumbnail: thumbnail)
+                    self.selectedImages.insert(videoItem, at: 0)
+                } catch {
+                    print("❌ Errore nella generazione thumbnail: \(error)")
+                }
+            }
+            self.saveImages()
+            self.updateEmptyStateVisibility()
+            self.collectionView.reloadData()
+            if !self.selectedImages.isEmpty {
+                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), at: .top, animated: true)
+            }
+        }
+        
         present(galleryVC, animated: true)
+    }
+    
+    private func openVideoEditViewController(with videoURL: URL) {
+        let videoAsset = AVAsset(url: videoURL)
+        let videoEditVC = VideoEditViewController(videoAsset: videoAsset)
+        videoEditVC.modalPresentationStyle = UIModalPresentationStyle.fullScreen
+        
+        // Callback per quando il video viene modificato e salvato
+        videoEditVC.onVideoEdited = { [weak self] (editedVideoURL: URL) in
+            // Per ora, mostriamo solo un messaggio che il video è stato modificato
+            print("✅ Video modificato e salvato: \(editedVideoURL)")
+            // In futuro qui potremmo aggiungere il video modificato alla collezione
+        }
+        
+        present(videoEditVC, animated: true)
     }
     
     // Callback quando un'immagine è selezionata dalla galleria (PHPickerViewController)
@@ -1395,6 +1500,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Imposta lo stato di selezione della cella
         let isSelected = selectedImageIndices.contains(indexPath.item)
         cell.setSelected(isSelected)
+        
+        // 📹 Mostra icona play per i video
+        if imageItem.isVideo {
+            cell.showVideoIndicator(duration: imageItem.duration)
+        } else {
+            cell.hideVideoIndicator()
+        }
 
         return cell
     }
@@ -1516,7 +1628,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     // MARK: - UICollectionViewDelegate - Gestione selezione foto
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        guard selectedImages[indexPath.item].image != nil else { return }
+        let imageItem = selectedImages[indexPath.item]
+        guard imageItem.image != nil else { return }
         
         if isSelectionMode {
             // Toggle della selezione per l'immagine corrente
@@ -1703,14 +1816,25 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Azioni per la barra delle azioni
     private func editSelectedImage() {
-        // L'editing è disponibile solo per una singola immagine
+        // L'editing è disponibile solo per un singolo media
         guard selectedImageIndices.count == 1,
-              let index = selectedImageIndices.first,
-              let image = selectedImages[index].image else { return }
+              let index = selectedImageIndices.first else { return }
 
+        let imageItem = selectedImages[index]
+        
+        // 📹 Se è un video, apri VideoEditViewController
+        if imageItem.isVideo {
+            if let videoURL = imageItem.videoURL {
+                openVideoEditViewController(with: videoURL)
+            }
+            return
+        }
+        
+        // 📸 Se è un'immagine, continua con PhotoEditViewController
+        guard let image = imageItem.image else { return }
+        
         // Salva l'indice in una variabile locale per evitare problemi di cancellazione
         let editingIndex = index
-        let imageItem = selectedImages[index]
         let imagePath = imageItem.imagePath
 
         // Usa l'originalIdentifier se disponibile, altrimenti l'imagePath senza estensione
@@ -2601,6 +2725,9 @@ class ImageCell: UICollectionViewCell {
     private let imageView = UIImageView()
     private let selectionBorder = UIView()
     private let checkmarkIcon = UIImageView()
+    private let videoIndicatorView = UIView()
+    private let playIcon = UIImageView()
+    private let durationLabel = UILabel()
     
     override var isSelected: Bool {
         didSet {
@@ -2681,6 +2808,9 @@ class ImageCell: UICollectionViewCell {
             checkmarkIcon.widthAnchor.constraint(equalToConstant: 30), // Aumentato da 24 a 30
             checkmarkIcon.heightAnchor.constraint(equalToConstant: 30) // Aumentato da 24 a 30
         ])
+        
+        // Setup video indicator
+        setupVideoIndicator()
     }
     
     // Configura la cella con l'immagine (ora opzionale)
@@ -2702,6 +2832,64 @@ class ImageCell: UICollectionViewCell {
                 self.transform = .identity
             }
         }
+    }
+    
+    // MARK: - Video Indicator
+    
+    private func setupVideoIndicator() {
+        // Video indicator background
+        videoIndicatorView.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        videoIndicatorView.layer.cornerRadius = 4
+        videoIndicatorView.isHidden = true
+        videoIndicatorView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(videoIndicatorView)
+        
+        // Play icon
+        playIcon.image = UIImage(systemName: "play.circle.fill")
+        playIcon.tintColor = .white
+        playIcon.contentMode = .scaleAspectFit
+        playIcon.translatesAutoresizingMaskIntoConstraints = false
+        videoIndicatorView.addSubview(playIcon)
+        
+        // Duration label
+        durationLabel.textColor = .white
+        durationLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        durationLabel.translatesAutoresizingMaskIntoConstraints = false
+        videoIndicatorView.addSubview(durationLabel)
+        
+        NSLayoutConstraint.activate([
+            // Video indicator positioning
+            videoIndicatorView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
+            videoIndicatorView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 8),
+            videoIndicatorView.heightAnchor.constraint(equalToConstant: 24),
+            
+            // Play icon
+            playIcon.leadingAnchor.constraint(equalTo: videoIndicatorView.leadingAnchor, constant: 4),
+            playIcon.centerYAnchor.constraint(equalTo: videoIndicatorView.centerYAnchor),
+            playIcon.widthAnchor.constraint(equalToConstant: 16),
+            playIcon.heightAnchor.constraint(equalToConstant: 16),
+            
+            // Duration label
+            durationLabel.leadingAnchor.constraint(equalTo: playIcon.trailingAnchor, constant: 4),
+            durationLabel.trailingAnchor.constraint(equalTo: videoIndicatorView.trailingAnchor, constant: -4),
+            durationLabel.centerYAnchor.constraint(equalTo: videoIndicatorView.centerYAnchor)
+        ])
+    }
+    
+    func showVideoIndicator(duration: TimeInterval?) {
+        videoIndicatorView.isHidden = false
+        
+        if let duration = duration {
+            let minutes = Int(duration) / 60
+            let seconds = Int(duration) % 60
+            durationLabel.text = String(format: "%d:%02d", minutes, seconds)
+        } else {
+            durationLabel.text = "0:00"
+        }
+    }
+    
+    func hideVideoIndicator() {
+        videoIndicatorView.isHidden = true
     }
     
     func showLoadingEffect() {
