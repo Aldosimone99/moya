@@ -950,9 +950,8 @@ extension VideoEditViewController {
         let videoSize = naturalSize.applying(transform)
         let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
         
-        // Optimize rendering size for better performance
-        let optimizedSize = optimizeRenderSize(renderSize)
-        videoComposition.renderSize = optimizedSize
+        // Use original render size to maintain proper aspect ratio and avoid zoom
+        videoComposition.renderSize = renderSize
         videoComposition.frameDuration = CMTime(value: 1, timescale: 24) // 24 FPS for better performance
         
         // Create custom video composition instruction with filter parameters
@@ -986,24 +985,7 @@ extension VideoEditViewController {
                temperature != 0.0 || tint != 0.0
     }
     
-    private func optimizeRenderSize(_ originalSize: CGSize) -> CGSize {
-        // Limit render size for better performance while maintaining quality
-        let maxDimension: CGFloat = 1080 // Max 1080p for smooth playback
-        
-        if originalSize.width <= maxDimension && originalSize.height <= maxDimension {
-            return originalSize
-        }
-        
-        let aspectRatio = originalSize.width / originalSize.height
-        
-        if originalSize.width > originalSize.height {
-            // Landscape
-            return CGSize(width: maxDimension, height: maxDimension / aspectRatio)
-        } else {
-            // Portrait
-            return CGSize(width: maxDimension * aspectRatio, height: maxDimension)
-        }
-    }
+
     
     private func handleExportCompletion(_ exportSession: AVAssetExportSession) {
         hideExportProgressIndicator()
@@ -1232,10 +1214,11 @@ extension VideoEditViewController {
             let videoSize = naturalSize.applying(transform)
             let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
             
-        // Optimize rendering size for better performance during export
-        let optimizedSize = optimizeRenderSize(renderSize)
-        videoComposition.renderSize = optimizedSize
-        videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS for export            // Create custom video composition instruction with filter parameters
+            // Use original render size for export to maintain quality
+            videoComposition.renderSize = renderSize
+            videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS for export
+            
+            // Create custom video composition instruction with filter parameters
             let filterInstruction = VideoFilterInstruction(
                 timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
                 sourceTrackID: track.trackID,
