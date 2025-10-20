@@ -91,7 +91,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     
     // Cache for performance optimization
     private var lastFilterName: String?
-    private var cachedFilter: CIFilter?
+    private var cachedFilters: [String: CIImage] = [:]
     
     // MARK: - AVVideoCompositing Protocol Methods
     
@@ -101,7 +101,6 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     }
     
     func startRequest(_ asyncVideoCompositionRequest: AVAsynchronousVideoCompositionRequest) {
-        print("🎬 VideoFilterCompositor: startRequest called!")
         renderingQueue.async { [weak self] in
             self?.processVideoCompositionRequest(asyncVideoCompositionRequest)
         }
@@ -148,12 +147,18 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         // Create CIImage from source pixel buffer
         var sourceImage = CIImage(cvPixelBuffer: sourcePixelBuffer)
         
-        // Apply video transform to correct orientation
-        // Note: We need to handle the transform properly - sometimes we need to invert it
+        // Apply video transform if necessary - optimized for performance
         if !instruction.videoTransform.isIdentity {
-            // For portrait videos that are rotated, we often need to apply the inverse transform
-            let correctedTransform = instruction.videoTransform.inverted()
-            sourceImage = sourceImage.transformed(by: correctedTransform)
+            let transform = instruction.videoTransform
+            
+            // Quick check for common 90-degree rotation (most common case)
+            if abs(transform.a) < 0.01 && abs(transform.b - 1.0) < 0.01 && abs(transform.c + 1.0) < 0.01 && abs(transform.d) < 0.01 {
+                // 90-degree clockwise rotation - apply right orientation to correct upside-down issue
+                sourceImage = sourceImage.oriented(.right)
+            } else {
+                // For other transforms, apply directly (less common)
+                sourceImage = sourceImage.transformed(by: transform)
+            }
         }
         
         // Apply filters based on instruction parameters
@@ -212,9 +217,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     }
     
     private func applyFilterManagerFilter(to image: CIImage, filterName: String) -> CIImage? {
-        // Only use FilterManager as fallback and optimize the conversion
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(image, from: image.extent) else {
+        // Only use FilterManager as fallback and optimize the conversion using shared context
+        guard let cgImage = ciContext.createCGImage(image, from: image.extent) else {
             return nil
         }
         

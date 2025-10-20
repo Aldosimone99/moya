@@ -1168,7 +1168,6 @@ extension VideoEditViewController {
     private func selectVideoFilter(at index: Int) {
         guard index != selectedFilterIndex else { return }
         
-        print("🎬 Selecting video filter at index: \(index)")
         selectedFilterIndex = index
         
         // Apply filter to video player in real-time
@@ -1182,16 +1181,11 @@ extension VideoEditViewController {
     private func applyVideoFilter(at index: Int) {
         guard index >= 0 && index < filters.count else { return }
         
-        let filterName = filterManager.filterName(at: index) ?? "Unknown"
-        print("🎨 Applying video filter at index: \(index), name: \(filterName)")
-        
         if index == 0 {
             // Remove all filters (normal)
-            print("🎨 Removing all filters (normal mode)")
             removeVideoComposition()
         } else {
             // Apply filter using video composition
-            print("🎨 Creating video composition with filter: \(filterName)")
             createVideoCompositionWithFilter(at: index)
         }
     }
@@ -1206,8 +1200,6 @@ extension VideoEditViewController {
             print("❌ No filter name found for index: \(index)")
             return
         }
-        
-        print("🎨 Creating video composition with filter: \(filterName)")
         
         let videoComposition = AVMutableVideoComposition()
         
@@ -1224,7 +1216,7 @@ extension VideoEditViewController {
             videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS
             
             // Create custom video composition instruction with filter parameters
-            let instruction = VideoFilterInstruction(
+            let filterInstruction = VideoFilterInstruction(
                 timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
                 sourceTrackID: track.trackID,
                 videoTransform: transform,
@@ -1240,17 +1232,13 @@ extension VideoEditViewController {
                 tint: tint
             )
             
-            videoComposition.instructions = [instruction]
+            videoComposition.instructions = [filterInstruction]
             
             // Custom compositor for Core Image filters
             videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
             
             // Apply the composition to the player
             playerItem.videoComposition = videoComposition
-            
-            print("✅ Video composition created and applied")
-        } else {
-            print("❌ No video track found in asset")
         }
     }
     
