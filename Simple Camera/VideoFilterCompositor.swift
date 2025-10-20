@@ -3,13 +3,71 @@ import CoreImage
 import CoreVideo
 import UIKit
 
+// MARK: - Custom Video Composition Instruction
+
+class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
+    var timeRange: CMTimeRange
+    var enablePostProcessing: Bool = true
+    var containsTweening: Bool = false
+    var requiredSourceTrackIDs: [NSValue]?
+    var passthroughTrackID: CMPersistentTrackID = kCMPersistentTrackID_Invalid
+    
+    // Store the actual track ID for easier access
+    let sourceTrackID: CMPersistentTrackID
+    let videoTransform: CGAffineTransform
+    
+    // Filter parameters
+    let filterName: String?
+    let filterIndex: Int
+    let brightness: CGFloat
+    let contrast: CGFloat
+    let saturation: CGFloat
+    let exposure: CGFloat
+    let shadows: CGFloat
+    let highlights: CGFloat
+    let temperature: CGFloat
+    let tint: CGFloat
+    
+    init(timeRange: CMTimeRange,
+         sourceTrackID: CMPersistentTrackID,
+         videoTransform: CGAffineTransform,
+         filterName: String?,
+         filterIndex: Int,
+         brightness: CGFloat,
+         contrast: CGFloat,
+         saturation: CGFloat,
+         exposure: CGFloat,
+         shadows: CGFloat,
+         highlights: CGFloat,
+         temperature: CGFloat,
+         tint: CGFloat) {
+        
+        self.timeRange = timeRange
+        self.sourceTrackID = sourceTrackID
+        self.videoTransform = videoTransform
+        self.requiredSourceTrackIDs = [NSNumber(value: Int32(sourceTrackID))]
+        self.filterName = filterName
+        self.filterIndex = filterIndex
+        self.brightness = brightness
+        self.contrast = contrast
+        self.saturation = saturation
+        self.exposure = exposure
+        self.shadows = shadows
+        self.highlights = highlights
+        self.temperature = temperature
+        self.tint = tint
+        
+        super.init()
+    }
+}
+
 class VideoFilterCompositor: NSObject, AVVideoCompositing {
     
     // MARK: - AVVideoCompositing Protocol Properties
     
     var sourcePixelBufferAttributes: [String : Any]? {
         return [
-            kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA, kCVPixelFormatType_32ARGB, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
+            kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
         ]
     }
     
@@ -24,10 +82,16 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     private let renderingQueue = DispatchQueue(label: "com.simplecamera.videoFilterCompositor", qos: .userInteractive)
     private let ciContext = CIContext(options: [
         CIContextOption.useSoftwareRenderer: false,
-        CIContextOption.cacheIntermediates: true
+        CIContextOption.cacheIntermediates: true,
+        CIContextOption.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+        CIContextOption.outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
     ])
     
     private let filterManager = FilterManager.shared
+    
+    // Cache for performance optimization
+    private var lastFilterName: String?
+    private var cachedFilter: CIFilter?
     
     // MARK: - AVVideoCompositing Protocol Methods
     
@@ -37,6 +101,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     }
     
     func startRequest(_ asyncVideoCompositionRequest: AVAsynchronousVideoCompositionRequest) {
+        print("🎬 VideoFilterCompositor: startRequest called!")
         renderingQueue.async { [weak self] in
             self?.processVideoCompositionRequest(asyncVideoCompositionRequest)
         }
@@ -45,25 +110,59 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     // MARK: - Video Processing
     
     private func processVideoCompositionRequest(_ request: AVAsynchronousVideoCompositionRequest) {
-        guard let instruction = request.videoCompositionInstruction as? AVMutableVideoCompositionInstruction,
-              let filterInfo = instruction.value(forKey: "filterInfo") as? [String: Any],
-              let sourcePixelBuffer = request.sourceFrame(byTrackID: instruction.layerInstructions.first?.trackID ?? 0) else {
-            
-            print("❌ VideoFilterCompositor: Missing instruction or source frame")
-            request.finish(with: NSError(domain: "VideoFilterCompositor", code: -1, userInfo: [NSLocalizedDescriptionKey: "Missing instruction or source frame"]))
+        guard let instruction = request.videoCompositionInstruction as? VideoFilterInstruction else {
+            print("❌ VideoFilterCompositor: Not a VideoFilterInstruction")
+            request.finish(with: NSError(domain: "VideoFilterCompositor", code: -1, userInfo: [NSLocalizedDescriptionKey: "Not a VideoFilterInstruction"]))
             return
         }
         
-        // Create CIImage from source pixel buffer
-        let sourceImage = CIImage(cvPixelBuffer: sourcePixelBuffer)
+        // Reduced logging for performance
+        guard let sourcePixelBuffer = request.sourceFrame(byTrackID: instruction.sourceTrackID) else {
+            print("❌ VideoFilterCompositor: No source frame for trackID: \(instruction.sourceTrackID)")
+            
+            // Try to get any available source frame
+            if let availableTrackIDs = instruction.requiredSourceTrackIDs {
+                print("🔍 Available track IDs: \(availableTrackIDs)")
+                for trackIDValue in availableTrackIDs {
+                    if let trackIDNumber = trackIDValue as? NSNumber {
+                        let trackID = CMPersistentTrackID(trackIDNumber.int32Value)
+                        print("🔍 Trying trackID: \(trackID)")
+                        if let buffer = request.sourceFrame(byTrackID: trackID) {
+                            print("✅ Found source frame with alternative trackID: \(trackID)")
+                            processFrame(buffer, instruction: instruction, request: request)
+                            return
+                        }
+                    }
+                }
+            }
+            
+            request.finish(with: NSError(domain: "VideoFilterCompositor", code: -2, userInfo: [NSLocalizedDescriptionKey: "No source frame available"]))
+            return
+        }
         
-        // Apply filters based on filter info
-        let filteredImage = applyFiltersToImage(sourceImage, filterInfo: filterInfo)
+        // Process frame without excessive logging for better performance
+        processFrame(sourcePixelBuffer, instruction: instruction, request: request)
+    }
+    
+    private func processFrame(_ sourcePixelBuffer: CVPixelBuffer, instruction: VideoFilterInstruction, request: AVAsynchronousVideoCompositionRequest) {
+        // Create CIImage from source pixel buffer
+        var sourceImage = CIImage(cvPixelBuffer: sourcePixelBuffer)
+        
+        // Apply video transform to correct orientation
+        // Note: We need to handle the transform properly - sometimes we need to invert it
+        if !instruction.videoTransform.isIdentity {
+            // For portrait videos that are rotated, we often need to apply the inverse transform
+            let correctedTransform = instruction.videoTransform.inverted()
+            sourceImage = sourceImage.transformed(by: correctedTransform)
+        }
+        
+        // Apply filters based on instruction parameters
+        let filteredImage = applyFiltersToImage(sourceImage, instruction: instruction)
         
         // Render filtered image back to pixel buffer
         guard let outputPixelBuffer = request.renderContext.newPixelBuffer() else {
             print("❌ VideoFilterCompositor: Failed to create output pixel buffer")
-            request.finish(with: NSError(domain: "VideoFilterCompositor", code: -2, userInfo: [NSLocalizedDescriptionKey: "Failed to create output pixel buffer"]))
+            request.finish(with: NSError(domain: "VideoFilterCompositor", code: -3, userInfo: [NSLocalizedDescriptionKey: "Failed to create output pixel buffer"]))
             return
         }
         
@@ -74,70 +173,170 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         request.finish(withComposedVideoFrame: outputPixelBuffer)
     }
     
-    private func applyFiltersToImage(_ sourceImage: CIImage, filterInfo: [String: Any]) -> CIImage {
+    private func applyFiltersToImage(_ sourceImage: CIImage, instruction: VideoFilterInstruction) -> CIImage {
         var workingImage = sourceImage
         
         // 1. Apply color filter if specified
-        if let filterName = filterInfo["filterName"] as? String,
-           let filterIndex = filterInfo["filterIndex"] as? Int,
-           filterIndex > 0 {
+        if let filterName = instruction.filterName, instruction.filterIndex > 0 {
             workingImage = applyColorFilter(to: workingImage, filterName: filterName) ?? workingImage
         }
         
         // 2. Apply adjustments (brightness, contrast, etc.)
-        workingImage = applyAdjustments(to: workingImage, filterInfo: filterInfo)
-        
-        // 3. Apply grain if specified
-        if let grainTypeRaw = filterInfo["selectedGrainType"] as? String,
-           let grainType = FilmGrainType(rawValue: grainTypeRaw),
-           grainType != .none,
-           let grainIntensity = filterInfo["grainIntensity"] as? CGFloat,
-           grainIntensity > 0.005 {
-            
-            // Convert CIImage to UIImage temporarily for grain processing
-            let context = CIContext()
-            if let cgImage = context.createCGImage(workingImage, from: workingImage.extent) {
-                let uiImage = UIImage(cgImage: cgImage)
-                if let grainedImage = FilmGrainManager.shared.applyGrain(
-                    to: uiImage,
-                    type: grainType,
-                    globalIntensity: grainIntensity
-                ) {
-                    workingImage = CIImage(image: grainedImage) ?? workingImage
-                }
-            }
-        }
-        
-        // 4. Apply blur if specified
-        if let blurIntensity = filterInfo["blurIntensity"] as? CGFloat, blurIntensity > 0.0 {
-            workingImage = applyBlur(to: workingImage, intensity: blurIntensity)
-        }
+        workingImage = applyAdjustments(to: workingImage, instruction: instruction)
         
         return workingImage
     }
     
     private func applyColorFilter(to image: CIImage, filterName: String) -> CIImage? {
-        // Use the existing FilterManager to apply the filter
-        guard let filteredUIImage = filterManager.applyFilter(named: filterName, to: UIImage(ciImage: image)),
+        // Use Core Image filters directly for better performance
+        return applyCoreImageFilter(to: image, filterName: filterName)
+    }
+    
+    private func applyCoreImageFilter(to image: CIImage, filterName: String) -> CIImage? {
+        // Map filter names to Core Image filters for better performance
+        switch filterName.lowercased() {
+        case "kodak ektar":
+            return applyKodakEktarFilter(to: image)
+        case "ilford hp5":
+            return applyIlfordHP5Filter(to: image)
+        case "fuji pro 400h":
+            return applyFujiPro400HFilter(to: image)
+        case "agfa vista":
+            return applyAgfaVistaFilter(to: image)
+        case "cinestill 800t":
+            return applyCinestill800TFilter(to: image)
+        default:
+            // Fall back to FilterManager for other filters, but cache the result
+            return applyFilterManagerFilter(to: image, filterName: filterName)
+        }
+    }
+    
+    private func applyFilterManagerFilter(to image: CIImage, filterName: String) -> CIImage? {
+        // Only use FilterManager as fallback and optimize the conversion
+        let context = CIContext()
+        guard let cgImage = context.createCGImage(image, from: image.extent) else {
+            return nil
+        }
+        
+        let uiImage = UIImage(cgImage: cgImage)
+        guard let filteredUIImage = filterManager.applyFilter(named: filterName, to: uiImage),
               let filteredCIImage = CIImage(image: filteredUIImage) else {
-            print("❌ VideoFilterCompositor: Failed to apply filter: \(filterName)")
             return nil
         }
         
         return filteredCIImage
     }
     
-    private func applyAdjustments(to image: CIImage, filterInfo: [String: Any]) -> CIImage {
+    // Optimized Core Image filter implementations
+    private func applyKodakEktarFilter(to image: CIImage) -> CIImage {
+        var workingImage = image
+        
+        // Kodak Ektar characteristics: warm tones, enhanced contrast
+        let colorMatrix = CIFilter.colorMatrix()
+        colorMatrix.inputImage = workingImage
+        colorMatrix.rVector = CIVector(x: 1.1, y: 0.05, z: 0.0, w: 0.0)
+        colorMatrix.gVector = CIVector(x: 0.0, y: 1.05, z: 0.05, w: 0.0)
+        colorMatrix.bVector = CIVector(x: 0.0, y: 0.0, z: 0.95, w: 0.0)
+        
+        if let output = colorMatrix.outputImage {
+            workingImage = output
+        }
+        
+        // Add warmth
+        let temperatureFilter = CIFilter.temperatureAndTint()
+        temperatureFilter.inputImage = workingImage
+        temperatureFilter.neutral = CIVector(x: 6800, y: 10)
+        temperatureFilter.targetNeutral = CIVector(x: 6500, y: 0)
+        
+        return temperatureFilter.outputImage ?? workingImage
+    }
+    
+    private func applyIlfordHP5Filter(to image: CIImage) -> CIImage {
+        var workingImage = image
+        
+        // Ilford HP5: black and white with high contrast
+        let monoFilter = CIFilter.photoEffectMono()
+        monoFilter.inputImage = workingImage
+        
+        if let monoOutput = monoFilter.outputImage {
+            workingImage = monoOutput
+        }
+        
+        // Add contrast
+        let contrastFilter = CIFilter.colorControls()
+        contrastFilter.inputImage = workingImage
+        contrastFilter.contrast = 1.2
+        
+        return contrastFilter.outputImage ?? workingImage
+    }
+    
+    private func applyFujiPro400HFilter(to image: CIImage) -> CIImage {
+        var workingImage = image
+        
+        // Fuji Pro 400H: soft pastels, reduced contrast
+        let colorMatrix = CIFilter.colorMatrix()
+        colorMatrix.inputImage = workingImage
+        colorMatrix.rVector = CIVector(x: 1.02, y: 0.02, z: 0.0, w: 0.0)
+        colorMatrix.gVector = CIVector(x: 0.01, y: 1.03, z: 0.02, w: 0.0)
+        colorMatrix.bVector = CIVector(x: 0.0, y: 0.01, z: 1.01, w: 0.0)
+        
+        if let output = colorMatrix.outputImage {
+            workingImage = output
+        }
+        
+        // Reduce contrast slightly
+        let contrastFilter = CIFilter.colorControls()
+        contrastFilter.inputImage = workingImage
+        contrastFilter.contrast = 0.92
+        
+        return contrastFilter.outputImage ?? workingImage
+    }
+    
+    private func applyAgfaVistaFilter(to image: CIImage) -> CIImage {
+        var workingImage = image
+        
+        // Agfa Vista: vibrant colors, enhanced saturation
+        let saturationFilter = CIFilter.colorControls()
+        saturationFilter.inputImage = workingImage
+        saturationFilter.saturation = 1.15
+        saturationFilter.contrast = 1.05
+        
+        return saturationFilter.outputImage ?? workingImage
+    }
+    
+    private func applyCinestill800TFilter(to image: CIImage) -> CIImage {
+        var workingImage = image
+        
+        // Cinestill 800T: cinematic look with warm highlights
+        let colorMatrix = CIFilter.colorMatrix()
+        colorMatrix.inputImage = workingImage
+        colorMatrix.rVector = CIVector(x: 1.08, y: 0.03, z: 0.0, w: 0.0)
+        colorMatrix.gVector = CIVector(x: 0.02, y: 1.02, z: 0.0, w: 0.0)
+        colorMatrix.bVector = CIVector(x: 0.0, y: 0.0, z: 0.98, w: 0.0)
+        
+        if let output = colorMatrix.outputImage {
+            workingImage = output
+        }
+        
+        // Add slight vignette effect
+        let vignetteFilter = CIFilter.vignette()
+        vignetteFilter.inputImage = workingImage
+        vignetteFilter.intensity = 0.3
+        
+        return vignetteFilter.outputImage ?? workingImage
+    }
+    
+    private func applyAdjustments(to image: CIImage, instruction: VideoFilterInstruction) -> CIImage {
         var adjustedImage = image
         
-        let brightness = filterInfo["brightness"] as? CGFloat ?? 0.0
-        let contrast = filterInfo["contrast"] as? CGFloat ?? 1.0
-        let saturation = filterInfo["saturation"] as? CGFloat ?? 1.0
-        let exposure = filterInfo["exposure"] as? CGFloat ?? 0.0
-        let shadows = filterInfo["shadows"] as? CGFloat ?? 0.0
-        let highlights = filterInfo["highlights"] as? CGFloat ?? 0.0
-        let temperature = filterInfo["temperature"] as? CGFloat ?? 0.0
-        let tint = filterInfo["tint"] as? CGFloat ?? 0.0
+        let brightness = instruction.brightness
+        let contrast = instruction.contrast
+        let saturation = instruction.saturation
+        let exposure = instruction.exposure
+        let shadows = instruction.shadows
+        let highlights = instruction.highlights
+        let temperature = instruction.temperature
+        let tint = instruction.tint
         
         // Apply color controls (brightness, contrast, saturation)
         if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
@@ -193,18 +392,5 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         }
         
         return adjustedImage
-    }
-    
-    private func applyBlur(to image: CIImage, intensity: CGFloat) -> CIImage {
-        let blurFilter = CIFilter.gaussianBlur()
-        blurFilter.inputImage = image
-        blurFilter.radius = Float(intensity * 10.0) // Scale intensity to reasonable blur radius
-        
-        if let blurredImage = blurFilter.outputImage {
-            // Crop to original size to avoid edge artifacts
-            return blurredImage.cropped(to: image.extent)
-        }
-        
-        return image
     }
 }

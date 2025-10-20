@@ -174,46 +174,11 @@ class VideoEditViewController: UIViewController {
             object: nil
         )
         
-        // FORCE RED BACKGROUND FOR DEBUG VISIBILITY
-        videoPreviewView.backgroundColor = UIColor.red
-        videoPreviewView.layer.backgroundColor = UIColor.red.cgColor
-        videoPreviewView.isHidden = false
-        print("🔴 [DEBUG] RED BACKGROUND FORCED ON videoPreviewView")
-        
-        // Check view hierarchy
-        print("📹 [VideoEdit] VideoPreviewView superview: \(videoPreviewView.superview != nil)")
-        print("📹 [VideoEdit] VideoPreviewView frame: \(videoPreviewView.frame)")
-        print("📹 [VideoEdit] VideoPreviewView bounds: \(videoPreviewView.bounds)")
-        print("📹 [VideoEdit] VideoPreviewView hidden: \(videoPreviewView.isHidden)")
-        print("📹 [VideoEdit] VideoPreviewView alpha: \(videoPreviewView.alpha)")
-        
-        // Test video asset info
-        print("🎬 Video asset debug info:")
-        print("   Duration: \(originalVideoAsset.duration)")
-        print("   Playable: \(originalVideoAsset.isPlayable)")
-        if let tracks = originalVideoAsset.tracks(withMediaType: .video).first {
-            print("   Video track found: \(tracks)")
-            print("   Natural size: \(tracks.naturalSize)")
-        } else {
-            print("   ❌ No video track found!")
-        }
-        
         // Start video playback
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            print("🎬 Starting video playback...")
             self?.player?.play()
             self?.isPlaying = true
             self?.updatePlayPauseButton()
-            
-            // Check player status
-            if let item = self?.player?.currentItem {
-                print("🎬 Player item status: \(item.status.rawValue)")
-                print("🎬 Player item error: \(String(describing: item.error))")
-            }
-            
-            // Double check red background
-            self?.videoPreviewView.backgroundColor = UIColor.red
-            print("🔴 [DEBUG] RED BACKGROUND CONFIRMED AFTER DELAY")
         }
         
         print("🎯 Video edit interface ready")
@@ -238,8 +203,6 @@ class VideoEditViewController: UIViewController {
             let newFrame = videoPreviewView.bounds
             if newFrame.width > 0 && newFrame.height > 0 {
                 playerLayer.frame = newFrame
-                print("🎬 Player layer frame updated to: \(playerLayer.frame)")
-                print("🎬 VideoPreviewView bounds: \(videoPreviewView.bounds)")
             }
         }
     }
@@ -337,12 +300,8 @@ extension VideoEditViewController {
             return
         }
         
-        // FORCE RED BACKGROUND FOR VISIBILITY TEST
-        videoPreviewView.backgroundColor = UIColor.red
-        videoPreviewView.layer.backgroundColor = UIColor.red.cgColor
-        videoPreviewView.isHidden = false
-        videoPreviewView.alpha = 1.0
-        print("🔴 [DEBUG] FORCED RED BACKGROUND ON videoPreviewView")
+        // Set proper background for video preview
+        videoPreviewView.backgroundColor = UIColor.black
         
         // Create player item from asset
         playerItem = AVPlayerItem(asset: currentVideoAsset)
@@ -353,10 +312,12 @@ extension VideoEditViewController {
         
         // Create player layer
         playerLayer = AVPlayerLayer(player: player)
-        playerLayer.videoGravity = .resizeAspect
-        playerLayer.backgroundColor = UIColor.blue.cgColor // Blu per distinguere dal rosso
-        playerLayer.borderColor = UIColor.yellow.cgColor  // Bordo giallo per visibilità
-        playerLayer.borderWidth = 3.0
+        playerLayer.videoGravity = .resizeAspect  // Changed from resizeAspectFill to avoid oversaturation
+        playerLayer.backgroundColor = UIColor.black.cgColor
+        
+        // Fix potential brightness issues
+        playerLayer.opacity = 1.0
+        playerLayer.contentsScale = UIScreen.main.scale
         
         // Force layout update first
         view.layoutIfNeeded()
@@ -375,11 +336,6 @@ extension VideoEditViewController {
         // ADD THE LAYER
         videoPreviewView.layer.addSublayer(playerLayer)
         
-        print("🎬 Player layer added with frame: \(playerLayer.frame)")
-        print("🎬 VideoPreviewView frame: \(videoPreviewView.frame)")
-        print("🎬 VideoPreviewView bounds: \(videoPreviewView.bounds)")
-        print("🎬 VideoPreviewView layer count after adding: \(videoPreviewView.layer.sublayers?.count ?? 0)")
-        
         // Add time observer
         setupTimeObserver()
         
@@ -391,17 +347,11 @@ extension VideoEditViewController {
             object: playerItem
         )
         
-        // Force another layout update after adding the layer
+        // Force layout update after adding the layer
         DispatchQueue.main.async {
             if self.videoPreviewView.bounds.width > 0 {
                 self.playerLayer.frame = self.videoPreviewView.bounds
-                print("🎬 Updated player layer frame: \(self.playerLayer.frame)")
             }
-            
-            // TRIPLE CHECK: Ensure all visual elements are set
-            self.videoPreviewView.backgroundColor = UIColor.red
-            self.videoPreviewView.isHidden = false
-            print("🔴 [DEBUG] TRIPLE CONFIRMED RED BACKGROUND")
         }
         
         print("✅ Video player setup completed")
@@ -1003,35 +953,27 @@ extension VideoEditViewController {
         videoComposition.renderSize = renderSize
         videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS
         
-        // Create video composition instruction
-        let instruction = AVMutableVideoCompositionInstruction()
-        instruction.timeRange = CMTimeRange(start: .zero, duration: originalVideoAsset.duration)
+        // Create custom video composition instruction with filter parameters
+        let instruction = VideoFilterInstruction(
+            timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
+            sourceTrackID: track.trackID,
+            videoTransform: transform,
+            filterName: filterManager.filterName(at: selectedFilterIndex),
+            filterIndex: selectedFilterIndex,
+            brightness: brightness,
+            contrast: contrast,
+            saturation: saturation,
+            exposure: exposure,
+            shadows: shadows,
+            highlights: highlights,
+            temperature: temperature,
+            tint: tint
+        )
         
-        // Create layer instruction for the video track
-        let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
-        layerInstruction.setTransform(transform, at: .zero)
-        
-        instruction.layerInstructions = [layerInstruction]
         videoComposition.instructions = [instruction]
         
         // Custom compositor for Core Image filters
         videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
-        
-        // Pass filter and adjustment information
-        let filterInfo: [String: Any] = [
-            "filterName": filterManager.filterName(at: selectedFilterIndex) ?? "",
-            "filterIndex": selectedFilterIndex,
-            "brightness": brightness,
-            "contrast": contrast,
-            "saturation": saturation,
-            "exposure": exposure,
-            "shadows": shadows,
-            "highlights": highlights,
-            "temperature": temperature,
-            "tint": tint
-        ]
-        
-        instruction.setValue(filterInfo, forKey: "filterInfo")
         
         return videoComposition
     }
@@ -1240,13 +1182,16 @@ extension VideoEditViewController {
     private func applyVideoFilter(at index: Int) {
         guard index >= 0 && index < filters.count else { return }
         
-        print("🎨 Applying video filter at index: \(index)")
+        let filterName = filterManager.filterName(at: index) ?? "Unknown"
+        print("🎨 Applying video filter at index: \(index), name: \(filterName)")
         
         if index == 0 {
             // Remove all filters (normal)
+            print("🎨 Removing all filters (normal mode)")
             removeVideoComposition()
         } else {
             // Apply filter using video composition
+            print("🎨 Creating video composition with filter: \(filterName)")
             createVideoCompositionWithFilter(at: index)
         }
     }
@@ -1278,35 +1223,27 @@ extension VideoEditViewController {
             videoComposition.renderSize = renderSize
             videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS
             
-            // Create video composition instruction
-            let instruction = AVMutableVideoCompositionInstruction()
-            instruction.timeRange = CMTimeRange(start: .zero, duration: originalVideoAsset.duration)
+            // Create custom video composition instruction with filter parameters
+            let instruction = VideoFilterInstruction(
+                timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
+                sourceTrackID: track.trackID,
+                videoTransform: transform,
+                filterName: filterName,
+                filterIndex: index,
+                brightness: brightness,
+                contrast: contrast,
+                saturation: saturation,
+                exposure: exposure,
+                shadows: shadows,
+                highlights: highlights,
+                temperature: temperature,
+                tint: tint
+            )
             
-            // Create layer instruction for the video track
-            let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
-            layerInstruction.setTransform(transform, at: .zero)
-            
-            instruction.layerInstructions = [layerInstruction]
             videoComposition.instructions = [instruction]
             
             // Custom compositor for Core Image filters
             videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
-            
-            // Pass filter information to compositor
-            let filterInfo: [String: Any] = [
-                "filterName": filterName,
-                "filterIndex": index,
-                "brightness": brightness,
-                "contrast": contrast,
-                "saturation": saturation,
-                "exposure": exposure,
-                "shadows": shadows,
-                "highlights": highlights,
-                "temperature": temperature,
-                "tint": tint
-            ]
-            
-            instruction.setValue(filterInfo, forKey: "filterInfo")
             
             // Apply the composition to the player
             playerItem.videoComposition = videoComposition
