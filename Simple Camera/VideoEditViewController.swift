@@ -45,6 +45,13 @@ class VideoEditViewController: UIViewController {
     private var isExporting = false
     private var exportProgress: Float = 0.0
     
+    // Performance optimization properties
+    private var filterApplicationQueue = DispatchQueue(label: "com.simplecamera.filterApplication", qos: .userInteractive)
+    private var debounceTimer: Timer?
+    private var pendingFilterIndex: Int?
+    private var lastAppliedFilterIndex: Int = -1
+    private var isTransitioningFilter = false
+    
     // Callback for video editing completion
     var onVideoEdited: ((URL, UIImage) -> Void)?
     
@@ -727,6 +734,12 @@ extension VideoEditViewController {
         currentFilterOperation?.cancel()
         currentAdjustmentOperation?.cancel()
         adjustmentTimer?.invalidate()
+        debounceTimer?.invalidate()
+        
+        // Cancel any pending filter applications
+        pendingFilterIndex = nil
+        isApplyingFilter = false
+        isTransitioningFilter = false
     }
     
     private func performFinalCleanup() {
@@ -847,7 +860,7 @@ extension VideoEditViewController {
         
         // Use original render size to maintain proper aspect ratio and avoid zoom
         videoComposition.renderSize = renderSize
-        videoComposition.frameDuration = CMTime(value: 1, timescale: 24) // 24 FPS for better performance
+        videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS for export quality
         
         // Create custom video composition instruction with filter parameters
         let instruction = VideoFilterInstruction(
@@ -1105,38 +1118,74 @@ extension VideoEditViewController {
     }
     
     private func applyVideoFilter(at index: Int) {
-        NSLog("🎬 [VideoEdit] applyVideoFilter chiamato con indice: \(index)")
+        // Performance optimized filter application with debouncing
+        print("🎬 [VideoEdit] applyVideoFilter chiamato con indice: \(index)")
+        
+        // Cancel previous debounce timer
+        debounceTimer?.invalidate()
+        
+        // Store pending filter index
+        pendingFilterIndex = index
+        
+        // Skip if same filter is already applied
+        if index == lastAppliedFilterIndex && !isTransitioningFilter {
+            print("🎬 [VideoEdit] ⚡ Filter already applied, skipping")
+            return
+        }
         
         // Prevenzione loop infinito
         guard !isApplyingFilter else {
-            NSLog("🎬 [VideoEdit] ⚠️  Prevenzione loop infinito - filtro già in applicazione")
+            print("🎬 [VideoEdit] ⚠️  Prevenzione loop infinito - filtro già in applicazione")
+            return
+        }
+        
+        guard index >= 0 && index < filters.count else { 
+            print("🎬 [VideoEdit] ❌ Invalid filter index: \(index), available: \(filters.count)")
+            return 
+        }
+        
+        // Debounce rapid filter changes for better performance
+        debounceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
+            self?.applyFilterDebounced()
+        }
+    }
+    
+    private func applyFilterDebounced() {
+        guard let index = pendingFilterIndex else { return }
+        
+        // Clear pending
+        pendingFilterIndex = nil
+        
+        // Skip if already applied
+        if index == lastAppliedFilterIndex && !isTransitioningFilter {
             return
         }
         
         isApplyingFilter = true
-        defer { 
-            // Reset flag dopo un piccolo delay per evitare conflitti
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        isTransitioningFilter = true
+        
+        print("🎬 [VideoEdit] 🎨 Applying debounced video filter at index: \(index)")
+        
+        // Apply on background queue to avoid UI blocking
+        filterApplicationQueue.async { [weak self] in
+            guard let self = self else { return }
+            
+            DispatchQueue.main.async {
+                if index == 0 {
+                    // Remove all filters (normal)
+                    print("🎬 [VideoEdit] 🔄 Removing video composition (normal filter)")
+                    self.removeVideoCompositionOptimized()
+                } else {
+                    // Apply filter using video composition
+                    print("🎬 [VideoEdit] 🔄 Creating video composition with filter")
+                    self.createVideoCompositionWithFilterOptimized(at: index)
+                }
+                
+                // Update tracking
+                self.lastAppliedFilterIndex = index
                 self.isApplyingFilter = false
+                self.isTransitioningFilter = false
             }
-        }
-        
-        guard index >= 0 && index < filters.count else { 
-            NSLog("🎬 [VideoEdit] ❌ Invalid filter index: \(index), available: \(filters.count)")
-            return 
-        }
-        
-        NSLog("🎬 [VideoEdit] 🎨 Applying video filter at index: \(index)")
-        NSLog("🎬 [VideoEdit] 🎨 Filter name: \(filters[index])")
-        
-        if index == 0 {
-            // Remove all filters (normal)
-            NSLog("🎬 [VideoEdit] 🔄 Removing video composition (normal filter)")
-            removeVideoComposition()
-        } else {
-            // Apply filter using video composition
-            NSLog("🎬 [VideoEdit] 🔄 Creating video composition with filter")
-            createVideoCompositionWithFilter(at: index)
         }
     }
     
@@ -1148,6 +1197,20 @@ extension VideoEditViewController {
         // Force seek to refresh the player
         if let currentTime = player?.currentTime() {
             player?.seek(to: currentTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+    }
+    
+    private func removeVideoCompositionOptimized() {
+        print("🔄 [VideoEdit] Removing video composition (optimized)")
+        
+        // Smooth transition by not seeking - let the player naturally refresh
+        playerItem.videoComposition = nil
+        
+        // Only seek if we're paused to avoid interrupting playback
+        if !isPlaying {
+            if let currentTime = player?.currentTime() {
+                player?.seek(to: currentTime, toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
+            }
         }
     }
     
@@ -1177,9 +1240,10 @@ extension VideoEditViewController {
             NSLog("🎬 [VideoEdit]    📹 Transform: \(transform)")
             NSLog("🎬 [VideoEdit]    📹 Render size: \(renderSize)")
             
-            // Use original render size for export to maintain quality
+            // Use original render size but optimized for preview performance
             videoComposition.renderSize = renderSize
-            videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS for export
+            // Reduce frame rate for smoother real-time preview - will use 30fps only for export
+            videoComposition.frameDuration = CMTime(value: 1, timescale: 15) // 15 FPS for smooth preview
             
             // Create custom video composition instruction with filter parameters
             let filterInstruction = VideoFilterInstruction(
@@ -1227,6 +1291,75 @@ extension VideoEditViewController {
             
         } else {
             NSLog("🎬 [VideoEdit] ❌ No video track found in asset")
+        }
+    }
+    
+    private func createVideoCompositionWithFilterOptimized(at index: Int) {
+        print("🎬 [VideoEdit] createVideoCompositionWithFilterOptimized chiamato con indice: \(index)")
+        
+        guard let filterName = filterManager.filterName(at: index) else {
+            print("🎬 [VideoEdit] ❌ No filter name found for index: \(index)")
+            return
+        }
+        
+        print("🎬 [VideoEdit] 🎨 Optimized: Creating video composition with filter: '\(filterName)'")
+        
+        let videoComposition = AVMutableVideoComposition()
+        
+        // Set up basic composition properties
+        if let track = originalVideoAsset.tracks(withMediaType: .video).first {
+            let naturalSize = track.naturalSize
+            let transform = track.preferredTransform
+            
+            // Determine the correct size and transform
+            let videoSize = naturalSize.applying(transform)
+            let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
+            
+            // Use original render size but optimized for preview performance
+            videoComposition.renderSize = renderSize
+            // Reduce frame rate for smoother real-time preview
+            videoComposition.frameDuration = CMTime(value: 1, timescale: 15) // 15 FPS for smooth preview
+            
+            // Create custom video composition instruction with filter parameters
+            let filterInstruction = VideoFilterInstruction(
+                timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
+                sourceTrackID: track.trackID,
+                videoTransform: transform,
+                filterName: filterName,
+                filterIndex: index,
+                brightness: brightness,
+                contrast: contrast,
+                saturation: saturation,
+                exposure: exposure,
+                shadows: shadows,
+                highlights: highlights,
+                temperature: temperature,
+                tint: tint
+            )
+            
+            videoComposition.instructions = [filterInstruction]
+            
+            // Custom compositor for Core Image filters
+            videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
+            
+            // Apply the composition to the player - optimized transition
+            print("🎬 [VideoEdit] ✅ Applying optimized video composition to player item")
+            
+            // Clear existing composition
+            playerItem.videoComposition = nil
+            
+            // Apply new composition
+            playerItem.videoComposition = videoComposition
+            
+            // Gentle seek only if paused to avoid interrupting smooth playback
+            if !isPlaying {
+                if let currentTime = player?.currentTime() {
+                    player?.seek(to: currentTime, toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
+                }
+            }
+            
+        } else {
+            print("🎬 [VideoEdit] ❌ No video track found in asset")
         }
     }
     

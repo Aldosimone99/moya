@@ -1938,14 +1938,33 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func shareSelectedImages() {
-        let selectedImagesArray = selectedImageIndices.compactMap { index in
-            selectedImages[index].image
+        let selectedItems = selectedImageIndices.compactMap { index in
+            selectedImages[index]
         }
         
-        guard !selectedImagesArray.isEmpty else { return }
+        guard !selectedItems.isEmpty else { return }
         
-        // Implementazione della condivisione per immagini multiple
-        let activityVC = UIActivityViewController(activityItems: selectedImagesArray, applicationActivities: nil)
+        // Crea un array di elementi da condividere (immagini e video)
+        var itemsToShare: [Any] = []
+        
+        for item in selectedItems {
+            if item.isVideo {
+                // 📹 Per i video, condividi l'URL del file video
+                if let videoURL = item.videoURL {
+                    itemsToShare.append(videoURL)
+                }
+            } else {
+                // 📸 Per le immagini, condividi l'immagine
+                if let image = item.image {
+                    itemsToShare.append(image)
+                }
+            }
+        }
+        
+        guard !itemsToShare.isEmpty else { return }
+        
+        // Implementazione della condivisione per immagini e video
+        let activityVC = UIActivityViewController(activityItems: itemsToShare, applicationActivities: nil)
         present(activityVC, animated: true)
     }
     
@@ -2012,34 +2031,66 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         hideActionBar()
     }
 
-    // Salva le immagini selezionate nel rullino foto
+    // Salva le immagini e video selezionati nel rullino foto
     private func saveSelectedImagesToGallery() {
-        let selectedImagesArray = selectedImageIndices.compactMap { index in
-            selectedImages[index].image
+        let selectedItems = selectedImageIndices.compactMap { index in
+            selectedImages[index]
         }
         
-        guard !selectedImagesArray.isEmpty else { return }
+        guard !selectedItems.isEmpty else { return }
         
-        // Salva ogni immagine nel rullino foto
+        // Conta i media da salvare
         var savedCount = 0
-        let _ = selectedImagesArray.count
+        let totalCount = selectedItems.count
         
-        for image in selectedImagesArray {
-            UIImageWriteToSavedPhotosAlbum(image, self, #selector(image(_:didFinishSavingWithError:contextInfo:)), nil)
-            savedCount += 1
+        // Itera attraverso tutti gli elementi selezionati
+        for item in selectedItems {
+            if item.isVideo {
+                // 📹 Per i video, salva il file video originale
+                if let videoURL = item.videoURL {
+                    print("📹 Salvando video: \(videoURL.lastPathComponent)")
+                    UISaveVideoAtPathToSavedPhotosAlbum(videoURL.path, self, #selector(video(_:didFinishSavingWithError:contextInfo:)), nil)
+                    savedCount += 1
+                } else {
+                    print("❌ Errore: Video URL non trovato per item")
+                }
+            } else {
+                // 📸 Per le immagini, usa il metodo tradizionale
+                if let image = item.image {
+                    print("📸 Salvando immagine")
+                    UIImageWriteToSavedPhotosAlbum(image, self, #selector(image(_:didFinishSavingWithError:contextInfo:)), nil)
+                    savedCount += 1
+                } else {
+                    print("❌ Errore: Immagine non trovata per item")
+                }
+            }
         }
         
-        // Solo il popup centrale, senza messaggio toast
-        showSuccessPopup()
+        // Mostra popup di successo se almeno un elemento è stato processato
+        if savedCount > 0 {
+            showSuccessPopup()
+        } else {
+            showToast(message: "Errore: Nessun elemento da salvare")
+        }
     }
 
-    // Callback per il salvataggio
+    // Callback per il salvataggio delle immagini
     @objc private func image(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
         if let error = error {
-            showToast(message: "Errore nel salvataggio: \(error.localizedDescription)")
+            print("❌ Errore nel salvataggio immagine: \(error.localizedDescription)")
+            showToast(message: "Errore nel salvataggio immagine: \(error.localizedDescription)")
         } else {
-            // Mostra solo il popup centrale di successo, senza messaggio toast aggiuntivo
-            showSuccessPopup()
+            print("✅ Immagine salvata con successo nel rullino foto")
+        }
+    }
+    
+    // Callback per il salvataggio dei video
+    @objc private func video(_ videoPath: String, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
+        if let error = error {
+            print("❌ Errore nel salvataggio video: \(error.localizedDescription)")
+            showToast(message: "Errore nel salvataggio video: \(error.localizedDescription)")
+        } else {
+            print("✅ Video salvato con successo nel rullino foto")
         }
     }
 
@@ -2480,10 +2531,19 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func saveAllToGalleryAndClean() {
-        // Implementazione per salvare tutto nel rullino
-        let images = selectedImages.compactMap { $0.image }
-        for image in images {
-            UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+        // Implementazione per salvare tutto nel rullino (immagini e video)
+        for item in selectedImages {
+            if item.isVideo {
+                // 📹 Salva video
+                if let videoURL = item.videoURL {
+                    UISaveVideoAtPathToSavedPhotosAlbum(videoURL.path, nil, nil, nil)
+                }
+            } else {
+                // 📸 Salva immagine
+                if let image = item.image {
+                    UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+                }
+            }
         }
         
         // Pulisci tutto dopo il salvataggio
@@ -2492,7 +2552,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         collectionView.reloadData()
         updateEmptyStateVisibility()
         
-        showToast(message: "Foto salvate nel rullino e app pulita!".loc)
+        showToast(message: "Foto e video salvati nel rullino e app pulita!".loc)
     }
     
     private func recompressAllImages() {

@@ -91,16 +91,32 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     
     private let filterManager = FilterManager.shared
     
-    // Cache for performance optimization
+    // Performance tracking
     private var lastFilterName: String?
-    private var cachedFilter: CIFilter?
-    private let maxCachedFilters = 3
+    private var lastLoggedFilterIndex: Int = -1
+    
+    // Reusable context for better performance
+    private var renderContext: CIContext?
+    
+    // Smart caching for video performance
+    private var cachedFilterResult: CIImage?
+    private var cachedFilterName: String?
+    private var frameCount: Int = 0
+    private let frameSkipInterval: Int = 3 // Apply filter every 3rd frame for better performance
+    
+    // Additional performance tracking
+    private var lastProcessTime: CFAbsoluteTime = 0
+    private var consecutiveSlowFrames: Int = 0
+    private var adaptiveSkipInterval: Int = 3
     
     // MARK: - AVVideoCompositing Protocol Methods
     
     func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {
         // Handle render context changes if needed
         print("🎬 VideoFilterCompositor: Render context changed")
+        
+        // Clear cache when render context changes to avoid stale results
+        clearFilterCache()
     }
     
     func startRequest(_ asyncVideoCompositionRequest: AVAsynchronousVideoCompositionRequest) {
@@ -164,8 +180,11 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
             }
         }
         
+        // Optimize image size for preview performance if needed
+        let optimizedImage = optimizeImageForPreview(sourceImage)
+        
         // Apply filters based on instruction parameters
-        let filteredImage = applyFiltersToImage(sourceImage, instruction: instruction)
+        let filteredImage = applyFiltersToImage(optimizedImage, instruction: instruction)
         
         // Render filtered image back to pixel buffer
         guard let outputPixelBuffer = request.renderContext.newPixelBuffer() else {
@@ -184,21 +203,19 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     private func applyFiltersToImage(_ sourceImage: CIImage, instruction: VideoFilterInstruction) -> CIImage {
         var workingImage = sourceImage
         
-        NSLog("🎨 [VideoCompositor] Applying filters")
-        NSLog("🎨 [VideoCompositor]    🎯 Filter name: \(instruction.filterName ?? "nil")")
-        NSLog("🎨 [VideoCompositor]    🎯 Filter index: \(instruction.filterIndex)")
+        // Reduced logging for better performance - only log when necessary
+        #if DEBUG
+        if instruction.filterIndex != lastLoggedFilterIndex {
+            print("🎨 [VideoCompositor] Applying filter: \(instruction.filterName ?? "none") (index: \(instruction.filterIndex))")
+            lastLoggedFilterIndex = instruction.filterIndex
+        }
+        #endif
         
         // 1. Apply color filter if specified
         if let filterName = instruction.filterName, instruction.filterIndex > 0 {
-            NSLog("🎨 [VideoCompositor]    🔄 Applying color filter: \(filterName)")
             if let filteredImage = applyColorFilter(to: workingImage, filterName: filterName) {
                 workingImage = filteredImage
-                NSLog("🎨 [VideoCompositor]    ✅ Color filter applied successfully")
-            } else {
-                NSLog("🎨 [VideoCompositor]    ❌ Color filter failed to apply")
             }
-        } else {
-            NSLog("🎨 [VideoCompositor]    ⚪ No color filter to apply (index 0 or nil filter name)")
         }
         
         // 2. Apply adjustments (brightness, contrast, etc.)
@@ -208,61 +225,167 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     }
     
     private func applyColorFilter(to image: CIImage, filterName: String) -> CIImage? {
-        // Usa il FilterManager per ottenere l'implementazione corretta del filtro
+        // Prima prova con FilterManager per filtri reali, poi fallback a filtri ottimizzati
         return applyFilterUsingFilterManager(to: image, filterName: filterName)
     }
     
     private func applyFilterUsingFilterManager(to image: CIImage, filterName: String) -> CIImage? {
-        print("🔧 VideoFilterCompositor: Using FilterManager for filter: '\(filterName)'")
+        // Smart performance optimization for video filters
+        frameCount += 1
         
-        // Converti CIImage -> UIImage -> Applica filtro -> CIImage
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(image, from: image.extent) else {
+        // Clear cache if filter changed
+        if cachedFilterName != filterName {
+            cachedFilterResult = nil
+            cachedFilterName = nil
+            frameCount = 0
+        }
+        
+        // Check if we can reuse cached result for smooth playback
+        let currentTime = CFAbsoluteTimeGetCurrent()
+        let timeSinceLastProcess = currentTime - lastProcessTime
+        
+        if let cached = cachedFilterResult, 
+           cachedFilterName == filterName,
+           (frameCount % adaptiveSkipInterval != 0 || timeSinceLastProcess < 0.06) { // Adaptive processing rate
+            // Use cached result for intermediate frames to maintain smoothness
+            return cached
+        }
+        
+        #if DEBUG
+        if lastFilterName != filterName {
+            print("🔧 VideoFilterCompositor: Processing FilterManager filter: '\(filterName)'")
+        }
+        #endif
+        
+        // Create reusable CIContext if not exists
+        if renderContext == nil {
+            renderContext = CIContext(options: [
+                CIContextOption.useSoftwareRenderer: false,
+                CIContextOption.cacheIntermediates: true,
+                CIContextOption.priorityRequestLow: true, // Use low priority for smoother playback
+                CIContextOption.allowLowPower: true,
+                CIContextOption.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                CIContextOption.outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+            ])
+        }
+        
+        guard let context = renderContext else {
+            return applyOptimizedColorFilter(to: image, filterName: filterName)
+        }
+        
+        // Reduce image size for FilterManager processing to improve performance
+        let scaledImage = scaleImageForProcessing(image)
+        
+        // Converti CIImage -> CGImage -> UIImage in modo ottimizzato
+        guard let cgImage = context.createCGImage(scaledImage, from: scaledImage.extent) else {
             print("❌ VideoFilterCompositor: Failed to create CGImage")
-            return image
+            return applyOptimizedColorFilter(to: image, filterName: filterName)
         }
         
         let uiImage = UIImage(cgImage: cgImage)
         
-        // Usa FilterManager per applicare il filtro
+        // Usa FilterManager per applicare il filtro reale
         if let filteredUIImage = filterManager.applyFilter(named: filterName, to: uiImage) {
-            print("✅ VideoFilterCompositor: FilterManager applied filter successfully")
-            return CIImage(image: filteredUIImage) ?? image
+            if let filteredCIImage = CIImage(image: filteredUIImage) {
+                // Scale back to original size if we scaled down
+                let finalResult = scaledImage.extent != image.extent ? 
+                    scaleImageToOriginalSize(filteredCIImage, originalExtent: image.extent) : 
+                    filteredCIImage
+                
+                // Cache the result for smooth playback
+                cachedFilterResult = finalResult
+                cachedFilterName = filterName
+                lastFilterName = filterName
+                
+                // Adaptive performance monitoring
+                let processingTime = CFAbsoluteTimeGetCurrent() - currentTime
+                if processingTime > 0.04 { // More than 25 FPS processing time
+                    consecutiveSlowFrames += 1
+                    if consecutiveSlowFrames > 3 {
+                        adaptiveSkipInterval = min(adaptiveSkipInterval + 1, 6) // Increase skip interval
+                    }
+                } else {
+                    consecutiveSlowFrames = max(consecutiveSlowFrames - 1, 0)
+                    if consecutiveSlowFrames == 0 {
+                        adaptiveSkipInterval = max(adaptiveSkipInterval - 1, 3) // Decrease skip interval
+                    }
+                }
+                
+                lastProcessTime = CFAbsoluteTimeGetCurrent()
+                
+                #if DEBUG
+                if lastFilterName != filterName {
+                    print("✅ VideoFilterCompositor: FilterManager applied \(filterName) (skip interval: \(adaptiveSkipInterval))")
+                }
+                #endif
+                
+                return finalResult
+            } else {
+                print("❌ VideoFilterCompositor: Failed to create CIImage from filtered UIImage")
+            }
         } else {
-            print("❌ VideoFilterCompositor: FilterManager failed to apply filter")
-            // Fallback a filtro generico
-            return applyGenericColorFilter(to: image, filterName: filterName)
+            print("❌ VideoFilterCompositor: FilterManager returned nil for filter: \(filterName)")
+            
+            // Debug: Check if filter exists in FilterManager
+            let filters = filterManager.filters
+            if filters.contains(filterName) {
+                print("🔍 VideoFilterCompositor: Filter '\(filterName)' exists in FilterManager filters list")
+                print("🔍 VideoFilterCompositor: This might be a CUBE file availability issue")
+            } else {
+                print("🔍 VideoFilterCompositor: Filter '\(filterName)' NOT found in FilterManager filters.")
+                print("🔍 VideoFilterCompositor: Available filters: \(filters)")
+            }
         }
+        
+        print("❌ VideoFilterCompositor: FilterManager failed, using fallback")
+        // Fallback a filtro generico solo se FilterManager fallisce
+        return applyOptimizedColorFilter(to: image, filterName: filterName)
     }
     
-    private func applyGenericColorFilter(to image: CIImage, filterName: String) -> CIImage? {
-        // Apply a generic color enhancement instead of using FilterManager for unknown filters
-        // This avoids the expensive CIImage -> UIImage -> CIImage conversion
+    private func applyOptimizedColorFilter(to image: CIImage, filterName: String) -> CIImage? {
+        // Fallback color filter application when FilterManager fails
         var workingImage = image
         
-        print("   📸 Applying generic color filter for: '\(filterName)'")
+        let normalizedFilterName = filterName.lowercased()
         
-        // Apply subtle color enhancement based on filter name patterns
-        if filterName.lowercased().contains("warm") {
-            // Warm filter
+        print("🔄 VideoFilterCompositor: Applying fallback filter for: \(filterName)")
+        
+        // Apply efficient Core Image filters based on filter name patterns
+        switch normalizedFilterName {
+        case let name where name.contains("warm"):
             let temperatureFilter = CIFilter.temperatureAndTint()
             temperatureFilter.inputImage = workingImage
             temperatureFilter.neutral = CIVector(x: 6800, y: 5)
             temperatureFilter.targetNeutral = CIVector(x: 6500, y: 0)
             workingImage = temperatureFilter.outputImage ?? workingImage
-        } else if filterName.lowercased().contains("cool") {
-            // Cool filter
+            
+        case let name where name.contains("cool"):
             let temperatureFilter = CIFilter.temperatureAndTint()
             temperatureFilter.inputImage = workingImage
             temperatureFilter.neutral = CIVector(x: 6200, y: -5)
             temperatureFilter.targetNeutral = CIVector(x: 6500, y: 0)
             workingImage = temperatureFilter.outputImage ?? workingImage
-        } else {
-            // Default: slight saturation boost
+            
+        case let name where name.contains("vintage") || name.contains("sepia"):
+            let sepiaFilter = CIFilter.sepiaTone()
+            sepiaFilter.inputImage = workingImage
+            sepiaFilter.intensity = 0.8
+            workingImage = sepiaFilter.outputImage ?? workingImage
+            
+        case let name where name.contains("black") || name.contains("mono"):
+            let monoFilter = CIFilter.colorMonochrome()
+            monoFilter.inputImage = workingImage
+            monoFilter.color = CIColor.gray
+            monoFilter.intensity = 1.0
+            workingImage = monoFilter.outputImage ?? workingImage
+            
+        default:
+            // Default slight enhancement
             let colorFilter = CIFilter.colorControls()
             colorFilter.inputImage = workingImage
             colorFilter.saturation = 1.1
             colorFilter.contrast = 1.05
+            colorFilter.brightness = 0.02
             workingImage = colorFilter.outputImage ?? workingImage
         }
         
@@ -335,5 +458,65 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         }
         
         return adjustedImage
+    }
+    
+    // MARK: - Performance Optimization
+    
+    private func optimizeImageForPreview(_ image: CIImage) -> CIImage {
+        let imageSize = image.extent.size
+        
+        // Only downscale if the image is very large (> 2K resolution)
+        // This helps with performance on older devices while maintaining quality
+        let maxDimension: CGFloat = 1920 // Optimized for smooth preview
+        
+        if max(imageSize.width, imageSize.height) > maxDimension {
+            let scale = maxDimension / max(imageSize.width, imageSize.height)
+            let transform = CGAffineTransform(scaleX: scale, y: scale)
+            return image.transformed(by: transform)
+        }
+        
+        return image
+    }
+    
+    // MARK: - Performance Optimization Helpers
+    
+    private func scaleImageForProcessing(_ image: CIImage) -> CIImage {
+        let imageSize = image.extent.size
+        
+        // Aggressively scale down for FilterManager processing to prioritize smoothness
+        let maxDimension: CGFloat = 960 // Even smaller for better performance
+        
+        if max(imageSize.width, imageSize.height) > maxDimension {
+            let scale = maxDimension / max(imageSize.width, imageSize.height)
+            let transform = CGAffineTransform(scaleX: scale, y: scale)
+            return image.transformed(by: transform)
+        }
+        
+        return image
+    }
+    
+    private func scaleImageToOriginalSize(_ image: CIImage, originalExtent: CGRect) -> CIImage {
+        let currentSize = image.extent.size
+        let targetSize = originalExtent.size
+        
+        if currentSize != targetSize {
+            let scaleX = targetSize.width / currentSize.width
+            let scaleY = targetSize.height / currentSize.height
+            let transform = CGAffineTransform(scaleX: scaleX, y: scaleY)
+            return image.transformed(by: transform)
+        }
+        
+        return image
+    }
+    
+    // MARK: - Cache Management
+    
+    private func clearFilterCache() {
+        lastFilterName = nil
+        renderContext = nil
+        cachedFilterResult = nil
+        cachedFilterName = nil
+        frameCount = 0
+        print("🧹 VideoFilterCompositor: Filter context and cache cleared")
     }
 }
