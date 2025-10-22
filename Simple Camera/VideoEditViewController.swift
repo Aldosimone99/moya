@@ -866,6 +866,14 @@ class VideoEditViewController: UIViewController {
         memoryManager.unregisterCacheUsage(estimatedMemory, identifier: "video_asset")
     }
     
+    private func updateFiltersBarIfNeeded() {
+        // Force refresh of the filters bar hosting controller to show correct selection
+        if let hostingController = filtersBarHostingController {
+            let updatedView = createVideoFiltersBarView()
+            hostingController.rootView = AnyView(updatedView)
+            print("🔄 [VideoEdit] Filters bar updated with selection: \(selectedFilterIndex)")
+        }
+    }
 
 }
 
@@ -1266,14 +1274,20 @@ extension VideoEditViewController {
     private func createVideoFiltersBarView() -> PhotoEditFiltersBarView {
         return PhotoEditFiltersBarView(
             selectedIndex: Binding(
-                get: { self.selectedFilterIndex },
+                get: { 
+                    print("🔍 [VideoEdit] Binding get selectedFilterIndex: \(self.selectedFilterIndex)")
+                    return self.selectedFilterIndex 
+                },
                 set: { newIndex in
-                    self.selectedFilterIndex = newIndex
-                    self.applyVideoFilter(at: newIndex)
+                    print("🔍 [VideoEdit] Binding set selectedFilterIndex: \(newIndex)")
+                    if self.selectedFilterIndex != newIndex {
+                        self.selectedFilterIndex = newIndex
+                        self.applyVideoFilter(at: newIndex)
+                    }
                 }
             ),
             onFilterSelected: { [weak self] index in
-                print("🎨 Video filter selected: \(index)")
+                print("🎨 Video filter selected via callback: \(index)")
                 self?.selectVideoFilter(at: index)
             },
             onPremiumRequired: { [weak self] in
@@ -1290,7 +1304,13 @@ extension VideoEditViewController {
             return 
         }
         
+        // Update selected filter index (this will trigger UI update)
         selectedFilterIndex = index
+        
+        // Force update of the filters bar view to show the correct selection
+        DispatchQueue.main.async { [weak self] in
+            self?.updateFiltersBarIfNeeded()
+        }
         
         // Pre-compile the filter for smooth video playback (VSCO-style optimization)
         if let filterName = filterManager.filterName(at: index) {
@@ -1388,6 +1408,9 @@ extension VideoEditViewController {
                 self.lastAppliedFilterIndex = index
                 self.isApplyingFilter = false
                 self.isTransitioningFilter = false
+                
+                // Ensure UI shows correct selection
+                self.updateFiltersBarIfNeeded()
             }
         }
     }
@@ -1409,11 +1432,13 @@ extension VideoEditViewController {
         // Smooth transition by not seeking - let the player naturally refresh
         playerItem.videoComposition = nil
         
-        // Only seek if we're paused to avoid interrupting playback
+        // NEVER seek during playback to avoid errors - only when paused
         if !isPlaying {
             if let currentTime = player?.currentTime() {
                 player?.seek(to: currentTime, toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
             }
+        } else {
+            print("🎬 [VideoEdit] ⚡ Skipping seek during playback for smooth transition")
         }
     }
     
@@ -1548,17 +1573,19 @@ extension VideoEditViewController {
             // Apply the composition to the player - optimized transition
             print("🎬 [VideoEdit] ✅ Applying optimized video composition to player item")
             
-            // Clear existing composition
+            // Clear existing composition first
             playerItem.videoComposition = nil
             
-            // Apply new composition
+            // Apply new composition smoothly
             playerItem.videoComposition = videoComposition
             
-            // Gentle seek only if paused to avoid interrupting smooth playback
+            // NEVER seek during playback to prevent errors - only when paused
             if !isPlaying {
                 if let currentTime = player?.currentTime() {
                     player?.seek(to: currentTime, toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
                 }
+            } else {
+                print("🎬 [VideoEdit] ⚡ Applying filter during playback - no seek needed for seamless transition")
             }
             
         } else {

@@ -29,6 +29,18 @@ class VideoFilterCache {
         return String(input)
     }
     
+    /// Resolve filter name aliases (e.g., "Fuji Velvia" -> "Fuji Velvia 100")
+    private func resolveFilterName(_ filterName: String) -> String {
+        switch filterName {
+        case "Fuji Velvia":
+            return "Fuji Velvia 100"
+        case "Ilford HP5":
+            return "IlfordHP5" // Caso se c'è inconsistenza 
+        default:
+            return filterName
+        }
+    }
+    
     // MARK: - Public API
     
     /// Pre-compile ALL available filters from directories (SMART discovery)
@@ -101,8 +113,9 @@ class VideoFilterCache {
                 return 
             }
             
-            // Ensure safe string copy for dictionary access
-            let safeFilterName = String(filterName)
+            // Resolve filter name alias and ensure safe string copy
+            let resolvedName = self.resolveFilterName(filterName)
+            let safeFilterName = String(resolvedName)
             
             // Check if already compiled (thread-safe)
             if self.cacheQueue.sync(execute: { self.preCompiledFilters[safeFilterName] }) != nil {
@@ -129,7 +142,8 @@ class VideoFilterCache {
     
     /// Get a pre-compiled filter for immediate use (very fast)
     func getCompiledFilter(named filterName: String) -> CIFilter? {
-        let safeFilterName = String(filterName)
+        let resolvedName = resolveFilterName(filterName)
+        let safeFilterName = String(resolvedName)
         return cacheQueue.sync {
             return preCompiledFilters[safeFilterName]
         }
@@ -137,7 +151,8 @@ class VideoFilterCache {
     
     /// Apply a pre-compiled filter to an image (optimized for video)
     func applyFilter(named filterName: String, to image: CIImage) -> CIImage? {
-        let safeFilterName = String(filterName)
+        let resolvedName = resolveFilterName(filterName)
+        let safeFilterName = String(resolvedName)
         guard let filter = cacheQueue.sync(execute: { preCompiledFilters[safeFilterName] }) else {
             return nil
         }
@@ -153,7 +168,8 @@ class VideoFilterCache {
     
     /// Check if a filter is pre-compiled and ready for video use
     func isFilterCompiled(named filterName: String) -> Bool {
-        let safeFilterName = String(filterName)
+        let resolvedName = resolveFilterName(filterName)
+        let safeFilterName = String(resolvedName)
         return cacheQueue.sync {
             return preCompiledFilters[safeFilterName] != nil
         }
@@ -667,7 +683,7 @@ class VideoFilterCache {
         } else if normalized == "ilfordhp5" {
             names = ["Ilford HP5", "IlfordHP5", "ilford hp5"]
         } else if normalized == "fujivelvia100" {
-            names = ["Fuji Velvia 100", "FujiVelvia100", "fuji velvia 100"]
+            names = ["Fuji Velvia 100", "FujiVelvia100", "fuji velvia 100", "Fuji Velvia", "fuji velvia"]
         } else if normalized == "fujisuperia400" {
             names = ["Fuji Superia 400", "FujiSuperia400", "fuji superia 400"]
         } else if normalized == "monochrome" {
