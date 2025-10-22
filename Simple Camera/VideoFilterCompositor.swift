@@ -218,8 +218,10 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
             return
         }
         
-        // Render to output buffer
-        ciContext.render(filteredImage, to: outputPixelBuffer)
+        // Render to output buffer with correct bounds for 4K videos
+        let renderRect = filteredImage.extent
+        print("🎬 [VideoCompositor] Rendering 4K frame - extent: \(renderRect)")
+        ciContext.render(filteredImage, to: outputPixelBuffer, bounds: renderRect, colorSpace: nil)
         
         // Finish the request
         request.finish(withComposedVideoFrame: outputPixelBuffer)
@@ -484,18 +486,9 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     // MARK: - Performance Optimization
     
     private func optimizeImageForPreview(_ image: CIImage) -> CIImage {
-        let imageSize = image.extent.size
-        
-        // Only downscale if the image is extremely large (> 4K resolution)
-        // Prioritize quality for modern devices
-        let maxDimension: CGFloat = 2160 // 4K resolution threshold
-        
-        if max(imageSize.width, imageSize.height) > maxDimension {
-            let scale = maxDimension / max(imageSize.width, imageSize.height)
-            let transform = CGAffineTransform(scaleX: scale, y: scale)
-            return image.transformed(by: transform)
-        }
-        
+        // 🔧 FIX 4K: NON ridimensionare mai le immagini per preview
+        // Mantieni sempre la risoluzione originale per evitare il "piccolo rettangolo"
+        // Il problema del piccolo rettangolo è causato dal ridimensionamento qui
         return image
     }
     

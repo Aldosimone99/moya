@@ -471,6 +471,30 @@ class VideoEditViewController: UIViewController {
         print("✅ Video player setup completed")
     }
     
+    private func forcePlayerLayerUpdate() {
+        guard let playerLayer = playerLayer else { return }
+        
+        print("🔧 [4K FIX] Forcing player layer update after composition change")
+        
+        // Store current frame
+        let currentFrame = playerLayer.frame
+        
+        // Force layout update
+        videoPreviewView.layoutIfNeeded()
+        
+        // Reset player layer properties for 4K videos
+        playerLayer.frame = videoPreviewView.bounds
+        playerLayer.videoGravity = .resizeAspect
+        playerLayer.needsDisplayOnBoundsChange = true
+        playerLayer.contentsScale = UIScreen.main.scale
+        
+        // Force display update
+        playerLayer.setNeedsDisplay()
+        playerLayer.displayIfNeeded()
+        
+        print("🔧 [4K FIX] Player layer updated - frame: \(playerLayer.frame)")
+    }
+    
     private func setupPlayerLayerFrame() {
         guard let playerLayer = playerLayer else { return }
         
@@ -1480,6 +1504,11 @@ extension VideoEditViewController {
         // Smooth transition by not seeking - let the player naturally refresh
         playerItem.videoComposition = nil
         
+        // 🔧 FIX 4K: Force player layer update after removing composition
+        DispatchQueue.main.async { [weak self] in
+            self?.forcePlayerLayerUpdate()
+        }
+        
         // NEVER seek during playback to avoid errors - only when paused
         if !isPlaying {
             if let currentTime = player?.currentTime() {
@@ -1656,6 +1685,11 @@ extension VideoEditViewController {
             
             // Apply new composition smoothly
             playerItem.videoComposition = videoComposition
+            
+            // 🔧 FIX 4K: Force player layer update after composition change
+            DispatchQueue.main.async { [weak self] in
+                self?.forcePlayerLayerUpdate()
+            }
             
             // NEVER seek during playback to prevent errors - only when paused
             if !isPlaying {
