@@ -37,6 +37,11 @@ class VideoFilterCache {
         case "Ilford HP5":
             return "IlfordHP5" // Caso se c'è inconsistenza 
         default:
+            // Handle Sicilian Mood mapping: "Sicilian Mood 1" -> "Sicilian 1"
+            if filterName.hasPrefix("Sicilian Mood ") {
+                let number = filterName.replacingOccurrences(of: "Sicilian Mood ", with: "")
+                return "Sicilian \(number)"
+            }
             return filterName
         }
     }
@@ -402,7 +407,7 @@ class VideoFilterCache {
         case "Sicilianmood":
             if fileName.hasPrefix("sicilianmood") {
                 let number = fileName.replacingOccurrences(of: "sicilianmood", with: "")
-                return "Sicilian Mood \(number)"
+                return "Sicilian \(number)"
             }
         case "Freefilters":
             // Cube files - keep original names
@@ -667,6 +672,17 @@ class VideoFilterCache {
                 "Expired \(number)",         // Title case: "Expired 1"
                 "EXPIRED\(number)",          // No space: "EXPIRED1"
                 "expired\(number)"           // No space lowercase: "expired1"
+            ]
+        } else if filterName.lowercased().hasPrefix("sicilian") {
+            // Extract number from "Sicilian 1" -> "1"
+            let number = filterName.replacingOccurrences(of: "Sicilian ", with: "")
+            names = [
+                "sicilianmood\(number)",     // Exact file name: "sicilianmood1"
+                "SICILIANMOOD\(number)",     // Uppercase: "SICILIANMOOD1"  
+                "SicilianMood\(number)",     // Title case: "SicilianMood1"
+                "sicilian mood \(number)",   // Lowercase with space: "sicilian mood 1"
+                "Sicilian Mood \(number)",   // Title case with space: "Sicilian Mood 1"
+                "SICILIAN MOOD \(number)"    // Uppercase with space: "SICILIAN MOOD 1"
             ]
         } else if normalized == "kodakgold200" {
             names = ["KodakGold200", "Kodak Gold 200", "kodakgold200"]
