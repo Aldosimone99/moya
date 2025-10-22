@@ -1727,37 +1727,41 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
     }
     
-    // 🚀 VSCO-style: Crea thumbnail ottimizzate con dimensioni fisse
+    // 🚀 VSCO-style: Crea thumbnail ottimizzate con dimensioni fisse usando aspect fill
     private func createVSCOThumbnail(from image: UIImage) -> UIImage {
         // Dimensione ottimale per thumbnail come VSCO (quadrate e fisse)
         let thumbnailSize = CGSize(width: 300, height: 300)
         
         let renderer = UIGraphicsImageRenderer(size: thumbnailSize)
         return renderer.image { context in
-            // Disegna con aspect fill (come VSCO) per riempire tutto lo spazio
-            let aspectRatio = image.size.width / image.size.height
+            // Usa aspect fill per riempire completamente la thumbnail (niente barre laterali)
+            let imageAspectRatio = image.size.width / image.size.height
+            let thumbnailAspectRatio = thumbnailSize.width / thumbnailSize.height
+            
             let rect: CGRect
             
-            if aspectRatio > 1 {
-                // Immagine orizzontale
-                let scaledHeight = thumbnailSize.width / aspectRatio
-                rect = CGRect(
-                    x: 0,
-                    y: (thumbnailSize.height - scaledHeight) / 2,
-                    width: thumbnailSize.width,
-                    height: scaledHeight
-                )
-            } else {
-                // Immagine verticale o quadrata
-                let scaledWidth = thumbnailSize.height * aspectRatio
+            if imageAspectRatio > thumbnailAspectRatio {
+                // L'immagine è più larga rispetto alla thumbnail -> crop lateralmente
+                let scaledWidth = thumbnailSize.height * imageAspectRatio
                 rect = CGRect(
                     x: (thumbnailSize.width - scaledWidth) / 2,
                     y: 0,
                     width: scaledWidth,
                     height: thumbnailSize.height
                 )
+            } else {
+                // L'immagine è più alta rispetto alla thumbnail -> crop verticalmente
+                let scaledHeight = thumbnailSize.width / imageAspectRatio
+                rect = CGRect(
+                    x: 0,
+                    y: (thumbnailSize.height - scaledHeight) / 2,
+                    width: thumbnailSize.width,
+                    height: scaledHeight
+                )
             }
             
+            // Clip per evitare che l'immagine esca dai bordi
+            context.cgContext.clip(to: CGRect(origin: .zero, size: thumbnailSize))
             image.draw(in: rect)
         }
     }
