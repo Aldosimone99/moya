@@ -522,6 +522,14 @@ class VideoEditViewController: UIViewController {
         print("❌ [ERROR] Player item failed to play to end time")
         if let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error {
             print("❌ [ERROR] Details: \(error.localizedDescription)")
+            
+            // Check if it's a filter-related error that can be ignored
+            let errorDescription = error.localizedDescription.lowercased()
+            if errorDescription.contains("composition") || errorDescription.contains("filter") || 
+               errorDescription.contains("render") || errorDescription.contains("compositor") {
+                print("⚠️ [FILTER] Ignoring filter-related error during playback - continuing...")
+                return // Don't show error alert for filter-related issues
+            }
         }
         showVideoErrorAlert()
     }
@@ -536,6 +544,22 @@ class VideoEditViewController: UIViewController {
                     print("❌ [STATUS] Player item failed")
                     if let error = playerItem.error {
                         print("❌ [ERROR] Player item error: \(error.localizedDescription)")
+                        
+                        // Check if it's a temporary filter-related error
+                        let errorDescription = error.localizedDescription.lowercased()
+                        if errorDescription.contains("composition") || errorDescription.contains("filter") || 
+                           errorDescription.contains("render") || errorDescription.contains("compositor") {
+                            print("⚠️ [FILTER] Temporary filter error - attempting recovery...")
+                            
+                            // Try to recover by removing and reapplying the composition
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                if self.lastAppliedFilterIndex > 0 {
+                                    print("🔄 [RECOVERY] Reapplying filter after error...")
+                                    self.createVideoCompositionWithFilterOptimized(at: self.lastAppliedFilterIndex)
+                                }
+                            }
+                            return // Don't show error alert for recoverable filter errors
+                        }
                     }
                     showVideoErrorAlert()
                 case .unknown:
@@ -1543,10 +1567,20 @@ extension VideoEditViewController {
             let videoSize = naturalSize.applying(transform)
             let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
             
-            // Use original render size with optimized frame rate for smooth playback
+            // Use original render size and frame rate to maintain video quality
             videoComposition.renderSize = renderSize
-            // Use 24 FPS for smooth video preview (cinematic frame rate, reduces processing load)
-            videoComposition.frameDuration = CMTime(value: 1, timescale: 24) // 24 FPS cinematic smooth
+            
+            // Use original video frame rate to avoid playback issues
+            let originalFrameRate = track.nominalFrameRate
+            if originalFrameRate > 0 {
+                // Use the original frame rate for compatibility
+                videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(originalFrameRate))
+                print("🎬 [VideoEdit] Using original frame rate: \(originalFrameRate) FPS")
+            } else {
+                // Fallback to 60 FPS to better preserve high frame rate videos
+                videoComposition.frameDuration = CMTime(value: 1, timescale: 60)
+                print("🎬 [VideoEdit] Using fallback frame rate: 60 FPS")
+            }
             
             // Create custom video composition instruction with filter parameters
             let filterInstruction = VideoFilterInstruction(

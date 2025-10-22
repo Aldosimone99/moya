@@ -133,8 +133,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     // MARK: - Video Processing
     
     func preWarmFilter(named filterName: String) {
-        // IMMEDIATE pre-compilation - block until ready for immediate use
-        print("🔥 VideoFilterCompositor: IMMEDIATE pre-warming filter '\(filterName)'...")
+        // NON-BLOCKING pre-compilation for smooth framerate
+        print("🔥 VideoFilterCompositor: Non-blocking pre-warming filter '\(filterName)'...")
         
         // Try to use cached filter first
         if filterCache.isFilterCompiled(named: filterName) {
@@ -142,22 +142,13 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
             return
         }
         
-        // Pre-compile synchronously for immediate availability
-        let semaphore = DispatchSemaphore(value: 0)
-        var compilationSuccess = false
-        
+        // Pre-compile asynchronously to avoid blocking video frames
         filterCache.preCompileFilter(named: filterName) { success in
-            compilationSuccess = success
-            semaphore.signal()
-        }
-        
-        // Wait for compilation to complete (with timeout)
-        let result = semaphore.wait(timeout: .now() + 2.0)
-        
-        if result == .success && compilationSuccess {
-            print("🔥 VideoFilterCompositor: Filter '\(filterName)' IMMEDIATELY pre-compiled and ready!")
-        } else {
-            print("⚠️ VideoFilterCompositor: Filter '\(filterName)' immediate pre-compilation failed, using fallback")
+            if success {
+                print("✅ VideoFilterCompositor: Filter '\(filterName)' pre-compiled successfully!")
+            } else {
+                print("⚠️ VideoFilterCompositor: Filter '\(filterName)' pre-compilation failed, will use fallback")
+            }
         }
     }
     
@@ -283,10 +274,10 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         let currentTime = CFAbsoluteTimeGetCurrent()
         let timeSinceLastProcess = currentTime - lastProcessTime
         
-        // Use cache for same filter with extended duration to prevent stuttering
+        // Use cache for same filter with reduced duration for better responsiveness
         if let cached = cachedFilterResult, 
            cachedFilterName == filterName,
-           timeSinceLastProcess < 0.5 { // 500ms cache window for smooth playback
+           timeSinceLastProcess < 0.1 { // 100ms cache window for smooth playback without lag
             return cached
         }
         
@@ -542,17 +533,21 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     // MARK: - Pre-Compiled Filter System (VSCO/Tezza Style)
     
     private func applyPreCompiledFilter(to image: CIImage, filterName: String) -> CIImage? {
-        print("🔍 VideoFilterCompositor: Checking pre-compiled filter for '\(filterName)'")
-        
         // Use the new VideoFilterCache system for maximum performance
         if let filteredImage = filterCache.applyFilter(named: filterName, to: image) {
-            print("⚡ VideoFilterCompositor: Using CACHED filter for '\(filterName)' (VSCO-style)")
+            // Only log on filter change to reduce logging overhead
+            if lastFilterName != filterName {
+                print("⚡ VideoFilterCompositor: Using CACHED filter for '\(filterName)' (VSCO-style)")
+                lastFilterName = filterName
+            }
             return filteredImage
         }
         
-        print("❌ VideoFilterCompositor: Pre-compiled filter '\(filterName)' not found, using FilterManager fallback")
-        // Show what's available in cache for debugging
-        print("📝 Available cached filters: \(filterCache.debugAvailableFilters())")
+        // Only log failure once per filter to avoid spam
+        if lastFilterName != filterName {
+            print("❌ VideoFilterCompositor: Pre-compiled filter '\(filterName)' not found, using FilterManager fallback")
+            print("📝 Available cached filters: \(filterCache.debugAvailableFilters())")
+        }
         return nil // Filter not cached, use FilterManager fallback
     }
     
