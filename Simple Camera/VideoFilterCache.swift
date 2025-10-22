@@ -383,12 +383,15 @@ class VideoFilterCache {
             return false
         }
         
-        // Cache the compiled filter and metadata
-        preCompiledFilters[filterName] = filter
-        filterMetadata[filterName] = FilterMetadata(
+        // Cache the compiled filter and metadata - ensure all values are safe copies
+        let safeFilterName = String(filterName) // Force copy to avoid NSTaggedPointer issues
+        let safeDate = Date(timeIntervalSinceNow: 0) // Force copy to avoid NSTaggedPointer issues
+        
+        preCompiledFilters[safeFilterName] = filter
+        filterMetadata[safeFilterName] = FilterMetadata(
             dimension: dimension,
             cubeData: cubeData,
-            compiledAt: Date()
+            compiledAt: safeDate
         )
         
         return true
@@ -517,12 +520,15 @@ class VideoFilterCache {
             return false
         }
         
-        // Cache the compiled filter and metadata
-        preCompiledFilters[filterName] = filter
-        filterMetadata[filterName] = FilterMetadata(
+        // Cache the compiled filter and metadata - ensure all values are safe copies
+        let safeFilterName = String(filterName) // Force copy to avoid NSTaggedPointer issues
+        let safeDate = Date(timeIntervalSinceNow: 0) // Force copy to avoid NSTaggedPointer issues
+        
+        preCompiledFilters[safeFilterName] = filter
+        filterMetadata[safeFilterName] = FilterMetadata(
             dimension: dimension,
             cubeData: cubeData,
-            compiledAt: Date()
+            compiledAt: safeDate
         )
         
         return true
