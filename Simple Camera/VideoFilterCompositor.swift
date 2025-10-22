@@ -90,6 +90,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     ])
     
     private let filterManager = FilterManager.shared
+    private let filterCache = VideoFilterCache.shared
     
     // Performance tracking
     private var lastFilterName: String?
@@ -98,16 +99,20 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     // Reusable context for better performance
     private var renderContext: CIContext?
     
-    // Smart caching for video performance
+    // Pre-compiled filter caching for video performance
+    private var preCompiledFilters: [String: CIFilter] = [:] // Cache filters per name
+    private var filterCubeData: [String: Data] = [:] // Cache CUBE data per filter
+    private var filterDimensions: [String: Int] = [:] // Cache dimensions per filter
+    
+    // Smart result caching 
     private var cachedFilterResult: CIImage?
     private var cachedFilterName: String?
     private var frameCount: Int = 0
-    private let frameSkipInterval: Int = 3 // Apply filter every 3rd frame for better performance
     
-    // Additional performance tracking
+    // Performance tracking
     private var lastProcessTime: CFAbsoluteTime = 0
     private var consecutiveSlowFrames: Int = 0
-    private var adaptiveSkipInterval: Int = 3
+    private var isFilterPrecompiled: Bool = false
     
     // MARK: - AVVideoCompositing Protocol Methods
     
@@ -126,6 +131,35 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     }
     
     // MARK: - Video Processing
+    
+    func preWarmFilter(named filterName: String) {
+        // IMMEDIATE pre-compilation - block until ready for immediate use
+        print("🔥 VideoFilterCompositor: IMMEDIATE pre-warming filter '\(filterName)'...")
+        
+        // Try to use cached filter first
+        if filterCache.isFilterCompiled(named: filterName) {
+            print("⚡ VideoFilterCompositor: Filter '\(filterName)' already compiled and ready!")
+            return
+        }
+        
+        // Pre-compile synchronously for immediate availability
+        let semaphore = DispatchSemaphore(value: 0)
+        var compilationSuccess = false
+        
+        filterCache.preCompileFilter(named: filterName) { success in
+            compilationSuccess = success
+            semaphore.signal()
+        }
+        
+        // Wait for compilation to complete (with timeout)
+        let result = semaphore.wait(timeout: .now() + 2.0)
+        
+        if result == .success && compilationSuccess {
+            print("🔥 VideoFilterCompositor: Filter '\(filterName)' IMMEDIATELY pre-compiled and ready!")
+        } else {
+            print("⚠️ VideoFilterCompositor: Filter '\(filterName)' immediate pre-compilation failed, using fallback")
+        }
+    }
     
     private func processVideoCompositionRequest(_ request: AVAsynchronousVideoCompositionRequest) {
         guard let instruction = request.videoCompositionInstruction as? VideoFilterInstruction else {
@@ -225,7 +259,12 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     }
     
     private func applyColorFilter(to image: CIImage, filterName: String) -> CIImage? {
-        // Prima prova con FilterManager per filtri reali, poi fallback a filtri ottimizzati
+        // 1. Try pre-compiled filter for video performance
+        if let preCompiledResult = applyPreCompiledFilter(to: image, filterName: filterName) {
+            return preCompiledResult
+        }
+        
+        // 2. Fallback to FilterManager for other filters
         return applyFilterUsingFilterManager(to: image, filterName: filterName)
     }
     
@@ -240,20 +279,20 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
             frameCount = 0
         }
         
-        // Check if we can reuse cached result for smooth playback
+        // AGGRESSIVE caching for smooth video playback - extend cache duration
         let currentTime = CFAbsoluteTimeGetCurrent()
         let timeSinceLastProcess = currentTime - lastProcessTime
         
+        // Use cache for same filter with extended duration to prevent stuttering
         if let cached = cachedFilterResult, 
            cachedFilterName == filterName,
-           (frameCount % adaptiveSkipInterval != 0 || timeSinceLastProcess < 0.06) { // Adaptive processing rate
-            // Use cached result for intermediate frames to maintain smoothness
+           timeSinceLastProcess < 0.5 { // 500ms cache window for smooth playback
             return cached
         }
         
         #if DEBUG
         if lastFilterName != filterName {
-            print("🔧 VideoFilterCompositor: Processing FilterManager filter: '\(filterName)'")
+            print("🔧 VideoFilterCompositor: Processing FilterManager filter: '\(filterName)' (fallback mode)")
         }
         #endif
         
@@ -262,8 +301,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
             renderContext = CIContext(options: [
                 CIContextOption.useSoftwareRenderer: false,
                 CIContextOption.cacheIntermediates: true,
-                CIContextOption.priorityRequestLow: true, // Use low priority for smoother playback
-                CIContextOption.allowLowPower: true,
+                CIContextOption.priorityRequestLow: false, // Use high priority for responsive playback
+                CIContextOption.allowLowPower: false, // Use full power for smooth video
                 CIContextOption.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
                 CIContextOption.outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
             ])
@@ -273,11 +312,11 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
             return applyOptimizedColorFilter(to: image, filterName: filterName)
         }
         
-        // Reduce image size for FilterManager processing to improve performance
-        let scaledImage = scaleImageForProcessing(image)
+        // Use original image size for better quality - only scale if absolutely necessary
+        let processImage = image.extent.size.width > 1920 ? scaleImageForProcessing(image) : image
         
         // Converti CIImage -> CGImage -> UIImage in modo ottimizzato
-        guard let cgImage = context.createCGImage(scaledImage, from: scaledImage.extent) else {
+        guard let cgImage = context.createCGImage(processImage, from: processImage.extent) else {
             print("❌ VideoFilterCompositor: Failed to create CGImage")
             return applyOptimizedColorFilter(to: image, filterName: filterName)
         }
@@ -288,7 +327,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         if let filteredUIImage = filterManager.applyFilter(named: filterName, to: uiImage) {
             if let filteredCIImage = CIImage(image: filteredUIImage) {
                 // Scale back to original size if we scaled down
-                let finalResult = scaledImage.extent != image.extent ? 
+                let finalResult = processImage.extent != image.extent ? 
                     scaleImageToOriginalSize(filteredCIImage, originalExtent: image.extent) : 
                     filteredCIImage
                 
@@ -297,26 +336,17 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
                 cachedFilterName = filterName
                 lastFilterName = filterName
                 
-                // Adaptive performance monitoring
+                // Performance monitoring and extended caching for FilterManager
                 let processingTime = CFAbsoluteTimeGetCurrent() - currentTime
-                if processingTime > 0.04 { // More than 25 FPS processing time
-                    consecutiveSlowFrames += 1
-                    if consecutiveSlowFrames > 3 {
-                        adaptiveSkipInterval = min(adaptiveSkipInterval + 1, 6) // Increase skip interval
-                    }
-                } else {
-                    consecutiveSlowFrames = max(consecutiveSlowFrames - 1, 0)
-                    if consecutiveSlowFrames == 0 {
-                        adaptiveSkipInterval = max(adaptiveSkipInterval - 1, 3) // Decrease skip interval
-                    }
-                }
                 
+                // Cache result for longer duration if using FilterManager (slower)
+                cachedFilterResult = finalResult
+                cachedFilterName = filterName
+                lastFilterName = filterName
                 lastProcessTime = CFAbsoluteTimeGetCurrent()
                 
                 #if DEBUG
-                if lastFilterName != filterName {
-                    print("✅ VideoFilterCompositor: FilterManager applied \(filterName) (skip interval: \(adaptiveSkipInterval))")
-                }
+                print("✅ VideoFilterCompositor: FilterManager applied \(filterName) (cached)")
                 #endif
                 
                 return finalResult
@@ -465,9 +495,9 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     private func optimizeImageForPreview(_ image: CIImage) -> CIImage {
         let imageSize = image.extent.size
         
-        // Only downscale if the image is very large (> 2K resolution)
-        // This helps with performance on older devices while maintaining quality
-        let maxDimension: CGFloat = 1920 // Optimized for smooth preview
+        // Only downscale if the image is extremely large (> 4K resolution)
+        // Prioritize quality for modern devices
+        let maxDimension: CGFloat = 2160 // 4K resolution threshold
         
         if max(imageSize.width, imageSize.height) > maxDimension {
             let scale = maxDimension / max(imageSize.width, imageSize.height)
@@ -483,8 +513,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     private func scaleImageForProcessing(_ image: CIImage) -> CIImage {
         let imageSize = image.extent.size
         
-        // Aggressively scale down for FilterManager processing to prioritize smoothness
-        let maxDimension: CGFloat = 960 // Even smaller for better performance
+        // Only scale down for very large images - prioritize quality over extreme performance
+        let maxDimension: CGFloat = 1440 // Higher resolution for better quality
         
         if max(imageSize.width, imageSize.height) > maxDimension {
             let scale = maxDimension / max(imageSize.width, imageSize.height)
@@ -509,6 +539,25 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         return image
     }
     
+    // MARK: - Pre-Compiled Filter System (VSCO/Tezza Style)
+    
+    private func applyPreCompiledFilter(to image: CIImage, filterName: String) -> CIImage? {
+        print("🔍 VideoFilterCompositor: Checking pre-compiled filter for '\(filterName)'")
+        
+        // Use the new VideoFilterCache system for maximum performance
+        if let filteredImage = filterCache.applyFilter(named: filterName, to: image) {
+            print("⚡ VideoFilterCompositor: Using CACHED filter for '\(filterName)' (VSCO-style)")
+            return filteredImage
+        }
+        
+        print("❌ VideoFilterCompositor: Pre-compiled filter '\(filterName)' not found, using FilterManager fallback")
+        // Show what's available in cache for debugging
+        print("📝 Available cached filters: \(filterCache.debugAvailableFilters())")
+        return nil // Filter not cached, use FilterManager fallback
+    }
+    
+
+    
     // MARK: - Cache Management
     
     private func clearFilterCache() {
@@ -517,6 +566,11 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         cachedFilterResult = nil
         cachedFilterName = nil
         frameCount = 0
+        isFilterPrecompiled = false
+        
+        // Keep pre-compiled filters - they're expensive to recreate
+        // preCompiledFilters.removeAll() // Don't clear these!
+        
         print("🧹 VideoFilterCompositor: Filter context and cache cleared")
     }
 }

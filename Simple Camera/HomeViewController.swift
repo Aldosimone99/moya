@@ -499,6 +499,12 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private var previewImageView: UIImageView?
     private var previewBackground: UIView?
     
+    // MOYA Loading Bar components
+    private var moyaLoadingOverlay: UIView?
+    private var moyaLoadingBar: UIView?
+    private var moyaProgressView: UIProgressView?
+    private var moyaLoadingLabel: UILabel?
+    
     // Aggiungi proprietà per il precaricamento filtri
     private var filtersPreloadingQueue = DispatchQueue(label: "com.simplecamera.filtersPreloading", qos: .utility)
     private var filtersPreloaded = false
@@ -509,6 +515,160 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
     override var shouldAutorotate: Bool {
         return false
+    }
+    
+    // MARK: - MOYA Style Loading Bar
+    
+    private func showMOYALoadingBar(message: String, onComplete: @escaping () -> Void) {
+        // Crea overlay semi-trasparente
+        moyaLoadingOverlay = UIView(frame: view.bounds)
+        moyaLoadingOverlay?.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        moyaLoadingOverlay?.alpha = 0
+        view.addSubview(moyaLoadingOverlay!)
+        
+        // Container principale della barra di caricamento
+        let containerSize = CGSize(width: 280, height: 120)
+        moyaLoadingBar = UIView(frame: CGRect(
+            x: (view.bounds.width - containerSize.width) / 2,
+            y: (view.bounds.height - containerSize.height) / 2,
+            width: containerSize.width,
+            height: containerSize.height
+        ))
+        moyaLoadingBar?.backgroundColor = MOYAColors.background
+        moyaLoadingBar?.layer.cornerRadius = 20
+        moyaLoadingBar?.layer.shadowColor = UIColor.black.cgColor
+        moyaLoadingBar?.layer.shadowOffset = CGSize(width: 0, height: 4)
+        moyaLoadingBar?.layer.shadowRadius = 20
+        moyaLoadingBar?.layer.shadowOpacity = 0.3
+        moyaLoadingBar?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        moyaLoadingOverlay?.addSubview(moyaLoadingBar!)
+        
+        // Icona film
+        let filmIcon = UIImageView(image: UIImage(systemName: "film"))
+        filmIcon.tintColor = MOYAColors.uiElements
+        filmIcon.contentMode = .scaleAspectFit
+        filmIcon.frame = CGRect(x: 30, y: 20, width: 24, height: 24)
+        moyaLoadingBar?.addSubview(filmIcon)
+        
+        // Label del messaggio
+        moyaLoadingLabel = UILabel()
+        moyaLoadingLabel?.text = message
+        moyaLoadingLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        moyaLoadingLabel?.textColor = MOYAColors.titleText
+        moyaLoadingLabel?.numberOfLines = 2
+        moyaLoadingLabel?.frame = CGRect(x: 30, y: 50, width: 220, height: 40)
+        moyaLoadingBar?.addSubview(moyaLoadingLabel!)
+        
+        // Barra di progresso elegante
+        moyaProgressView = UIProgressView(progressViewStyle: .default)
+        moyaProgressView?.progressTintColor = MOYAColors.buttons
+        moyaProgressView?.trackTintColor = MOYAColors.buttons.withAlphaComponent(0.3)
+        moyaProgressView?.layer.cornerRadius = 2
+        moyaProgressView?.clipsToBounds = true
+        moyaProgressView?.frame = CGRect(x: 30, y: 95, width: 220, height: 4)
+        moyaProgressView?.progress = 0.0
+        moyaLoadingBar?.addSubview(moyaProgressView!)
+        
+        // Animazione di apparizione
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [], animations: {
+            self.moyaLoadingOverlay?.alpha = 1
+            self.moyaLoadingBar?.transform = CGAffineTransform.identity
+        }) { _ in
+            // Avvia il caricamento
+            onComplete()
+        }
+    }
+    
+    private func updateMOYALoadingProgress(_ progress: Float) {
+        DispatchQueue.main.async {
+            self.moyaProgressView?.setProgress(progress, animated: true)
+        }
+    }
+    
+    private func hideMOYALoadingBar() {
+        UIView.animate(withDuration: 0.3, delay: 0, options: .curveEaseInOut, animations: {
+            self.moyaLoadingOverlay?.alpha = 0
+            self.moyaLoadingBar?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }) { _ in
+            self.moyaLoadingOverlay?.removeFromSuperview()
+            self.moyaLoadingOverlay = nil
+            self.moyaLoadingBar = nil
+            self.moyaProgressView = nil
+            self.moyaLoadingLabel = nil
+        }
+    }
+    
+    // MARK: - Video Filter Pre-compilation
+    
+    private func preCompileAllVideoFilters(completion: @escaping () -> Void) {
+        print("🔥 HomeViewController: Starting SMART video filter discovery and pre-compilation...")
+        
+        // Use the new smart discovery system to automatically find and compile ALL filters
+        var compiledCount = 0
+        var totalCount = 0
+        
+        VideoFilterCache.shared.preCompileAllAvailableFilters { [weak self] compiledFilters in
+            totalCount = compiledFilters.count
+            
+            // Update progress incrementally during compilation
+            let progressTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
+                compiledCount += 1
+                let progress = min(1.0, Float(compiledCount) / Float(max(1, totalCount)))
+                self?.updateMOYALoadingProgress(progress)
+                
+                if compiledCount >= totalCount {
+                    timer.invalidate()
+                }
+            }
+            
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                progressTimer.invalidate()
+                self?.updateMOYALoadingProgress(1.0)
+                
+                print("� HomeViewController: SMART pre-compilation completed!")
+                print("   📹 Total filters discovered and compiled: \(totalCount)")
+                print("   ✅ Available filters: \(compiledFilters.sorted())")
+                
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    completion()
+                }
+            }
+        }
+    }
+    
+    /// Ensure ALL filters are pre-compiled before opening VideoEditViewController
+    private func ensureAllFiltersPreCompiled(completion: @escaping () -> Void) {
+        print("🔥 HomeViewController: ENSURING comprehensive filter pre-compilation...")
+        
+        let startTime = CFAbsoluteTimeGetCurrent()
+        
+        VideoFilterCache.shared.preCompileAllAvailableFilters { [weak self] compiledFilters in
+            DispatchQueue.main.async {
+                let totalTime = CFAbsoluteTimeGetCurrent() - startTime
+                self?.updateMOYALoadingProgress(1.0)
+                
+                print("🎉 HomeViewController: ALL FILTERS PRE-COMPILED!")
+                print("   📹 Total filters: \(compiledFilters.count)")
+                print("   ⏱️ Time: \(String(format: "%.2f", totalTime))s")
+                print("   ✅ Filters: \(compiledFilters.sorted())")
+                
+                // Verify critical filters
+                let criticalFilters = ["Expired 1", "Expired 2", "Cinematic 1", "Film 1"]
+                for filter in criticalFilters {
+                    if compiledFilters.contains(filter) {
+                        print("🎯 HomeViewController: '\(filter)' ✅ CONFIRMED")
+                    } else {
+                        print("⚠️ HomeViewController: '\(filter)' ❌ MISSING")
+                    }
+                }
+                
+                // Verify cache state
+                let cachedCount = VideoFilterCache.shared.getCachedFilterNames().count
+                print("🔍 HomeViewController: Final cache verification - \(cachedCount) filters ready")
+                
+                completion()
+            }
+        }
     }
     
     deinit {
@@ -1316,48 +1476,60 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func openVideoEditViewController(with videoURL: URL, editingIndex: Int? = nil) {
-        let videoAsset = AVAsset(url: videoURL)
-        let videoEditVC = VideoEditViewController(videoAsset: videoAsset)
-        videoEditVC.modalPresentationStyle = UIModalPresentationStyle.fullScreen
-        
-        // Callback per quando il video viene modificato e salvato
-        videoEditVC.onVideoEdited = { [weak self] (editedVideoURL: URL, thumbnail: UIImage) in
-            guard let self = self else { return }
-            
-            // Crea ImageItem per il video (questo salverà il video nello storage dell'app)
-            let videoItem = ImageItem(videoURL: editedVideoURL, thumbnail: thumbnail)
-            
-            DispatchQueue.main.async {
-                if let index = editingIndex {
-                    // 🔄 SOVRASCRIVI il video esistente (comportamento VSCO-style)
-                    print("🔄 Sovrascrivendo video esistente all'indice \(index)")
+        // 🎬 MOYA Style: Mostra barra di caricamento elegante
+        showMOYALoadingBar(message: "Pre-caricamento filtri...") { [weak self] in
+            // 🔥 PRE-CACHE: Pre-compila TUTTI i filtri per performance ottimali
+            self?.ensureAllFiltersPreCompiled { [weak self] in
+                DispatchQueue.main.async {
+                    // Nascondi la barra di caricamento
+                    self?.hideMOYALoadingBar()
                     
-                    // Rimuovi il file video precedente se esiste
-                    let oldItem = self.selectedImages[index]
-                    if let oldVideoURL = oldItem.videoURL {
-                        self.removeVideoFile(at: oldVideoURL)
+                    // Ora apri VideoEditViewController con filtri già pronti
+                    let videoAsset = AVAsset(url: videoURL)
+                    let videoEditVC = VideoEditViewController(videoAsset: videoAsset)
+                    videoEditVC.modalPresentationStyle = UIModalPresentationStyle.fullScreen
+                    
+                    // Callback per quando il video viene modificato e salvato
+                    videoEditVC.onVideoEdited = { [weak self] (editedVideoURL: URL, thumbnail: UIImage) in
+                        guard let self = self else { return }
+                        
+                        // Crea ImageItem per il video (questo salverà il video nello storage dell'app)
+                        let videoItem = ImageItem(videoURL: editedVideoURL, thumbnail: thumbnail)
+                        
+                        DispatchQueue.main.async {
+                            if let index = editingIndex {
+                                // 🔄 SOVRASCRIVI il video esistente (comportamento VSCO-style)
+                                print("🔄 Sovrascrivendo video esistente all'indice \(index)")
+                                
+                                // Rimuovi il file video precedente se esiste
+                                let oldItem = self.selectedImages[index]
+                                if let oldVideoURL = oldItem.videoURL {
+                                    self.removeVideoFile(at: oldVideoURL)
+                                }
+                                
+                                // Sostituisci l'elemento esistente
+                                self.selectedImages[index] = videoItem
+                                
+                                // Aggiorna solo quella cella specifica per performance migliori
+                                let indexPath = IndexPath(item: index, section: 0)
+                                self.collectionView.reloadItems(at: [indexPath])
+                                
+                                print("✅ Video esistente sostituito con successo all'indice \(index)")
+                            } else {
+                                // ➕ AGGIUNGI nuovo video (quando importato da gallery)
+                                self.selectedImages.insert(videoItem, at: 0)
+                                self.collectionView.reloadData()
+                                print("✅ Nuovo video aggiunto alla collezione: \(editedVideoURL)")
+                            }
+                            
+                            self.saveImages()
+                        }
                     }
                     
-                    // Sostituisci l'elemento esistente
-                    self.selectedImages[index] = videoItem
-                    
-                    // Aggiorna solo quella cella specifica per performance migliori
-                    let indexPath = IndexPath(item: index, section: 0)
-                    self.collectionView.reloadItems(at: [indexPath])
-                    
-                    print("✅ Video esistente sostituito con successo all'indice \(index)")
-                } else {
-                    // ➕ AGGIUNGI nuovo video (quando importato da gallery)
-                    self.selectedImages.insert(videoItem, at: 0)
-                    self.collectionView.reloadData()
-                    print("✅ Nuovo video aggiunto alla collezione: \(editedVideoURL)")
+                    self?.present(videoEditVC, animated: true)
                 }
-                
-                self.saveImages()
             }
         }
-        
-        present(videoEditVC, animated: true)
     }
     
     // Callback quando un'immagine è selezionata dalla galleria (PHPickerViewController)
