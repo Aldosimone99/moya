@@ -208,11 +208,14 @@ class VideoEditViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         
-        // Update player layer frame when view changes
+        // Update player layer frame when view changes - especially important for 4K videos
         if let playerLayer = playerLayer {
             let newFrame = videoPreviewView.bounds
             if newFrame.width > 0 && newFrame.height > 0 {
                 playerLayer.frame = newFrame
+                // Force display update for high-resolution content
+                playerLayer.setNeedsDisplay()
+                print("🎬 Player layer frame updated to: \(newFrame)")
             }
         }
     }
@@ -406,13 +409,24 @@ class VideoEditViewController: UIViewController {
     
     private func setupVideoPlayer() {
         print("🎬 Setting up video player...")
-        print("🎬 VideoPreviewView bounds: \(videoPreviewView.bounds)")
         
         // Validate video asset first
         guard validateVideoAsset(currentVideoAsset) else {
             showVideoErrorAndReturn()
             return
         }
+        
+        // Get video track info for proper sizing
+        guard let videoTrack = currentVideoAsset.tracks(withMediaType: .video).first else {
+            print("❌ No video track found")
+            showVideoErrorAndReturn()
+            return
+        }
+        
+        let videoSize = videoTrack.naturalSize
+        let transform = videoTrack.preferredTransform
+        print("🎬 Video natural size: \(videoSize)")
+        print("🎬 Video transform: \(transform)")
         
         // Set proper background for video preview
         videoPreviewView.backgroundColor = UIColor.black
@@ -424,28 +438,21 @@ class VideoEditViewController: UIViewController {
         // Add error monitoring
         setupPlayerErrorMonitoring()
         
-        // Create player layer
+        // Create player layer with proper configuration for high-res videos
         playerLayer = AVPlayerLayer(player: player)
-        playerLayer.videoGravity = .resizeAspect  // Changed from resizeAspectFill to avoid oversaturation
+        playerLayer.videoGravity = .resizeAspect  // Maintain aspect ratio
         playerLayer.backgroundColor = UIColor.black.cgColor
         
-        // Fix potential brightness issues
-        playerLayer.opacity = 1.0
+        // Important: Set proper scale and rendering for 4K videos
         playerLayer.contentsScale = UIScreen.main.scale
+        playerLayer.needsDisplayOnBoundsChange = true
         
-        // Force layout update first
+        // Force layout update to ensure proper view dimensions
         view.layoutIfNeeded()
+        videoPreviewView.layoutIfNeeded()
         
-        // Set explicit frame - use a safe default if bounds are zero
-        let previewFrame = videoPreviewView.bounds
-        if previewFrame.width > 0 && previewFrame.height > 0 {
-            playerLayer.frame = previewFrame
-        } else {
-            // Use a default frame if bounds aren't ready
-            let defaultFrame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.bounds.height - 200)
-            playerLayer.frame = defaultFrame
-            print("🎬 Using default frame: \(defaultFrame)")
-        }
+        // Configure frame with proper size handling for 4K videos
+        setupPlayerLayerFrame()
         
         // ADD THE LAYER
         videoPreviewView.layer.addSublayer(playerLayer)
@@ -461,14 +468,31 @@ class VideoEditViewController: UIViewController {
             object: playerItem
         )
         
-        // Force layout update after adding the layer
-        DispatchQueue.main.async {
-            if self.videoPreviewView.bounds.width > 0 {
-                self.playerLayer.frame = self.videoPreviewView.bounds
+        print("✅ Video player setup completed")
+    }
+    
+    private func setupPlayerLayerFrame() {
+        guard let playerLayer = playerLayer else { return }
+        
+        // Get the actual container bounds
+        let containerBounds = videoPreviewView.bounds
+        print("🎬 Container bounds: \(containerBounds)")
+        
+        // Ensure we have valid container dimensions
+        guard containerBounds.width > 0 && containerBounds.height > 0 else {
+            print("⚠️ Container bounds not ready, scheduling retry...")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.setupPlayerLayerFrame()
             }
+            return
         }
         
-        print("✅ Video player setup completed")
+        // Set player layer frame to fill the entire container
+        playerLayer.frame = containerBounds
+        print("🎬 Player layer frame set to: \(playerLayer.frame)")
+        
+        // Force display update for high-resolution videos
+        playerLayer.setNeedsDisplay()
     }
     
     private func validateVideoAsset(_ asset: AVAsset) -> Bool {
@@ -1563,11 +1587,31 @@ extension VideoEditViewController {
             let naturalSize = track.naturalSize
             let transform = track.preferredTransform
             
-            // Determine the correct size and transform
-            let videoSize = naturalSize.applying(transform)
-            let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
+            // 🔧 FIX 4K: Calcolo corretto delle dimensioni per video 4K e tutti i formati
+            var renderSize: CGSize
             
-            // Use original render size and frame rate to maintain video quality
+            // Analizza il transform per determinare l'orientamento
+            let isPortrait = transform.b != 0 || transform.c != 0
+            
+            if isPortrait {
+                // Video portrait: scambia width e height
+                renderSize = CGSize(width: naturalSize.height, height: naturalSize.width)
+            } else {
+                // Video landscape: usa dimensioni naturali
+                renderSize = naturalSize
+            }
+            
+            // Assicurati che le dimensioni siano positive e multiple di 2 (requisito video)
+            renderSize.width = max(2, ceil(abs(renderSize.width) / 2) * 2)
+            renderSize.height = max(2, ceil(abs(renderSize.height) / 2) * 2)
+            
+            print("🎬 [VideoEdit] 🎨 Video composition 4K-optimized:")
+            print("🎬 [VideoEdit]    📹 Natural size: \(naturalSize)")
+            print("🎬 [VideoEdit]    📹 Transform: \(transform)")
+            print("🎬 [VideoEdit]    📹 Is portrait: \(isPortrait)")
+            print("🎬 [VideoEdit]    📹 Final render size: \(renderSize)")
+            
+            // Use final render size to maintain video quality and proper 4K display
             videoComposition.renderSize = renderSize
             
             // Use original video frame rate to avoid playback issues

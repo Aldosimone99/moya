@@ -35,7 +35,7 @@ class VideoFilterCache {
         case "Fuji Velvia":
             return "Fuji Velvia 100"
         case "Ilford HP5":
-            return "IlfordHP5" // Caso se c'è inconsistenza 
+            return "Ilford HP5" // Mantieni il nome originale - il file CUBE esiste
         default:
             // Handle Sicilian Mood mapping: "Sicilian Mood 1" -> "Sicilian 1"
             if filterName.hasPrefix("Sicilian Mood ") {

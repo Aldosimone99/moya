@@ -274,10 +274,10 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         let currentTime = CFAbsoluteTimeGetCurrent()
         let timeSinceLastProcess = currentTime - lastProcessTime
         
-        // Use cache for same filter with reduced duration for better responsiveness
+        // Use cache for same filter with very short duration for responsiveness 
         if let cached = cachedFilterResult, 
            cachedFilterName == filterName,
-           timeSinceLastProcess < 0.1 { // 100ms cache window for smooth playback without lag
+           timeSinceLastProcess < 0.033 { // 33ms cache window (~30 FPS) for fluid playback
             return cached
         }
         
@@ -303,8 +303,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
             return applyOptimizedColorFilter(to: image, filterName: filterName)
         }
         
-        // Use original image size for better quality - only scale if absolutely necessary
-        let processImage = image.extent.size.width > 1920 ? scaleImageForProcessing(image) : image
+        // Optimize image processing for smooth video playback
+        let processImage = image.extent.size.width > 1080 ? scaleImageForProcessing(image) : image
         
         // Converti CIImage -> CGImage -> UIImage in modo ottimizzato
         guard let cgImage = context.createCGImage(processImage, from: processImage.extent) else {
@@ -504,8 +504,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     private func scaleImageForProcessing(_ image: CIImage) -> CIImage {
         let imageSize = image.extent.size
         
-        // Only scale down for very large images - prioritize quality over extreme performance
-        let maxDimension: CGFloat = 1440 // Higher resolution for better quality
+        // Optimized scaling for smooth video playback - reduce resolution more aggressively for real-time processing
+        let maxDimension: CGFloat = 1080 // Reduce from 1440 to 1080 for smoother playback
         
         if max(imageSize.width, imageSize.height) > maxDimension {
             let scale = maxDimension / max(imageSize.width, imageSize.height)
