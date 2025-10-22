@@ -28,6 +28,10 @@ class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
     let temperature: CGFloat
     let tint: CGFloat
     
+    // Grain parameters
+    let grainType: FilmGrainType
+    let grainIntensity: CGFloat
+    
     init(timeRange: CMTimeRange,
          sourceTrackID: CMPersistentTrackID,
          videoTransform: CGAffineTransform,
@@ -40,7 +44,9 @@ class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
          shadows: CGFloat,
          highlights: CGFloat,
          temperature: CGFloat,
-         tint: CGFloat) {
+         tint: CGFloat,
+         grainType: FilmGrainType = .none,
+         grainIntensity: CGFloat = 0.0) {
         
         self.timeRange = timeRange
         self.sourceTrackID = sourceTrackID
@@ -56,6 +62,8 @@ class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
         self.highlights = highlights
         self.temperature = temperature
         self.tint = tint
+        self.grainType = grainType
+        self.grainIntensity = grainIntensity
         
         super.init()
     }
@@ -247,6 +255,11 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         
         // 2. Apply adjustments (brightness, contrast, etc.)
         workingImage = applyAdjustments(to: workingImage, instruction: instruction)
+        
+        // 3. Apply grain if specified
+        if instruction.grainType != .none && instruction.grainIntensity > 0.005 {
+            workingImage = applyGrainToImage(workingImage, grainType: instruction.grainType, intensity: instruction.grainIntensity)
+        }
         
         return workingImage
     }
@@ -544,7 +557,28 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         return nil // Filter not cached, use FilterManager fallback
     }
     
-
+    // MARK: - Grain Application
+    
+    private func applyGrainToImage(_ image: CIImage, grainType: FilmGrainType, intensity: CGFloat) -> CIImage {
+        guard grainType != .none && intensity > 0.005 else { return image }
+        
+        #if DEBUG
+        print("🎞️ [VideoCompositor] Applying grain: \(grainType.displayName) with intensity: \(intensity)")
+        #endif
+        
+        // Use FilmGrainManager to apply grain optimally for video
+        if let grainedImage = FilmGrainManager.shared.applyGrainGPUOptimized(
+            to: image, 
+            type: grainType, 
+            globalIntensity: intensity,
+            sharedContext: ciContext
+        ) {
+            return grainedImage
+        }
+        
+        print("⚠️ [VideoCompositor] Failed to apply grain, returning original image")
+        return image
+    }
     
     // MARK: - Cache Management
     

@@ -75,9 +75,41 @@ class VideoEditViewController: UIViewController {
 
     var filterFade: CGFloat = 0.0
     
-    // Video-specific properties (grain and blur removed)
+    // MARK: - Film Grain Live Preview (Metal/CI) for Video
+    private var grainSession: FilmGrainManager.GrainRenderSession?
+    private var previewGrainSession: FilmGrainManager.GrainRenderSession?
+    private var grainRenderInFlight = false
+    private var pendingGrainAlpha: CGFloat?
+    private var lastRenderedAlpha: CGFloat = -1
+    private var displayLink: CADisplayLink?
+    private var queuedAlpha: CGFloat?
+    private var isEditingGrain = false
+    private var mtkPreviewView: MTKView?
+    private var useMetalPreview: Bool = true
     
-    // Effects pill container (removed)
+    // Proprietà per la grana cinematografica nel video
+    private var selectedGrainType: FilmGrainType = .none
+    private var grainIntensity: CGFloat = 0.5
+    // Soglia per considerare l'intensità grana come zero (evita artefatti di floating point)
+    private let grainZeroThreshold: CGFloat = 0.005
+    private var isShowingGrainMode = false
+    private var grainViewHostingController: UIHostingController<AnyView>?
+    private var isDraggingGrain = false // Traccia se stiamo trascinando per regolare la grana
+    private var isChangingGrainType = false // Traccia se stiamo cambiando tipo di grana per evitare race conditions
+    
+    // Proprietà per gli indicatori di grana video
+    private var grainIndicatorsContainer: UIView?
+    private var grainIndicators: [UIView] = []
+    
+    // Barra di intensità della grana per video
+    private var grainIntensityBarHostingController: UIHostingController<GrainIntensityBarView>?
+    private var isGrainIntensityBarVisible = false
+    
+    // Bottone grana per video
+    private var grainButton: UIButton!
+    
+    // Pillola per grana (come in PhotoEdit)
+    private var effectsPillContainer: UIView!
     
     // Advanced systems (mirrored from photo)
     private let smartCache = SmartCacheManager.shared
@@ -134,6 +166,12 @@ class VideoEditViewController: UIViewController {
         // Cancel all operations
         cancelAllOperations()
         
+        // Cleanup grain sessions and display link
+        grainSession = nil
+        previewGrainSession = nil
+        displayLink?.invalidate()
+        displayLink = nil
+        
         // Remove KVO observers
         playerItem?.removeObserver(self, forKeyPath: "status")
         
@@ -178,6 +216,35 @@ class VideoEditViewController: UIViewController {
             self,
             selector: #selector(playerItemDidBecomeReady),
             name: .AVPlayerItemDidPlayToEndTime,
+            object: nil
+        )
+        
+        // Add grain notification observers
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onGrainIntensityChanged),
+            name: Notification.Name("MoyaGrainIntensityChanged"),
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onGrainTypeChanged),
+            name: Notification.Name("MoyaGrainTypeChanged"),
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onGrainEditingChanged),
+            name: Notification.Name("MoyaGrainEditingChanged"),
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onGrainDragChanged),
+            name: Notification.Name("MoyaGrainDragChanged"),
             object: nil
         )
         
@@ -405,6 +472,9 @@ class VideoEditViewController: UIViewController {
             saveButton.widthAnchor.constraint(equalToConstant: 50),
             saveButton.heightAnchor.constraint(equalToConstant: 50)
         ])
+        
+        // Setup effects pill for grain
+        setupEffectsPillForVideo()
     }
     
     private func setupVideoPlayer() {
@@ -918,6 +988,413 @@ class VideoEditViewController: UIViewController {
         print("   🎬 Playing: \(isPlaying)")
     }
     
+    // MARK: - Video Grain Methods (Metal/CI)
+    
+    private func setupMetalPreviewIfNeeded() {
+        #if canImport(MetalKit)
+        guard useMetalPreview, mtkPreviewView == nil else { return }
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        
+        let v = MTKView(frame: videoPreviewView.bounds, device: device)
+        v.backgroundColor = UIColor.clear
+        v.isOpaque = false
+        v.framebufferOnly = false
+        v.autoResizeDrawable = true
+        v.enableSetNeedsDisplay = false
+        v.isPaused = false
+        v.preferredFramesPerSecond = 60
+        videoPreviewView.addSubview(v)
+        v.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            v.topAnchor.constraint(equalTo: videoPreviewView.topAnchor),
+            v.leadingAnchor.constraint(equalTo: videoPreviewView.leadingAnchor),
+            v.trailingAnchor.constraint(equalTo: videoPreviewView.trailingAnchor),
+            v.bottomAnchor.constraint(equalTo: videoPreviewView.bottomAnchor)
+        ])
+        v.isHidden = true
+        mtkPreviewView = v
+        print("🎥 MTKView setup for video grain preview")
+        #endif
+    }
+
+    private func previewScaleForCurrentImage() -> CGFloat {
+        let maxDimension = max(videoPreviewView.bounds.width, videoPreviewView.bounds.height)
+        return min(1.0, max(0.3, maxDimension / 1200))
+    }
+
+    // Prepara la sessione live della grana (full o preview in base alla scala)
+    private func prepareGrainSession(scale: CGFloat = 1.0, forceCreate: Bool = false) {
+        guard let currentFrame = getCurrentVideoFrame() else { 
+            print("🎞️ prepareGrainSession: nessun frame video disponibile")
+            return 
+        }
+        
+        if scale == 1.0 { FilmGrainManager.shared.clearGrainCaches() }
+        
+        // Se il tipo è none, pulisci sempre le sessioni
+        if selectedGrainType == .none {
+            print("🎞️ prepareGrainSession: tipo grana none, pulisco sessioni")
+            grainSession = nil
+            previewGrainSession = nil
+            return
+        }
+        
+        // Se l'intensità è praticamente zero e non è forzata la creazione, non creare sessioni
+        if grainIntensity <= grainZeroThreshold && !forceCreate {
+            print("🎞️ prepareGrainSession: intensità \(grainIntensity) <= threshold \(grainZeroThreshold), non creo sessioni")
+            grainSession = nil
+            previewGrainSession = nil
+            return
+        }
+
+        print("🎞️ prepareGrainSession: creo sessione per tipo \(selectedGrainType) con scala \(scale)")
+        if scale == 1.0 {
+            grainSession = FilmGrainManager.shared.makeSession(for: currentFrame, type: selectedGrainType)
+            print("🎞️ Sessione full-res creata: \(grainSession != nil)")
+        } else {
+            previewGrainSession = FilmGrainManager.shared.makeSession(for: currentFrame, type: selectedGrainType, scale: scale)
+            print("🎞️ Sessione preview creata: \(previewGrainSession != nil)")
+        }
+    }
+
+    private func startGrainDisplayLink() {
+        guard displayLink == nil else { return }
+        let dl = CADisplayLink(target: self, selector: #selector(onDisplayLinkTick))
+        dl.add(to: .main, forMode: .common)
+        displayLink = dl
+    }
+
+    private func stopGrainDisplayLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func onDisplayLinkTick() {
+        guard let alpha = queuedAlpha else { return }
+        queuedAlpha = nil
+        renderGrainPreviewNow(alpha: alpha)
+    }
+
+    // Coalescing: accoda l'ultimo valore, render a 60Hz via DisplayLink
+    private func renderGrainPreview(alpha: CGFloat) {
+        let a = max(0, min(1, alpha))
+        print("🎞️ renderGrainPreview chiamato con alpha: \(a), lastRenderedAlpha: \(lastRenderedAlpha)")
+        
+        // Se l'alpha è praticamente identico al precedente, non renderizzare
+        if abs(a - lastRenderedAlpha) < 0.01 { 
+            print("🎞️ Alpha invariato, skipping render")
+            return 
+        }
+        
+        // Se non abbiamo sessioni e il tipo di grana è valido, creale
+        if selectedGrainType != .none && grainSession == nil && previewGrainSession == nil {
+            print("🎞️ Sessioni mancanti ma grana valida - ricreo sessioni")
+            let scale = isEditingGrain ? previewScaleForCurrentImage() : 1.0
+            prepareGrainSession(scale: scale, forceCreate: true)
+        }
+        
+        // Se siamo appena inizializzati e non abbiamo sessioni pronte, aspetta
+        if lastRenderedAlpha < 0 && (grainSession == nil && previewGrainSession == nil) {
+            print("🎞️ Sessioni non pronte, skipping render iniziale")
+            return
+        }
+        
+        queuedAlpha = a
+    }
+
+    private func renderGrainPreviewNow(alpha: CGFloat) {
+        let a = max(0, min(1, alpha))
+        print("🎞️ renderGrainPreviewNow: alpha=\(a), lastRendered=\(lastRenderedAlpha), isEditing=\(isEditingGrain)")
+        
+        if isEditingGrain, useMetalPreview, let v = mtkPreviewView, let session = (previewGrainSession ?? grainSession) {
+            // Render diretto su MTKView per massima fluidità
+            #if canImport(MetalKit)
+            session.renderToMTKView(alpha: a, mtkView: v)
+            lastRenderedAlpha = a
+            return
+            #endif
+        }
+        
+        // Per i video, applicheremo la grana direttamente nel VideoFilterCompositor
+        // Questo metodo serve principalmente per il preview durante l'editing dell'intensità
+        lastRenderedAlpha = a
+        
+        // Aggiorna la composizione del video con la nuova intensità di grana
+        updateVideoCompositionWithGrain()
+    }
+
+    // API da collegare alla UI (slider/segment)
+    func setGrainType(_ type: FilmGrainType) {
+        print("🎞️ setGrainType: cambio da \(selectedGrainType) a \(type)")
+        
+        // Flag per bloccare updateGrainIntensity durante il cambio tipo
+        isChangingGrainType = true
+        
+        selectedGrainType = type
+        
+        // CRUCIALE: Reset intensità a 0 quando si cambia tipo per eliminare flash
+        grainIntensity = 0.0
+        
+        // SEMPRE: Pulisci tutte le sessioni e cache di grana prima di applicare il nuovo tipo
+        grainSession = nil
+        previewGrainSession = nil
+        lastRenderedAlpha = -1
+        
+        // CRUCIALE: Pulisci anche la cache del FilmGrainManager per evitare sovrapposizioni
+        FilmGrainManager.shared.clearGrainCaches()
+        
+        if type == .none {
+            // Rimuovi la grana dalla composizione video
+            DispatchQueue.main.async { [weak self] in
+                self?.updateVideoCompositionWithGrain()
+                self?.isChangingGrainType = false
+            }
+            print("🧹 Grana rimossa dal video - tutte le sessioni e cache pulite")
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                
+                // CRUCIALE: Ricreare la barra dell'intensità per forzare l'aggiornamento del binding
+                self.recreateGrainIntensityBar()
+                
+                // Aggiorna la composizione video
+                self.updateVideoCompositionWithGrain()
+                
+                self.isChangingGrainType = false
+                print("🎞️ Cambio tipo grana video completato per: \(type.displayName) - intensità resettata a 0")
+            }
+        }
+    }
+
+    func updateGrainIntensity(_ value: CGFloat) {
+        let oldIntensity = grainIntensity
+        grainIntensity = value
+        
+        print("🔄 updateGrainIntensity video: \(oldIntensity) → \(value), isChangingType: \(isChangingGrainType)")
+        
+        // Se stiamo cambiando tipo di grana, non fare nulla per evitare race conditions
+        if isChangingGrainType {
+            print("🚫 updateGrainIntensity bloccato durante cambio tipo grana")
+            return
+        }
+        
+        // Aggiorna la composizione video con la nuova intensità
+        updateVideoCompositionWithGrain()
+    }
+
+    // Notifiche dalla FiltersBar (intensità, tipo, stato editing)
+    @objc private func onGrainIntensityChanged(_ note: Notification) {
+        if let v = note.userInfo?["value"] as? CGFloat { updateGrainIntensity(v) }
+        else if let d = note.userInfo?["value"] as? Double { updateGrainIntensity(CGFloat(d)) }
+        else if let f = note.userInfo?["value"] as? Float { updateGrainIntensity(CGFloat(f)) }
+    }
+
+    @objc private func onGrainTypeChanged(_ note: Notification) {
+        if let t = note.userInfo?["type"] as? FilmGrainType { setGrainType(t) }
+        else if let raw = note.userInfo?["type"] as? String, let t = FilmGrainType(rawValue: raw) { setGrainType(t) }
+    }
+
+    @objc private func onGrainEditingChanged(_ note: Notification) {
+        setupMetalPreviewIfNeeded()
+        let editing = (note.userInfo?["isEditing"] as? Bool) ?? false
+        print("🎞️ onGrainEditingChanged: editing=\(editing), currentIntensity=\(grainIntensity)")
+        
+        isEditingGrain = editing
+        if editing {
+            mtkPreviewView?.isHidden = false
+            // Per video non nascondiamo il player, ma usiamo MTKView overlay
+            prepareGrainSession(scale: previewScaleForCurrentImage())
+            if grainIntensity > grainZeroThreshold && selectedGrainType != .none {
+                renderGrainPreview(alpha: grainIntensity)
+            }
+        } else {
+            mtkPreviewView?.isHidden = true
+            previewGrainSession = nil
+            if grainIntensity > grainZeroThreshold && selectedGrainType != .none {
+                print("🎞️ Uscendo da editing: aggiorno composizione video con intensità \(grainIntensity)")
+                updateVideoCompositionWithGrain()
+            }
+        }
+    }
+
+    @objc private func onGrainDragChanged(_ note: Notification) {
+        let dragging = (note.userInfo?["isDragging"] as? Bool) ?? false
+        isDraggingGrain = dragging
+        print("🎞️ onGrainDragChanged video: isDragging=\(dragging)")
+        
+        // Quando finiamo di trascinare, aggiorna la composizione video per qualità finale
+        if !dragging {
+            print("🎞️ Fine trascinamento video: aggiorno composizione finale")
+            DispatchQueue.main.async { [weak self] in
+                self?.updateVideoCompositionWithGrain()
+            }
+        }
+    }
+    
+    // Helper per ottenere il frame corrente del video come CIImage
+    private func getCurrentVideoFrame() -> CIImage? {
+        guard let playerItem = playerItem else { return nil }
+        
+        // Per ora creiamo un'immagine di test. In una implementazione completa,
+        // dovremmo estrarre un frame dal video asset
+        let size = CGSize(width: 1920, height: 1080)
+        let ciImage = CIImage(color: CIColor.black).cropped(to: CGRect(origin: .zero, size: size))
+        return ciImage
+    }
+    
+    // Aggiorna la composizione video per includere la grana
+    private func updateVideoCompositionWithGrain() {
+        print("🎞️ updateVideoCompositionWithGrain: tipo=\(selectedGrainType), intensità=\(grainIntensity)")
+        
+        // Se abbiamo già un filtro applicato, riapplicalo con la grana
+        if selectedFilterIndex > 0 {
+            createVideoCompositionWithFilterOptimized(at: selectedFilterIndex)
+        } else if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
+            // Applica solo la grana senza filtro
+            createVideoCompositionWithGrainOnly()
+        } else {
+            // Rimuovi tutto
+            removeVideoCompositionOptimized()
+        }
+    }
+    
+    // Crea una composizione video con solo la grana (senza filtro)
+    private func createVideoCompositionWithGrainOnly() {
+        guard selectedGrainType != .none && grainIntensity > grainZeroThreshold else {
+            removeVideoCompositionOptimized()
+            return
+        }
+        
+        print("🎞️ [VideoEdit] Creating video composition with grain only: \(selectedGrainType.displayName) intensity: \(grainIntensity)")
+        
+        let videoComposition = AVMutableVideoComposition()
+        
+        // Set up basic composition properties
+        if let track = originalVideoAsset.tracks(withMediaType: .video).first {
+            let naturalSize = track.naturalSize
+            let transform = track.preferredTransform
+            
+            // 🔧 FIX 4K: Calcolo corretto delle dimensioni per video 4K e tutti i formati
+            var renderSize: CGSize
+            
+            // Analizza il transform per determinare l'orientamento
+            let isPortrait = transform.b != 0 || transform.c != 0
+            
+            if isPortrait {
+                // Video portrait: scambia width e height
+                renderSize = CGSize(width: naturalSize.height, height: naturalSize.width)
+            } else {
+                // Video landscape: usa dimensioni naturali
+                renderSize = naturalSize
+            }
+            
+            // Assicurati che le dimensioni siano positive e multiple di 2 (requisito video)
+            renderSize.width = max(2, ceil(abs(renderSize.width) / 2) * 2)
+            renderSize.height = max(2, ceil(abs(renderSize.height) / 2) * 2)
+            
+            print("🎞️ [VideoEdit] 🎨 Video composition grain-only:")
+            print("🎞️ [VideoEdit]    📹 Natural size: \(naturalSize)")
+            print("🎞️ [VideoEdit]    📹 Transform: \(transform)")
+            print("🎞️ [VideoEdit]    📹 Is portrait: \(isPortrait)")
+            print("🎞️ [VideoEdit]    📹 Final render size: \(renderSize)")
+            
+            // Use final render size to maintain video quality and proper 4K display
+            videoComposition.renderSize = renderSize
+            
+            // Use original video frame rate to avoid playback issues
+            let originalFrameRate = track.nominalFrameRate
+            if originalFrameRate > 0 {
+                // Use the original frame rate for compatibility
+                videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(originalFrameRate))
+                print("🎞️ [VideoEdit] Using original frame rate: \(originalFrameRate) FPS")
+            } else {
+                // Fallback to 60 FPS
+                videoComposition.frameDuration = CMTime(value: 1, timescale: 60)
+                print("🎞️ [VideoEdit] Using fallback frame rate: 60 FPS")
+            }
+            
+            // Create custom video composition instruction with only grain parameters
+            let grainInstruction = VideoFilterInstruction(
+                timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
+                sourceTrackID: track.trackID,
+                videoTransform: transform,
+                filterName: nil, // No filter, only grain
+                filterIndex: 0,
+                brightness: brightness,
+                contrast: contrast,
+                saturation: saturation,
+                exposure: exposure,
+                shadows: shadows,
+                highlights: highlights,
+                temperature: temperature,
+                tint: tint,
+                grainType: selectedGrainType,
+                grainIntensity: grainIntensity
+            )
+            
+            videoComposition.instructions = [grainInstruction]
+            
+            // Custom compositor for Core Image processing
+            videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
+            
+            // Apply the composition to the player
+            print("🎞️ [VideoEdit] ✅ Applying grain-only video composition to player item")
+            
+            // Clear existing composition first
+            playerItem.videoComposition = nil
+            
+            // Apply new composition smoothly
+            playerItem.videoComposition = videoComposition
+            
+            // 🔧 FIX 4K: Force player layer update after composition change
+            DispatchQueue.main.async { [weak self] in
+                self?.forcePlayerLayerUpdate()
+            }
+            
+            // NEVER seek during playback to prevent errors - only when paused
+            if !isPlaying {
+                if let currentTime = player?.currentTime() {
+                    player?.seek(to: currentTime, toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
+                }
+            } else {
+                print("🎞️ [VideoEdit] ⚡ Applying grain during playback - no seek needed for seamless transition")
+            }
+        } else {
+            print("❌ [VideoEdit] No video track found for grain composition")
+        }
+    }
+    
+    // Ricreare la barra dell'intensità per aggiornare il binding
+    private func recreateGrainIntensityBar() {
+        // Rimuovi la barra esistente
+        grainIntensityBarHostingController?.view.removeFromSuperview()
+        grainIntensityBarHostingController = nil
+        
+        // Crea una nuova barra con il valore aggiornato
+        let grainIntensityBarView = GrainIntensityBarView(
+            intensity: .constant(grainIntensity),
+            isVisible: .constant(isGrainIntensityBarVisible)
+        ) { [weak self] newIntensity in
+            self?.updateGrainIntensity(newIntensity)
+        }
+        
+        let hostingController = UIHostingController(rootView: grainIntensityBarView)
+        hostingController.view.backgroundColor = UIColor.clear
+        grainIntensityBarHostingController = hostingController
+        
+        // Aggiungi la nuova barra alla vista se visibile
+        if isGrainIntensityBarVisible {
+            view.addSubview(hostingController.view)
+            hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100),
+                hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+            ])
+        }
+    }
+
     // MARK: - Helper Methods
     
     private func cancelAllOperations() {
@@ -1669,7 +2146,9 @@ extension VideoEditViewController {
                 shadows: shadows,
                 highlights: highlights,
                 temperature: temperature,
-                tint: tint
+                tint: tint,
+                grainType: selectedGrainType,
+                grainIntensity: grainIntensity
             )
             
             videoComposition.instructions = [filterInstruction]
@@ -1719,6 +2198,364 @@ extension VideoEditViewController {
             print("❌ Error generating video thumbnail: \(error)")
             return nil
         }
+    }
+
+    // MARK: - Video Effects UI Setup
+    
+    /// Configura la pillola per gli effetti video (solo grana per ora)
+    private func setupEffectsPillForVideo() {
+        print("🎞️ [VideoEdit] Setting up effects pill for video...")
+        
+        effectsPillContainer = UIView()
+        effectsPillContainer.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        effectsPillContainer.layer.cornerRadius = 25
+        effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.15).cgColor
+        effectsPillContainer.layer.borderWidth = 1
+        effectsPillContainer.layer.shadowColor = UIColor.black.cgColor
+        effectsPillContainer.layer.shadowOffset = CGSize(width: 0, height: 4)
+        effectsPillContainer.layer.shadowRadius = 12
+        effectsPillContainer.layer.shadowOpacity = 0.4
+        effectsPillContainer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(effectsPillContainer)
+        
+        setupGrainButtonForVideo()
+        
+        // Constraints per la pillola
+        NSLayoutConstraint.activate([
+            effectsPillContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            effectsPillContainer.topAnchor.constraint(equalTo: saveButton.bottomAnchor, constant: 16),
+            effectsPillContainer.widthAnchor.constraint(equalToConstant: 50),
+            effectsPillContainer.heightAnchor.constraint(equalToConstant: 50)
+        ])
+        
+        print("🎞️ [VideoEdit] ✅ Effects pill setup completed")
+    }
+    
+    private func setupGrainButtonForVideo() {
+        grainButton = UIButton(type: .system)
+        grainButton.setImage(UIImage(systemName: "sparkles")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)), for: .normal)
+        grainButton.tintColor = .white.withAlphaComponent(0.9)
+        grainButton.backgroundColor = UIColor.clear
+        grainButton.addTarget(self, action: #selector(grainButtonTappedForVideo), for: .touchUpInside)
+        grainButton.translatesAutoresizingMaskIntoConstraints = false
+        effectsPillContainer.addSubview(grainButton)
+        
+        // Constraints
+        NSLayoutConstraint.activate([
+            grainButton.centerXAnchor.constraint(equalTo: effectsPillContainer.centerXAnchor),
+            grainButton.centerYAnchor.constraint(equalTo: effectsPillContainer.centerYAnchor),
+            grainButton.widthAnchor.constraint(equalToConstant: 44),
+            grainButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        
+        updateGrainButtonAppearanceForVideo()
+    }
+    
+    @objc private func grainButtonTappedForVideo() {
+        print("🎞️ [VideoEdit] Grain button tapped - current mode: \(isShowingGrainMode)")
+        
+        // Se la modalità grana è attiva O la barra intensità è visibile, esci dalla modalità UI
+        if isShowingGrainMode || isGrainIntensityBarVisible {
+            // Disattiva SOLO la modalità UI della grana (NON rimuovere l'effetto)
+            isShowingGrainMode = false
+            
+            hideGrainIndicatorsForVideo()
+            hideGrainIntensityBarForVideo(showFiltersBar: true)
+            
+            print("✅ [VideoEdit] Modalità grana UI disattivata - effetto grana mantenuto")
+        } else {
+            // Attiva modalità grana UI
+            isShowingGrainMode = true
+            
+            // Nascondi la barra dei filtri per evitare sovrapposizioni
+            filtersBarHostingController?.view.isHidden = true
+            
+            showGrainIndicatorsForVideo()
+            
+            // Mostra la barra dell'intensità se c'è grana applicata
+            if selectedGrainType != .none {
+                showGrainIntensityBarForVideo()
+            }
+            
+            print("✅ [VideoEdit] Modalità grana UI attivata")
+        }
+        
+        updateGrainButtonAppearanceForVideo()
+    }
+    
+    private func showGrainIntensityBarForVideo() {
+        print("🎞️ [VideoEdit] Showing grain intensity bar for video")
+        
+        isGrainIntensityBarVisible = true
+        
+        // Create or recreate the grain intensity bar
+        recreateGrainIntensityBar()
+        
+        // Show with animation
+        if let hostingController = grainIntensityBarHostingController {
+            view.addSubview(hostingController.view)
+            hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+            
+            NSLayoutConstraint.activate([
+                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120),
+                hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+            ])
+            
+            hostingController.view.alpha = 0
+            UIView.animate(withDuration: 0.3) {
+                hostingController.view.alpha = 1
+            }
+        }
+    }
+    
+    private func hideGrainIntensityBarForVideo(showFiltersBar: Bool = false) {
+        print("🎞️ [VideoEdit] Hiding grain intensity bar for video - showFiltersBar: \(showFiltersBar)")
+        
+        isGrainIntensityBarVisible = false
+        
+        if let hostingController = grainIntensityBarHostingController {
+            UIView.animate(withDuration: 0.3, animations: {
+                hostingController.view.alpha = 0
+            }) { _ in
+                hostingController.view.removeFromSuperview()
+            }
+        }
+        
+        // Mostra la barra dei filtri se richiesto
+        if showFiltersBar {
+            DispatchQueue.main.async { [weak self] in
+                self?.filtersBarHostingController?.view.isHidden = false
+            }
+        }
+    }
+    
+    /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
+    private func updateGrainButtonAppearanceForVideo() {
+        guard let grainButton = grainButton else { return }
+        
+        let hasGrain = selectedGrainType != .none && grainIntensity > grainZeroThreshold
+        let isGrainModeActive = isShowingGrainMode || isGrainIntensityBarVisible
+        
+        // Colore del bottone - evidenziato quando in modalità grana o quando ha grana applicata
+        if isGrainModeActive || hasGrain {
+            grainButton.tintColor = MOYAColors.buttons // Arancione MOYA quando attivo
+            grainButton.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        } else {
+            grainButton.tintColor = .white.withAlphaComponent(0.9)
+            grainButton.backgroundColor = UIColor.clear
+        }
+        
+        // Evidenziazione quando la modalità grana è attiva
+        if isGrainModeActive {
+            grainButton.layer.shadowColor = MOYAColors.buttons.cgColor
+            grainButton.layer.shadowOffset = CGSize(width: 0, height: 0)
+            grainButton.layer.shadowRadius = 8
+            grainButton.layer.shadowOpacity = 0.6
+        } else {
+            grainButton.layer.shadowOpacity = 0
+        }
+        
+        grainButton.layer.cornerRadius = 22
+        
+        print("🎞️ [VideoEdit] Updated grain button: hasGrain=\(hasGrain), isGrainModeActive=\(isGrainModeActive)")
+    }
+    
+    // MARK: - Video Grain Indicators
+    
+    private func showGrainIndicatorsForVideo() {
+        hideGrainIndicatorsForVideo() // Rimuovi eventuali indicatori esistenti
+        
+        let container = UIView()
+        container.backgroundColor = UIColor.clear
+        view.addSubview(container)
+        grainIndicatorsContainer = container
+        
+        container.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Posiziona gli indicatori sopra i controlli video
+        NSLayoutConstraint.activate([
+            container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            container.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -200),
+            container.heightAnchor.constraint(equalToConstant: 32),
+            container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
+        ])
+        
+        // Crea gli indicatori personalizzati per ogni tipo di grana
+        grainIndicators.removeAll()
+        for (index, grainType) in FilmGrainType.allCases.enumerated() {
+            let indicatorContainer = UIView()
+            indicatorContainer.backgroundColor = UIColor.clear
+            container.addSubview(indicatorContainer)
+            
+            let isSelected = grainType == selectedGrainType
+            
+            // Crea l'indicatore specifico per tipo
+            if grainType == .none {
+                // Indicatore speciale per "Nessuna grana" - cerchio barrato
+                let circleView = UIView()
+                circleView.layer.cornerRadius = 12
+                circleView.layer.borderWidth = 2.5
+                circleView.backgroundColor = UIColor.clear
+                
+                // Linea diagonale per indicare "disabilitato"
+                let lineView = UIView()
+                lineView.backgroundColor = isSelected ? MOYAColors.uiElements : UIColor.white.withAlphaComponent(0.6)
+                lineView.layer.cornerRadius = 1
+                lineView.transform = CGAffineTransform(rotationAngle: .pi / 4)
+                
+                if isSelected {
+                    circleView.layer.borderColor = MOYAColors.uiElements.cgColor
+                    circleView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.2)
+                } else {
+                    circleView.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
+                }
+                
+                indicatorContainer.addSubview(circleView)
+                indicatorContainer.addSubview(lineView)
+                
+                circleView.translatesAutoresizingMaskIntoConstraints = false
+                lineView.translatesAutoresizingMaskIntoConstraints = false
+                
+                NSLayoutConstraint.activate([
+                    circleView.widthAnchor.constraint(equalToConstant: 24),
+                    circleView.heightAnchor.constraint(equalToConstant: 24),
+                    circleView.centerXAnchor.constraint(equalTo: indicatorContainer.centerXAnchor),
+                    circleView.centerYAnchor.constraint(equalTo: indicatorContainer.centerYAnchor),
+                    
+                    lineView.widthAnchor.constraint(equalToConstant: 18),
+                    lineView.heightAnchor.constraint(equalToConstant: 2),
+                    lineView.centerXAnchor.constraint(equalTo: circleView.centerXAnchor),
+                    lineView.centerYAnchor.constraint(equalTo: circleView.centerYAnchor)
+                ])
+                
+            } else {
+                // Indicatori per i diversi tipi di grana - cerchi con pattern
+                let baseCircle = UIView()
+                baseCircle.layer.cornerRadius = 12
+                baseCircle.layer.borderWidth = 2
+                
+                if isSelected {
+                    baseCircle.backgroundColor = MOYAColors.uiElements
+                    baseCircle.layer.borderColor = MOYAColors.buttons.cgColor
+                } else {
+                    baseCircle.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.3)
+                    baseCircle.layer.borderColor = UIColor.white.withAlphaComponent(0.4).cgColor
+                }
+                
+                // Aggiungi pattern di punti per simulare la grana
+                let dotCount = grainType == .ex1 || grainType == .og1 ? 3 : 5
+                for i in 0..<dotCount {
+                    let dot = UIView()
+                    dot.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.5)
+                    dot.layer.cornerRadius = 1
+                    baseCircle.addSubview(dot)
+                    
+                    dot.translatesAutoresizingMaskIntoConstraints = false
+                    
+                    // Posiziona i punti in modo casuale ma coerente
+                    let angle = Double(i) * (2.0 * Double.pi / Double(dotCount))
+                    let radius: CGFloat = grainType == .ex1 || grainType == .og1 ? 4 : 6
+                    let offsetX = cos(angle) * Double(radius)
+                    let offsetY = sin(angle) * Double(radius)
+                    
+                    NSLayoutConstraint.activate([
+                        dot.widthAnchor.constraint(equalToConstant: 2),
+                        dot.heightAnchor.constraint(equalToConstant: 2),
+                        dot.centerXAnchor.constraint(equalTo: baseCircle.centerXAnchor, constant: CGFloat(offsetX)),
+                        dot.centerYAnchor.constraint(equalTo: baseCircle.centerYAnchor, constant: CGFloat(offsetY))
+                    ])
+                }
+                
+                indicatorContainer.addSubview(baseCircle)
+                
+                baseCircle.translatesAutoresizingMaskIntoConstraints = false
+                NSLayoutConstraint.activate([
+                    baseCircle.widthAnchor.constraint(equalToConstant: 24),
+                    baseCircle.heightAnchor.constraint(equalToConstant: 24),
+                    baseCircle.centerXAnchor.constraint(equalTo: indicatorContainer.centerXAnchor),
+                    baseCircle.centerYAnchor.constraint(equalTo: indicatorContainer.centerYAnchor)
+                ])
+            }
+            
+            // Ombra elegante
+            indicatorContainer.layer.shadowColor = UIColor.black.cgColor
+            indicatorContainer.layer.shadowOffset = CGSize(width: 0, height: 2)
+            indicatorContainer.layer.shadowRadius = 4
+            indicatorContainer.layer.shadowOpacity = isSelected ? 0.3 : 0.15
+            
+            // Aggiungi gesture recognizer per il tap
+            let tapGesture = UITapGestureRecognizer(target: self, action: #selector(grainIndicatorTappedForVideo(_:)))
+            indicatorContainer.addGestureRecognizer(tapGesture)
+            indicatorContainer.isUserInteractionEnabled = true
+            indicatorContainer.tag = index // Usa il tag per identificare quale indicatore è stato tappato
+            
+            grainIndicators.append(indicatorContainer)
+            
+            indicatorContainer.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                indicatorContainer.widthAnchor.constraint(equalToConstant: 32),
+                indicatorContainer.heightAnchor.constraint(equalToConstant: 32),
+                indicatorContainer.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                indicatorContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: CGFloat(index * 40))
+            ])
+        }
+        
+        // Animazione di fade in elegante
+        container.alpha = 0
+        container.transform = CGAffineTransform(translationX: 0, y: 15)
+        
+        UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.3, options: [.curveEaseOut], animations: {
+            container.alpha = 1
+            container.transform = .identity
+        })
+        
+        print("🎞️ [VideoEdit] ✅ Grain indicators shown with \(FilmGrainType.allCases.count) types")
+    }
+    
+    private func hideGrainIndicatorsForVideo() {
+        guard let container = grainIndicatorsContainer else { return }
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            container.alpha = 0
+            container.transform = CGAffineTransform(translationX: 0, y: -10)
+        }) { _ in
+            container.removeFromSuperview()
+        }
+        
+        grainIndicatorsContainer = nil
+        grainIndicators.removeAll()
+        
+        print("🎞️ [VideoEdit] ✅ Grain indicators hidden")
+    }
+    
+    @objc private func grainIndicatorTappedForVideo(_ gesture: UITapGestureRecognizer) {
+        guard let tappedIndicator = gesture.view else { return }
+        let tappedIndex = tappedIndicator.tag
+        
+        // Verifica che l'indice sia valido
+        guard tappedIndex >= 0 && tappedIndex < FilmGrainType.allCases.count else { return }
+        
+        let newGrainType = FilmGrainType.allCases[tappedIndex]
+        
+        print("🎞️ [VideoEdit] Grain indicator tapped: \(newGrainType.displayName)")
+        
+        // Cambio del tipo di grana (questo resetterà l'intensità a 0)
+        setGrainType(newGrainType)
+        
+        // Aggiorna gli indicatori per mostrare la nuova selezione
+        showGrainIndicatorsForVideo()
+        
+        // Se non è "none", mostra la barra dell'intensità
+        if newGrainType != .none {
+            showGrainIntensityBarForVideo()
+        } else {
+            hideGrainIntensityBarForVideo()
+        }
+        
+        // Aggiorna l'aspetto del bottone
+        updateGrainButtonAppearanceForVideo()
     }
 
 }
