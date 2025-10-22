@@ -124,7 +124,16 @@
 
 // 多选 - 删除消息
 "Elimina immagini" = "删除图片";
+"Elimina video" = "删除视频";
+"Elimina file" = "删除文件";
 "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作无法撤销。\n%d张图片将从您的收藏中删除，但会保留在设备图库中。";
+
+// 视频删除消息
+"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "此操作无法撤销。\n视频将从您的收藏中删除，但会保留在设备图库中。";
+"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作无法撤销。\n%d个视频将从您的收藏中删除，但会保留在设备图库中。";
+
+// 混合删除消息（视频 + 图片）
+"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作无法撤销。\n所选文件将从您的收藏中删除，但会保留在设备图库中。";
 
 // 颗粒强度控制
 "Intensità grana" = "颗粒强度";

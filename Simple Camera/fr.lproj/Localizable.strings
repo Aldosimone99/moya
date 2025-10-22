@@ -124,7 +124,16 @@
 
 // Sélection multiple - Messages de suppression
 "Elimina immagini" = "Supprimer les images";
+"Elimina video" = "Supprimer les vidéos";
+"Elimina file" = "Supprimer les fichiers";
 "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Cette action ne peut pas être annulée.\nLes %d images seront supprimées de votre collection mais resteront dans la galerie de l'appareil.";
+
+// Messages de suppression pour les vidéos
+"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Cette action ne peut pas être annulée.\nLa vidéo sera supprimée de votre collection mais restera dans la galerie de l'appareil.";
+"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Cette action ne peut pas être annulée.\nLes %d vidéos seront supprimées de votre collection mais resteront dans la galerie de l'appareil.";
+
+// Messages de suppression mixte (vidéos + images)
+"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Cette action ne peut pas être annulée.\nLes fichiers sélectionnés seront supprimés de votre collection mais resteront dans la galerie de l'appareil.";
 
 // Sélection multiple - Messages toast de sauvegarde
 "Immagine salvata nel rullino foto" = "Image enregistrée dans la pellicule";

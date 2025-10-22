@@ -129,7 +129,16 @@
 
 // 多選 - 刪除訊息
 "Elimina immagini" = "刪除圖片";
+"Elimina video" = "刪除影片";
+"Elimina file" = "刪除檔案";
 "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作無法撤銷。\n%d張圖片將從您的收藏中刪除，但會保留在裝置圖庫中。";
+
+// 影片刪除訊息
+"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "此操作無法撤銷。\n影片將從您的收藏中刪除，但會保留在裝置圖庫中。";
+"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作無法撤銷。\n%d個影片將從您的收藏中刪除，但會保留在裝置圖庫中。";
+
+// 混合刪除訊息（影片 + 圖片）
+"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作無法撤銷。\n所選檔案將從您的收藏中刪除，但會保留在裝置圖庫中。";
 
 // 顆粒強度控制
 "Intensità grana" = "顆粒強度";

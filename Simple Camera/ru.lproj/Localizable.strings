@@ -119,7 +119,16 @@
 
 // Множественный выбор - Сообщения об удалении
 "Elimina immagini" = "Удалить изображения";
+"Elimina video" = "Удалить видео";
+"Elimina file" = "Удалить файлы";
 "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\n%d изображений будут удалены из вашей коллекции, но останутся в галерее устройства.";
+
+// Сообщения об удалении видео
+"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Это действие нельзя отменить.\nВидео будет удалено из вашей коллекции, но останется в галерее устройства.";
+"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\n%d видео будут удалены из вашей коллекции, но останутся в галерее устройства.";
+
+// Смешанные сообщения об удалении (видео + изображения)
+"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\nВыбранные файлы будут удалены из вашей коллекции, но останутся в галерее устройства.";
 
 // Элементы управления интенсивностью зерна
 "Intensità grana" = "Интенсивность зерна";

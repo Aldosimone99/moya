@@ -116,7 +116,16 @@
 
 // Selección múltiple - Mensajes de eliminación
 "Elimina immagini" = "Eliminar imágenes";
+"Elimina video" = "Eliminar videos";
+"Elimina file" = "Eliminar archivos";
 "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Esta acción no se puede deshacer.\nLas %d imágenes serán eliminadas de tu colección pero permanecerán en la galería del dispositivo.";
+
+// Mensajes de eliminación para videos
+"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Esta acción no se puede deshacer.\nEl video será eliminado de tu colección pero permanecerá en la galería del dispositivo.";
+"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Esta acción no se puede deshacer.\nLos %d videos serán eliminados de tu colección pero permanecerán en la galería del dispositivo.";
+
+// Mensajes de eliminación mixta (videos + imágenes)
+"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Esta acción no se puede deshacer.\nLos archivos seleccionados serán eliminados de tu colección pero permanecerán en la galería del dispositivo.";
 
 // Selección múltiple - Mensajes toast de guardado
 "Immagine salvata nel rullino foto" = "Imagen guardada en el carrete";

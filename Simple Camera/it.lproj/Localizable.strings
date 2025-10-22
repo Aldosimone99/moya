@@ -137,7 +137,16 @@
 
 // Selezione multipla - Messaggi eliminazione
 "Elimina immagini" = "Elimina immagini";
+"Elimina video" = "Elimina video";
+"Elimina file" = "Elimina file";
 "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo.";
+
+// Messaggi eliminazione per video
+"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo.";
+"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.";
+
+// Messaggi eliminazione mista (video + immagini)
+"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.";
 
 // Selezione multipla - Toast messaggi salvataggio
 "Immagine salvata nel rullino foto" = "Immagine salvata nel rullino foto";

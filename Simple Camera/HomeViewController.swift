@@ -2150,12 +2150,43 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         guard !selectedImageIndices.isEmpty else { return }
         
         let selectedCount = selectedImageIndices.count
-        let messageText = selectedCount == 1 
-            ? "Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo.".loc
-            : String(format: "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo.".loc, selectedCount)
+        
+        // Analizza i tipi di media selezionati
+        let selectedItems = selectedImageIndices.map { selectedImages[$0] }
+        let videoCount = selectedItems.filter { $0.isVideo }.count
+        let imageCount = selectedCount - videoCount
+        
+        let messageText: String
+        let titleText: String
+        
+        if selectedCount == 1 {
+            // Un solo elemento
+            if selectedItems.first?.isVideo == true {
+                titleText = "Elimina video".loc
+                messageText = "Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo.".loc
+            } else {
+                titleText = "Elimina immagine".loc
+                messageText = "Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo.".loc
+            }
+        } else {
+            // Più elementi
+            if videoCount == selectedCount {
+                // Solo video
+                titleText = "Elimina video".loc
+                messageText = String(format: "Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.".loc, videoCount)
+            } else if imageCount == selectedCount {
+                // Solo immagini
+                titleText = "Elimina immagini".loc
+                messageText = String(format: "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo.".loc, imageCount)
+            } else {
+                // Mix di video e immagini
+                titleText = "Elimina file".loc
+                messageText = "Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.".loc
+            }
+        }
         
         // Crea il popup personalizzato in stile MOYA
-        showMOYADeleteConfirmation(message: messageText) { [weak self] confirmed in
+        showMOYADeleteConfirmation(title: titleText, message: messageText) { [weak self] confirmed in
             guard confirmed, let self = self else { return }
             
             // Ordina gli indici in ordine decrescente per rimuovere dal fondo verso l'alto
@@ -2770,7 +2801,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // MARK: - MOYA Style Delete Confirmation Popup
     
-    private func showMOYADeleteConfirmation(message: String? = nil, completion: @escaping (Bool) -> Void) {
+    private func showMOYADeleteConfirmation(title: String? = nil, message: String? = nil, completion: @escaping (Bool) -> Void) {
         // Calcola le dimensioni responsive del popup
         let screenWidth = view.bounds.width
         let _ = view.bounds.height
@@ -2852,7 +2883,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Titolo principale (responsive)
         let titleLabel = UILabel()
-        titleLabel.text = "Elimina immagine".loc
+        titleLabel.text = title ?? "Elimina immagine".loc
         
         // Usa il font Playfair Display se disponibile
         if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: titleFontSize) {

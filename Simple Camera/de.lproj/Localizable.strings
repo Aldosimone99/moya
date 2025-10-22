@@ -124,7 +124,16 @@
 
 // Mehrfachauswahl - Löschnachrichten
 "Elimina immagini" = "Bilder löschen";
+"Elimina video" = "Videos löschen";
+"Elimina file" = "Dateien löschen";
 "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Bilder werden aus Ihrer Sammlung entfernt, bleiben aber in der Gerätegalerie.";
+
+// Löschnachrichten für Videos
+"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Video wird aus Ihrer Sammlung entfernt, bleibt aber in der Gerätegalerie.";
+"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Videos werden aus Ihrer Sammlung entfernt, bleiben aber in der Gerätegalerie.";
+
+// Gemischte Löschnachrichten (Videos + Bilder)
+"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie ausgewählten Dateien werden aus Ihrer Sammlung entfernt, bleiben aber in der Gerätegalerie.";
 
 // Mehrfachauswahl - Speicher-Toast-Nachrichten
 "Immagine salvata nel rullino foto" = "Bild in Fotorolle gespeichert";

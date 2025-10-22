@@ -99,7 +99,16 @@
 
 // Multi-selection - Delete messages
 "Elimina immagini" = "Delete Images";
+"Elimina video" = "Delete Videos";
+"Elimina file" = "Delete Files";
 "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe %d images will be removed from your collection but will remain in the device gallery.";
+
+// Delete messages for videos
+"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "This action cannot be undone.\nThe video will be removed from your collection but will remain in the device gallery.";
+"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe %d videos will be removed from your collection but will remain in the device gallery.";
+
+// Mixed delete messages (videos + images)
+"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe selected files will be removed from your collection but will remain in the device gallery.";
 
 // Multi-selection - Save toast messages
 "Immagine salvata nel rullino foto" = "Image saved to photo roll";
