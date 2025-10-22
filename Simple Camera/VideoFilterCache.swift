@@ -22,6 +22,13 @@ class VideoFilterCache {
         print("🔥 VideoFilterCache: Initializing high-performance filter cache...")
     }
     
+    // MARK: - Helper Methods
+    
+    /// Safe string copy to avoid NSTaggedPointer issues
+    private func safeString(_ input: String) -> String {
+        return String(input)
+    }
+    
     // MARK: - Public API
     
     /// Pre-compile ALL available filters from directories (SMART discovery)
@@ -38,6 +45,8 @@ class VideoFilterCache {
             var compiledFilters: [String] = []
             let startTime = CFAbsoluteTimeGetCurrent()
             
+            // Create a serial queue for thread-safe array access
+            let arrayQueue = DispatchQueue(label: "com.simplecamera.compiledFilters", qos: .userInitiated)
             let dispatchGroup = DispatchGroup()
             
             for filterInfo in allFilters {
@@ -45,7 +54,10 @@ class VideoFilterCache {
                 
                 DispatchQueue.global(qos: .userInitiated).async {
                     if self.compileFilterFromPath(filterInfo.name, filePath: filterInfo.path, fileType: filterInfo.type) {
-                        compiledFilters.append(filterInfo.name)
+                        // Thread-safe access to compiledFilters array
+                        arrayQueue.async {
+                            compiledFilters.append(filterInfo.name)
+                        }
                         print("✅ VideoFilterCache: Pre-compiled '\(filterInfo.name)' from \(filterInfo.type.uppercased())")
                     } else {
                         print("❌ VideoFilterCache: Failed to pre-compile '\(filterInfo.name)'")
@@ -74,16 +86,19 @@ class VideoFilterCache {
                 return 
             }
             
-            // Check if already compiled
-            if self.preCompiledFilters[filterName] != nil {
+            // Ensure safe string copy for dictionary access
+            let safeFilterName = String(filterName)
+            
+            // Check if already compiled (thread-safe)
+            if self.cacheQueue.sync(execute: { self.preCompiledFilters[safeFilterName] }) != nil {
                 DispatchQueue.main.async { completion(true) }
                 return
             }
             
-            print("🔥 VideoFilterCache: IMMEDIATE pre-compiling '\(filterName)' for video...")
+            print("🔥 VideoFilterCache: IMMEDIATE pre-compiling '\(safeFilterName)' for video...")
             
             let startTime = CFAbsoluteTimeGetCurrent()
-            let success = self.compileFilter(named: filterName)
+            let success = self.compileFilter(named: safeFilterName)
             let compilationTime = CFAbsoluteTimeGetCurrent() - startTime
             
             DispatchQueue.main.async {
@@ -99,12 +114,16 @@ class VideoFilterCache {
     
     /// Get a pre-compiled filter for immediate use (very fast)
     func getCompiledFilter(named filterName: String) -> CIFilter? {
-        return preCompiledFilters[filterName]
+        let safeFilterName = String(filterName)
+        return cacheQueue.sync {
+            return preCompiledFilters[safeFilterName]
+        }
     }
     
     /// Apply a pre-compiled filter to an image (optimized for video)
     func applyFilter(named filterName: String, to image: CIImage) -> CIImage? {
-        guard let filter = preCompiledFilters[filterName] else {
+        let safeFilterName = String(filterName)
+        guard let filter = cacheQueue.sync(execute: { preCompiledFilters[safeFilterName] }) else {
             return nil
         }
         
@@ -119,12 +138,17 @@ class VideoFilterCache {
     
     /// Check if a filter is pre-compiled and ready for video use
     func isFilterCompiled(named filterName: String) -> Bool {
-        return preCompiledFilters[filterName] != nil
+        let safeFilterName = String(filterName)
+        return cacheQueue.sync {
+            return preCompiledFilters[safeFilterName] != nil
+        }
     }
     
     /// Get list of all cached filter names
     func getCachedFilterNames() -> [String] {
-        return Array(preCompiledFilters.keys)
+        return cacheQueue.sync {
+            return Array(preCompiledFilters.keys).map { String($0) }
+        }
     }
     
     /// Clear all cached filters (for memory management)
@@ -165,8 +189,9 @@ class VideoFilterCache {
                 
                 // Process .dat files
                 for datFile in datFiles {
-                    let fullPath = bundlePath + "/" + datFile
-                    let filterName = generateSimpleFilterDisplayName(from: String(datFile.dropLast(4)))
+                    let safeDatFile = String(datFile) // Safe copy to avoid NSTaggedPointer issues
+                    let fullPath = bundlePath + "/" + safeDatFile
+                    let filterName = generateSimpleFilterDisplayName(from: String(safeDatFile.dropLast(4)))
                     
                     let filterInfo = FilterInfo(
                         name: filterName,
@@ -174,13 +199,14 @@ class VideoFilterCache {
                         type: "dat"
                     )
                     filters.append(filterInfo)
-                    print("✅ VideoFilterCache: Added .dat filter: '\(filterName)' (\(datFile))")
+                    print("✅ VideoFilterCache: Added .dat filter: '\(filterName)' (\(safeDatFile))")
                 }
                 
                 // Process .cube files
                 for cubeFile in cubeFiles {
-                    let fullPath = bundlePath + "/" + cubeFile
-                    let filterName = generateSimpleFilterDisplayName(from: String(cubeFile.dropLast(5)))
+                    let safeCubeFile = String(cubeFile) // Safe copy to avoid NSTaggedPointer issues
+                    let fullPath = bundlePath + "/" + safeCubeFile
+                    let filterName = generateSimpleFilterDisplayName(from: String(safeCubeFile.dropLast(5)))
                     
                     let filterInfo = FilterInfo(
                         name: filterName,
@@ -188,7 +214,7 @@ class VideoFilterCache {
                         type: "cube"
                     )
                     filters.append(filterInfo)
-                    print("✅ VideoFilterCache: Added .cube filter: '\(filterName)' (\(cubeFile))")
+                    print("✅ VideoFilterCache: Added .cube filter: '\(filterName)' (\(safeCubeFile))")
                 }
                 
             } catch {
@@ -316,7 +342,7 @@ class VideoFilterCache {
         }
         
         // For other filters, return the filename as is (Kodak, Fuji, etc.)
-        return fileName
+        return String(fileName) // Ensure safe copy
     }
     
     private func generateFilterDisplayName(from fileName: String, directory: String) -> String {
@@ -387,12 +413,15 @@ class VideoFilterCache {
         let safeFilterName = String(filterName) // Force copy to avoid NSTaggedPointer issues
         let safeDate = Date(timeIntervalSinceNow: 0) // Force copy to avoid NSTaggedPointer issues
         
-        preCompiledFilters[safeFilterName] = filter
-        filterMetadata[safeFilterName] = FilterMetadata(
-            dimension: dimension,
-            cubeData: cubeData,
-            compiledAt: safeDate
-        )
+        // Thread-safe dictionary access using cacheQueue
+        cacheQueue.sync {
+            preCompiledFilters[safeFilterName] = filter
+            filterMetadata[safeFilterName] = FilterMetadata(
+                dimension: dimension,
+                cubeData: cubeData,
+                compiledAt: safeDate
+            )
+        }
         
         return true
     }
@@ -524,12 +553,15 @@ class VideoFilterCache {
         let safeFilterName = String(filterName) // Force copy to avoid NSTaggedPointer issues
         let safeDate = Date(timeIntervalSinceNow: 0) // Force copy to avoid NSTaggedPointer issues
         
-        preCompiledFilters[safeFilterName] = filter
-        filterMetadata[safeFilterName] = FilterMetadata(
-            dimension: dimension,
-            cubeData: cubeData,
-            compiledAt: safeDate
-        )
+        // Thread-safe dictionary access using cacheQueue
+        cacheQueue.sync {
+            preCompiledFilters[safeFilterName] = filter
+            filterMetadata[safeFilterName] = FilterMetadata(
+                dimension: dimension,
+                cubeData: cubeData,
+                compiledAt: safeDate
+            )
+        }
         
         return true
     }
@@ -639,7 +671,8 @@ class VideoFilterCache {
             ]
         }
         
-        return names
+        // Ensure all strings are safe copies to avoid NSTaggedPointer issues
+        return names.map { String($0) }
     }
     
     private func generateFilterNameVariations(_ name: String) -> [String] {
