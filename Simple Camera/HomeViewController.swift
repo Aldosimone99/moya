@@ -603,37 +603,30 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private func preCompileAllVideoFilters(completion: @escaping () -> Void) {
         print("🔥 HomeViewController: Starting SMART video filter discovery and pre-compilation...")
         
-        // Use the new smart discovery system to automatically find and compile ALL filters
-        var compiledCount = 0
-        var totalCount = 0
+        // Use the new smart discovery system with progress tracking
         
-        VideoFilterCache.shared.preCompileAllAvailableFilters { [weak self] compiledFilters in
-            totalCount = compiledFilters.count
-            
-            // Update progress incrementally during compilation
-            let progressTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
-                compiledCount += 1
-                let progress = min(1.0, Float(compiledCount) / Float(max(1, totalCount)))
-                self?.updateMOYALoadingProgress(progress)
-                
-                if compiledCount >= totalCount {
-                    timer.invalidate()
+        VideoFilterCache.shared.preCompileAllAvailableFilters(
+            progress: { [weak self] progressValue in
+                // Update progress bar in real-time
+                DispatchQueue.main.async {
+                    self?.updateMOYALoadingProgress(progressValue)
+                    print("📊 Compilation Progress: \(Int(progressValue * 100))%")
                 }
-            }
-            
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                progressTimer.invalidate()
-                self?.updateMOYALoadingProgress(1.0)
+            },
+            completion: { [weak self] compiledFilters in
+                DispatchQueue.main.async {
+                    self?.updateMOYALoadingProgress(1.0)
                 
                 print("� HomeViewController: SMART pre-compilation completed!")
-                print("   📹 Total filters discovered and compiled: \(totalCount)")
+                    print("   📹 Total filters discovered and compiled: \(compiledFilters.count)")
                 print("   ✅ Available filters: \(compiledFilters.sorted())")
                 
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    completion()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        completion()
+                    }
                 }
             }
-        }
+        )
     }
     
     /// Ensure ALL filters are pre-compiled before opening VideoEditViewController
@@ -642,33 +635,42 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         let startTime = CFAbsoluteTimeGetCurrent()
         
-        VideoFilterCache.shared.preCompileAllAvailableFilters { [weak self] compiledFilters in
-            DispatchQueue.main.async {
-                let totalTime = CFAbsoluteTimeGetCurrent() - startTime
-                self?.updateMOYALoadingProgress(1.0)
-                
-                print("🎉 HomeViewController: ALL FILTERS PRE-COMPILED!")
-                print("   📹 Total filters: \(compiledFilters.count)")
-                print("   ⏱️ Time: \(String(format: "%.2f", totalTime))s")
-                print("   ✅ Filters: \(compiledFilters.sorted())")
-                
-                // Verify critical filters
-                let criticalFilters = ["Expired 1", "Expired 2", "Cinematic 1", "Film 1"]
-                for filter in criticalFilters {
-                    if compiledFilters.contains(filter) {
-                        print("🎯 HomeViewController: '\(filter)' ✅ CONFIRMED")
-                    } else {
-                        print("⚠️ HomeViewController: '\(filter)' ❌ MISSING")
-                    }
+        VideoFilterCache.shared.preCompileAllAvailableFilters(
+            progress: { [weak self] progressValue in
+                // Update progress bar in real-time
+                DispatchQueue.main.async {
+                    self?.updateMOYALoadingProgress(progressValue)
+                    print("📊 Progress: \(Int(progressValue * 100))%")
                 }
-                
-                // Verify cache state
-                let cachedCount = VideoFilterCache.shared.getCachedFilterNames().count
-                print("🔍 HomeViewController: Final cache verification - \(cachedCount) filters ready")
-                
-                completion()
+            },
+            completion: { [weak self] compiledFilters in
+                DispatchQueue.main.async {
+                    let totalTime = CFAbsoluteTimeGetCurrent() - startTime
+                    self?.updateMOYALoadingProgress(1.0)
+                    
+                    print("🎉 HomeViewController: ALL FILTERS PRE-COMPILED!")
+                    print("   📹 Total filters: \(compiledFilters.count)")
+                    print("   ⏱️ Time: \(String(format: "%.2f", totalTime))s")
+                    print("   ✅ Filters: \(compiledFilters.sorted())")
+                    
+                    // Verify critical filters
+                    let criticalFilters = ["Expired 1", "Expired 2", "Cinematic 1", "Film 1"]
+                    for filter in criticalFilters {
+                        if compiledFilters.contains(filter) {
+                            print("🎯 HomeViewController: '\(filter)' ✅ CONFIRMED")
+                        } else {
+                            print("⚠️ HomeViewController: '\(filter)' ❌ MISSING")
+                        }
+                    }
+                    
+                    // Verify cache state
+                    let cachedCount = VideoFilterCache.shared.getCachedFilterNames().count
+                    print("🔍 HomeViewController: Final cache verification - \(cachedCount) filters ready")
+                    
+                    completion()
+                }
             }
-        }
+        )
     }
     
     deinit {

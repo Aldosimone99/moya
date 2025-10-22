@@ -32,7 +32,7 @@ class VideoFilterCache {
     // MARK: - Public API
     
     /// Pre-compile ALL available filters from directories (SMART discovery)
-    func preCompileAllAvailableFilters(completion: @escaping ([String]) -> Void) {
+    func preCompileAllAvailableFilters(progress: @escaping (Float) -> Void = { _ in }, completion: @escaping ([String]) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { 
                 DispatchQueue.main.async { completion([]) }
@@ -44,6 +44,11 @@ class VideoFilterCache {
             let allFilters = self.discoverAllAvailableFilters()
             var compiledFilters: [String] = []
             let startTime = CFAbsoluteTimeGetCurrent()
+            let totalCount = allFilters.count
+            
+            // Thread-safe counters
+            let counterQueue = DispatchQueue(label: "com.simplecamera.counter", qos: .userInitiated)
+            var completedCount = 0
             
             // Create a serial queue for thread-safe array access
             let arrayQueue = DispatchQueue(label: "com.simplecamera.compiledFilters", qos: .userInitiated)
@@ -62,6 +67,16 @@ class VideoFilterCache {
                     } else {
                         print("❌ VideoFilterCache: Failed to pre-compile '\(filterInfo.name)'")
                     }
+                    
+                    // Update progress counter thread-safely
+                    counterQueue.async {
+                        completedCount += 1
+                        let currentProgress = min(Float(completedCount) / Float(totalCount), 1.0)
+                        DispatchQueue.main.async {
+                            progress(currentProgress)
+                        }
+                    }
+                    
                     dispatchGroup.leave()
                 }
             }
