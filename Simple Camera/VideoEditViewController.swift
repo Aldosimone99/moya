@@ -1144,8 +1144,9 @@ class VideoEditViewController: UIViewController {
         FilmGrainManager.shared.clearGrainCaches()
         
         if type == .none {
-            // Rimuovi la grana dalla composizione video
+            // Rimuovi la grana dalla composizione video e nascondi la grain intensity bar
             DispatchQueue.main.async { [weak self] in
+                self?.hideGrainIntensityBarForVideo()
                 self?.updateVideoCompositionWithGrain()
                 self?.isChangingGrainType = false
             }
@@ -1154,8 +1155,8 @@ class VideoEditViewController: UIViewController {
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 
-                // CRUCIALE: Ricreare la barra dell'intensità per forzare l'aggiornamento del binding
-                self.recreateGrainIntensityBar()
+                // CRUCIALE: Mostra la grain intensity bar quando selezioniamo un tipo di grana
+                self.showGrainIntensityBarForVideo()
                 
                 // Aggiorna la composizione video
                 self.updateVideoCompositionWithGrain()
@@ -1370,11 +1371,26 @@ class VideoEditViewController: UIViewController {
         grainIntensityBarHostingController?.view.removeFromSuperview()
         grainIntensityBarHostingController = nil
         
-        // Crea una nuova barra con il valore aggiornato
+        // Crea una nuova barra con il binding corretto per permettere al cursore di funzionare
         let grainIntensityBarView = GrainIntensityBarView(
-            intensity: .constant(grainIntensity),
-            isVisible: .constant(isGrainIntensityBarVisible)
+            intensity: Binding(
+                get: { [weak self] in 
+                    let value = self?.grainIntensity ?? 0.5
+                    print("🎞️ [Recreate] Grain intensity getter: \(value)")
+                    return value
+                },
+                set: { [weak self] newValue in 
+                    print("🎞️ [Recreate] Grain intensity setter: \(newValue)")
+                    self?.grainIntensity = newValue
+                    self?.updateGrainIntensity(newValue)
+                }
+            ),
+            isVisible: Binding(
+                get: { [weak self] in self?.isGrainIntensityBarVisible ?? false },
+                set: { [weak self] _ in }
+            )
         ) { [weak self] newIntensity in
+            print("🎞️ [Recreate] Grain intensity callback: \(newIntensity)")
             self?.updateGrainIntensity(newIntensity)
         }
         
@@ -1382,17 +1398,7 @@ class VideoEditViewController: UIViewController {
         hostingController.view.backgroundColor = UIColor.clear
         grainIntensityBarHostingController = hostingController
         
-        // Aggiungi la nuova barra alla vista se visibile
-        if isGrainIntensityBarVisible {
-            view.addSubview(hostingController.view)
-            hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100),
-                hostingController.view.heightAnchor.constraint(equalToConstant: 80)
-            ])
-        }
+        // NON aggiungere la vista qui - sarà aggiunta in showGrainIntensityBarForVideo()
     }
 
     // MARK: - Helper Methods
@@ -2296,10 +2302,11 @@ extension VideoEditViewController {
             view.addSubview(hostingController.view)
             hostingController.view.translatesAutoresizingMaskIntoConstraints = false
             
+            // Posiziona la grain bar SOTTO i controlli video ma più in alto
             NSLayoutConstraint.activate([
                 hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120),
+                hostingController.view.topAnchor.constraint(equalTo: videoControlsContainer.bottomAnchor, constant: 60), // Sotto gli indicatori
                 hostingController.view.heightAnchor.constraint(equalToConstant: 80)
             ])
             
@@ -2374,10 +2381,10 @@ extension VideoEditViewController {
         
         container.translatesAutoresizingMaskIntoConstraints = false
         
-        // Posiziona gli indicatori sopra i controlli video
+        // Posiziona gli indicatori SOTTO i controlli video ma più in alto
         NSLayoutConstraint.activate([
             container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            container.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -200),
+            container.topAnchor.constraint(equalTo: videoControlsContainer.bottomAnchor, constant: 20), // Più vicini ai controlli video
             container.heightAnchor.constraint(equalToConstant: 32),
             container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
         ])
