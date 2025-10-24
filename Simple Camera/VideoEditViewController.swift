@@ -21,11 +21,7 @@ class VideoEditViewController: UIViewController {
     private var progressAlert: UIAlertController?
     
     // Video controls
-    private var playPauseButton: UIButton!
-    private var progressSlider: UISlider!
-    private var currentTimeLabel: UILabel!
-    private var totalTimeLabel: UILabel!
-    private var videoControlsContainer: UIView!
+    // Removed time indicator - using tap for play/pause and long press for before/after preview
     
     // UI Elements (simplified from PhotoEditViewController)
     private var cancelButton: UIButton!
@@ -252,7 +248,6 @@ class VideoEditViewController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             self?.player?.play()
             self?.isPlaying = true
-            self?.updatePlayPauseButton()
         }
         
         // Setup filters bar (always visible like PhotoEditViewController)
@@ -500,6 +495,15 @@ class VideoEditViewController: UIViewController {
         
         // Set proper background for video preview
         videoPreviewView.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416 - same as PhotoEditViewController
+        
+        // Add tap gesture to video preview for play/pause
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(videoPreviewTapped))
+        videoPreviewView.addGestureRecognizer(tapGesture)
+        
+        // Add long press gesture for before/after preview when filter is applied
+        let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(videoPreviewLongPressed))
+        longPressGesture.minimumPressDuration = 0.3
+        videoPreviewView.addGestureRecognizer(longPressGesture)
         
         // Create player item from asset
         playerItem = AVPlayerItem(asset: currentVideoAsset)
@@ -749,80 +753,14 @@ class VideoEditViewController: UIViewController {
         let time = CMTime(seconds: 0.5, preferredTimescale: timeScale)
         
         timeObserver = player.addPeriodicTimeObserver(forInterval: time, queue: .main) { [weak self] time in
-            self?.updateVideoProgress(time: time)
+            // No UI updates needed - using gesture-based controls only
         }
     }
     
     private func setupVideoControls() {
-        // Video controls container
-        videoControlsContainer = UIView()
-        videoControlsContainer.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        videoControlsContainer.layer.cornerRadius = 12
-        videoControlsContainer.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(videoControlsContainer)
-        
-        // Play/Pause button
-        playPauseButton = UIButton(type: .system)
-        playPauseButton.setImage(UIImage(systemName: "pause.fill"), for: .normal)
-        playPauseButton.tintColor = .white
-        playPauseButton.addTarget(self, action: #selector(playPauseButtonTapped), for: .touchUpInside)
-        playPauseButton.translatesAutoresizingMaskIntoConstraints = false
-        videoControlsContainer.addSubview(playPauseButton)
-        
-        // Current time label
-        currentTimeLabel = UILabel()
-        currentTimeLabel.text = "0:00"
-        currentTimeLabel.textColor = .white
-        currentTimeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        currentTimeLabel.translatesAutoresizingMaskIntoConstraints = false
-        videoControlsContainer.addSubview(currentTimeLabel)
-        
-        // Progress slider
-        progressSlider = UISlider()
-        progressSlider.tintColor = .white
-        progressSlider.addTarget(self, action: #selector(progressSliderChanged), for: .valueChanged)
-        progressSlider.addTarget(self, action: #selector(progressSliderTouchDown), for: .touchDown)
-        progressSlider.addTarget(self, action: #selector(progressSliderTouchUp), for: [.touchUpInside, .touchUpOutside])
-        progressSlider.translatesAutoresizingMaskIntoConstraints = false
-        videoControlsContainer.addSubview(progressSlider)
-        
-        // Total time label
-        totalTimeLabel = UILabel()
-        totalTimeLabel.text = "0:00"
-        totalTimeLabel.textColor = .white
-        totalTimeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        totalTimeLabel.translatesAutoresizingMaskIntoConstraints = false
-        videoControlsContainer.addSubview(totalTimeLabel)
-        
-        // Constraints - overlay controls on top of video preview like iOS Gallery
-        NSLayoutConstraint.activate([
-            videoControlsContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            videoControlsContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            videoControlsContainer.bottomAnchor.constraint(equalTo: videoPreviewView.bottomAnchor, constant: -20),
-            videoControlsContainer.heightAnchor.constraint(equalToConstant: 60),
-            
-            playPauseButton.leadingAnchor.constraint(equalTo: videoControlsContainer.leadingAnchor, constant: 12),
-            playPauseButton.centerYAnchor.constraint(equalTo: videoControlsContainer.centerYAnchor),
-            playPauseButton.widthAnchor.constraint(equalToConstant: 44),
-            playPauseButton.heightAnchor.constraint(equalToConstant: 44),
-            
-            currentTimeLabel.leadingAnchor.constraint(equalTo: playPauseButton.trailingAnchor, constant: 8),
-            currentTimeLabel.centerYAnchor.constraint(equalTo: videoControlsContainer.centerYAnchor),
-            currentTimeLabel.widthAnchor.constraint(equalToConstant: 40),
-            
-            progressSlider.leadingAnchor.constraint(equalTo: currentTimeLabel.trailingAnchor, constant: 8),
-            progressSlider.trailingAnchor.constraint(equalTo: totalTimeLabel.leadingAnchor, constant: -8),
-            progressSlider.centerYAnchor.constraint(equalTo: videoControlsContainer.centerYAnchor),
-            
-            totalTimeLabel.trailingAnchor.constraint(equalTo: videoControlsContainer.trailingAnchor, constant: -12),
-            totalTimeLabel.centerYAnchor.constraint(equalTo: videoControlsContainer.centerYAnchor),
-            totalTimeLabel.widthAnchor.constraint(equalToConstant: 40)
-        ])
-        
-        // Update duration when ready
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.updateVideoDuration()
-        }
+        // No controls needed - using gestures on video preview
+        // Tap for play/pause, long press for before/after when filter is applied
+        print("🎬 Video controls setup: gesture-based only")
     }
     
     private func setupEditModeButtons() {
@@ -839,7 +777,11 @@ class VideoEditViewController: UIViewController {
     
     // MARK: - Video Control Actions
     
-    @objc private func playPauseButtonTapped() {
+    @objc private func videoPreviewTapped() {
+        // Simple haptic feedback
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
         if isPlaying {
             player?.pause()
             isPlaying = false
@@ -847,40 +789,49 @@ class VideoEditViewController: UIViewController {
             player?.play()
             isPlaying = true
         }
-        updatePlayPauseButton()
         print("🎬 Video \(isPlaying ? "playing" : "paused")")
     }
     
-    @objc private func progressSliderChanged(_ sender: UISlider) {
-        guard let duration = player?.currentItem?.duration, duration.isValid else { return }
+    @objc private func videoPreviewLongPressed(_ gesture: UILongPressGestureRecognizer) {
+        // Only show before/after if a filter is applied
+        guard selectedFilterIndex > 0 else { return }
         
-        let durationSeconds = CMTimeGetSeconds(duration)
-        
-        // Check for valid duration
-        guard durationSeconds.isFinite && durationSeconds > 0 else { return }
-        
-        let seconds = Double(sender.value) * durationSeconds
-        
-        // Check for valid seek time
-        guard seconds.isFinite && seconds >= 0 && seconds <= durationSeconds else { return }
-        
-        let targetTime = CMTime(seconds: seconds, preferredTimescale: duration.timescale)
-        
-        player?.seek(to: targetTime)
-    }
-    
-    @objc private func progressSliderTouchDown(_ sender: UISlider) {
-        // Pause video while scrubbing
-        if isPlaying {
-            player?.pause()
+        switch gesture.state {
+        case .began:
+            // Show original (remove filter temporarily)
+            let generator = UIImpactFeedbackGenerator(style: .medium)
+            generator.impactOccurred()
+            
+            print("🎬 Long press began - showing original video")
+            showOriginalVideo()
+            
+        case .ended, .cancelled:
+            // Restore filtered version
+            print("🎬 Long press ended - restoring filtered video")
+            restoreFilteredVideo()
+            
+        default:
+            break
         }
     }
     
-    @objc private func progressSliderTouchUp(_ sender: UISlider) {
-        // Resume playing if it was playing before
-        if isPlaying {
-            player?.play()
+    private func showOriginalVideo() {
+        // Temporarily remove video composition to show original
+        playerItem.videoComposition = nil
+        print("🎬 Temporarily removed video composition - showing original")
+    }
+    
+    private func restoreFilteredVideo() {
+        // Restore the current filter
+        if selectedFilterIndex > 0 {
+            createVideoCompositionWithFilterOptimized(at: selectedFilterIndex)
+            print("🎬 Restored filter at index \(selectedFilterIndex)")
         }
+    }
+    
+    @objc private func playPauseButtonTapped() {
+        // Keep this method for compatibility but redirect to tap handler
+        videoPreviewTapped()
     }
     
     @objc private func playerDidFinishPlaying() {
@@ -891,49 +842,11 @@ class VideoEditViewController: UIViewController {
     
     @objc private func playerItemDidBecomeReady() {
         print("🎬 Player item became ready!")
-        DispatchQueue.main.async {
-            self.updateVideoDuration()
-        }
-    }
-    
-    private func updateVideoProgress(time: CMTime) {
-        guard let duration = player?.currentItem?.duration, duration.isValid else { return }
-        
-        let currentSeconds = CMTimeGetSeconds(time)
-        let totalSeconds = CMTimeGetSeconds(duration)
-        
-        // Check for valid values before updating UI
-        guard currentSeconds.isFinite && totalSeconds.isFinite && totalSeconds > 0 else { return }
-        
-        // Update slider
-        let progress = currentSeconds / totalSeconds
-        if progress.isFinite {
-            progressSlider.value = Float(progress)
-        }
-        
-        // Update time labels
-        currentTimeLabel.text = formatTime(currentSeconds)
-    }
-    
-    private func updateVideoDuration() {
-        guard let duration = player?.currentItem?.duration, duration.isValid else {
-            totalTimeLabel.text = "0:00"
-            return
-        }
-        
-        let totalSeconds = CMTimeGetSeconds(duration)
-        
-        // Check for valid duration value
-        guard totalSeconds.isFinite && totalSeconds >= 0 else {
-            totalTimeLabel.text = "0:00"
-            return
-        }
-        
-        totalTimeLabel.text = formatTime(totalSeconds)
+        // No UI updates needed - using gesture-based controls only
     }
     
     private func formatTime(_ seconds: Double) -> String {
-        // Check for invalid values (NaN, infinite, negative)
+        // Keep this method for potential future use
         guard seconds.isFinite && seconds >= 0 else {
             return "0:00"
         }
@@ -941,11 +854,6 @@ class VideoEditViewController: UIViewController {
         let minutes = Int(seconds) / 60
         let remainingSeconds = Int(seconds) % 60
         return String(format: "%d:%02d", minutes, remainingSeconds)
-    }
-    
-    private func updatePlayPauseButton() {
-        let imageName = isPlaying ? "pause.fill" : "play.fill"
-        playPauseButton.setImage(UIImage(systemName: imageName), for: .normal)
     }
     
     // MARK: - Advanced Systems and Initialization
@@ -2319,7 +2227,7 @@ extension VideoEditViewController {
             NSLayoutConstraint.activate([
                 hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                hostingController.view.topAnchor.constraint(equalTo: videoControlsContainer.bottomAnchor, constant: 80), // Spostata più in basso
+                hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20), // Posizionata in basso
                 hostingController.view.heightAnchor.constraint(equalToConstant: 80)
             ])
             
@@ -2394,10 +2302,10 @@ extension VideoEditViewController {
         
         container.translatesAutoresizingMaskIntoConstraints = false
         
-        // Posiziona gli indicatori SOTTO i controlli video ma più in basso
+        // Posiziona gli indicatori subito sopra la barra dell'intensità della grana
         NSLayoutConstraint.activate([
             container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            container.topAnchor.constraint(equalTo: videoControlsContainer.bottomAnchor, constant: 40), // Spostati più in basso
+            container.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120), // Sopra la barra intensità
             container.heightAnchor.constraint(equalToConstant: 32),
             container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
         ])
