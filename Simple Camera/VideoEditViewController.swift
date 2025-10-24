@@ -401,7 +401,7 @@ class VideoEditViewController: UIViewController {
 
     // MARK: - Core Setup Methods
     private func setupUI() {
-        view.backgroundColor = UIColor.black
+        view.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416 - same as PhotoEditViewController
         
         // Video preview view
         setupVideoPreviewView()
@@ -415,7 +415,7 @@ class VideoEditViewController: UIViewController {
     
     private func setupVideoPreviewView() {
         videoPreviewView = UIView()
-        videoPreviewView.backgroundColor = .black
+        videoPreviewView.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416 - same as PhotoEditViewController
         videoPreviewView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(videoPreviewView)
         
@@ -428,7 +428,7 @@ class VideoEditViewController: UIViewController {
     }
     
     private func setupBasicControls() {
-        // Cancel button (styled like save button with MOYA colors)
+        // Cancel button (styled with original MOYA colors)
         cancelButton = UIButton(type: .system)
         cancelButton.setImage(UIImage(systemName: "xmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
         cancelButton.tintColor = .white
@@ -444,7 +444,7 @@ class VideoEditViewController: UIViewController {
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancelButton)
         
-        // Save button (styled like PhotoEditViewController applyButton)
+        // Save button (styled with original MOYA colors)
         saveButton = UIButton(type: .system)
         saveButton.setImage(UIImage(systemName: "checkmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
         saveButton.tintColor = .white
@@ -460,15 +460,15 @@ class VideoEditViewController: UIViewController {
         saveButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(saveButton)
         
-        // Button constraints
+        // Button constraints - allineati allo stesso livello
         NSLayoutConstraint.activate([
             cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
             cancelButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             cancelButton.widthAnchor.constraint(equalToConstant: 50),
             cancelButton.heightAnchor.constraint(equalToConstant: 50),
             
-            saveButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            saveButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            saveButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            saveButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
             saveButton.widthAnchor.constraint(equalToConstant: 50),
             saveButton.heightAnchor.constraint(equalToConstant: 50)
         ])
@@ -499,7 +499,7 @@ class VideoEditViewController: UIViewController {
         print("🎬 Video transform: \(transform)")
         
         // Set proper background for video preview
-        videoPreviewView.backgroundColor = UIColor.black
+        videoPreviewView.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416 - same as PhotoEditViewController
         
         // Create player item from asset
         playerItem = AVPlayerItem(asset: currentVideoAsset)
@@ -511,7 +511,7 @@ class VideoEditViewController: UIViewController {
         // Create player layer with proper configuration for high-res videos
         playerLayer = AVPlayerLayer(player: player)
         playerLayer.videoGravity = .resizeAspect  // Maintain aspect ratio
-        playerLayer.backgroundColor = UIColor.black.cgColor
+        playerLayer.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0).cgColor // #141416 - same as PhotoEditViewController
         
         // Important: Set proper scale and rendering for 4K videos
         playerLayer.contentsScale = UIScreen.main.scale
@@ -2216,45 +2216,55 @@ extension VideoEditViewController {
         print("🎞️ [VideoEdit] Setting up effects pill for video...")
         
         effectsPillContainer = UIView()
-        effectsPillContainer.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        effectsPillContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         effectsPillContainer.layer.cornerRadius = 25
-        effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.15).cgColor
+        effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         effectsPillContainer.layer.borderWidth = 1
         effectsPillContainer.layer.shadowColor = UIColor.black.cgColor
-        effectsPillContainer.layer.shadowOffset = CGSize(width: 0, height: 4)
-        effectsPillContainer.layer.shadowRadius = 12
-        effectsPillContainer.layer.shadowOpacity = 0.4
+        effectsPillContainer.layer.shadowOffset = CGSize(width: 0, height: 2)
+        effectsPillContainer.layer.shadowRadius = 4
+        effectsPillContainer.layer.shadowOpacity = 0.25
+        effectsPillContainer.clipsToBounds = true
         effectsPillContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(effectsPillContainer)
         
         setupGrainButtonForVideo()
         
-        // Constraints per la pillola
+        // Constraints per posizionare la pillola al centro in alto tra cancel e save button
         NSLayoutConstraint.activate([
-            effectsPillContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            effectsPillContainer.topAnchor.constraint(equalTo: saveButton.bottomAnchor, constant: 16),
-            effectsPillContainer.widthAnchor.constraint(equalToConstant: 50),
+            effectsPillContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            effectsPillContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+            effectsPillContainer.widthAnchor.constraint(equalToConstant: 100),
             effectsPillContainer.heightAnchor.constraint(equalToConstant: 50)
         ])
         
-        print("🎞️ [VideoEdit] ✅ Effects pill setup completed")
+        print("🎞️ [VideoEdit] ✅ Effects pill setup completed - positioned at center top")
     }
     
     private func setupGrainButtonForVideo() {
         grainButton = UIButton(type: .system)
-        grainButton.setImage(UIImage(systemName: "sparkles")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)), for: .normal)
-        grainButton.tintColor = .white.withAlphaComponent(0.9)
+        grainButton.setImage(UIImage(systemName: "sparkles")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        grainButton.setTitle("Grana", for: .normal)
+        grainButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        grainButton.tintColor = .white
+        grainButton.setTitleColor(.white, for: .normal)
         grainButton.backgroundColor = UIColor.clear
+        
+        // Layout bottone grana con icona e testo
+        grainButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        grainButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
+        grainButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        
         grainButton.addTarget(self, action: #selector(grainButtonTappedForVideo), for: .touchUpInside)
         grainButton.translatesAutoresizingMaskIntoConstraints = false
         effectsPillContainer.addSubview(grainButton)
         
-        // Constraints
+        // Constraints per riempire tutto il container
         NSLayoutConstraint.activate([
-            grainButton.centerXAnchor.constraint(equalTo: effectsPillContainer.centerXAnchor),
-            grainButton.centerYAnchor.constraint(equalTo: effectsPillContainer.centerYAnchor),
-            grainButton.widthAnchor.constraint(equalToConstant: 44),
-            grainButton.heightAnchor.constraint(equalToConstant: 44)
+            grainButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
+            grainButton.leadingAnchor.constraint(equalTo: effectsPillContainer.leadingAnchor),
+            grainButton.trailingAnchor.constraint(equalTo: effectsPillContainer.trailingAnchor),
+            grainButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor)
         ])
         
         updateGrainButtonAppearanceForVideo()
