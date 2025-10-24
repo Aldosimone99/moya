@@ -420,7 +420,7 @@ class VideoEditViewController: UIViewController {
         view.addSubview(videoPreviewView)
         
         NSLayoutConstraint.activate([
-            videoPreviewView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 60),
+            videoPreviewView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80),
             videoPreviewView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             videoPreviewView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             videoPreviewView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -180)
@@ -1821,7 +1821,7 @@ extension VideoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -40),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
             hostingController.view.heightAnchor.constraint(equalToConstant: 100)
         ])
         
@@ -2315,11 +2315,11 @@ extension VideoEditViewController {
             view.addSubview(hostingController.view)
             hostingController.view.translatesAutoresizingMaskIntoConstraints = false
             
-            // Posiziona la grain bar SOTTO i controlli video ma più in alto
+            // Posiziona la grain bar SOTTO i controlli video ma più in basso
             NSLayoutConstraint.activate([
                 hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                hostingController.view.topAnchor.constraint(equalTo: videoControlsContainer.bottomAnchor, constant: 60), // Sotto gli indicatori
+                hostingController.view.topAnchor.constraint(equalTo: videoControlsContainer.bottomAnchor, constant: 80), // Spostata più in basso
                 hostingController.view.heightAnchor.constraint(equalToConstant: 80)
             ])
             
@@ -2394,10 +2394,10 @@ extension VideoEditViewController {
         
         container.translatesAutoresizingMaskIntoConstraints = false
         
-        // Posiziona gli indicatori SOTTO i controlli video ma più in alto
+        // Posiziona gli indicatori SOTTO i controlli video ma più in basso
         NSLayoutConstraint.activate([
             container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            container.topAnchor.constraint(equalTo: videoControlsContainer.bottomAnchor, constant: 20), // Più vicini ai controlli video
+            container.topAnchor.constraint(equalTo: videoControlsContainer.bottomAnchor, constant: 40), // Spostati più in basso
             container.heightAnchor.constraint(equalToConstant: 32),
             container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
         ])
