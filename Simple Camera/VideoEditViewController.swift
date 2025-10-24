@@ -1622,7 +1622,9 @@ extension VideoEditViewController {
             shadows: shadows,
             highlights: highlights,
             temperature: temperature,
-            tint: tint
+            tint: tint,
+            grainType: selectedGrainType,
+            grainIntensity: grainIntensity
         )
         
         videoComposition.instructions = [instruction]
@@ -1636,7 +1638,8 @@ extension VideoEditViewController {
     private func hasAnyVideoAdjustments() -> Bool {
         return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 ||
                exposure != 0.0 || shadows != 0.0 || highlights != 0.0 ||
-               temperature != 0.0 || tint != 0.0
+               temperature != 0.0 || tint != 0.0 ||
+               selectedGrainType != .none || grainIntensity > 0.0
     }
     
 
