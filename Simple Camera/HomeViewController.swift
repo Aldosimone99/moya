@@ -1641,19 +1641,24 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                     videoEditVC.onVideoEdited = { [weak self] (editedVideoURL: URL, thumbnail: UIImage) in
                         guard let self = self else { return }
                         
-                        // Crea ImageItem per il video (questo salverà il video nello storage dell'app)
-                        let videoItem = ImageItem(videoURL: editedVideoURL, thumbnail: thumbnail)
-                        
                         DispatchQueue.main.async {
                             if let index = editingIndex {
                                 // 🔄 SOVRASCRIVI il video esistente (comportamento VSCO-style)
                                 print("🔄 Sovrascrivendo video esistente all'indice \(index)")
                                 
-                                // Rimuovi il file video precedente se esiste
+                                // Ottieni l'identifier originale per preservare le impostazioni
                                 let oldItem = self.selectedImages[index]
+                                let originalIdentifier = oldItem.originalIdentifier ?? oldItem.imagePath
+                                print("🎬 PRESERVING video identifier: \(originalIdentifier)")
+                                
+                                // Rimuovi il file video precedente se esiste
                                 if let oldVideoURL = oldItem.videoURL {
                                     self.removeVideoFile(at: oldVideoURL)
                                 }
+                                
+                                // Crea ImageItem per il video PRESERVANDO l'identifier originale
+                                let videoItem = ImageItem(videoURL: editedVideoURL, thumbnail: thumbnail, originalIdentifier: originalIdentifier)
+                                print("🎬 Created new video item with preserved identifier: \(videoItem.originalIdentifier ?? "nil")")
                                 
                                 // Sostituisci l'elemento esistente
                                 self.selectedImages[index] = videoItem
@@ -1665,7 +1670,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                                 print("✅ Video esistente sostituito con successo all'indice \(index)")
                             } else {
                                 // ➕ AGGIUNGI nuovo video (quando importato da gallery)
-                                self.selectedImages.insert(videoItem, at: 0)
+                                let newVideoItem = ImageItem(videoURL: editedVideoURL, thumbnail: thumbnail, originalIdentifier: nil)
+                                self.selectedImages.insert(newVideoItem, at: 0)
                                 self.collectionView.reloadData()
                                 print("✅ Nuovo video aggiunto alla collezione: \(editedVideoURL)")
                             }

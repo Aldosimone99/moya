@@ -177,7 +177,17 @@ class VideoEditViewController: UIViewController {
     }
     
     convenience init(videoAsset: AVAsset, identifier: String?) {
-        self.init(videoAsset: videoAsset)
+        // 🔧 FIX: Carica sempre il video originale se esiste per permettere la retroattività
+        var videoAssetToUse = videoAsset
+        if let id = identifier, let originalVideoURL = VideoEditViewController.loadOriginalVideoURL(withIdentifier: id) {
+            print("🎬 RETROATTIVO: Trovato video originale per \(id)")
+            print("   📂 URL originale: \(originalVideoURL)")
+            videoAssetToUse = AVAsset(url: originalVideoURL)
+        } else {
+            print("🎬 NUOVO: Usando video asset fornito (no video originale trovato)")
+        }
+        
+        self.init(videoAsset: videoAssetToUse)
         self.videoIdentifier = identifier
     }
     
@@ -285,8 +295,13 @@ class VideoEditViewController: UIViewController {
         // Load saved settings if editing an existing video
         loadVideoSettings()
         
-        // Setup filters bar immediately
+        // Setup filters bar AFTER loading settings so it shows the correct selection
         setupFiltersBarWithManager()
+        
+        // Force update the filters bar to reflect loaded settings
+        DispatchQueue.main.async { [weak self] in
+            self?.updateFiltersBarIfNeeded()
+        }
         
         // Apply loaded settings to the video
         if selectedFilterIndex > 0 {
@@ -1406,15 +1421,17 @@ class VideoEditViewController: UIViewController {
         guard let settingsKey = videoSettingsKey,
               let data = UserDefaults.standard.data(forKey: settingsKey) else {
             print("🎬 No saved settings found for video: \(videoIdentifier ?? "unknown")")
+            print("🎬 Settings key: \(videoSettingsKey ?? "nil")")
             return
         }
         
         do {
             let settings = try JSONDecoder().decode(VideoSettings.self, from: data)
             
-            print("🎬 Loading saved video settings:")
+            print("🎬 ✅ Loading saved video settings:")
             print("   🎨 Filter index: \(settings.filterIndex)")
             print("   🌾 Grain type: \(settings.grainType), intensity: \(settings.grainIntensity)")
+            print("   📱 Before loading - current selectedFilterIndex: \(selectedFilterIndex)")
             
             // Apply loaded settings
             selectedFilterIndex = settings.filterIndex
@@ -1435,6 +1452,7 @@ class VideoEditViewController: UIViewController {
                 grainIntensity = settings.grainIntensity
             }
             
+            print("   📱 After loading - new selectedFilterIndex: \(selectedFilterIndex)")
             print("✅ Video settings loaded successfully")
         } catch {
             print("❌ Failed to load video settings: \(error)")
@@ -1467,12 +1485,78 @@ class VideoEditViewController: UIViewController {
             let data = try JSONEncoder().encode(settings)
             UserDefaults.standard.set(data, forKey: settingsKey)
             print("✅ Video settings saved for: \(videoIdentifier ?? "unknown")")
+            print("   🎨 Saved filter index: \(selectedFilterIndex)")
+            print("   🌾 Saved grain: \(selectedGrainType.rawValue) intensity: \(grainIntensity)")
         } catch {
             print("❌ Failed to save video settings: \(error)")
         }
     }
     
     // MARK: - Helper Methods
+    
+    /// Salva il video originale per permettere la retroattività futura
+    private func saveOriginalVideoForRetroactivity(sourceURL: URL) {
+        guard let identifier = videoIdentifier else {
+            print("⚠️ Nessun identifier video - impossibile salvare per retroattività")
+            return
+        }
+        
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let originalVideoURL = documentsDirectory.appendingPathComponent("original_video_\(identifier).mp4")
+        
+        // Se il video originale esiste già, non sovrascriverlo
+        if FileManager.default.fileExists(atPath: originalVideoURL.path) {
+            print("✅ Video originale già salvato per la retroattività: \(originalVideoURL)")
+            return
+        }
+        
+        print("💾 Salvando video originale per retroattività...")
+        print("   📂 Source: \(sourceURL)")
+        print("   📂 Destination: \(originalVideoURL)")
+        
+        do {
+            try FileManager.default.copyItem(at: sourceURL, to: originalVideoURL)
+            print("✅ Video originale salvato per retroattività: \(originalVideoURL)")
+        } catch {
+            print("❌ Errore nel salvare video originale: \(error)")
+        }
+    }
+    
+    /// Carica l'URL del video originale dal disco (se esiste)
+    private func loadOriginalVideoURL(withIdentifier identifier: String) -> URL? {
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let originalVideoURL = documentsDirectory.appendingPathComponent("original_video_\(identifier).mp4")
+        
+        print("🔍 DEBUG loadOriginalVideoURL:")
+        print("   🆔 Identifier: \(identifier)")
+        print("   📂 Cercando: \(originalVideoURL.path)")
+        
+        if FileManager.default.fileExists(atPath: originalVideoURL.path) {
+            print("✅ Video originale trovato: \(originalVideoURL)")
+            return originalVideoURL
+        } else {
+            print("❌ Video originale non trovato")
+            return nil
+        }
+    }
+    
+    /// Versione statica del metodo per uso esterno
+    private static func loadOriginalVideoURL(withIdentifier identifier: String) -> URL? {
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let originalVideoURL = documentsDirectory.appendingPathComponent("original_video_\(identifier).mp4")
+        
+        print("🔍 DEBUG loadOriginalVideoURL (static):")
+        print("   🆔 Identifier: \(identifier)")
+        print("   📂 Cercando: \(originalVideoURL.path)")
+        
+        if FileManager.default.fileExists(atPath: originalVideoURL.path) {
+            print("✅ Video originale trovato: \(originalVideoURL)")
+            return originalVideoURL
+        } else {
+            print("❌ Video originale non trovato")
+            return nil
+        }
+    }
     
     private func cancelAllOperations() {
         currentFilterOperation?.cancel()
@@ -1493,11 +1577,21 @@ class VideoEditViewController: UIViewController {
     }
     
     private func updateFiltersBarIfNeeded() {
-        // Force refresh of the filters bar hosting controller to show correct selection
+        // Force complete refresh of the filters bar to show correct selection
         if let hostingController = filtersBarHostingController {
-            let updatedView = createVideoFiltersBarView()
-            hostingController.rootView = AnyView(updatedView)
-            print("🔄 [VideoEdit] Filters bar updated with selection: \(selectedFilterIndex)")
+            print("🔄 [VideoEdit] 🎨 Forcing complete filters bar refresh with selectedIndex: \(selectedFilterIndex)")
+            
+            // Remove current view
+            hostingController.view.removeFromSuperview()
+            hostingController.removeFromParent()
+            
+            // Recreate the entire filters bar
+            setupFiltersBarWithManager()
+            
+            print("🔄 [VideoEdit] ✅ Filters bar completely recreated with selection: \(selectedFilterIndex)")
+        } else {
+            print("🔄 [VideoEdit] ⚠️ No filters bar controller found, setting up new one")
+            setupFiltersBarWithManager()
         }
     }
 }
@@ -1642,6 +1736,9 @@ extension VideoEditViewController {
         
         let originalURL = urlAsset.url
         
+        // 🔧 RETROATTIVITÀ: Salva il video originale per permettere la retroattività futura
+        saveOriginalVideoForRetroactivity(sourceURL: originalURL)
+        
         // Post notification to HomeViewController to show processing indicator
         NotificationCenter.default.post(name: NSNotification.Name("VideoSaveStarted"), object: nil, userInfo: [
             "isOriginal": true,
@@ -1693,6 +1790,11 @@ extension VideoEditViewController {
     
     private func startBackgroundSaveForFilteredVideo() {
         print("🎨 ELEGANT: Starting background save for filtered video...")
+        
+        // 🔧 RETROATTIVITÀ: Salva il video originale per permettere la retroattività futura
+        if let urlAsset = currentVideoAsset as? AVURLAsset {
+            saveOriginalVideoForRetroactivity(sourceURL: urlAsset.url)
+        }
         
         // Post notification to HomeViewController to show processing indicator
         NotificationCenter.default.post(name: NSNotification.Name("VideoSaveStarted"), object: nil, userInfo: [
@@ -2411,7 +2513,7 @@ extension VideoEditViewController {
     // MARK: - Filters Bar Setup
     
     private func setupFiltersBarWithManager() {
-        print("🎨 Setting up filters bar for video...")
+        print("🎨 Setting up filters bar for video with selectedIndex: \(selectedFilterIndex)...")
         
         // Create video-specific filters bar using the existing PhotoEditFiltersBarView
         let filtersBarView = createVideoFiltersBarView()
@@ -2420,12 +2522,10 @@ extension VideoEditViewController {
         // Configure hosting controller
         hostingController.view.backgroundColor = UIColor.clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.isHidden = true  // Hidden initially
         
         // Add to view hierarchy
         addChild(hostingController)
         view.addSubview(hostingController.view)
-        hostingController.view.isHidden = true  // Hidden after adding to view
         hostingController.didMove(toParent: self)
         
         // Set constraints for filters bar at bottom (moved lower)
@@ -2437,19 +2537,18 @@ extension VideoEditViewController {
         ])
         
         self.filtersBarHostingController = hostingController
-        print("✅ Video filters bar setup completed")
+        print("✅ Video filters bar setup completed with selectedIndex: \(selectedFilterIndex)")
     }
     
     private func createVideoFiltersBarView() -> PhotoEditFiltersBarView {
         return PhotoEditFiltersBarView(
             selectedIndex: Binding(
                 get: { 
-                    print("🔍 [VideoEdit] Binding get selectedFilterIndex: \(self.selectedFilterIndex)")
                     return self.selectedFilterIndex 
                 },
                 set: { newIndex in
-                    print("🔍 [VideoEdit] Binding set selectedFilterIndex: \(newIndex)")
                     if self.selectedFilterIndex != newIndex {
+                        print("🎨 [VideoEdit] Filter selection changed: \(self.selectedFilterIndex) -> \(newIndex)")
                         self.selectedFilterIndex = newIndex
                         self.applyVideoFilter(at: newIndex)
                     }
@@ -2509,6 +2608,10 @@ extension VideoEditViewController {
     private func applyVideoFilter(at index: Int) {
         // Performance optimized filter application with debouncing
         print("🎬 [VideoEdit] applyVideoFilter chiamato con indice: \(index)")
+        print("🎬 [VideoEdit] 📱 Current selectedFilterIndex: \(selectedFilterIndex) -> updating to: \(index)")
+        
+        // Update selectedFilterIndex immediately for UI consistency
+        selectedFilterIndex = index
         
         // Cancel previous debounce timer
         debounceTimer?.invalidate()
@@ -2609,22 +2712,47 @@ extension VideoEditViewController {
         isCompositionReady = false
         print("⚡ Cleared cached composition - will rebuild on next filter application")
         
-        // Smooth transition by not seeking - let the player naturally refresh
-        playerItem.videoComposition = nil
+        // 🔧 CRITICAL FIX: Force player item replacement to ensure original video shows
+        let currentTime = player?.currentTime() ?? .zero
+        let wasPlaying = isPlaying
+        
+        print("🔄 [VideoEdit] Replacing player item to show original video")
+        print("   📍 Current time: \(currentTime.seconds)s, was playing: \(wasPlaying)")
+        
+        // Remove observers from current player item
+        playerItem?.removeObserver(self, forKeyPath: "status")
+        
+        // Temporarily pause if playing
+        if wasPlaying {
+            player?.pause()
+            isPlaying = false
+        }
+        
+        // Replace player item with fresh one from original asset
+        let newPlayerItem = AVPlayerItem(asset: originalVideoAsset)
+        player?.replaceCurrentItem(with: newPlayerItem)
+        playerItem = newPlayerItem
+        
+        // Add observers to new player item
+        playerItem?.addObserver(self, forKeyPath: "status", options: [.new], context: nil)
+        
+        // Seek to previous position and resume playback if needed
+        player?.seek(to: currentTime, toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600)) { [weak self] finished in
+            DispatchQueue.main.async {
+                if finished && wasPlaying {
+                    self?.player?.play()
+                    self?.isPlaying = true
+                }
+                print("🔄 [VideoEdit] ✅ Player restored to original video at \(currentTime.seconds)s")
+            }
+        }
         
         // 🔧 FIX 4K: Force player layer update after removing composition
         DispatchQueue.main.async { [weak self] in
             self?.forcePlayerLayerUpdate()
         }
         
-        // NEVER seek during playback to avoid errors - only when paused
-        if !isPlaying {
-            if let currentTime = player?.currentTime() {
-                player?.seek(to: currentTime, toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
-            }
-        } else {
-            print("🎬 [VideoEdit] ⚡ Skipping seek during playback for smooth transition")
-        }
+        print("🎬 [VideoEdit] ✅ Player item replaced with original - filter completely removed")
     }
     
     private func createVideoCompositionWithFilter(at index: Int) {
