@@ -1587,9 +1587,14 @@ extension VideoEditViewController {
         let compositionToSave = isCompositionReady ? preProcessedComposition : playerItem?.videoComposition
         
         DispatchQueue.global(qos: .background).async {
+            // Use a more balanced preset for faster export while maintaining good quality
+            let presetName = self.selectedFilterIndex == 0 ? 
+                AVAssetExportPresetHighestQuality : // Original video gets highest quality
+                AVAssetExportPreset1920x1080 // Filtered videos get optimized quality for speed
+            
             guard let exportSession = AVAssetExportSession(
                 asset: videoAssetToSave,
-                presetName: AVAssetExportPresetHighestQuality
+                presetName: presetName
             ) else {
                 print("❌ Export session creation failed")
                 DispatchQueue.main.async {
@@ -1610,8 +1615,11 @@ extension VideoEditViewController {
                 exportSession.videoComposition = composition
             }
             
+            // Ottimizzazioni per velocità di export
             exportSession.shouldOptimizeForNetworkUse = false
-            exportSession.canPerformMultiplePassesOverSourceMediaData = true // Abilita per qualità massima
+            
+            // Solo per video originali usiamo multi-pass, per i filtrati privilegiamo la velocità
+            exportSession.canPerformMultiplePassesOverSourceMediaData = (self.selectedFilterIndex == 0)
             
             // Start export
             let semaphore = DispatchSemaphore(value: 0)

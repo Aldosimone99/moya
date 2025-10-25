@@ -91,8 +91,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     private let ciContext = CIContext(options: [
         CIContextOption.useSoftwareRenderer: false,
         CIContextOption.cacheIntermediates: true,
-        CIContextOption.priorityRequestLow: false,
-        CIContextOption.allowLowPower: false,
+        CIContextOption.priorityRequestLow: true, // Use lower priority for export to reduce heat
+        CIContextOption.allowLowPower: true, // Allow power efficiency during export
         CIContextOption.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
         CIContextOption.outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
     ])
@@ -228,7 +228,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         
         // Render to output buffer with correct bounds for 4K videos
         let renderRect = filteredImage.extent
-        print("🎬 [VideoCompositor] Rendering 4K frame - extent: \(renderRect)")
+        // Removed excessive logging for export performance
         ciContext.render(filteredImage, to: outputPixelBuffer, bounds: renderRect, colorSpace: nil)
         
         // Finish the request
@@ -562,9 +562,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     private func applyGrainToImage(_ image: CIImage, grainType: FilmGrainType, intensity: CGFloat) -> CIImage {
         guard grainType != .none && intensity > 0.005 else { return image }
         
-        #if DEBUG
-        print("🎞️ [VideoCompositor] Applying grain: \(grainType.displayName) with intensity: \(intensity)")
-        #endif
+        // Removed grain logging for export performance
         
         // Use FilmGrainManager to apply grain optimally for video
         if let grainedImage = FilmGrainManager.shared.applyGrainGPUOptimized(
