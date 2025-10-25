@@ -1,6 +1,7 @@
 import UIKit
 import Photos
 import SwiftUI
+import AVFoundation
 
 
 class GalleryViewController: UIViewController,
@@ -14,6 +15,7 @@ class GalleryViewController: UIViewController,
     private var selectedAssets: Set<PHAsset> = []
     var onImagesImported: (([UIImage]) -> Void)?
     var onVideosImported: (([URL]) -> Void)?
+    var onMixedMediaImported: (([UIImage], [URL]) -> Void)?
     private var importButton: UIButton!
     
     // Larghezza visiva effettiva della Tab Bar (come in HomeViewController)
@@ -39,17 +41,17 @@ class GalleryViewController: UIViewController,
         
         var title: String {
             switch self {
-            case .all: return "Tutti i media"
-            case .photos: return "Solo foto"
-            case .videos: return "Solo video"
+            case .all: return "Tutti"
+            case .photos: return "Foto"
+            case .videos: return "Video"
             }
         }
         
         var iconName: String {
             switch self {
-            case .all: return "photo.on.rectangle.angled"
+            case .all: return "rectangle.stack"
             case .photos: return "photo"
-            case .videos: return "video.fill"
+            case .videos: return "video"
             }
         }
     }
@@ -83,8 +85,8 @@ class GalleryViewController: UIViewController,
         view.backgroundColor = MOYAColors.background
         setupTitleLabelAndImportButton()
         setupAlbumButton()
-        setupMediaTypeButton()
         setupSortButton()
+        setupMediaTypeButton()
         setupCollectionView()
         requestPhotoLibraryAccess()
         setupTabBar()
@@ -188,8 +190,9 @@ class GalleryViewController: UIViewController,
 
         NSLayoutConstraint.activate([
             mediaTypeButton.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
-            mediaTypeButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            mediaTypeButton.heightAnchor.constraint(equalToConstant: 36)
+            mediaTypeButton.trailingAnchor.constraint(equalTo: sortButton.leadingAnchor, constant: -12),
+            mediaTypeButton.heightAnchor.constraint(equalToConstant: 36),
+            mediaTypeButton.widthAnchor.constraint(equalToConstant: 36)  // Rendi quadrato/circolare
         ])
 
         // Configure title + chevron and attach the pull‑down menu
@@ -390,22 +393,21 @@ class GalleryViewController: UIViewController,
     }
     
     private func updateMediaTypeButtonTitle() {
-        // Configure the pill using UIButton.Configuration
-        let title = selectedMediaType.title
+        // Configurazione più minimalista con solo icona
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = MOYAColors.buttons
         config.baseForegroundColor = MOYAColors.mainText
         config.cornerStyle = .capsule
-        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
 
-        var attributed = AttributedString(title)
-        attributed.font = .systemFont(ofSize: 16, weight: .semibold)
-        config.attributedTitle = attributed
-
+        // Solo icona, senza testo
         config.image = UIImage(systemName: selectedMediaType.iconName)
-        config.imagePlacement = .leading
-        config.imagePadding = 8
-        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)
+        config.imagePlacement = .all
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+        
+        // Rimuovi il testo
+        config.title = nil
+        config.attributedTitle = nil
 
         mediaTypeButton.configuration = config
     }
@@ -459,7 +461,7 @@ class GalleryViewController: UIViewController,
             let isSelected = (mediaType == selectedMediaType)
             return UIAction(
                 title: mediaType.title,
-                image: isSelected ? UIImage(systemName: "checkmark") : UIImage(systemName: mediaType.iconName)
+                image: isSelected ? UIImage(systemName: "checkmark") : nil
             ) { [weak self] _ in
                 self?.selectedMediaType = mediaType
                 self?.updateMediaTypeButtonTitle()
@@ -647,34 +649,181 @@ class GalleryViewController: UIViewController,
         return String(format: "%d:%02d", minutes, seconds)
     }
     
-    private func showMixedMediaAlert(imageAssets: [PHAsset], videoAssets: [PHAsset]) {
-        let alert = UIAlertController(
-            title: "Media Misti Selezionati",
-            message: "Hai selezionato sia foto (\(imageAssets.count)) che video (\(videoAssets.count)). Cosa vuoi importare?",
-            preferredStyle: .actionSheet
-        )
+    private func importMixedMediaAssets(imageAssets: [PHAsset], videoAssets: [PHAsset]) {
+        guard !imageAssets.isEmpty || !videoAssets.isEmpty else { return }
         
+        // Mostra un indicatore di caricamento
+        showLoadingIndicator()
+        updateLoadingLabel("Importazione di foto e video...")
+        
+        var importedImages: [UIImage] = []
+        var importedVideos: [URL] = []
+        
+        let totalAssets = imageAssets.count + videoAssets.count
+        var completedRequests = 0
+        var hasAtLeastOneSuccess = false
+        
+        // Callback di completamento condiviso
+        let handleCompletion = { [weak self] in
+            guard let self = self else { return }
+            
+            DispatchQueue.main.async {
+                self.hideLoadingIndicator()
+                
+                let totalImported = importedImages.count + importedVideos.count
+                
+                if !hasAtLeastOneSuccess {
+                    self.showImportError()
+                } else if totalImported < totalAssets {
+                    self.showPartialImportAlert(importedCount: totalImported, totalSelected: totalAssets)
+                }
+                
+                // Importa attraverso il callback misto se entrambi i tipi sono presenti
+                if !importedImages.isEmpty && !importedVideos.isEmpty {
+                    self.onMixedMediaImported?(importedImages, importedVideos)
+                } else if !importedImages.isEmpty {
+                    self.onImagesImported?(importedImages)
+                } else if !importedVideos.isEmpty {
+                    self.onVideosImported?(importedVideos)
+                }
+                
+                print("📱 Importazione completata: \(importedImages.count) foto, \(importedVideos.count) video")
+                
+                self.dismiss(animated: true)
+                self.selectedAssets.removeAll()
+                self.updateImportButtonVisibility()
+            }
+        }
+        
+        // Timeout per evitare attese infinite
+        let timeoutTimer = Timer.scheduledTimer(withTimeInterval: 60.0, repeats: false) { _ in
+            print("⏰ Timeout raggiunto per l'importazione mista")
+            handleCompletion()
+        }
+        
+        // Importa le immagini
         if !imageAssets.isEmpty {
-            alert.addAction(UIAlertAction(title: "Solo Foto (\(imageAssets.count))", style: .default) { [weak self] _ in
-                self?.importImageAssets(imageAssets)
-            })
+            importImages(imageAssets) { [weak self] images in
+                importedImages = images
+                if !images.isEmpty { hasAtLeastOneSuccess = true }
+                completedRequests += imageAssets.count
+                
+                DispatchQueue.main.async {
+                    self?.updateLoadingProgress(Double(completedRequests) / Double(totalAssets))
+                }
+                
+                if completedRequests >= totalAssets {
+                    timeoutTimer.invalidate()
+                    handleCompletion()
+                }
+            }
         }
         
+        // Importa i video
         if !videoAssets.isEmpty {
-            alert.addAction(UIAlertAction(title: "Solo Video (\(videoAssets.count))", style: .default) { [weak self] _ in
-                self?.importVideoAssets(videoAssets)
-            })
+            importVideos(videoAssets) { [weak self] videos in
+                importedVideos = videos
+                if !videos.isEmpty { hasAtLeastOneSuccess = true }
+                completedRequests += videoAssets.count
+                
+                DispatchQueue.main.async {
+                    self?.updateLoadingProgress(Double(completedRequests) / Double(totalAssets))
+                }
+                
+                if completedRequests >= totalAssets {
+                    timeoutTimer.invalidate()
+                    handleCompletion()
+                }
+            }
         }
+    }
+    
+    // Versione helper per importare solo immagini con callback
+    private func importImages(_ imageAssets: [PHAsset], completion: @escaping ([UIImage]) -> Void) {
+        var imagesToImport: [UIImage] = []
+        let totalAssets = imageAssets.count
+        var completedRequests = 0
         
-        alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
+        let manager = PHImageManager.default()
+        let options = PHImageRequestOptions()
+        options.isSynchronous = false
+        options.deliveryMode = .highQualityFormat
+        options.isNetworkAccessAllowed = true
+        options.resizeMode = .exact
         
-        // Per iPad
-        if let popover = alert.popoverPresentationController {
-            popover.sourceView = importButton
-            popover.sourceRect = importButton.bounds
+        for (index, asset) in imageAssets.enumerated() {
+            manager.requestImage(for: asset, 
+                               targetSize: PHImageManagerMaximumSize, 
+                               contentMode: .aspectFit, 
+                               options: options) { image, info in
+                
+                completedRequests += 1
+                
+                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+                let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+                let hasError = (info?[PHImageErrorKey] != nil)
+                
+                if let img = image, !isDegraded, !cancelled, !hasError {
+                    imagesToImport.append(img)
+                    print("✅ Immagine \(index + 1) aggiunta alla collezione mista")
+                }
+                
+                if completedRequests >= totalAssets {
+                    completion(imagesToImport)
+                }
+            }
         }
+    }
+    
+    // Versione helper per importare solo video con callback  
+    private func importVideos(_ videoAssets: [PHAsset], completion: @escaping ([URL]) -> Void) {
+        var videosToImport: [URL] = []
+        let totalAssets = videoAssets.count
+        var completedRequests = 0
         
-        present(alert, animated: true)
+        let manager = PHImageManager.default()
+        let options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .highQualityFormat
+        options.version = .original
+        
+        for (index, asset) in videoAssets.enumerated() {
+            manager.requestAVAsset(forVideo: asset, options: options) { avAsset, _, info in
+                
+                completedRequests += 1
+                
+                let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+                let hasError = (info?[PHImageErrorKey] != nil)
+                
+                if let urlAsset = avAsset as? AVURLAsset, !cancelled, !hasError {
+                    let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+                    let fileName = "video_\(UUID().uuidString).mov"
+                    let destinationURL = documentsPath.appendingPathComponent(fileName)
+                    
+                    do {
+                        try FileManager.default.copyItem(at: urlAsset.url, to: destinationURL)
+                        let copiedAsset = AVAsset(url: destinationURL)
+                        if copiedAsset.isReadable {
+                            videosToImport.append(destinationURL)
+                            print("✅ Video \(index + 1) aggiunto alla collezione mista")
+                        } else {
+                            try? FileManager.default.removeItem(at: destinationURL)
+                        }
+                    } catch {
+                        videosToImport.append(urlAsset.url)
+                        print("⚠️ Usando URL originale per video \(index + 1) nella collezione mista")
+                    }
+                }
+                
+                if completedRequests >= totalAssets {
+                    completion(videosToImport)
+                }
+            }
+        }
+    }
+    
+    private func updateLoadingLabel(_ text: String) {
+        loadingLabel?.text = text
     }
     
     // headerTapped removed
@@ -860,9 +1009,9 @@ class GalleryViewController: UIViewController,
             return
         }
         
-        // Se ci sono entrambi, mostra una scelta
+        // Se ci sono entrambi, importa entrambi contemporaneamente
         if !imageAssets.isEmpty && !videoAssets.isEmpty {
-            showMixedMediaAlert(imageAssets: Array(imageAssets), videoAssets: Array(videoAssets))
+            importMixedMediaAssets(imageAssets: Array(imageAssets), videoAssets: Array(videoAssets))
             return
         }
     }

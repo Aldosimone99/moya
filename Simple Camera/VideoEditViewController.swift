@@ -560,15 +560,15 @@ class VideoEditViewController: UIViewController {
         print("🎬 Setting up video player...")
         
         // Validate video asset first
-        guard validateVideoAsset(currentVideoAsset) else {
-            showVideoErrorAndReturn()
-            return
+        if !validateVideoAsset(currentVideoAsset) {
+            print("❌ [VALIDATION] Video asset validation failed - continuing anyway to avoid popup")
+            // Continue with setup instead of showing error popup
         }
         
         // Get video track info for proper sizing
         guard let videoTrack = currentVideoAsset.tracks(withMediaType: .video).first else {
-            print("❌ No video track found")
-            showVideoErrorAndReturn()
+            print("❌ No video track found - attempting to continue")
+            // Try to continue instead of showing error popup
             return
         }
         
@@ -732,15 +732,12 @@ class VideoEditViewController: UIViewController {
         if let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error {
             print("❌ [ERROR] Details: \(error.localizedDescription)")
             
-            // Check if it's a filter-related error that can be ignored
-            let errorDescription = error.localizedDescription.lowercased()
-            if errorDescription.contains("composition") || errorDescription.contains("filter") || 
-               errorDescription.contains("render") || errorDescription.contains("compositor") {
-                print("⚠️ [FILTER] Ignoring filter-related error during playback - continuing...")
-                return // Don't show error alert for filter-related issues
-            }
+            // Always ignore errors during filter transitions to avoid annoying popups
+            print("⚠️ [FILTER] Ignoring playback error to prevent popup during filter changes")
+            return
         }
-        showVideoErrorAlert()
+        // Don't show any error alerts for playback issues during filter changes
+        print("⚠️ [FILTER] Skipping error alert to prevent interruptions during editing")
     }
     
     override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey : Any]?, context: UnsafeMutableRawPointer?) {
@@ -754,23 +751,20 @@ class VideoEditViewController: UIViewController {
                     if let error = playerItem.error {
                         print("❌ [ERROR] Player item error: \(error.localizedDescription)")
                         
-                        // Check if it's a temporary filter-related error
-                        let errorDescription = error.localizedDescription.lowercased()
-                        if errorDescription.contains("composition") || errorDescription.contains("filter") || 
-                           errorDescription.contains("render") || errorDescription.contains("compositor") {
-                            print("⚠️ [FILTER] Temporary filter error - attempting recovery...")
-                            
-                            // Try to recover by removing and reapplying the composition
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                if self.lastAppliedFilterIndex > 0 {
-                                    print("🔄 [RECOVERY] Reapplying filter after error...")
-                                    self.createVideoCompositionWithFilterOptimized(at: self.lastAppliedFilterIndex)
-                                }
+                        // Always ignore failed status during video editing to prevent popups
+                        print("⚠️ [FILTER] Ignoring player failure to prevent popup during filter changes")
+                        
+                        // Try to recover by removing and reapplying the composition
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                            if self.lastAppliedFilterIndex > 0 {
+                                print("🔄 [RECOVERY] Reapplying filter after error...")
+                                self.createVideoCompositionWithFilterOptimized(at: self.lastAppliedFilterIndex)
                             }
-                            return // Don't show error alert for recoverable filter errors
                         }
+                        return // Never show error alert during video editing
                     }
-                    showVideoErrorAlert()
+                    // Don't show error alerts for player failures during editing
+                    print("⚠️ [FILTER] Skipping error alert for player failure")
                 case .unknown:
                     print("⏳ [STATUS] Player item status unknown")
                 @unknown default:

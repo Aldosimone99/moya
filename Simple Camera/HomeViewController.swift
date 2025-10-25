@@ -1612,6 +1612,40 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             }
         }
         
+        // Nuovo callback per media misti (foto + video contemporaneamente)
+        galleryVC.onMixedMediaImported = { [weak self] importedImages, importedVideoURLs in
+            guard let self = self else { return }
+            
+            // Importa prima le immagini
+            for image in importedImages {
+                let imageItem = ImageItem(image: image, skipCompression: true)
+                self.selectedImages.insert(imageItem, at: 0)
+            }
+            
+            // Poi importa i video
+            for videoURL in importedVideoURLs {
+                let asset = AVAsset(url: videoURL)
+                let imageGenerator = AVAssetImageGenerator(asset: asset)
+                imageGenerator.appliesPreferredTrackTransform = true
+                
+                do {
+                    let cgImage = try imageGenerator.copyCGImage(at: CMTime.zero, actualTime: nil)
+                    let thumbnail = UIImage(cgImage: cgImage)
+                    let videoItem = ImageItem(videoURL: videoURL, thumbnail: thumbnail)
+                    self.selectedImages.insert(videoItem, at: 0)
+                } catch {
+                    print("❌ Errore nella generazione thumbnail per media misto: \(error)")
+                }
+            }
+            
+            self.saveImages()
+            self.updateEmptyStateVisibility()
+            self.collectionView.reloadData()
+            if !self.selectedImages.isEmpty {
+                self.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), at: .top, animated: true)
+            }
+        }
+        
         present(galleryVC, animated: true)
     }
     
