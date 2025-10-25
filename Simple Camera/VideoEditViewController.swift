@@ -298,11 +298,6 @@ class VideoEditViewController: UIViewController {
         // Setup filters bar AFTER loading settings so it shows the correct selection
         setupFiltersBarWithManager()
         
-        // Force update the filters bar to reflect loaded settings
-        DispatchQueue.main.async { [weak self] in
-            self?.updateFiltersBarIfNeeded()
-        }
-        
         // Apply loaded settings to the video
         if selectedFilterIndex > 0 {
             applyVideoFilter(at: selectedFilterIndex)
@@ -313,10 +308,7 @@ class VideoEditViewController: UIViewController {
             updateVideoCompositionWithGrain()
         }
         
-        // Update UI to reflect loaded settings
-        updateFiltersBarIfNeeded()
-        
-        // Start video playback immediately
+        // Start video playbook immediately (UI will update automatically through binding)
         player?.play()
         isPlaying = true
         
@@ -1577,21 +1569,34 @@ class VideoEditViewController: UIViewController {
     }
     
     private func updateFiltersBarIfNeeded() {
-        // Force complete refresh of the filters bar to show correct selection
-        if let hostingController = filtersBarHostingController {
-            print("🔄 [VideoEdit] 🎨 Forcing complete filters bar refresh with selectedIndex: \(selectedFilterIndex)")
-            
-            // Remove current view
-            hostingController.view.removeFromSuperview()
-            hostingController.removeFromParent()
-            
-            // Recreate the entire filters bar
-            setupFiltersBarWithManager()
-            
-            print("🔄 [VideoEdit] ✅ Filters bar completely recreated with selection: \(selectedFilterIndex)")
-        } else {
+        // Use the same approach as PhotoEditViewController: update only rootView, don't recreate controller
+        guard let hostingController = filtersBarHostingController else {
             print("🔄 [VideoEdit] ⚠️ No filters bar controller found, setting up new one")
             setupFiltersBarWithManager()
+            return
+        }
+        
+        print("🔄 [VideoEdit] 🎨 Updating filters bar rootView with selectedIndex: \(selectedFilterIndex)")
+        
+        // Update only the rootView like PhotoEditViewController does - this preserves scroll position
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            let newFiltersBarView = self.createVideoFiltersBarView()
+            hostingController.rootView = AnyView(newFiltersBarView)
+            print("🔄 [VideoEdit] ✅ Filters bar rootView updated without recreating container")
+        }
+    }
+    
+    private func refreshVideoFiltersBarUI() {
+        guard let filtersBarHostingController = filtersBarHostingController else { return }
+        
+        print("🔄 refreshVideoFiltersBarUI con selectedFilterIndex: \(selectedFilterIndex)")
+        
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            // Ricrea solo la vista con il nuovo index, come in PhotoEditViewController
+            let newView = self.createVideoFiltersBarView()
+            filtersBarHostingController.rootView = AnyView(newView)
         }
     }
 }
@@ -2541,22 +2546,50 @@ extension VideoEditViewController {
     }
     
     private func createVideoFiltersBarView() -> PhotoEditFiltersBarView {
+        print("🏗️ Creando VideoEditFiltersBarView con selectedFilterIndex: \(selectedFilterIndex)")
         return PhotoEditFiltersBarView(
             selectedIndex: Binding(
-                get: { 
-                    return self.selectedFilterIndex 
+                get: { [weak self] in
+                    let currentIndex = self?.selectedFilterIndex ?? 0
+                    print("📖 VideoEditFiltersBarView binding GET called: \(currentIndex)")
+                    return currentIndex
                 },
-                set: { newIndex in
+                set: { [weak self] newIndex in
+                    guard let self = self else { return }
+                    print("📝 VideoEditFiltersBarView binding SET called: \(newIndex) (old: \(self.selectedFilterIndex))")
                     if self.selectedFilterIndex != newIndex {
-                        print("🎨 [VideoEdit] Filter selection changed: \(self.selectedFilterIndex) -> \(newIndex)")
+                        print("✅ Updating selectedFilterIndex from \(self.selectedFilterIndex) to \(newIndex)")
                         self.selectedFilterIndex = newIndex
+                        print("✅ selectedFilterIndex aggiornato a: \(self.selectedFilterIndex)")
                         self.applyVideoFilter(at: newIndex)
+                        self.saveVideoSettings()
+                    } else {
+                        print("⚠️ Binding SET called but index is the same: \(newIndex)")
                     }
                 }
             ),
             onFilterSelected: { [weak self] index in
+                guard let self = self else { return }
                 print("🎨 Video filter selected via callback: \(index)")
-                self?.selectVideoFilter(at: index)
+                
+                // Check for valid index like PhotoEditViewController does
+                guard index >= 0 && index < self.filters.count else {
+                    print("❌ Indice filtro non valido: \(index)")
+                    return
+                }
+                
+                // Update selected filter index immediately
+                self.selectedFilterIndex = index
+                
+                // Feedback aptico immediato
+                let generator = UIImpactFeedbackGenerator(style: .light)
+                generator.impactOccurred()
+                
+                // Aggiorna l'UI subito per responsività (same as PhotoEditViewController)
+                self.filtersBarHostingController?.rootView = AnyView(self.createVideoFiltersBarView())
+                
+                // Apply filter and save settings
+                self.selectVideoFilter(at: index)
             },
             onPremiumRequired: { [weak self] in
                 // Video filters are free - no premium required
@@ -2567,21 +2600,9 @@ extension VideoEditViewController {
     
     private func selectVideoFilter(at index: Int) {
         NSLog("🎬 [VideoEdit] selectVideoFilter chiamato con indice: \(index), attuale: \(selectedFilterIndex)")
-        guard index != selectedFilterIndex else { 
-            NSLog("🎬 [VideoEdit] Filtro già selezionato, return")
-            return 
-        }
-        
-        // Update selected filter index (this will trigger UI update)
-        selectedFilterIndex = index
         
         // Save settings immediately when filter changes
         saveVideoSettings()
-        
-        // Force update of the filters bar view to show the correct selection
-        DispatchQueue.main.async { [weak self] in
-            self?.updateFiltersBarIfNeeded()
-        }
         
         // Pre-compile the filter for smooth video playback (VSCO-style optimization)
         if let filterName = filterManager.filterName(at: index) {
@@ -2687,8 +2708,7 @@ extension VideoEditViewController {
                 // Save settings for retroactive editing
                 self.saveVideoSettings()
                 
-                // Ensure UI shows correct selection
-                self.updateFiltersBarIfNeeded()
+                // Note: UI selection is automatically updated through binding - no need to manually refresh
             }
         }
     }
