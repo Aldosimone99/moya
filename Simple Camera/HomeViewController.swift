@@ -529,57 +529,79 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     // MARK: - MOYA Style Loading Bar
     
     private func showMOYALoadingBar(message: String, onComplete: @escaping () -> Void) {
-        // Crea overlay semi-trasparente
+        // Crea overlay semi-trasparente con blur elegante
         moyaLoadingOverlay = UIView(frame: view.bounds)
-        moyaLoadingOverlay?.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        moyaLoadingOverlay?.backgroundColor = UIColor.black.withAlphaComponent(0.4)
         moyaLoadingOverlay?.alpha = 0
+        
+        // Aggiungi effetto blur moderno
+        let blurEffect = UIBlurEffect(style: ThemeManager.shared.isDarkMode ? .systemUltraThinMaterialDark : .systemUltraThinMaterial)
+        let blurView = UIVisualEffectView(effect: blurEffect)
+        blurView.frame = moyaLoadingOverlay!.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        moyaLoadingOverlay?.addSubview(blurView)
+        
         view.addSubview(moyaLoadingOverlay!)
         
-        // Container principale della barra di caricamento
-        let containerSize = CGSize(width: 280, height: 120)
+        // Container principale della barra di caricamento con nuovo design
+        let containerSize = CGSize(width: 300, height: 140)
         moyaLoadingBar = UIView(frame: CGRect(
             x: (view.bounds.width - containerSize.width) / 2,
             y: (view.bounds.height - containerSize.height) / 2,
             width: containerSize.width,
             height: containerSize.height
         ))
-        moyaLoadingBar?.backgroundColor = MOYAColors.background
-        moyaLoadingBar?.layer.cornerRadius = 20
+        moyaLoadingBar?.backgroundColor = MOYAColors.background.withAlphaComponent(0.95)
+        moyaLoadingBar?.layer.cornerRadius = 24
         moyaLoadingBar?.layer.shadowColor = UIColor.black.cgColor
-        moyaLoadingBar?.layer.shadowOffset = CGSize(width: 0, height: 4)
-        moyaLoadingBar?.layer.shadowRadius = 20
-        moyaLoadingBar?.layer.shadowOpacity = 0.3
+        moyaLoadingBar?.layer.shadowOffset = CGSize(width: 0, height: 8)
+        moyaLoadingBar?.layer.shadowRadius = 24
+        moyaLoadingBar?.layer.shadowOpacity = 0.15
+        moyaLoadingBar?.layer.borderWidth = 1
+        moyaLoadingBar?.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.1).cgColor
         moyaLoadingBar?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
         moyaLoadingOverlay?.addSubview(moyaLoadingBar!)
         
-        // Icona film
-        let filmIcon = UIImageView(image: UIImage(systemName: "film"))
+        // Icona film più grande e animata
+        let filmIcon = UIImageView(image: UIImage(systemName: "video.badge.waveform.fill"))
         filmIcon.tintColor = MOYAColors.uiElements
         filmIcon.contentMode = .scaleAspectFit
-        filmIcon.frame = CGRect(x: 30, y: 20, width: 24, height: 24)
+        filmIcon.frame = CGRect(x: 35, y: 25, width: 28, height: 28)
         moyaLoadingBar?.addSubview(filmIcon)
         
-        // Label del messaggio
+        // Aggiungi animazione pulsante all'icona
+        let pulseAnimation = CABasicAnimation(keyPath: "transform.scale")
+        pulseAnimation.duration = 1.0
+        pulseAnimation.fromValue = 1.0
+        pulseAnimation.toValue = 1.1
+        pulseAnimation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        pulseAnimation.autoreverses = true
+        pulseAnimation.repeatCount = .infinity
+        filmIcon.layer.add(pulseAnimation, forKey: "pulse")
+        
+        // Label del messaggio con design migliorato
         moyaLoadingLabel = UILabel()
         moyaLoadingLabel?.text = message
-        moyaLoadingLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        moyaLoadingLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         moyaLoadingLabel?.textColor = MOYAColors.titleText
         moyaLoadingLabel?.numberOfLines = 2
-        moyaLoadingLabel?.frame = CGRect(x: 30, y: 50, width: 220, height: 40)
+        moyaLoadingLabel?.textAlignment = .left
+        moyaLoadingLabel?.frame = CGRect(x: 35, y: 58, width: 230, height: 45)
         moyaLoadingBar?.addSubview(moyaLoadingLabel!)
         
-        // Barra di progresso elegante
+        // Barra di progresso più elegante e spessa
         moyaProgressView = UIProgressView(progressViewStyle: .default)
         moyaProgressView?.progressTintColor = MOYAColors.buttons
-        moyaProgressView?.trackTintColor = MOYAColors.buttons.withAlphaComponent(0.3)
-        moyaProgressView?.layer.cornerRadius = 2
+        moyaProgressView?.trackTintColor = MOYAColors.buttons.withAlphaComponent(0.2)
+        moyaProgressView?.layer.cornerRadius = 3
         moyaProgressView?.clipsToBounds = true
-        moyaProgressView?.frame = CGRect(x: 30, y: 95, width: 220, height: 4)
+        moyaProgressView?.transform = CGAffineTransform(scaleX: 1.0, y: 1.5) // Più spessa
+        moyaProgressView?.frame = CGRect(x: 35, y: 110, width: 230, height: 6)
         moyaProgressView?.progress = 0.0
         moyaLoadingBar?.addSubview(moyaProgressView!)
         
-        // Animazione di apparizione
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [], animations: {
+        // Animazione di apparizione più fluida
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
             self.moyaLoadingOverlay?.alpha = 1
             self.moyaLoadingBar?.transform = CGAffineTransform.identity
         }) { _ in
@@ -595,9 +617,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func hideMOYALoadingBar() {
-        UIView.animate(withDuration: 0.3, delay: 0, options: .curveEaseInOut, animations: {
+        UIView.animate(withDuration: 0.35, delay: 0, options: .curveEaseInOut, animations: {
             self.moyaLoadingOverlay?.alpha = 0
-            self.moyaLoadingBar?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            self.moyaLoadingBar?.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
         }) { _ in
             self.moyaLoadingOverlay?.removeFromSuperview()
             self.moyaLoadingOverlay = nil
