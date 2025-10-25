@@ -300,6 +300,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         "CineStill800T"
     ]
     
+    // Video processing indicators
+    private var videoProcessingIndicator: UIView?
+    private var videoProcessingSpinner: UIActivityIndicatorView?
+    private var videoProcessingLabel: UILabel?
+    
     
     // Enum per il tipo di media
     private enum MediaType: String, Codable {
@@ -315,6 +320,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         let mediaType: MediaType  // Tipo di media (immagine o video)
         let videoPath: String?  // Path del video originale (solo per video)
         let duration: TimeInterval?  // Durata del video (solo per video)
+        let isModified: Bool  // Indica se il video/immagine è stato modificato
         
         var image: UIImage? {
             // Carica l'immagine dal path quando necessario
@@ -332,6 +338,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             self.mediaType = .image
             self.videoPath = nil
             self.duration = nil
+            self.isModified = originalIdentifier != nil // Se ha originalIdentifier, è modificato
             
             // Genera un nome di file univoco se non specificato
             let fileName = savePath ?? UUID().uuidString + ".jpg"
@@ -375,6 +382,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             self.originalIdentifier = originalIdentifier
             self.mediaType = .video
             self.videoPath = videoURL.lastPathComponent
+            self.isModified = originalIdentifier != nil // Se ha originalIdentifier, è modificato
             
             // Ottieni la durata del video
             let asset = AVAsset(url: videoURL)
@@ -476,11 +484,12 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             mediaType = try container.decodeIfPresent(MediaType.self, forKey: .mediaType) ?? .image
             videoPath = try container.decodeIfPresent(String.self, forKey: .videoPath)
             duration = try container.decodeIfPresent(TimeInterval.self, forKey: .duration)
+            isModified = try container.decodeIfPresent(Bool.self, forKey: .isModified) ?? false
         }
         
         // Necessario per Codable
         enum CodingKeys: String, CodingKey {
-            case imagePath, aspectRatio, originalIdentifier, mediaType, videoPath, duration
+            case imagePath, aspectRatio, originalIdentifier, mediaType, videoPath, duration, isModified
         }
     }
     
@@ -675,6 +684,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     deinit {
         NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSNotification.Name("VideoSaveStarted"), object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSNotification.Name("VideoSaveCompleted"), object: nil)
     }
     
     override func viewDidLoad() {
@@ -689,6 +700,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         setupUI()
         setupTabBar()
         setupCollectionView()
+
+        // Aggiungi tap gesture per deselezionare quando si tocca fuori dalle celle
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleBackgroundTap))
+        tapGesture.cancelsTouchesInView = false
+        view.addGestureRecognizer(tapGesture)
 
         // 🚀 NUOVO: Precarica thumbnail in background per performance migliori
         preloadImageThumbnails()
@@ -718,6 +734,21 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             self,
             selector: #selector(themeDidChange),
             name: .themeChanged,
+            object: nil
+        )
+        
+        // Configura i listeners per il salvataggio video
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(videoSaveStarted(_:)),
+            name: NSNotification.Name("VideoSaveStarted"),
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(videoSaveCompleted(_:)),
+            name: NSNotification.Name("VideoSaveCompleted"),
             object: nil
         )
     }
@@ -1351,6 +1382,91 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         updateEmptyStateColors()
     }
     
+    // MARK: - Video Processing Indicators
+    
+    @objc private func videoSaveStarted(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            self?.showVideoProcessingIndicator(notification: notification)
+        }
+    }
+    
+    @objc private func videoSaveCompleted(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            self?.hideVideoProcessingIndicator()
+        }
+    }
+    
+    private func showVideoProcessingIndicator(notification: Notification) {
+        // Se l'indicatore è già visibile, non fare nulla
+        guard videoProcessingIndicator == nil else { return }
+        
+        let userInfo = notification.userInfo
+        let isOriginal = userInfo?["isOriginal"] as? Bool ?? false
+        let estimatedDuration = userInfo?["estimatedDuration"] as? TimeInterval ?? 0
+        
+        // Spinner semplice senza background circolare
+        let spinner = UIActivityIndicatorView(style: .large)
+        spinner.color = UIColor(red: 0.9, green: 0.7, blue: 0.5, alpha: 1.0) // Marroncino chiaro e visibile
+        
+        // Trova una cella video nella collection view per posizionare lo spinner
+        var targetFrame = CGRect(x: view.bounds.midX - 25, y: view.bounds.midY - 25, width: 50, height: 50)
+        
+        // Cerca l'ultima cella video (l'ultima aggiunta)
+        if let lastVideoIndex = selectedImages.lastIndex(where: { $0.mediaType == .video }),
+           let cell = collectionView.cellForItem(at: IndexPath(item: lastVideoIndex, section: 0)) as? ImageCell {
+            let cellFrame = collectionView.convert(cell.frame, to: view)
+            targetFrame = CGRect(x: cellFrame.midX - 25, y: cellFrame.midY - 25, width: 50, height: 50)
+            
+            // Aggiungi overlay scuro sull'imageView della cella per coprire tutta la preview
+            let overlay = UIView()
+            overlay.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+            overlay.frame = cell.imageView.bounds
+            overlay.tag = 8888 // Tag per identificarlo
+            overlay.isUserInteractionEnabled = false
+            cell.imageView.addSubview(overlay) // Aggiunto all'imageView per coprire tutta la preview
+        }
+        
+        spinner.frame = targetFrame
+        spinner.alpha = 0.0
+        spinner.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+        
+        view.addSubview(spinner)
+        videoProcessingIndicator = spinner
+        videoProcessingSpinner = spinner
+        
+        spinner.startAnimating()
+        
+        // Animazione di entrata semplice
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+            spinner.alpha = 1.0
+            spinner.transform = .identity
+        })
+    }
+    
+    private func hideVideoProcessingIndicator() {
+        guard let spinner = videoProcessingIndicator else { return }
+        
+        videoProcessingSpinner?.stopAnimating()
+        
+        // Rimuovi anche l'overlay scuro dall'imageView della cella
+        if let lastVideoIndex = selectedImages.lastIndex(where: { $0.mediaType == .video }),
+           let cell = collectionView.cellForItem(at: IndexPath(item: lastVideoIndex, section: 0)) as? ImageCell,
+           let overlay = cell.imageView.viewWithTag(8888) {
+            overlay.removeFromSuperview()
+        }
+        
+        // Animazione di uscita semplice
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseIn], animations: {
+            spinner.alpha = 0.0
+            spinner.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }, completion: { _ in
+            spinner.removeFromSuperview()
+            self.videoProcessingIndicator = nil
+            self.videoProcessingSpinner = nil
+            self.videoProcessingLabel = nil
+        })
+    }
+    
     private func updateEmptyStateColors() {
         // Aggiorna i colori dell'empty state view quando cambia il tema
         emptyStateTitleLabel?.textColor = ThemeManager.shared.isDarkMode ? MOYAColors.uiElements : MOYAColors.titleText
@@ -1677,10 +1793,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
         // 🚀 VSCO-style: LIVELLO 1 - Thumbnail immediata (se in cache)
         if let thumbnail = thumbnailCache.object(forKey: cacheKey) {
-            cell.configure(with: thumbnail)
+            cell.configure(with: thumbnail, isModified: imageItem.isModified)
         } else {
             // Mostra placeholder elegante mentre carica
-            cell.configure(with: createPlaceholderImage())
+            cell.configure(with: createPlaceholderImage(), isModified: imageItem.isModified)
             
             // 🚀 VSCO-style: LIVELLO 2 - Carica thumbnail in background
             cacheQueue.async { [weak self] in
@@ -1694,7 +1810,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                     DispatchQueue.main.async {
                         // Aggiorna solo se la cella è ancora visibile (performance VSCO)
                         if let visibleCell = collectionView.cellForItem(at: indexPath) as? ImageCell {
-                            visibleCell.configure(with: thumbnail)
+                            visibleCell.configure(with: thumbnail, isModified: imageItem.isModified)
                         }
                     }
                 }
@@ -2221,6 +2337,21 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             
             // Aggiorna la visibilità dell'empty state
             self.updateEmptyStateVisibility()
+        }
+    }
+    
+    @objc private func handleBackgroundTap(_ gesture: UITapGestureRecognizer) {
+        let tapLocation = gesture.location(in: collectionView)
+        
+        // Controlla se il tap è su una cella
+        if let indexPath = collectionView.indexPathForItem(at: tapLocation) {
+            // Il tap è su una cella, lascia che la collection view gestisca
+            return
+        }
+        
+        // Il tap è fuori dalle celle, deseleziona se in modalità selezione
+        if isSelectionMode {
+            cancelSelection()
         }
     }
     
@@ -3035,12 +3166,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
 // Cella personalizzata per mostrare le immagini nella collezione
 class ImageCell: UICollectionViewCell {
-    private let imageView = UIImageView()
+    let imageView = UIImageView() // Cambiato da private a public
     private let selectionBorder = UIView()
     private let checkmarkIcon = UIImageView()
     private let videoIndicatorView = UIView()
     private let playIcon = UIImageView()
     private let durationLabel = UILabel()
+    private let modifiedIndicator = UIView() // Indicatore per video/immagini modificati
     
     override var isSelected: Bool {
         didSet {
@@ -3124,11 +3256,43 @@ class ImageCell: UICollectionViewCell {
         
         // Setup video indicator
         setupVideoIndicator()
+        
+        // Setup modified indicator
+        setupModifiedIndicator()
     }
     
-    // Configura la cella con l'immagine (ora opzionale)
-    func configure(with image: UIImage?) {
+    private func setupModifiedIndicator() {
+        modifiedIndicator.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.9)
+        modifiedIndicator.layer.cornerRadius = 10
+        modifiedIndicator.isHidden = true
+        modifiedIndicator.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Icona per indicare che è modificato
+        let modifiedIcon = UIImageView(image: UIImage(systemName: "wand.and.stars"))
+        modifiedIcon.tintColor = MOYAColors.uiElements
+        modifiedIcon.contentMode = .scaleAspectFit
+        modifiedIcon.translatesAutoresizingMaskIntoConstraints = false
+        
+        modifiedIndicator.addSubview(modifiedIcon)
+        contentView.addSubview(modifiedIndicator)
+        
+        NSLayoutConstraint.activate([
+            modifiedIndicator.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+            modifiedIndicator.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 8),
+            modifiedIndicator.widthAnchor.constraint(equalToConstant: 30),
+            modifiedIndicator.heightAnchor.constraint(equalToConstant: 20),
+            
+            modifiedIcon.centerXAnchor.constraint(equalTo: modifiedIndicator.centerXAnchor),
+            modifiedIcon.centerYAnchor.constraint(equalTo: modifiedIndicator.centerYAnchor),
+            modifiedIcon.widthAnchor.constraint(equalToConstant: 16),
+            modifiedIcon.heightAnchor.constraint(equalToConstant: 16)
+        ])
+    }
+    
+    // Configura la cella con l'immagine e informazioni se è modificato
+    func configure(with image: UIImage?, isModified: Bool = false) {
         imageView.image = image
+        modifiedIndicator.isHidden = !isModified
     }
     
     func setSelected(_ selected: Bool) {
@@ -3236,6 +3400,7 @@ class ImageCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         imageView.image = nil
+        modifiedIndicator.isHidden = true
         // Reset della trasformazione
         transform = .identity
     }

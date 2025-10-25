@@ -118,6 +118,10 @@ class VideoEditViewController: UIViewController {
     private var isPlaying = false
     private var timeObserver: Any?
     
+    // Pre-processed video composition for instant save (Tezza-style optimization)
+    private var preProcessedComposition: AVVideoComposition?
+    private var isCompositionReady = false
+    
     // Cancellation and operations
     private var currentFilterOperation: DispatchWorkItem?
     private var currentAdjustmentOperation: DispatchWorkItem?
@@ -196,6 +200,7 @@ class VideoEditViewController: UIViewController {
         } else {
             print("✅ VideoEdit: Filters already cached (\(VideoFilterCache.shared.getCachedFilterNames().count) filters), ready to use!")
             isLoadingFilters = false
+            // Filters ready - interface will be shown after video player setup
         }
         
         print("🎬 VideoEditViewController loaded")
@@ -244,16 +249,25 @@ class VideoEditViewController: UIViewController {
             object: nil
         )
         
-        // Start video playback
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.player?.play()
-            self?.isPlaying = true
-        }
+        print("🎯 Video edit interface ready")
+    }
+    
+    private var isInterfaceFinalized = false
+    
+    private func finalizeInterfaceSetup() {
+        // Avoid duplicate calls
+        guard !isInterfaceFinalized else { return }
+        isInterfaceFinalized = true
         
-        // Setup filters bar (always visible like PhotoEditViewController)
+        // Setup filters bar immediately
         setupFiltersBarWithManager()
         
-        print("🎯 Video edit interface ready")
+        // Start video playback immediately
+        player?.play()
+        isPlaying = true
+        
+        // Show interface immediately - no delay
+        showInterfaceWhenReady()
     }
     
     override func viewWillDisappear(_ animated: Bool) {
@@ -312,6 +326,11 @@ class VideoEditViewController: UIViewController {
                 
                 // Enable filter usage
                 self?.isLoadingFilters = false
+                
+                // If video player is already setup, finalize interface
+                if self?.player != nil {
+                    self?.finalizeInterfaceSetup()
+                }
                 
                 print("✅ VideoEdit: Filters ready for immediate use!")
             }
@@ -394,9 +413,25 @@ class VideoEditViewController: UIViewController {
         }
     }
 
+    // MARK: - Interface Loading
+    private func showInterfaceWhenReady() {
+        // Show main view first
+        view.alpha = 1.0
+        
+        // Show all elements simultaneously without animation delays
+        cancelButton?.isHidden = false
+        saveButton?.isHidden = false
+        videoPreviewView?.isHidden = false
+        effectsPillContainer?.isHidden = false
+        filtersBarHostingController?.view.isHidden = false
+        
+        print("🎯 Video edit interface loaded and visible")
+    }
+
     // MARK: - Core Setup Methods
     private func setupUI() {
         view.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416 - same as PhotoEditViewController
+        view.alpha = 0.0  // Hide entire view initially
         
         // Video preview view
         setupVideoPreviewView()
@@ -413,6 +448,7 @@ class VideoEditViewController: UIViewController {
         videoPreviewView.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416 - same as PhotoEditViewController
         videoPreviewView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(videoPreviewView)
+        videoPreviewView.isHidden = true  // Hidden after adding to view
         
         NSLayoutConstraint.activate([
             videoPreviewView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80),
@@ -438,6 +474,7 @@ class VideoEditViewController: UIViewController {
         cancelButton.addTarget(self, action: #selector(cancelButtonTapped), for: .touchUpInside)
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancelButton)
+        cancelButton.isHidden = true  // Hidden after adding to view
         
         // Save button (styled with original MOYA colors)
         saveButton = UIButton(type: .system)
@@ -454,6 +491,7 @@ class VideoEditViewController: UIViewController {
         saveButton.addTarget(self, action: #selector(saveVideoButtonTapped), for: .touchUpInside)
         saveButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(saveButton)
+        saveButton.isHidden = true  // Hidden after adding to view
         
         // Button constraints - allineati allo stesso livello
         NSLayoutConstraint.activate([
@@ -543,6 +581,9 @@ class VideoEditViewController: UIViewController {
         )
         
         print("✅ Video player setup completed")
+        
+        // Finalize interface setup after everything is ready
+        finalizeInterfaceSetup()
     }
     
     private func forcePlayerLayerUpdate() {
@@ -1255,6 +1296,11 @@ class VideoEditViewController: UIViewController {
             // Apply new composition smoothly
             playerItem.videoComposition = videoComposition
             
+            // ⚡ INSTANT SAVE: Cache grain-only composition too
+            preProcessedComposition = videoComposition
+            isCompositionReady = true
+            print("⚡ Grain-only composition cached for instant save")
+            
             // 🔧 FIX 4K: Force player layer update after composition change
             DispatchQueue.main.async { [weak self] in
                 self?.forcePlayerLayerUpdate()
@@ -1337,7 +1383,6 @@ class VideoEditViewController: UIViewController {
             print("🔄 [VideoEdit] Filters bar updated with selection: \(selectedFilterIndex)")
         }
     }
-
 }
 
 // MARK: - Button Actions
@@ -1348,11 +1393,17 @@ extension VideoEditViewController {
     }
     
     @objc private func saveVideoButtonTapped() {
-        // Show activity indicator
-        showProgressIndicator()
+        print("🎬 SAVE BUTTON TAPPED - Starting instant save process...")
+        print("🎬 Current video asset: \(currentVideoAsset)")
+        print("🎬 Player item: \(String(describing: playerItem))")
+        print("🎬 Video composition ready: \(isCompositionReady)")
         
-        // DIRECT SAVE: Save immediately without complex export
-        saveVideoDirectly()
+        // Provide immediate haptic feedback
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
+        // ⚡ INSTANT SAVE: No loading indicator - immediate action like Tezza
+        saveVideoInstantly()
     }
     
     private func showProgressIndicator() {
@@ -1385,16 +1436,537 @@ extension VideoEditViewController {
     // MARK: - Direct Video Save (Immediate)
     
     private func saveVideoDirectly() {
-        print("🎬 DIRECT SAVE: Starting immediate video save...")
+        print("🎬 INSTANT SAVE: Starting immediate video save (Tezza-style)...")
         
-        // Check if we have filters applied or need to save original
-        if selectedFilterIndex == 0 {
-            // No filters - save original video directly
-            saveOriginalVideoDirectly()
+        // Instant save strategy: Use the current playerItem's composition
+        // which is already being applied in real-time
+        saveVideoInstantly()
+    }
+    
+    private func saveVideoInstantly() {
+        print("⚡ INSTANT SAVE: Implementing elegant video save...")
+        
+        // ✨ ELEGANT STRATEGY: Always show immediate success and return home
+        // Let the HomeViewController handle the processing indicator
+        
+        if selectedFilterIndex == 0 && !hasAnyVideoAdjustments() {
+            // No filters applied - save original
+            startBackgroundSaveForOriginalVideo()
         } else {
-            // Filters applied - create quick filtered version
-            saveFilteredVideoDirectly()
+            // Filters applied - save with processing
+            startBackgroundSaveForFilteredVideo()
         }
+        
+        // Always return to home immediately with elegant feedback
+        showElegantSuccessAndDismiss()
+    }
+    
+    private func showElegantSuccessAndDismiss() {
+        print("✨ ELEGANT: Showing success and returning home...")
+        
+        // Immediate haptic feedback
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        
+        // Show elegant popup like PhotoEditViewController
+        let popupSize: CGFloat = 110
+        let popupView = UIView(frame: CGRect(x: 0, y: 0, width: popupSize, height: popupSize))
+        popupView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.92)
+        popupView.layer.cornerRadius = popupSize / 2
+        popupView.layer.shadowColor = MOYAColors.uiElements.cgColor
+        popupView.layer.shadowOffset = CGSize(width: 0, height: 4)
+        popupView.layer.shadowRadius = 12
+        popupView.layer.shadowOpacity = 0.18
+        popupView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        popupView.alpha = 0.0
+        popupView.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+
+        // Checkmark
+        let checkmark = UIImageView(image: UIImage(systemName: "checkmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 38, weight: .bold)))
+        checkmark.tintColor = MOYAColors.uiElements
+        checkmark.contentMode = .scaleAspectFit
+        checkmark.translatesAutoresizingMaskIntoConstraints = false
+        popupView.addSubview(checkmark)
+
+        NSLayoutConstraint.activate([
+            checkmark.centerXAnchor.constraint(equalTo: popupView.centerXAnchor),
+            checkmark.centerYAnchor.constraint(equalTo: popupView.centerYAnchor),
+            checkmark.widthAnchor.constraint(equalToConstant: 44),
+            checkmark.heightAnchor.constraint(equalToConstant: 44)
+        ])
+
+        view.addSubview(popupView)
+        popupView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+
+        UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.45, options: [.curveEaseOut], animations: {
+            popupView.alpha = 1.0
+            popupView.transform = .identity
+        }, completion: { _ in
+            UIView.animate(withDuration: 0.22, delay: 0.7, options: [], animations: {
+                popupView.alpha = 0.0
+            }, completion: { _ in
+                popupView.removeFromSuperview()
+            })
+        })
+        
+        // Return to home after animation completes
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            self?.dismiss(animated: true)
+        }
+    }
+    
+    private func startBackgroundSaveForOriginalVideo() {
+        print("📁 ELEGANT: Starting background save for original video...")
+        
+        guard let urlAsset = currentVideoAsset as? AVURLAsset else {
+            startBackgroundSaveForFilteredVideo()
+            return
+        }
+        
+        let originalURL = urlAsset.url
+        
+        // Post notification to HomeViewController to show processing indicator
+        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveStarted"), object: nil, userInfo: [
+            "isOriginal": true,
+            "estimatedDuration": 2.0 // Quick copy
+        ])
+        
+        DispatchQueue.global(qos: .userInitiated).async {
+            let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+            let destinationURL = documentsPath.appendingPathComponent("elegant_original_\(Date().timeIntervalSince1970).mov")
+            
+            do {
+                if FileManager.default.fileExists(atPath: destinationURL.path) {
+                    try FileManager.default.removeItem(at: destinationURL)
+                }
+                
+                try FileManager.default.copyItem(at: originalURL, to: destinationURL)
+                print("✅ Original video copied successfully")
+                
+                DispatchQueue.main.async {
+                    // Generate thumbnail for the video
+                    let asset = AVAsset(url: destinationURL)
+                    let imageGenerator = AVAssetImageGenerator(asset: asset)
+                    imageGenerator.appliesPreferredTrackTransform = true
+                    let time = CMTime(seconds: 1.0, preferredTimescale: 600)
+                    
+                    if let cgImage = try? imageGenerator.copyCGImage(at: time, actualTime: nil) {
+                        let thumbnail = UIImage(cgImage: cgImage)
+                        
+                        // Use callback to show in gallery instead of saving to photo library
+                        self.onVideoEdited?(destinationURL, thumbnail)
+                    }
+                    
+                    // Notify completion
+                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                        "success": true
+                    ])
+                }
+                
+            } catch {
+                print("❌ Copy failed: \(error.localizedDescription)")
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                        "success": false
+                    ])
+                }
+            }
+        }
+    }
+    
+    private func startBackgroundSaveForFilteredVideo() {
+        print("🎨 ELEGANT: Starting background save for filtered video...")
+        
+        // Post notification to HomeViewController to show processing indicator
+        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveStarted"), object: nil, userInfo: [
+            "isOriginal": false,
+            "estimatedDuration": 30.0 // Longer for filtering
+        ])
+        
+        let videoAssetToSave = currentVideoAsset
+        let compositionToSave = isCompositionReady ? preProcessedComposition : playerItem?.videoComposition
+        
+        DispatchQueue.global(qos: .background).async {
+            guard let exportSession = AVAssetExportSession(
+                asset: videoAssetToSave,
+                presetName: AVAssetExportPresetHighestQuality
+            ) else {
+                print("❌ Export session creation failed")
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                        "success": false
+                    ])
+                }
+                return
+            }
+            
+            // Configure export
+            exportSession.outputFileType = .mp4
+            let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+            let outputURL = documentsPath.appendingPathComponent("elegant_filtered_\(Date().timeIntervalSince1970).mp4")
+            exportSession.outputURL = outputURL
+            
+            if let composition = compositionToSave {
+                exportSession.videoComposition = composition
+            }
+            
+            exportSession.shouldOptimizeForNetworkUse = false
+            exportSession.canPerformMultiplePassesOverSourceMediaData = true // Abilita per qualità massima
+            
+            // Start export
+            let semaphore = DispatchSemaphore(value: 0)
+            exportSession.exportAsynchronously {
+                semaphore.signal()
+            }
+            semaphore.wait()
+            
+            if exportSession.status == .completed,
+               let outputURL = exportSession.outputURL {
+                print("✅ Filtered video exported successfully")
+                
+                DispatchQueue.main.async {
+                    // Generate thumbnail for the video
+                    let asset = AVAsset(url: outputURL)
+                    let imageGenerator = AVAssetImageGenerator(asset: asset)
+                    imageGenerator.appliesPreferredTrackTransform = true
+                    let time = CMTime(seconds: 1.0, preferredTimescale: 600)
+                    
+                    if let cgImage = try? imageGenerator.copyCGImage(at: time, actualTime: nil) {
+                        let thumbnail = UIImage(cgImage: cgImage)
+                        
+                        // Use callback to show in gallery instead of saving to photo library
+                        self.onVideoEdited?(outputURL, thumbnail)
+                    }
+                    
+                    // Notify completion
+                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                        "success": true
+                    ])
+                }
+            } else {
+                print("❌ Export failed: \(exportSession.error?.localizedDescription ?? "Unknown")")
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                        "success": false
+                    ])
+                }
+            }
+        }
+    }
+    
+    private func saveOriginalVideoInstantly() {
+        print("🚀 INSTANT SAVE: Saving original video (no processing needed)...")
+        
+        // Get the original video URL directly
+        guard let urlAsset = currentVideoAsset as? AVURLAsset else {
+            print("❌ Cannot get original URL - falling back to export")
+            saveFilteredVideoWithPreviewQuality()
+            return
+        }
+        
+        let originalURL = urlAsset.url
+        print("🚀 Original video URL: \(originalURL)")
+        
+        // Copy original file to Documents for Photos Library save
+        startBackgroundSaveForOriginalVideo()
+    }
+    
+    private func saveFilteredVideoWithPreviewQuality() {
+        print("🚀 INSTANT SAVE: Using PREVIEW QUALITY for speed...")
+        
+        // 🎯 TEZZA STRATEGY: Show success immediately and process in background
+        showSuccessAndDismissImmediately()
+        
+        // Continue processing in background for the actual save
+        processVideoInBackground()
+    }
+    
+    private func showSuccessAndDismissImmediately() {
+        print("⚡ INSTANT UX: Showing immediate success like Tezza...")
+        
+        // Immediate haptic feedback
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        
+        // Show brief success indicator
+        let successView = UIView()
+        successView.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.9)
+        successView.layer.cornerRadius = 8
+        successView.translatesAutoresizingMaskIntoConstraints = false
+        
+        let label = UILabel()
+        label.text = "Video Salvato ✓"
+        label.textColor = .white
+        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        
+        successView.addSubview(label)
+        view.addSubview(successView)
+        
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: successView.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: successView.centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: successView.leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(equalTo: successView.trailingAnchor, constant: -16),
+            
+            successView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            successView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100),
+            successView.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        
+        // Fade in quickly
+        successView.alpha = 0
+        UIView.animate(withDuration: 0.2) {
+            successView.alpha = 1
+        }
+        
+        // Dismiss after 1 second
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            UIView.animate(withDuration: 0.3, animations: {
+                successView.alpha = 0
+            }) { _ in
+                successView.removeFromSuperview()
+                // Return to HomeViewController immediately
+                self?.dismiss(animated: true)
+            }
+        }
+    }
+    
+    private func processVideoInBackground() {
+        // This method is no longer needed - replaced with elegant notifications
+        print("🔄 DEPRECATED: This method has been replaced with elegant background saving")
+    }
+    
+    private func saveToPhotoLibraryInBackground(url: URL) {
+        PHPhotoLibrary.requestAuthorization { status in
+            guard status == .authorized else {
+                print("❌ Photo library authorization denied in background")
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                        "success": false
+                    ])
+                }
+                return
+            }
+            
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+            }) { success, error in
+                if success {
+                    print("✅ Video saved to photo library in background")
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                            "success": true
+                        ])
+                    }
+                } else {
+                    print("❌ Background photo library save failed: \(error?.localizedDescription ?? "Unknown")")
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                            "success": false
+                        ])
+                    }
+                }
+                
+                // Clean up temporary file
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
+    
+    // MARK: - Deprecated Methods (Cleaned Up)
+    
+    private func setupInstantExportSession(_ exportSession: AVAssetExportSession, composition: AVVideoComposition?) {
+        print("⚡ SETUP EXPORT SESSION: Starting configuration...")
+        
+        // ⚡ AGGRESSIVE OPTIMIZATION for Tezza-style instant save
+        exportSession.outputFileType = .mp4
+        
+        // Create output URL in optimized location
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let outputURL = documentsPath.appendingPathComponent("instant_video_\(Date().timeIntervalSince1970).mp4")
+        exportSession.outputURL = outputURL
+        
+        print("⚡ OUTPUT URL SET: \(outputURL)")
+        
+        // Apply the pre-cached composition (this is the secret to speed!)
+        if let composition = composition {
+            exportSession.videoComposition = composition
+            print("⚡ INSTANT SAVE: Using optimized composition (already processed)")
+        } else {
+            print("⚡ INSTANT SAVE: No composition - exporting original video")
+        }
+        
+        // MAXIMUM SPEED SETTINGS - Tezza-style optimizations
+        exportSession.shouldOptimizeForNetworkUse = false  // Skip web optimization for speed
+        exportSession.canPerformMultiplePassesOverSourceMediaData = false  // Single pass only
+        
+        // Additional speed optimizations
+        if #available(iOS 15.0, *) {
+            exportSession.canPerformMultiplePassesOverSourceMediaData = false
+        }
+        
+        print("⚡ INSTANT export session configured with MAXIMUM SPEED settings")
+        print("⚡ Ready to start export to: \(outputURL)")
+    }
+    
+    private func handleInstantExportCompletion(_ exportSession: AVAssetExportSession) {
+        switch exportSession.status {
+        case .completed:
+            if let outputURL = exportSession.outputURL {
+                print("⚡ INSTANT SAVE COMPLETED - Video saved instantly!")
+                // Save to photo library without any UI feedback - just like Tezza
+                saveVideoToPhotoLibraryInstantly(url: outputURL)
+            } else {
+                print("❌ Export completed but no output URL")
+                showSaveErrorAlert(message: "Errore durante il salvataggio del video")
+            }
+        case .failed:
+            print("❌ Export failed: \(exportSession.error?.localizedDescription ?? "Unknown error")")
+            showSaveErrorAlert(message: "Errore durante il salvataggio del video")
+        case .cancelled:
+            print("⚠️ Export cancelled")
+        default:
+            print("⚠️ Export status: \(exportSession.status)")
+        }
+    }
+    
+    private func saveVideoToPhotoLibraryInstantly(url: URL) {
+        print("📸 SAVE TO PHOTO LIBRARY: Starting authorization check...")
+        
+        PHPhotoLibrary.requestAuthorization { [weak self] status in
+            print("📸 AUTHORIZATION STATUS: \(status.rawValue)")
+            
+            guard status == .authorized else {
+                print("❌ AUTHORIZATION DENIED: Status = \(status)")
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                        "success": false
+                    ])
+                }
+                return
+            }
+            
+            print("✅ AUTHORIZATION GRANTED: Starting photo library save...")
+            
+            PHPhotoLibrary.shared().performChanges({
+                print("📸 CREATING ASSET REQUEST: \(url)")
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+            }) { [weak self] success, error in
+                print("📸 PHOTO LIBRARY SAVE RESULT: Success = \(success)")
+                if let error = error {
+                    print("❌ PHOTO LIBRARY ERROR: \(error.localizedDescription)")
+                }
+                
+                DispatchQueue.main.async {
+                    if success {
+                        print("⚡ Video saved to photo library instantly!")
+                        // Show final success notification
+                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                            "success": true
+                        ])
+                    } else {
+                        print("❌ Failed to save to photo library: \(error?.localizedDescription ?? "Unknown error")")
+                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                            "success": false
+                        ])
+                    }
+                }
+                
+                // Clean up temporary file
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
+    
+    private func showSuccessAndDismiss() {
+        // Show success message with haptic feedback
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        
+        // Create success alert
+        let alert = UIAlertController(
+            title: "✅ Video Salvato",
+            message: "Il video è stato salvato nella galleria con successo!",
+            preferredStyle: .alert
+        )
+        
+        // Add OK action that dismisses to home
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
+            // Return to HomeViewController
+            self?.dismiss(animated: true)
+        })
+        
+        // Present the alert
+        present(alert, animated: true)
+        
+        // Auto-dismiss after 2 seconds if user doesn't tap OK
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            if alert.presentingViewController != nil {
+                alert.dismiss(animated: true) {
+                    self?.dismiss(animated: true)
+                }
+            }
+        }
+    }
+    
+    private func showBriefSuccessIndicator() {
+        // Very brief success indicator like Tezza - just a quick visual confirmation
+        let successView = UIView()
+        successView.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.9)
+        successView.layer.cornerRadius = 8
+        successView.translatesAutoresizingMaskIntoConstraints = false
+        
+        let label = UILabel()
+        label.text = "Video Salvato ✓"
+        label.textColor = .white
+        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        
+        successView.addSubview(label)
+        view.addSubview(successView)
+        
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: successView.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: successView.centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: successView.leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(equalTo: successView.trailingAnchor, constant: -16),
+            
+            successView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            successView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100),
+            successView.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        
+        // Fade in quickly
+        successView.alpha = 0
+        UIView.animate(withDuration: 0.2) {
+            successView.alpha = 1
+        }
+        
+        // Fade out after brief display
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            UIView.animate(withDuration: 0.3, animations: {
+                successView.alpha = 0
+            }) { _ in
+                successView.removeFromSuperview()
+            }
+        }
+    }
+    
+    private func handleInstantSaveSuccess(outputURL: URL) {
+        // Generate thumbnail quickly
+        let thumbnail = generateVideoThumbnail(from: outputURL, at: 1.0) ?? UIImage()
+        
+        // Save to Photos Library instantly
+        saveVideoToPhotosLibrary(url: outputURL)
+        
+        // Call completion callback immediately
+        onVideoEdited?(outputURL, thumbnail)
+        
+        // Show success message
+        showSaveSuccessAlert()
+        
+        print("⚡ INSTANT SAVE COMPLETED: Video processing finished instantly")
     }
     
     private func saveOriginalVideoDirectly() {
@@ -1485,6 +2057,10 @@ extension VideoEditViewController {
     private func setupExportSession(_ exportSession: AVAssetExportSession) {
         // Set output file type
         exportSession.outputFileType = .mp4
+        
+        // Set quality settings for maximum quality
+        exportSession.shouldOptimizeForNetworkUse = false
+        exportSession.canPerformMultiplePassesOverSourceMediaData = true
         
         // Create output URL
         let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -1719,10 +2295,12 @@ extension VideoEditViewController {
         // Configure hosting controller
         hostingController.view.backgroundColor = UIColor.clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true  // Hidden initially
         
         // Add to view hierarchy
         addChild(hostingController)
         view.addSubview(hostingController.view)
+        hostingController.view.isHidden = true  // Hidden after adding to view
         hostingController.didMove(toParent: self)
         
         // Set constraints for filters bar at bottom (moved lower)
@@ -1894,6 +2472,11 @@ extension VideoEditViewController {
     
     private func removeVideoCompositionOptimized() {
         print("🔄 [VideoEdit] Removing video composition (optimized)")
+        
+        // Clear cached composition for instant save
+        preProcessedComposition = nil
+        isCompositionReady = false
+        print("⚡ Cleared cached composition - will rebuild on next filter application")
         
         // Smooth transition by not seeking - let the player naturally refresh
         playerItem.videoComposition = nil
@@ -2082,6 +2665,11 @@ extension VideoEditViewController {
             // Apply new composition smoothly
             playerItem.videoComposition = videoComposition
             
+            // ⚡ INSTANT SAVE OPTIMIZATION: Cache the composition for instant export
+            preProcessedComposition = videoComposition
+            isCompositionReady = true
+            print("⚡ Composition cached for instant save - ready for Tezza-style export")
+            
             // 🔧 FIX 4K: Force player layer update after composition change
             DispatchQueue.main.async { [weak self] in
                 self?.forcePlayerLayerUpdate()
@@ -2135,6 +2723,7 @@ extension VideoEditViewController {
         effectsPillContainer.clipsToBounds = true
         effectsPillContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(effectsPillContainer)
+        effectsPillContainer.isHidden = true  // Hidden after adding to view
         
         setupGrainButtonForVideo()
         
