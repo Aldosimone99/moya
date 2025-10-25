@@ -54,6 +54,29 @@ class VideoEditViewController: UIViewController {
     // Video identifier
     private var videoIdentifier: String?
     
+    // Video settings key for persistence
+    private var videoSettingsKey: String? {
+        guard let identifier = videoIdentifier else { return nil }
+        return "video_settings_\(identifier)"
+    }
+    
+    // Structure for saving video settings
+    private struct VideoSettings: Codable {
+        let filterIndex: Int
+        let brightness: CGFloat
+        let contrast: CGFloat
+        let saturation: CGFloat
+        let exposure: CGFloat
+        let highlights: CGFloat
+        let shadows: CGFloat
+        let temperature: CGFloat
+        let tint: CGFloat
+        let gamma: CGFloat
+        let filterFade: CGFloat
+        let grainType: String
+        let grainIntensity: CGFloat
+    }
+    
     // Processing queues
     private let videoProcessingQueue = DispatchQueue(label: "com.simplecamera.videoProcessing", qos: .userInteractive)
     private let filterProcessingQueue = DispatchQueue(label: "com.simplecamera.videoFilterProcessing", qos: .userInteractive)
@@ -259,8 +282,24 @@ class VideoEditViewController: UIViewController {
         guard !isInterfaceFinalized else { return }
         isInterfaceFinalized = true
         
+        // Load saved settings if editing an existing video
+        loadVideoSettings()
+        
         // Setup filters bar immediately
         setupFiltersBarWithManager()
+        
+        // Apply loaded settings to the video
+        if selectedFilterIndex > 0 {
+            applyVideoFilter(at: selectedFilterIndex)
+        }
+        
+        // Apply grain if it was previously set
+        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
+            updateVideoCompositionWithGrain()
+        }
+        
+        // Update UI to reflect loaded settings
+        updateFiltersBarIfNeeded()
         
         // Start video playback immediately
         player?.play()
@@ -1084,6 +1123,9 @@ class VideoEditViewController: UIViewController {
         // CRUCIALE: Reset intensità a 0 quando si cambia tipo per eliminare flash
         grainIntensity = 0.0
         
+        // Save settings when grain type changes
+        saveVideoSettings()
+        
         // SEMPRE: Pulisci tutte le sessioni e cache di grana prima di applicare il nuovo tipo
         grainSession = nil
         previewGrainSession = nil
@@ -1130,6 +1172,9 @@ class VideoEditViewController: UIViewController {
         
         // Aggiorna la composizione video con la nuova intensità
         updateVideoCompositionWithGrain()
+        
+        // Salva le impostazioni per rendere l'editing retroattivo
+        saveVideoSettings()
     }
 
     // Notifiche dalla FiltersBar (intensità, tipo, stato editing)
@@ -1355,6 +1400,78 @@ class VideoEditViewController: UIViewController {
         // NON aggiungere la vista qui - sarà aggiunta in showGrainIntensityBarForVideo()
     }
 
+    // MARK: - Video Settings Persistence
+    
+    private func loadVideoSettings() {
+        guard let settingsKey = videoSettingsKey,
+              let data = UserDefaults.standard.data(forKey: settingsKey) else {
+            print("🎬 No saved settings found for video: \(videoIdentifier ?? "unknown")")
+            return
+        }
+        
+        do {
+            let settings = try JSONDecoder().decode(VideoSettings.self, from: data)
+            
+            print("🎬 Loading saved video settings:")
+            print("   🎨 Filter index: \(settings.filterIndex)")
+            print("   🌾 Grain type: \(settings.grainType), intensity: \(settings.grainIntensity)")
+            
+            // Apply loaded settings
+            selectedFilterIndex = settings.filterIndex
+            brightness = settings.brightness
+            contrast = settings.contrast
+            saturation = settings.saturation
+            exposure = settings.exposure
+            highlights = settings.highlights
+            shadows = settings.shadows
+            temperature = settings.temperature
+            tint = settings.tint
+            gamma = settings.gamma
+            filterFade = settings.filterFade
+            
+            // Load grain settings
+            if let grainType = FilmGrainType(rawValue: settings.grainType) {
+                selectedGrainType = grainType
+                grainIntensity = settings.grainIntensity
+            }
+            
+            print("✅ Video settings loaded successfully")
+        } catch {
+            print("❌ Failed to load video settings: \(error)")
+        }
+    }
+    
+    private func saveVideoSettings() {
+        guard let settingsKey = videoSettingsKey else {
+            print("⚠️ No video identifier - cannot save settings")
+            return
+        }
+        
+        let settings = VideoSettings(
+            filterIndex: selectedFilterIndex,
+            brightness: brightness,
+            contrast: contrast,
+            saturation: saturation,
+            exposure: exposure,
+            highlights: highlights,
+            shadows: shadows,
+            temperature: temperature,
+            tint: tint,
+            gamma: gamma,
+            filterFade: filterFade,
+            grainType: selectedGrainType.rawValue,
+            grainIntensity: grainIntensity
+        )
+        
+        do {
+            let data = try JSONEncoder().encode(settings)
+            UserDefaults.standard.set(data, forKey: settingsKey)
+            print("✅ Video settings saved for: \(videoIdentifier ?? "unknown")")
+        } catch {
+            print("❌ Failed to save video settings: \(error)")
+        }
+    }
+    
     // MARK: - Helper Methods
     
     private func cancelAllOperations() {
@@ -2359,6 +2476,9 @@ extension VideoEditViewController {
         // Update selected filter index (this will trigger UI update)
         selectedFilterIndex = index
         
+        // Save settings immediately when filter changes
+        saveVideoSettings()
+        
         // Force update of the filters bar view to show the correct selection
         DispatchQueue.main.async { [weak self] in
             self?.updateFiltersBarIfNeeded()
@@ -2460,6 +2580,9 @@ extension VideoEditViewController {
                 self.lastAppliedFilterIndex = index
                 self.isApplyingFilter = false
                 self.isTransitioningFilter = false
+                
+                // Save settings for retroactive editing
+                self.saveVideoSettings()
                 
                 // Ensure UI shows correct selection
                 self.updateFiltersBarIfNeeded()

@@ -1626,7 +1626,15 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                     
                     // Ora apri VideoEditViewController con filtri già pronti
                     let videoAsset = AVAsset(url: videoURL)
-                    let videoEditVC = VideoEditViewController(videoAsset: videoAsset)
+                    
+                    // Determina l'identifier del video per il caricamento delle modifiche
+                    var videoIdentifier: String?
+                    if let index = editingIndex, let strongSelf = self {
+                        let imageItem = strongSelf.selectedImages[index]
+                        videoIdentifier = imageItem.originalIdentifier ?? imageItem.imagePath
+                    }
+                    
+                    let videoEditVC = VideoEditViewController(videoAsset: videoAsset, identifier: videoIdentifier)
                     videoEditVC.modalPresentationStyle = UIModalPresentationStyle.fullScreen
                     
                     // Callback per quando il video viene modificato e salvato
@@ -2285,12 +2293,20 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func deleteSelectedImages() {
-        guard !selectedImageIndices.isEmpty else { return }
+        print("🗑️ deleteSelectedImages called with \(selectedImageIndices.count) selected items")
+        guard !selectedImageIndices.isEmpty else { 
+            print("🗑️ No items selected, returning")
+            return 
+        }
         
         let selectedCount = selectedImageIndices.count
+        print("🗑️ About to delete \(selectedCount) items")
+        
+        // 🔧 FIX: Salva gli indici selezionati PRIMA di mostrare il popup
+        let indicesToDelete = Array(selectedImageIndices)
         
         // Analizza i tipi di media selezionati
-        let selectedItems = selectedImageIndices.map { selectedImages[$0] }
+        let selectedItems = indicesToDelete.map { selectedImages[$0] }
         let videoCount = selectedItems.filter { $0.isVideo }.count
         let imageCount = selectedCount - videoCount
         
@@ -2325,18 +2341,44 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Crea il popup personalizzato in stile MOYA
         showMOYADeleteConfirmation(title: titleText, message: messageText) { [weak self] confirmed in
-            guard confirmed, let self = self else { return }
+            print("🗑️ Delete confirmation callback: confirmed=\(confirmed)")
+            guard confirmed, let self = self else { 
+                print("🗑️ Delete cancelled or self is nil")
+                return 
+            }
+            
+            print("🗑️ Starting deletion process for \(indicesToDelete.count) items")
             
             // Ordina gli indici in ordine decrescente per rimuovere dal fondo verso l'alto
-            let sortedIndices = self.selectedImageIndices.sorted(by: >)
+            let sortedIndices = indicesToDelete.sorted(by: >)
+            print("🗑️ Sorted indices to delete: \(sortedIndices)")
             
             // Rimuovi le immagini dall'array e pulisci i file associati
             for index in sortedIndices {
                 let imageItem = self.selectedImages[index]
+                print("🗑️ Deleting item at index \(index): isVideo=\(imageItem.isVideo), path=\(imageItem.imagePath)")
                 
-                // 🗑️ PULIZIA: Rimuovi anche il file originale se esiste
+                // 🗑️ PULIZIA: Rimuovi file video e immagini salvati
+                let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+                
+                // Rimuovi il file principale (immagine o video)
+                let mainFileURL = documentsDirectory.appendingPathComponent(imageItem.imagePath)
+                if FileManager.default.fileExists(atPath: mainFileURL.path) {
+                    try? FileManager.default.removeItem(at: mainFileURL)
+                    print("🗑️ Rimosso file principale: \(imageItem.imagePath)")
+                }
+                
+                // Per i video, rimuovi anche il file video originale se esiste
+                if imageItem.isVideo, let videoPath = imageItem.videoPath {
+                    let videoFileURL = documentsDirectory.appendingPathComponent(videoPath)
+                    if FileManager.default.fileExists(atPath: videoFileURL.path) {
+                        try? FileManager.default.removeItem(at: videoFileURL)
+                        print("🗑️ Rimosso file video: \(videoPath)")
+                    }
+                }
+                
+                // 🗑️ PULIZIA: Rimuovi anche il file originale se esiste (per immagini modificate)
                 if let originalId = imageItem.originalIdentifier {
-                    let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
                     let originalImageURL = documentsDirectory.appendingPathComponent("original_\(originalId).jpg")
                     
                     if FileManager.default.fileExists(atPath: originalImageURL.path) {
@@ -2346,10 +2388,15 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 }
                 
                 self.selectedImages.remove(at: index)
+                print("🗑️ Removed item at index \(index), remaining items: \(self.selectedImages.count)")
             }
+            
+            print("🗑️ Deletion completed. Saving changes...")
             
             // Salva le modifiche
             self.saveImages()
+            
+            print("🗑️ Reloading collection view...")
             
             // Aggiorna la collezione
             self.collectionView.reloadData()
