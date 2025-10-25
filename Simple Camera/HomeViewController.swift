@@ -2293,14 +2293,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func deleteSelectedImages() {
-        print("🗑️ deleteSelectedImages called with \(selectedImageIndices.count) selected items")
-        guard !selectedImageIndices.isEmpty else { 
-            print("🗑️ No items selected, returning")
-            return 
-        }
+        guard !selectedImageIndices.isEmpty else { return }
         
         let selectedCount = selectedImageIndices.count
-        print("🗑️ About to delete \(selectedCount) items")
         
         // 🔧 FIX: Salva gli indici selezionati PRIMA di mostrare il popup
         let indicesToDelete = Array(selectedImageIndices)
@@ -2341,22 +2336,14 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Crea il popup personalizzato in stile MOYA
         showMOYADeleteConfirmation(title: titleText, message: messageText) { [weak self] confirmed in
-            print("🗑️ Delete confirmation callback: confirmed=\(confirmed)")
-            guard confirmed, let self = self else { 
-                print("🗑️ Delete cancelled or self is nil")
-                return 
-            }
-            
-            print("🗑️ Starting deletion process for \(indicesToDelete.count) items")
+            guard confirmed, let self = self else { return }
             
             // Ordina gli indici in ordine decrescente per rimuovere dal fondo verso l'alto
             let sortedIndices = indicesToDelete.sorted(by: >)
-            print("🗑️ Sorted indices to delete: \(sortedIndices)")
             
             // Rimuovi le immagini dall'array e pulisci i file associati
             for index in sortedIndices {
                 let imageItem = self.selectedImages[index]
-                print("🗑️ Deleting item at index \(index): isVideo=\(imageItem.isVideo), path=\(imageItem.imagePath)")
                 
                 // 🗑️ PULIZIA: Rimuovi file video e immagini salvati
                 let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -2365,7 +2352,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 let mainFileURL = documentsDirectory.appendingPathComponent(imageItem.imagePath)
                 if FileManager.default.fileExists(atPath: mainFileURL.path) {
                     try? FileManager.default.removeItem(at: mainFileURL)
-                    print("🗑️ Rimosso file principale: \(imageItem.imagePath)")
                 }
                 
                 // Per i video, rimuovi anche il file video originale se esiste
@@ -2373,7 +2359,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                     let videoFileURL = documentsDirectory.appendingPathComponent(videoPath)
                     if FileManager.default.fileExists(atPath: videoFileURL.path) {
                         try? FileManager.default.removeItem(at: videoFileURL)
-                        print("🗑️ Rimosso file video: \(videoPath)")
                     }
                 }
                 
@@ -2383,20 +2368,19 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                     
                     if FileManager.default.fileExists(atPath: originalImageURL.path) {
                         try? FileManager.default.removeItem(at: originalImageURL)
-                        print("🗑️ Rimosso file originale: original_\(originalId).jpg")
                     }
                 }
                 
                 self.selectedImages.remove(at: index)
-                print("🗑️ Removed item at index \(index), remaining items: \(self.selectedImages.count)")
             }
             
             print("🗑️ Deletion completed. Saving changes...")
             
+            // 🔧 FIX: Nascondi l'indicatore di elaborazione video se presente
+            self.hideVideoProcessingIndicator()
+            
             // Salva le modifiche
             self.saveImages()
-            
-            print("🗑️ Reloading collection view...")
             
             // Aggiorna la collezione
             self.collectionView.reloadData()
