@@ -280,6 +280,13 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     private var videoRecordingStartTime: Date?
     private var recordingTimer: Timer?
     
+    // NUOVO: Properties per registrazione video con filtri
+    private var assetWriter: AVAssetWriter?
+    private var assetWriterVideoInput: AVAssetWriterInput?
+    private var assetWriterInputPixelBufferAdaptor: AVAssetWriterInputPixelBufferAdaptor?
+    private var videoWritingQueue = DispatchQueue(label: "videoWritingQueue", qos: .userInitiated)
+    private var currentVideoURL: URL?
+    
     // MARK: - Camera Mode Properties
     enum CameraMode {
         case photo
@@ -1771,6 +1778,11 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 processedImage = applyFilter(named: filterName, to: processedImage)
             }
             
+            // NUOVO: Se stiamo registrando video, scrivi il frame processato
+            if isRecordingVideo && currentVideoURL != nil {
+                writeVideoFrame(processedImage: processedImage, originalSampleBuffer: sampleBuffer)
+            }
+            
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 
@@ -1798,6 +1810,115 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         let resultCIImage = filteredUIImage.ciImage ?? CIImage(cgImage: filteredUIImage.cgImage!)
         let outputImage = createBlendedImage(original: ciImage, filtered: resultCIImage, intensity: cameraFilterIntensity) ?? resultCIImage
         return outputImage
+    }
+
+    // NUOVO: Metodo per scrivere frame video con filtri applicati
+    // MARK: - Video Frame Writing (Corrected)
+    private var lastVideoTimestamp: CMTime = CMTime.zero
+    private var videoFrameCount: Int64 = 0
+    
+    private func writeVideoFrame(processedImage: CIImage, originalSampleBuffer: CMSampleBuffer) {
+        guard let assetWriter = assetWriter,
+              let assetWriterVideoInput = assetWriterVideoInput,
+              let pixelBufferAdaptor = assetWriterInputPixelBufferAdaptor,
+              assetWriter.status == .writing else {
+            return
+        }
+        
+        // CORREZIONE CRITICA: Genera timestamp incrementali per video fluido
+        let originalTimestamp = CMSampleBufferGetPresentationTimeStamp(originalSampleBuffer)
+        
+        // Se è il primo frame, inizializza il timestamp base
+        if videoFrameCount == 0 {
+            lastVideoTimestamp = CMTime.zero
+        } else {
+            // Incrementa il timestamp di 1/30 di secondo (30 FPS)
+            let frameTime = CMTime(value: 1, timescale: 30)
+            lastVideoTimestamp = CMTimeAdd(lastVideoTimestamp, frameTime)
+        }
+        
+        let timestamp = lastVideoTimestamp
+        videoFrameCount += 1
+        
+        videoWritingQueue.async { [weak self] in
+            guard let self = self else { return }
+            
+            if assetWriterVideoInput.isReadyForMoreMediaData {
+                // Crea pixel buffer
+                var pixelBuffer: CVPixelBuffer?
+                
+                guard let outputSettings = assetWriterVideoInput.outputSettings,
+                      let videoWidth = outputSettings[AVVideoWidthKey] as? Int,
+                      let videoHeight = outputSettings[AVVideoHeightKey] as? Int else {
+                    return
+                }
+                
+                let pixelBufferAttributes: [String: Any] = [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                    kCVPixelBufferWidthKey as String: videoWidth,
+                    kCVPixelBufferHeightKey as String: videoHeight,
+                    kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+                ]
+                
+                let result = CVPixelBufferCreate(
+                    kCFAllocatorDefault,
+                    videoWidth,
+                    videoHeight,
+                    kCVPixelFormatType_32BGRA,
+                    pixelBufferAttributes as CFDictionary,
+                    &pixelBuffer
+                )
+                
+                guard result == kCVReturnSuccess, let buffer = pixelBuffer else {
+                    return
+                }
+                
+                // Pulisci il buffer
+                CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags(rawValue: 0))
+                let bufferWidth = CVPixelBufferGetWidth(buffer)
+                let bufferHeight = CVPixelBufferGetHeight(buffer)
+                let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
+                
+                if let baseAddress = CVPixelBufferGetBaseAddress(buffer) {
+                    memset(baseAddress, 0, bytesPerRow * bufferHeight)
+                }
+                CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(rawValue: 0))
+                
+                // Scala l'immagine
+                let targetSize = CGSize(width: bufferWidth, height: bufferHeight)
+                let sourceSize = processedImage.extent.size
+                
+                let scaleX = targetSize.width / sourceSize.width
+                let scaleY = targetSize.height / sourceSize.height
+                let scale = min(scaleX, scaleY)
+                
+                let scaledWidth = sourceSize.width * scale
+                let scaledHeight = sourceSize.height * scale
+                let offsetX = (targetSize.width - scaledWidth) / 2
+                let offsetY = (targetSize.height - scaledHeight) / 2
+                
+                let transform = CGAffineTransform.identity
+                    .translatedBy(x: offsetX, y: offsetY)
+                    .scaledBy(x: scale, y: scale)
+                
+                let finalImage = processedImage.transformed(by: transform)
+                
+                // Renderizza
+                let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+                let renderBounds = CGRect(origin: .zero, size: targetSize)
+                
+                self.ciContext.render(finalImage, to: buffer, bounds: renderBounds, colorSpace: colorSpace)
+                
+                // CORREZIONE: Scrivi con timestamp incrementale
+                let success = pixelBufferAdaptor.append(buffer, withPresentationTime: timestamp)
+                
+                if success {
+                    print("📹 Frame \(self.videoFrameCount): \(String(format: "%.2f", timestamp.seconds))s")
+                } else {
+                    print("❌ Errore scrittura frame \(self.videoFrameCount)")
+                }
+            }
+        }
     }
 
     // MARK: - Capture photo
@@ -2525,6 +2646,15 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
     // RINOMINATO: Metodo per toggle della barra filtri
     @objc func toggleCameraFilterBar() {
+        // NUOVO: Blocca l'apertura della barra filtri durante la registrazione video
+        if isRecordingVideo {
+            print("⚠️ Impossibile aprire barra filtri durante registrazione video")
+            // Feedback haptico per indicare che l'azione non è permessa
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(.warning)
+            return
+        }
+        
         guard let hostingController = cameraFiltersBarHostingController else { return }
         
         let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -4749,16 +4879,15 @@ extension CameraViewController {
     // MARK: - Video Recording Methods
     
     private func startVideoRecording() {
+        // NUOVO: Chiudi automaticamente la barra filtri se aperta
+        if let hostingController = cameraFiltersBarHostingController, !hostingController.view.isHidden {
+            hideCameraFilterBar()
+        }
+        
         // Verifica che la sessione sia in esecuzione
         guard let captureSession = captureSession, captureSession.isRunning else {
             print("❌ Sessione camera non attiva")
             showVideoError("Sessione camera non attiva")
-            return
-        }
-        
-        guard let movieOutput = movieOutput else {
-            print("❌ Movie output non disponibile")
-            showVideoError("Movie output non configurato")
             return
         }
         
@@ -4771,7 +4900,14 @@ extension CameraViewController {
         AVCaptureDevice.requestAccess(for: .audio) { granted in
             DispatchQueue.main.async {
                 if granted {
-                    self.proceedWithVideoRecording()
+                    // NUOVO: Decide quale metodo di registrazione usare
+                    if self.isApplyingLUT && self.cameraSelectedFilterName != nil {
+                        // Usa AVAssetWriter per registrazione con filtri
+                        self.startVideoRecordingWithFilters()
+                    } else {
+                        // Usa AVCaptureMovieFileOutput per registrazione standard
+                        self.proceedWithVideoRecording()
+                    }
                 } else {
                     self.showVideoError("Permessi microfono necessari per registrare video")
                 }
@@ -4817,12 +4953,110 @@ extension CameraViewController {
         present(alert, animated: true)
     }
     
-    private func stopVideoRecording() {
-        guard let movieOutput = movieOutput else {
-            print("❌ Movie output non disponibile")
-            return
+    // NUOVO: Metodo per registrazione video con filtri usando AVAssetWriter
+    private func startVideoRecordingWithFilters() {
+        // Reset contatori per nuova registrazione
+        videoFrameCount = 0
+        lastVideoTimestamp = CMTime.zero
+        
+        // Feedback haptico per inizio registrazione
+        let generator = UIImpactFeedbackGenerator(style: .heavy)
+        generator.impactOccurred()
+        
+        // Crea URL temporaneo per il video
+        let documentsPath = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0]
+        let videoPath = documentsPath + "/filtered_video_\(Int(Date().timeIntervalSince1970)).mov"
+        let videoURL = URL(fileURLWithPath: videoPath)
+        currentVideoURL = videoURL
+        
+        // NUOVO: Ottieni le dimensioni reali della camera invece di hardcode 1920x1080
+        let videoDimensions: CGSize
+        if let formatDescription = videoOutput?.videoSettings[AVVideoWidthKey] as? NSNumber,
+           let height = videoOutput?.videoSettings[AVVideoHeightKey] as? NSNumber {
+            videoDimensions = CGSize(width: formatDescription.doubleValue, height: height.doubleValue)
+        } else {
+            // Fallback: usa dimensioni standard
+            videoDimensions = CGSize(width: 1920, height: 1080)
         }
         
+        print("📹 DEBUG: Dimensioni video: \(videoDimensions)")
+        
+        // Configura AVAssetWriter
+        do {
+            assetWriter = try AVAssetWriter(outputURL: videoURL, fileType: .mov)
+            
+            // Configura input video con dimensioni reali
+            let videoSettings: [String: Any] = [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: Int(videoDimensions.width),
+                AVVideoHeightKey: Int(videoDimensions.height),
+                AVVideoCompressionPropertiesKey: [
+                    AVVideoAverageBitRateKey: 6000000 // 6 Mbps
+                ]
+            ]
+            
+            assetWriterVideoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+            assetWriterVideoInput?.expectsMediaDataInRealTime = true
+            
+            // Configura pixel buffer adaptor con dimensioni reali
+            let pixelBufferAttributes: [String: Any] = [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: Int(videoDimensions.width),
+                kCVPixelBufferHeightKey as String: Int(videoDimensions.height)
+            ]
+            
+            assetWriterInputPixelBufferAdaptor = AVAssetWriterInputPixelBufferAdaptor(
+                assetWriterInput: assetWriterVideoInput!,
+                sourcePixelBufferAttributes: pixelBufferAttributes
+            )
+            
+            // Aggiungi input all'asset writer
+            if assetWriter!.canAdd(assetWriterVideoInput!) {
+                assetWriter!.add(assetWriterVideoInput!)
+            }
+            
+            // Avvia la sessione di scrittura
+            if assetWriter!.startWriting() {
+                assetWriter!.startSession(atSourceTime: CMTime.zero)
+                
+                // Aggiorna stato
+                isRecordingVideo = true
+                videoRecordingStartTime = Date()
+                updateCaptureButtonForRecording(isRecording: true)
+                showRecordingTimer()
+                
+                print("🎬 Registrazione video con filtri avviata: \(videoURL.lastPathComponent)")
+            } else {
+                print("❌ Errore avvio AVAssetWriter: \(assetWriter?.error?.localizedDescription ?? "Unknown")")
+                showVideoError("Errore configurazione registrazione")
+                resetVideoRecordingState()
+            }
+            
+        } catch {
+            print("❌ Errore creazione AVAssetWriter: \(error.localizedDescription)")
+            showVideoError("Errore configurazione registrazione")
+            resetVideoRecordingState()
+        }
+    }
+    
+    // NUOVO: Metodo per resettare lo stato di registrazione
+    private func resetVideoRecordingState() {
+        assetWriter = nil
+        assetWriterVideoInput = nil
+        assetWriterInputPixelBufferAdaptor = nil
+        currentVideoURL = nil
+        
+        // Reset contatori video
+        videoFrameCount = 0
+        lastVideoTimestamp = CMTime.zero
+        
+        isRecordingVideo = false
+        videoRecordingStartTime = nil
+        recordingTimer?.invalidate()
+        recordingTimer = nil
+    }
+    
+    private func stopVideoRecording() {
         guard isRecordingVideo else {
             print("⚠️ Nessuna registrazione in corso")
             return
@@ -4832,21 +5066,76 @@ extension CameraViewController {
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         
-        // Ferma la registrazione
-        movieOutput.stopRecording()
+        // NUOVO: Decide quale metodo di stop usare
+        if currentVideoURL != nil && assetWriter != nil {
+            // Ferma registrazione con AVAssetWriter (con filtri)
+            stopVideoRecordingWithFilters()
+        } else if let movieOutput = movieOutput {
+            // Ferma registrazione standard
+            movieOutput.stopRecording()
+        }
         
+        // Aggiorna UI comune
         isRecordingVideo = false
         videoRecordingStartTime = nil
-        
-        // Aggiorna UI
         updateCaptureButtonForRecording(isRecording: false)
         hideRecordingTimer()
         
         print("🎥 Fine registrazione video")
     }
     
+    // NUOVO: Metodo per fermare registrazione con filtri
+    private func stopVideoRecordingWithFilters() {
+        guard let assetWriter = assetWriter,
+              let assetWriterVideoInput = assetWriterVideoInput else {
+            return
+        }
+        
+        videoWritingQueue.async { [weak self] in
+            guard let self = self else { return }
+            
+            // Marca la fine dell'input
+            assetWriterVideoInput.markAsFinished()
+            
+            // Finalizza la scrittura
+            assetWriter.finishWriting { [weak self] in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    
+                    if assetWriter.status == .completed {
+                        print("✅ Registrazione video con filtri completata")
+                        if let videoURL = self.currentVideoURL {
+                            // Simula il callback del delegate
+                            self.handleVideoRecordingCompletion(videoURL: videoURL)
+                        }
+                    } else {
+                        print("❌ Errore finalizzazione video: \(assetWriter.error?.localizedDescription ?? "Unknown")")
+                        self.showVideoError("Errore salvataggio video")
+                    }
+                    
+                    // Reset stato
+                    self.resetVideoRecordingState()
+                }
+            }
+        }
+    }
+    
+    // NUOVO: Handler unificato per completamento registrazione video
+    private func handleVideoRecordingCompletion(videoURL: URL) {
+        // Genera thumbnail del video
+        generateVideoThumbnail(from: AVAsset(url: videoURL)) { [weak self] thumbnail in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.showVideoCompletionPopup(videoURL: videoURL, thumbnail: thumbnail)
+            }
+        }
+    }
+    
     private func updateCaptureButtonForRecording(isRecording: Bool) {
         guard let captureButton = captureButton else { return }
+        
+        // NUOVO: Aggiorna anche l'aspetto del bottone filtri
+        updateFiltersButtonForRecording(isRecording: isRecording)
         
         if isRecording {
             // Durante la registrazione: quadrato rosso
@@ -4893,6 +5182,25 @@ extension CameraViewController {
         } else {
             // Ripristina aspetto video normale (cerchio rosso)
             updateCaptureButtonForCurrentMode()
+        }
+    }
+    
+    // NUOVO: Metodo per aggiornare l'aspetto del bottone filtri durante la registrazione
+    private func updateFiltersButtonForRecording(isRecording: Bool) {
+        guard let button = showFiltersButton else { return }
+        
+        UIView.animate(withDuration: 0.3) {
+            if isRecording {
+                // Durante registrazione: scurisci il bottone per indicare che è disabilitato
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.1) // Molto più scuro
+                button.tintColor = UIColor.white.withAlphaComponent(0.3) // Icona sbiadita
+                button.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
+            } else {
+                // Ripristina aspetto normale
+                button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+                button.tintColor = .white
+                button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+            }
         }
     }
     
@@ -4980,16 +5288,9 @@ extension CameraViewController {
         
         print("✅ Registrazione video completata: \(outputFileURL.lastPathComponent)")
         
-        // Genera thumbnail del video e mostra preview come per le foto
+        // Usa il nuovo handler unificato
         DispatchQueue.main.async {
-            self.generateVideoThumbnail(from: AVAsset(url: outputFileURL)) { [weak self] thumbnail in
-                DispatchQueue.main.async {
-                    // Usa lo stesso sistema delle foto
-                    self?.capturedPhotoImage = thumbnail
-                    self?.videoURL = outputFileURL
-                    self?.showPhotoPreviewOverlay()
-                }
-            }
+            self.handleVideoRecordingCompletion(videoURL: outputFileURL)
         }
     }
     
