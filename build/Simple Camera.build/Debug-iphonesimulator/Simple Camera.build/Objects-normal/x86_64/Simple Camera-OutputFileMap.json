@@ -1,9 +1,20 @@
 {
   "" : {
-    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Simple Camera-master.dia",
-    "emit-module-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Simple Camera-master-emit-module.d",
-    "emit-module-diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Simple Camera-master-emit-module.dia",
-    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Simple Camera-master.swiftdeps"
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Simple Camera-primary.dia",
+    "emit-module-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Simple Camera-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Simple Camera-primary-emit-module.dia",
+    "pch" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Simple Camera-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Simple Camera-primary.swiftdeps"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/AdManager.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AdManager.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AdManager.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AdManager.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AdManager.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AdManager.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AdManager.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AdManager.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AdManager~partial.swiftmodule"
   },
   "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/AdvancedMemoryManager.swift" : {
     "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AdvancedMemoryManager.swiftconstvalues",
@@ -24,6 +35,16 @@
     "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppDelegate.o",
     "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppDelegate.swiftdeps",
     "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppDelegate~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/AppStoreLaunchManager.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppStoreLaunchManager.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppStoreLaunchManager.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppStoreLaunchManager.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppStoreLaunchManager.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppStoreLaunchManager.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppStoreLaunchManager.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppStoreLaunchManager.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/AppStoreLaunchManager~partial.swiftmodule"
   },
   "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/Array+SafeAccess.swift" : {
     "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Array+SafeAccess.swiftconstvalues",
@@ -54,6 +75,26 @@
     "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurIntensityBarView.o",
     "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurIntensityBarView.swiftdeps",
     "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurIntensityBarView~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/BlurManager.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurManager.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurManager.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurManager.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurManager.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurManager.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurManager.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurManager.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurManager~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/BlurTypeSelectorView.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurTypeSelectorView.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurTypeSelectorView.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurTypeSelectorView.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurTypeSelectorView.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurTypeSelectorView.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurTypeSelectorView.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurTypeSelectorView.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/BlurTypeSelectorView~partial.swiftmodule"
   },
   "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/CameraFiltersBarView.swift" : {
     "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/CameraFiltersBarView.swiftconstvalues",
@@ -515,6 +556,106 @@
     "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/WarmBreeze.swiftdeps",
     "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/WarmBreeze~partial.swiftmodule"
   },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film10Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film10Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film10Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film10Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film10Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film10Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film10Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film10Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film10Filter~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film1Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film1Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film1Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film1Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film1Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film1Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film1Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film1Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film1Filter~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film2Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film2Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film2Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film2Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film2Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film2Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film2Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film2Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film2Filter~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film3Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film3Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film3Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film3Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film3Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film3Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film3Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film3Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film3Filter~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film4Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film4Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film4Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film4Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film4Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film4Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film4Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film4Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film4Filter~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film5Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film5Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film5Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film5Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film5Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film5Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film5Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film5Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film5Filter~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film6Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film6Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film6Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film6Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film6Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film6Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film6Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film6Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film6Filter~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film7Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film7Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film7Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film7Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film7Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film7Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film7Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film7Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film7Filter~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film8Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film8Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film8Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film8Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film8Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film8Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film8Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film8Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film8Filter~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmFiltersPremium/Film9Filter.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film9Filter.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film9Filter.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film9Filter.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film9Filter.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film9Filter.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film9Filter.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film9Filter.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/Film9Filter~partial.swiftmodule"
+  },
   "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/FilmGrainManager.swift" : {
     "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/FilmGrainManager.swiftconstvalues",
     "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/FilmGrainManager.d",
@@ -815,6 +956,16 @@
     "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PhotoPreviewViewController.swiftdeps",
     "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PhotoPreviewViewController~partial.swiftmodule"
   },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/PremiumConfig.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PremiumConfig.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PremiumConfig.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PremiumConfig.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PremiumConfig.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PremiumConfig.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PremiumConfig.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PremiumConfig.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/PremiumConfig~partial.swiftmodule"
+  },
   "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/SaveChangesAlertView.swift" : {
     "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/SaveChangesAlertView.swiftconstvalues",
     "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/SaveChangesAlertView.d",
@@ -965,16 +1116,6 @@
     "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitConstants.swiftdeps",
     "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitConstants~partial.swiftmodule"
   },
-  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/StoreKitDebugHelper.swift" : {
-    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitDebugHelper.swiftconstvalues",
-    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitDebugHelper.d",
-    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitDebugHelper.dia",
-    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitDebugHelper.o",
-    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitDebugHelper.bc",
-    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitDebugHelper.o",
-    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitDebugHelper.swiftdeps",
-    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitDebugHelper~partial.swiftmodule"
-  },
   "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/StoreKitManager.swift" : {
     "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitManager.swiftconstvalues",
     "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/StoreKitManager.d",
@@ -995,6 +1136,16 @@
     "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/String+Localization.swiftdeps",
     "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/String+Localization~partial.swiftmodule"
   },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/TemporaryPremiumManager.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/TemporaryPremiumManager.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/TemporaryPremiumManager.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/TemporaryPremiumManager.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/TemporaryPremiumManager.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/TemporaryPremiumManager.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/TemporaryPremiumManager.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/TemporaryPremiumManager.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/TemporaryPremiumManager~partial.swiftmodule"
+  },
   "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/ToolsBarView.swift" : {
     "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/ToolsBarView.swiftconstvalues",
     "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/ToolsBarView.d",
@@ -1004,6 +1155,46 @@
     "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/ToolsBarView.o",
     "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/ToolsBarView.swiftdeps",
     "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/ToolsBarView~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/VideoEditViewController.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditViewController.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditViewController.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditViewController.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditViewController.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditViewController.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditViewController.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditViewController.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditViewController~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/VideoEditingHelpers.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditingHelpers.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditingHelpers.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditingHelpers.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditingHelpers.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditingHelpers.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditingHelpers.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditingHelpers.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoEditingHelpers~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/VideoFilterCache.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCache.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCache.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCache.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCache.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCache.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCache.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCache.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCache~partial.swiftmodule"
+  },
+  "/Users/aldosimone/Documents/GitHub/simplecamera/Simple Camera/VideoFilterCompositor.swift" : {
+    "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCompositor.swiftconstvalues",
+    "dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCompositor.d",
+    "diagnostics" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCompositor.dia",
+    "index-unit-output-path" : "/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCompositor.o",
+    "llvm-bc" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCompositor.bc",
+    "object" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCompositor.o",
+    "swift-dependencies" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCompositor.swiftdeps",
+    "swiftmodule" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/VideoFilterCompositor~partial.swiftmodule"
   },
   "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/DerivedSources/GeneratedAssetSymbols.swift" : {
     "const-values" : "/Users/aldosimone/Documents/GitHub/simplecamera/build/Simple Camera.build/Debug-iphonesimulator/Simple Camera.build/Objects-normal/x86_64/GeneratedAssetSymbols.swiftconstvalues",

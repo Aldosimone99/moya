@@ -3,6 +3,7 @@ import AVFoundation
 import CoreImage
 import SwiftUI
 import Darwin.Mach
+import Photos
 
 
 // MARK: - PortraitNavController
@@ -63,10 +64,19 @@ extension UIImage {
     }
 }
 
-class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIScrollViewDelegate {
+class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIScrollViewDelegate, AVCaptureFileOutputRecordingDelegate {
     /// Aggiorna l'UI della pillola zoom (centralizzato)
     func updateZoomButtonsLayout(force: Bool = false) {
-        DispatchQueue.main.async {
+        // Assicurati che il metodo sia eseguito sul main thread
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.updateZoomButtonsLayout(force: force)
+            }
+            return
+        }
+        
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
             let screenHeight = UIScreen.main.bounds.height
             let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
             let zoomButtonsY = self.calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
@@ -256,6 +266,22 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             print("📷 Intervallo minimo scatti aggiornato a \(minimumCaptureInterval)s")
         }
     }
+
+    // MARK: - Video Recording Properties
+    var movieOutput: AVCaptureMovieFileOutput?
+    private var isRecordingVideo = false
+    private var videoRecordingStartTime: Date?
+    private var recordingTimer: Timer?
+    
+    // MARK: - Camera Mode Properties
+    enum CameraMode {
+        case photo
+        case video
+    }
+    
+    private var currentCameraMode: CameraMode = .photo
+    var modeToggleButton: UIButton?
+    private var recordingTimeLabel: UILabel?
 
     private let previewMaxZoom: CGFloat = 4.0
     private var previewCurrentZoom: CGFloat = 1.0
@@ -518,6 +544,97 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
             menuButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20)
         ])
 
+        // --- AGGIUNGI: Toggle modalità FOTO/VIDEO centrato in alto con stile pillola ---
+        let modeToggleButton = UIButton(type: .system)
+        modeToggleButton.translatesAutoresizingMaskIntoConstraints = false
+        modeToggleButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        modeToggleButton.layer.cornerRadius = 20
+        modeToggleButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        modeToggleButton.layer.borderWidth = 1
+        
+        // Crea una vista stack per i due bottoni con icone
+        let stackView = UIStackView()
+        stackView.axis = .horizontal
+        stackView.distribution = .fillEqually
+        stackView.spacing = 4
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Bottone per FOTO con icona
+        let photoButton = UIButton(type: .system)
+        let photoIcon = UIImage(systemName: "camera.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
+        photoButton.setImage(photoIcon, for: .normal)
+        photoButton.tintColor = .white
+        photoButton.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        photoButton.layer.cornerRadius = 16
+        photoButton.tag = 100 // Tag per identificare la modalità foto
+        photoButton.addTarget(self, action: #selector(selectPhotoMode), for: .touchUpInside)
+        
+        // Bottone per VIDEO con icona
+        let videoButton = UIButton(type: .system)
+        let videoIcon = UIImage(systemName: "video.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
+        videoButton.setImage(videoIcon, for: .normal)
+        videoButton.tintColor = UIColor.white.withAlphaComponent(0.5)
+        videoButton.backgroundColor = UIColor.clear
+        videoButton.layer.cornerRadius = 16
+        videoButton.tag = 101 // Tag per identificare la modalità video
+        videoButton.addTarget(self, action: #selector(selectVideoMode), for: .touchUpInside)
+        
+        stackView.addArrangedSubview(photoButton)
+        stackView.addArrangedSubview(videoButton)
+        modeToggleButton.addSubview(stackView)
+        
+        // Constraints per lo stack view
+        NSLayoutConstraint.activate([
+            stackView.leadingAnchor.constraint(equalTo: modeToggleButton.leadingAnchor, constant: 6),
+            stackView.trailingAnchor.constraint(equalTo: modeToggleButton.trailingAnchor, constant: -6),
+            stackView.topAnchor.constraint(equalTo: modeToggleButton.topAnchor, constant: 6),
+            stackView.bottomAnchor.constraint(equalTo: modeToggleButton.bottomAnchor, constant: -6),
+            
+            // Altezza fissa per i bottoni interni
+            photoButton.heightAnchor.constraint(equalToConstant: 28),
+            videoButton.heightAnchor.constraint(equalToConstant: 28)
+        ])
+        
+        // Aggiungi ombra per migliorare la visibilità
+        modeToggleButton.layer.shadowColor = UIColor.black.cgColor
+        modeToggleButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        modeToggleButton.layer.shadowRadius = 4
+        modeToggleButton.layer.shadowOpacity = 0.25
+        
+        // Rimuoviamo il target dal bottone principale visto che ora i bottoni interni gestiscono i tap
+        view.addSubview(modeToggleButton)
+        self.modeToggleButton = modeToggleButton
+        
+        // Constraints per il toggle centrato
+        NSLayoutConstraint.activate([
+            modeToggleButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            modeToggleButton.topAnchor.constraint(equalTo: backButton.topAnchor),
+            modeToggleButton.widthAnchor.constraint(equalToConstant: 120),
+            modeToggleButton.heightAnchor.constraint(equalToConstant: 40)
+        ])
+
+        // --- AGGIUNGI: Label per il tempo di registrazione (nascosto inizialmente) ---
+        let recordingTimeLabel = UILabel()
+        recordingTimeLabel.translatesAutoresizingMaskIntoConstraints = false
+        recordingTimeLabel.text = "00:00"
+        recordingTimeLabel.textColor = .red
+        recordingTimeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
+        recordingTimeLabel.textAlignment = .center
+        recordingTimeLabel.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        recordingTimeLabel.layer.cornerRadius = 8
+        recordingTimeLabel.layer.masksToBounds = true
+        recordingTimeLabel.isHidden = true
+        view.addSubview(recordingTimeLabel)
+        self.recordingTimeLabel = recordingTimeLabel
+        
+        // Constraints per il timer di registrazione
+        NSLayoutConstraint.activate([
+            recordingTimeLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            recordingTimeLabel.topAnchor.constraint(equalTo: modeToggleButton.bottomAnchor, constant: 12),
+            recordingTimeLabel.widthAnchor.constraint(equalToConstant: 80),
+            recordingTimeLabel.heightAnchor.constraint(equalToConstant: 30)
+        ])
+
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
         let showFiltersButton = UIButton(type: .system) // UNIFICATO: Stesso tipo di switchButton
         showFiltersButton.translatesAutoresizingMaskIntoConstraints = false
@@ -564,6 +681,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // ———  Inner yellow ring  ———
     let innerRing = CAShapeLayer()
+    innerRing.name = "photoInnerRing"
     let innerRadius: CGFloat = buttonDiameter / 2 - (isMaxDevice ? 10 : 8)
     let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
     let innerPath = UIBezierPath(arcCenter: center,
@@ -579,6 +697,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // ———  Outer dashed ring  ———
     let outerRing = CAShapeLayer()
+    outerRing.name = "photoOuterRing"
     let outerRadius: CGFloat = innerRadius + (isMaxDevice ? 8 : 6)
     let outerPath = UIBezierPath(arcCenter: center,
                                  radius: outerRadius,
@@ -757,6 +876,10 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
             self.updateMenuButtonAppearance()
             // NUOVO: Applica sempre il formato 3:4 all'avvio per sincronizzare tutto
             self.applyResolutionChange()
+            
+            // NUOVO: Inizializza l'aspetto dei controlli modalità camera
+            self.updateModeToggleAppearance()
+            self.updateCaptureButtonForCurrentMode()
         }
     }
 
@@ -1317,6 +1440,39 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 }
             }
             
+            // NUOVO: Configurazione Movie Output per registrazione video
+            movieOutput = AVCaptureMovieFileOutput()
+            if captureSession.canAddOutput(movieOutput!) {
+                captureSession.addOutput(movieOutput!)
+                
+                // Aggiungi input audio per il video
+                if let audioDevice = AVCaptureDevice.default(for: .audio) {
+                    do {
+                        let audioInput = try AVCaptureDeviceInput(device: audioDevice)
+                        if captureSession.canAddInput(audioInput) {
+                            captureSession.addInput(audioInput)
+                            print("✅ Input audio aggiunto per registrazione video")
+                        }
+                    } catch {
+                        print("⚠️ Errore configurazione audio: \(error.localizedDescription)")
+                    }
+                }
+                
+                // Configurazione qualità video
+                if let connection = movieOutput!.connection(with: .video) {
+                    if connection.isVideoOrientationSupported {
+                        connection.videoOrientation = .portrait
+                    }
+                    if connection.isVideoStabilizationSupported {
+                        connection.preferredVideoStabilizationMode = .auto
+                    }
+                }
+                
+                print("✅ Movie output configurato per registrazione video")
+            } else {
+                print("⚠️ Impossibile aggiungere movie output")
+            }
+            
             // RIMUOVERE: Non ricreare la cameraView qui, è già stata creata sopra con placeholder
             // La cameraView già esiste con le dimensioni corrette e placeholder nero
 
@@ -1618,35 +1774,33 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
 
     // MARK: - Capture photo
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        if let error = error {
-            print("❌ Errore catturando la foto: \(error)")
-            // NUOVO: Ripristina il flag in caso di errore
-            DispatchQueue.main.async {
+        // Assicurati che il processing avvenga sempre sul main thread
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            
+            if let error = error {
+                print("❌ Errore catturando la foto: \(error)")
                 self.isCapturingPhoto = false
                 self.restoreCaptureButtonState()
+                return
             }
-            return
-        }
 
-        guard let photoData = photo.fileDataRepresentation(),
-              let uiImage = UIImage(data: photoData) else {
-            print("❌ Impossibile convertire i dati della foto")
-            // NUOVO: Ripristina il flag in caso di errore
-            DispatchQueue.main.async {
+            guard let photoData = photo.fileDataRepresentation(),
+                  let uiImage = UIImage(data: photoData) else {
+                print("❌ Impossibile convertire i dati della foto")
                 self.isCapturingPhoto = false
                 self.restoreCaptureButtonState()
+                return
             }
-            return
-        }
 
-        print("📷 DEBUG Foto catturata:")
-        print("   📐 Dimensioni originali: \(uiImage.size)")
-        print("   🔄 Orientamento originale: \(uiImage.imageOrientation.rawValue)")
+            print("📷 DEBUG Foto catturata:")
+            print("   📐 Dimensioni originali: \(uiImage.size)")
+            print("   🔄 Orientamento originale: \(uiImage.imageOrientation.rawValue)")
 
-        var finalImage = uiImage
+            var finalImage = uiImage
 
-        // CORRETTO: Gestione orientamento per entrambe le fotocamere
-        if isFrontCamera {
+            // CORRETTO: Gestione orientamento per entrambe le fotocamere
+            if self.isFrontCamera {
             // Per la camera frontale, prima normalizza l'orientamento poi applica flip orizzontale
             finalImage = normalizeImageOrientation(uiImage)
             
@@ -1671,30 +1825,25 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         print("   🔄 Orientamento finale: \(finalImage.imageOrientation.rawValue)")
 
         // Applica il filtro solo se il nome filtro è valido
-        if isApplyingLUT, let filterName = cameraSelectedFilterName, !filterName.isEmpty {
+        if self.isApplyingLUT, let filterName = self.cameraSelectedFilterName, !filterName.isEmpty {
             guard let ciImage = CIImage(image: finalImage) else {
-                capturedPhotoImage = finalImage
-                DispatchQueue.main.async {
-                    // NUOVO: Ripristina il flag dopo aver completato la cattura
-                    self.isCapturingPhoto = false
-                    self.restoreCaptureButtonState()
-                    self.showPhotoPreviewOverlay()
-                }
+                self.capturedPhotoImage = finalImage
+                self.isCapturingPhoto = false
+                self.restoreCaptureButtonState()
+                self.showPhotoPreviewOverlay()
                 return
             }
-            let filteredCIImage = applyFilter(named: filterName, to: ciImage)
-            if let cgImage = ciContext.createCGImage(filteredCIImage, from: filteredCIImage.extent) {
+            let filteredCIImage = self.applyFilter(named: filterName, to: ciImage)
+            if let cgImage = self.ciContext.createCGImage(filteredCIImage, from: filteredCIImage.extent) {
                 finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
             }
         }
 
-        capturedPhotoImage = finalImage
-        DispatchQueue.main.async {
-            // NUOVO: Ripristina il flag dopo aver completato la cattura
-            self.isCapturingPhoto = false
-            self.restoreCaptureButtonState()
-            self.showPhotoPreviewOverlay()
-        }
+        self.capturedPhotoImage = finalImage
+        self.isCapturingPhoto = false
+        self.restoreCaptureButtonState()
+        self.showPhotoPreviewOverlay()
+        } // Fine del DispatchQueue.main.async
     }
     
     // NUOVO: Helper per ripristinare lo stato del bottone di scatto
@@ -2415,8 +2564,243 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         }
     }
 
+    // MARK: - Camera Mode Toggle
+    @objc func toggleCameraMode() {
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        
+        // Se stiamo registrando video, interrompi la registrazione prima di cambiare modalità
+        if isRecordingVideo {
+            stopVideoRecording()
+            return
+        }
+        
+        // Se il menu è aperto, chiudilo prima
+        if isMenuOpen {
+            hideCameraMenu()
+        }
+        
+        // Se la barra filtri è aperta, chiudila prima
+        if let hostingController = cameraFiltersBarHostingController, !hostingController.view.isHidden {
+            hideCameraFilterBar()
+        }
+        
+        // Cambia modalità
+        currentCameraMode = (currentCameraMode == .photo) ? .video : .photo
+        
+        // Aggiorna l'UI del toggle
+        updateModeToggleAppearance()
+        
+        // Aggiorna l'aspetto del bottone di scatto
+        updateCaptureButtonForCurrentMode()
+        
+        print("📱 Modalità camera cambiata a: \(currentCameraMode)")
+    }
+    
+    @objc func selectPhotoMode() {
+        guard currentCameraMode != .photo else { return }
+        
+        // Se stiamo registrando video, ferma la registrazione
+        if isRecordingVideo {
+            stopVideoRecording()
+        }
+        
+        currentCameraMode = .photo
+        updateModeToggleAppearance()
+        updateCaptureButtonForCurrentMode()
+        
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        print("📸 Modalità foto selezionata")
+    }
+    
+    @objc func selectVideoMode() {
+        guard currentCameraMode != .video else { return }
+        
+        currentCameraMode = .video
+        updateModeToggleAppearance()
+        updateCaptureButtonForCurrentMode()
+        
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        print("🎥 Modalità video selezionata")
+    }
+    
+    private func updateModeToggleAppearance() {
+        guard let modeToggleButton = modeToggleButton else { return }
+        
+        // Trova i bottoni all'interno del button
+        if let stackView = modeToggleButton.subviews.first(where: { $0 is UIStackView }) as? UIStackView {
+            for arrangedSubview in stackView.arrangedSubviews {
+                if let button = arrangedSubview as? UIButton {
+                    if button.tag == 100 { // FOTO
+                        let isSelected = (currentCameraMode == .photo)
+                        button.tintColor = isSelected ? .white : UIColor.white.withAlphaComponent(0.5)
+                        button.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.15) : UIColor.clear
+                        
+                        // Animazione sottile per il cambio stato
+                        UIView.animate(withDuration: 0.2) {
+                            button.transform = isSelected ? CGAffineTransform(scaleX: 1.05, y: 1.05) : .identity
+                        }
+                    } else if button.tag == 101 { // VIDEO
+                        let isSelected = (currentCameraMode == .video)
+                        button.tintColor = isSelected ? .white : UIColor.white.withAlphaComponent(0.5)
+                        button.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.15) : UIColor.clear
+                        
+                        // Animazione sottile per il cambio stato
+                        UIView.animate(withDuration: 0.2) {
+                            button.transform = isSelected ? CGAffineTransform(scaleX: 1.05, y: 1.05) : .identity
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    // MARK: - Layer Management Helper
+    // ✅ CRASH FIX: Gestione sicura dei layer per evitare il crash 'NSInvalidArgumentException'
+    // Problema risolto: `-[__NSArrayM convertPoint:fromLayer:]: unrecognized selector sent to instance`
+    // Causa: Manipolazione non sicura dei layer durante le animazioni e transizioni
+    // Soluzione: Thread safety, CATransaction atomiche, rimozione sicura dei layer
+    private func safelyManageCaptureButtonLayers(configure: @escaping () -> Void) {
+        // Assicurati che siamo sul main thread
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let captureButton = self.captureButton else { return }
+            
+            // Usa CATransaction per rendere le operazioni atomiche
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            
+            configure()
+            
+            CATransaction.commit()
+        }
+    }
+    
+    private func removeCaptureButtonShapeLayers() {
+        guard let captureButton = captureButton else { return }
+        
+        if let sublayers = captureButton.layer.sublayers {
+            for layer in sublayers.reversed() {
+                if layer is CAShapeLayer {
+                    layer.removeFromSuperlayer()
+                }
+            }
+        }
+    }
+    
+    // MARK: - Debug Layer Validation
+    private func validateLayerHierarchy() {
+        guard let captureButton = captureButton else {
+            print("⚠️ CaptureButton è nil")
+            return
+        }
+        
+        print("🔍 Validazione Layer Hierarchy:")
+        print("   📐 Button frame: \(captureButton.frame)")
+        print("   🔢 Layer count: \(captureButton.layer.sublayers?.count ?? 0)")
+        
+        if let sublayers = captureButton.layer.sublayers {
+            for (index, layer) in sublayers.enumerated() {
+                let type = String(describing: type(of: layer))
+                let name = layer.name ?? "unnamed"
+                print("   🎭 Layer \(index): \(type) - '\(name)'")
+            }
+        }
+    }
+
+    private func updateCaptureButtonForCurrentMode() {
+        safelyManageCaptureButtonLayers { [weak self] in
+            guard let self = self, let captureButton = self.captureButton else { return }
+            
+            // Rimuovi solo i nostri layer personalizzati
+            self.removeCaptureButtonShapeLayers()
+            
+            if self.currentCameraMode == .video {
+                // Modalità video: cerchio rosso interno per indicare registrazione
+                let buttonDiameter = captureButton.bounds.width
+                let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
+                
+                // Ring esterno con dashes
+                let outerRing = CAShapeLayer()
+                outerRing.name = "videoOuterRing"
+                let outerRadius: CGFloat = buttonDiameter/2 - (self.isMaxDevice ? 10 : 8)
+                let outerPath = UIBezierPath(arcCenter: center,
+                                           radius: outerRadius,
+                                           startAngle: 0,
+                                           endAngle: .pi*2,
+                                           clockwise: true)
+                outerRing.path = outerPath.cgPath
+                outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
+                outerRing.fillColor = UIColor.clear.cgColor
+                outerRing.lineWidth = self.isMaxDevice ? 4 : 3
+                outerRing.lineDashPattern = [2, 4]
+                captureButton.layer.addSublayer(outerRing)
+                
+                // Cerchio interno rosso
+                let innerCircle = CAShapeLayer()
+                innerCircle.name = "videoInnerCircle"
+                let innerRadius: CGFloat = self.isMaxDevice ? 30 : 24
+                let innerPath = UIBezierPath(arcCenter: center,
+                                           radius: innerRadius,
+                                           startAngle: 0,
+                                           endAngle: .pi*2,
+                                           clockwise: true)
+                innerCircle.path = innerPath.cgPath
+                innerCircle.fillColor = UIColor.red.cgColor
+                captureButton.layer.addSublayer(innerCircle)
+                
+            } else {
+                // Modalità foto: ripristina l'aspetto originale
+                let buttonDiameter = captureButton.bounds.width
+                let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
+                
+                // Inner yellow ring
+                let innerRing = CAShapeLayer()
+                innerRing.name = "photoInnerRing"
+                let innerRadius: CGFloat = buttonDiameter / 2 - (self.isMaxDevice ? 10 : 8)
+                let innerPath = UIBezierPath(arcCenter: center,
+                                             radius: innerRadius,
+                                             startAngle: 0,
+                                             endAngle: .pi*2,
+                                             clockwise: true)
+                innerRing.path = innerPath.cgPath
+                innerRing.strokeColor = UIColor.systemYellow.cgColor
+                innerRing.fillColor = UIColor.clear.cgColor
+                innerRing.lineWidth = self.isMaxDevice ? 6 : 4
+                captureButton.layer.addSublayer(innerRing)
+
+                // Outer dashed ring
+                let outerRing = CAShapeLayer()
+                outerRing.name = "photoOuterRing"
+                let outerRadius: CGFloat = innerRadius + (self.isMaxDevice ? 8 : 6)
+                let outerPath = UIBezierPath(arcCenter: center,
+                                             radius: outerRadius,
+                                             startAngle: 0,
+                                             endAngle: .pi*2,
+                                             clockwise: true)
+                outerRing.path = outerPath.cgPath
+                outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
+                outerRing.fillColor = UIColor.clear.cgColor
+                outerRing.lineWidth = self.isMaxDevice ? 4 : 3
+                outerRing.lineDashPattern = [2, 4]
+                captureButton.layer.addSublayer(outerRing)
+            }
+        }
+    }
+
     // --- CREA: Container per i bottoni di zoom con stile MOYA ---
     private func createMainZoomButton(y: CGFloat, height: CGFloat, width: CGFloat) {
+        // Assicurati che il metodo sia eseguito sul main thread
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.createMainZoomButton(y: y, height: height, width: width)
+            }
+            return
+        }
+        
         // NASCONDI pillola sui dispositivi con tasto Home (iPhone SE, 8, 7, 6s)
         let screenHeightLocal = UIScreen.main.bounds.height
         if screenHeightLocal <= 667 {
@@ -3427,6 +3811,17 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
 
     @objc private func capturePhoto() {
+        // Gestisci in base alla modalità corrente
+        if currentCameraMode == .video {
+            if isRecordingVideo {
+                stopVideoRecording()
+            } else {
+                startVideoRecording()
+            }
+            return
+        }
+        
+        // Modalità foto - logica esistente
         let currentTime = Date()
         
         // NUOVO: Doppio controllo - flag booleano + controllo temporale
@@ -4289,5 +4684,286 @@ extension CameraViewController {
         }) { _ in
             backdrop.removeFromSuperview()
         }
+    }
+    
+    // MARK: - Video Recording Methods
+    
+    private func startVideoRecording() {
+        // Verifica che la sessione sia in esecuzione
+        guard let captureSession = captureSession, captureSession.isRunning else {
+            print("❌ Sessione camera non attiva")
+            showVideoError("Sessione camera non attiva")
+            return
+        }
+        
+        guard let movieOutput = movieOutput else {
+            print("❌ Movie output non disponibile")
+            showVideoError("Movie output non configurato")
+            return
+        }
+        
+        guard !isRecordingVideo else {
+            print("⚠️ Registrazione già in corso")
+            return
+        }
+        
+        // Verifica permessi microfono
+        AVCaptureDevice.requestAccess(for: .audio) { granted in
+            DispatchQueue.main.async {
+                if granted {
+                    self.proceedWithVideoRecording()
+                } else {
+                    self.showVideoError("Permessi microfono necessari per registrare video")
+                }
+            }
+        }
+    }
+    
+    private func proceedWithVideoRecording() {
+        guard let movieOutput = movieOutput else { return }
+        
+        // Feedback haptico per inizio registrazione
+        let generator = UIImpactFeedbackGenerator(style: .heavy)
+        generator.impactOccurred()
+        
+        // Crea URL temporaneo per il video
+        let documentsPath = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0]
+        let videoPath = documentsPath + "/temp_video_\(Int(Date().timeIntervalSince1970)).mov"
+        let videoURL = URL(fileURLWithPath: videoPath)
+        
+        // Verifica che l'output sia connesso
+        guard movieOutput.connections.count > 0 else {
+            print("❌ Movie output non ha connessioni")
+            showVideoError("Configurazione video non valida")
+            return
+        }
+        
+        // Inizia la registrazione
+        movieOutput.startRecording(to: videoURL, recordingDelegate: self)
+        
+        isRecordingVideo = true
+        videoRecordingStartTime = Date()
+        
+        // Aggiorna UI
+        updateCaptureButtonForRecording(isRecording: true)
+        showRecordingTimer()
+        
+        print("🎥 Inizio registrazione video: \(videoURL.lastPathComponent)")
+    }
+    
+    private func showVideoError(_ message: String) {
+        let alert = UIAlertController(title: "Errore Video", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+    
+    private func stopVideoRecording() {
+        guard let movieOutput = movieOutput else {
+            print("❌ Movie output non disponibile")
+            return
+        }
+        
+        guard isRecordingVideo else {
+            print("⚠️ Nessuna registrazione in corso")
+            return
+        }
+        
+        // Feedback haptico per fine registrazione
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        
+        // Ferma la registrazione
+        movieOutput.stopRecording()
+        
+        isRecordingVideo = false
+        videoRecordingStartTime = nil
+        
+        // Aggiorna UI
+        updateCaptureButtonForRecording(isRecording: false)
+        hideRecordingTimer()
+        
+        print("🎥 Fine registrazione video")
+    }
+    
+    private func updateCaptureButtonForRecording(isRecording: Bool) {
+        guard let captureButton = captureButton else { return }
+        
+        if isRecording {
+            // Durante la registrazione: quadrato rosso
+            UIView.animate(withDuration: 0.3) {
+                self.safelyManageCaptureButtonLayers { [weak self] in
+                    guard let self = self, let captureButton = self.captureButton else { return }
+                    
+                    // Rimuovi i layer esistenti
+                    self.removeCaptureButtonShapeLayers()
+                    
+                    let buttonDiameter = captureButton.bounds.width
+                    let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
+                    
+                    // Ring esterno con dashes
+                    let outerRing = CAShapeLayer()
+                    outerRing.name = "recordingOuterRing"
+                    let outerRadius: CGFloat = buttonDiameter/2 - (self.isMaxDevice ? 10 : 8)
+                    let outerPath = UIBezierPath(arcCenter: center,
+                                               radius: outerRadius,
+                                               startAngle: 0,
+                                               endAngle: .pi*2,
+                                               clockwise: true)
+                    outerRing.path = outerPath.cgPath
+                    outerRing.strokeColor = UIColor.red.withAlphaComponent(0.8).cgColor
+                    outerRing.fillColor = UIColor.clear.cgColor
+                    outerRing.lineWidth = self.isMaxDevice ? 4 : 3
+                    outerRing.lineDashPattern = [2, 4]
+                    captureButton.layer.addSublayer(outerRing)
+                    
+                    // Quadrato interno rosso
+                    let squareSize: CGFloat = self.isMaxDevice ? 32 : 26
+                    let squareLayer = CAShapeLayer()
+                    squareLayer.name = "recordingSquare"
+                    let squareRect = CGRect(x: center.x - squareSize/2,
+                                          y: center.y - squareSize/2,
+                                          width: squareSize,
+                                          height: squareSize)
+                    let squarePath = UIBezierPath(roundedRect: squareRect, cornerRadius: 4)
+                    squareLayer.path = squarePath.cgPath
+                    squareLayer.fillColor = UIColor.red.cgColor
+                    captureButton.layer.addSublayer(squareLayer)
+                }
+            }
+        } else {
+            // Ripristina aspetto video normale (cerchio rosso)
+            updateCaptureButtonForCurrentMode()
+        }
+    }
+    
+    private func showRecordingTimer() {
+        guard let recordingTimeLabel = recordingTimeLabel else { return }
+        
+        recordingTimeLabel.isHidden = false
+        recordingTimeLabel.alpha = 0
+        
+        UIView.animate(withDuration: 0.3) {
+            recordingTimeLabel.alpha = 1.0
+        }
+        
+        // Avvia il timer per aggiornare il tempo
+        recordingTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.updateRecordingTime()
+        }
+    }
+    
+    private func hideRecordingTimer() {
+        guard let recordingTimeLabel = recordingTimeLabel else { return }
+        
+        // Ferma il timer
+        recordingTimer?.invalidate()
+        recordingTimer = nil
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            recordingTimeLabel.alpha = 0
+        }) { _ in
+            recordingTimeLabel.isHidden = true
+        }
+    }
+    
+    private func updateRecordingTime() {
+        guard let startTime = videoRecordingStartTime,
+              let recordingTimeLabel = recordingTimeLabel else { return }
+        
+        let elapsedTime = Date().timeIntervalSince(startTime)
+        let minutes = Int(elapsedTime) / 60
+        let seconds = Int(elapsedTime) % 60
+        
+        recordingTimeLabel.text = String(format: "%02d:%02d", minutes, seconds)
+    }
+    
+    // MARK: - AVCaptureFileOutputRecordingDelegate
+    
+    func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
+        print("✅ Registrazione video iniziata: \(fileURL.lastPathComponent)")
+    }
+    
+    func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
+        if let error = error {
+            print("❌ Errore durante registrazione video: \(error.localizedDescription)")
+            return
+        }
+        
+        print("✅ Registrazione video completata: \(outputFileURL.lastPathComponent)")
+        
+        // Salva il video nel rullino fotografico
+        DispatchQueue.main.async {
+            self.saveVideoToPhotoLibrary(videoURL: outputFileURL)
+        }
+    }
+    
+    private func saveVideoToPhotoLibrary(videoURL: URL) {
+        // Verifica permessi foto
+        PHPhotoLibrary.requestAuthorization { status in
+            guard status == .authorized else {
+                DispatchQueue.main.async {
+                    self.showVideoSaveError("Permessi foto necessari per salvare il video")
+                }
+                return
+            }
+            
+            // Salva il video
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: videoURL)
+            }) { success, error in
+                DispatchQueue.main.async {
+                    if success {
+                        print("✅ Video salvato nel rullino fotografico")
+                        
+                        // Feedback haptico di successo
+                        let generator = UINotificationFeedbackGenerator()
+                        generator.notificationOccurred(.success)
+                        
+                        // Animazione di conferma
+                        self.showVideoSaveSuccess()
+                    } else {
+                        print("❌ Errore nel salvare il video: \(error?.localizedDescription ?? "Sconosciuto")")
+                        self.showVideoSaveError("Errore nel salvare il video")
+                    }
+                    
+                    // Rimuovi il file temporaneo
+                    try? FileManager.default.removeItem(at: videoURL)
+                }
+            }
+        }
+    }
+    
+    private func showVideoSaveSuccess() {
+        // Mostra un'animazione di conferma simile all'app Foto
+        let checkmarkView = UIImageView(image: UIImage(systemName: "checkmark.circle.fill"))
+        checkmarkView.tintColor = .systemGreen
+        checkmarkView.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        checkmarkView.layer.cornerRadius = 25
+        checkmarkView.clipsToBounds = true
+        checkmarkView.contentMode = .center
+        checkmarkView.frame = CGRect(x: 0, y: 0, width: 50, height: 50)
+        checkmarkView.center = view.center
+        checkmarkView.alpha = 0
+        checkmarkView.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
+        
+        view.addSubview(checkmarkView)
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            checkmarkView.alpha = 1.0
+            checkmarkView.transform = .identity
+        }) { _ in
+            UIView.animate(withDuration: 0.2, delay: 1.0, options: [], animations: {
+                checkmarkView.alpha = 0
+                checkmarkView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            }) { _ in
+                checkmarkView.removeFromSuperview()
+            }
+        }
+    }
+    
+    private func showVideoSaveError(_ message: String) {
+        let alert = UIAlertController(title: "Errore", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
 }
