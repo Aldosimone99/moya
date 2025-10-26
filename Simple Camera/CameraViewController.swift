@@ -213,6 +213,13 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     var isApplyingLUT = false  // 🔥 Stato: filtro attivo o no?
     
+    // MARK: - Video Preview Properties
+    private var videoPreviewOverlay: UIView?
+    private var videoPlayerLayer: AVPlayerLayer?
+    private var videoPlayer: AVPlayer?
+    private var videoURL: URL?
+    private var isShowingVideoPreview: Bool = false
+    
 
     var backCamera: AVCaptureDevice? // Salva riferimento per focus/exposure
 
@@ -281,7 +288,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     private var currentCameraMode: CameraMode = .photo
     var modeToggleButton: UIButton?
+    private var modeTogglePill: UIView?
+    private var photoModeButton: UIButton?
+    private var videoModeButton: UIButton?
     private var recordingTimeLabel: UILabel?
+    private var recordingTimePill: UIView?
 
     private let previewMaxZoom: CGFloat = 4.0
     private var previewCurrentZoom: CGFloat = 1.0
@@ -545,94 +556,104 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         ])
 
         // --- AGGIUNGI: Toggle modalità FOTO/VIDEO centrato in alto con stile pillola ---
-        let modeToggleButton = UIButton(type: .system)
-        modeToggleButton.translatesAutoresizingMaskIntoConstraints = false
-        modeToggleButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        modeToggleButton.layer.cornerRadius = 20
-        modeToggleButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        modeToggleButton.layer.borderWidth = 1
+        let modeTogglePill = UIView()
+        modeTogglePill.translatesAutoresizingMaskIntoConstraints = false
+        modeTogglePill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        modeTogglePill.layer.cornerRadius = 25
+        modeTogglePill.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        modeTogglePill.layer.borderWidth = 1
+        modeTogglePill.layer.shadowColor = UIColor.black.cgColor
+        modeTogglePill.layer.shadowOffset = CGSize(width: 0, height: 2)
+        modeTogglePill.layer.shadowRadius = 4
+        modeTogglePill.layer.shadowOpacity = 0.25
+        modeTogglePill.clipsToBounds = true
+        view.addSubview(modeTogglePill)
+        self.modeTogglePill = modeTogglePill
         
-        // Crea una vista stack per i due bottoni con icone
-        let stackView = UIStackView()
-        stackView.axis = .horizontal
-        stackView.distribution = .fillEqually
-        stackView.spacing = 4
-        stackView.translatesAutoresizingMaskIntoConstraints = false
+        // Bottone FOTO
+        let photoModeButton = UIButton(type: .system)
+        let photoIcon = UIImage(systemName: "camera.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        photoModeButton.setImage(photoIcon, for: .normal)
+        photoModeButton.tintColor = .white
+        photoModeButton.backgroundColor = UIColor.clear
+        photoModeButton.addTarget(self, action: #selector(selectPhotoMode), for: .touchUpInside)
+        photoModeButton.translatesAutoresizingMaskIntoConstraints = false
+        modeTogglePill.addSubview(photoModeButton)
+        self.photoModeButton = photoModeButton
         
-        // Bottone per FOTO con icona
-        let photoButton = UIButton(type: .system)
-        let photoIcon = UIImage(systemName: "camera.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
-        photoButton.setImage(photoIcon, for: .normal)
-        photoButton.tintColor = .white
-        photoButton.backgroundColor = UIColor.white.withAlphaComponent(0.15)
-        photoButton.layer.cornerRadius = 16
-        photoButton.tag = 100 // Tag per identificare la modalità foto
-        photoButton.addTarget(self, action: #selector(selectPhotoMode), for: .touchUpInside)
-        
-        // Bottone per VIDEO con icona
-        let videoButton = UIButton(type: .system)
-        let videoIcon = UIImage(systemName: "video.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
-        videoButton.setImage(videoIcon, for: .normal)
-        videoButton.tintColor = UIColor.white.withAlphaComponent(0.5)
-        videoButton.backgroundColor = UIColor.clear
-        videoButton.layer.cornerRadius = 16
-        videoButton.tag = 101 // Tag per identificare la modalità video
-        videoButton.addTarget(self, action: #selector(selectVideoMode), for: .touchUpInside)
-        
-        stackView.addArrangedSubview(photoButton)
-        stackView.addArrangedSubview(videoButton)
-        modeToggleButton.addSubview(stackView)
-        
-        // Constraints per lo stack view
-        NSLayoutConstraint.activate([
-            stackView.leadingAnchor.constraint(equalTo: modeToggleButton.leadingAnchor, constant: 6),
-            stackView.trailingAnchor.constraint(equalTo: modeToggleButton.trailingAnchor, constant: -6),
-            stackView.topAnchor.constraint(equalTo: modeToggleButton.topAnchor, constant: 6),
-            stackView.bottomAnchor.constraint(equalTo: modeToggleButton.bottomAnchor, constant: -6),
-            
-            // Altezza fissa per i bottoni interni
-            photoButton.heightAnchor.constraint(equalToConstant: 28),
-            videoButton.heightAnchor.constraint(equalToConstant: 28)
-        ])
-        
-        // Aggiungi ombra per migliorare la visibilità
-        modeToggleButton.layer.shadowColor = UIColor.black.cgColor
-        modeToggleButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        modeToggleButton.layer.shadowRadius = 4
-        modeToggleButton.layer.shadowOpacity = 0.25
-        
-        // Rimuoviamo il target dal bottone principale visto che ora i bottoni interni gestiscono i tap
-        view.addSubview(modeToggleButton)
-        self.modeToggleButton = modeToggleButton
-        
-        // Constraints per il toggle centrato
-        NSLayoutConstraint.activate([
-            modeToggleButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            modeToggleButton.topAnchor.constraint(equalTo: backButton.topAnchor),
-            modeToggleButton.widthAnchor.constraint(equalToConstant: 120),
-            modeToggleButton.heightAnchor.constraint(equalToConstant: 40)
-        ])
 
-        // --- AGGIUNGI: Label per il tempo di registrazione (nascosto inizialmente) ---
+        
+        // Bottone VIDEO
+        let videoModeButton = UIButton(type: .system)
+        let videoIcon = UIImage(systemName: "video.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        videoModeButton.setImage(videoIcon, for: .normal)
+        videoModeButton.tintColor = .white
+        videoModeButton.backgroundColor = UIColor.clear
+        videoModeButton.addTarget(self, action: #selector(selectVideoMode), for: .touchUpInside)
+        videoModeButton.translatesAutoresizingMaskIntoConstraints = false
+        modeTogglePill.addSubview(videoModeButton)
+        self.videoModeButton = videoModeButton
+        
+        // Constraints per la pillola
+        NSLayoutConstraint.activate([
+            modeTogglePill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            modeTogglePill.topAnchor.constraint(equalTo: backButton.topAnchor),
+            modeTogglePill.heightAnchor.constraint(equalToConstant: 50),
+            modeTogglePill.widthAnchor.constraint(equalToConstant: 120), // Aumentato da 100 a 120
+            
+            // Bottone FOTO a sinistra
+            photoModeButton.leadingAnchor.constraint(equalTo: modeTogglePill.leadingAnchor, constant: 10),
+            photoModeButton.topAnchor.constraint(equalTo: modeTogglePill.topAnchor),
+            photoModeButton.bottomAnchor.constraint(equalTo: modeTogglePill.bottomAnchor),
+            photoModeButton.widthAnchor.constraint(equalToConstant: 45), // Aumentato da 38 a 45
+            
+            // Bottone VIDEO a destra
+            videoModeButton.trailingAnchor.constraint(equalTo: modeTogglePill.trailingAnchor, constant: -10),
+            videoModeButton.topAnchor.constraint(equalTo: modeTogglePill.topAnchor),
+            videoModeButton.bottomAnchor.constraint(equalTo: modeTogglePill.bottomAnchor),
+            videoModeButton.widthAnchor.constraint(equalToConstant: 45) // Aumentato da 38 a 45
+        ])
+        
+        // Mantieni riferimento al vecchio modeToggleButton per compatibilità (sarà la pillola)
+        let dummyButton = UIButton()
+        view.addSubview(dummyButton)
+        dummyButton.isHidden = true
+        self.modeToggleButton = dummyButton
+
+        // --- AGGIUNGI: Pillola per il tempo di registrazione (nascosta inizialmente) - Stile PhotoEdit ---
+        let recordingTimePill = UIView()
+        recordingTimePill.translatesAutoresizingMaskIntoConstraints = false
+        recordingTimePill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.8)
+        recordingTimePill.layer.cornerRadius = 16
+        recordingTimePill.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        recordingTimePill.layer.borderWidth = 1
+        recordingTimePill.layer.shadowColor = UIColor.black.cgColor
+        recordingTimePill.layer.shadowOffset = CGSize(width: 0, height: 2)
+        recordingTimePill.layer.shadowRadius = 4
+        recordingTimePill.layer.shadowOpacity = 0.3
+        recordingTimePill.isHidden = true
+        view.addSubview(recordingTimePill)
+        self.recordingTimePill = recordingTimePill
+        
         let recordingTimeLabel = UILabel()
         recordingTimeLabel.translatesAutoresizingMaskIntoConstraints = false
         recordingTimeLabel.text = "00:00"
-        recordingTimeLabel.textColor = .red
-        recordingTimeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
+        recordingTimeLabel.textColor = .white
+        recordingTimeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .bold)
         recordingTimeLabel.textAlignment = .center
-        recordingTimeLabel.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        recordingTimeLabel.layer.cornerRadius = 8
-        recordingTimeLabel.layer.masksToBounds = true
-        recordingTimeLabel.isHidden = true
-        view.addSubview(recordingTimeLabel)
+        recordingTimeLabel.backgroundColor = UIColor.clear
+        recordingTimePill.addSubview(recordingTimeLabel)
         self.recordingTimeLabel = recordingTimeLabel
         
-        // Constraints per il timer di registrazione
+        // Constraints per la pillola del timer - sotto il modeTogglePill
         NSLayoutConstraint.activate([
-            recordingTimeLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            recordingTimeLabel.topAnchor.constraint(equalTo: modeToggleButton.bottomAnchor, constant: 12),
-            recordingTimeLabel.widthAnchor.constraint(equalToConstant: 80),
-            recordingTimeLabel.heightAnchor.constraint(equalToConstant: 30)
+            recordingTimePill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            recordingTimePill.topAnchor.constraint(equalTo: modeTogglePill.bottomAnchor, constant: 12),
+            recordingTimePill.widthAnchor.constraint(equalToConstant: 70),
+            recordingTimePill.heightAnchor.constraint(equalToConstant: 32),
+            
+            recordingTimeLabel.centerXAnchor.constraint(equalTo: recordingTimePill.centerXAnchor),
+            recordingTimeLabel.centerYAnchor.constraint(equalTo: recordingTimePill.centerYAnchor)
         ])
 
         // --- AGGIUNGI: Toggle per mostrare/nascondere la barra filtri con stile MOYA ---
@@ -903,6 +924,13 @@ private func updateCameraControlsVisibility(hide: Bool) {
         self.captureButton?.isHidden = hide
         self.switchCameraButton?.isHidden = hide
         self.showFiltersButton?.isHidden = hide
+        
+        // Nascondi anche la pillola del timer se nascosta
+        if hide {
+            self.recordingTimePill?.isHidden = true
+        } else if self.currentCameraMode == .video && self.isRecordingVideo {
+            self.recordingTimePill?.isHidden = false
+        }
         
         // CORRETTO: Gestisci correttamente sia isHidden che alpha per la pillola zoom
         if hide {
@@ -1988,6 +2016,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     self.menuButton?.isHidden = true
     self.zoomContainerView?.isHidden = true
     self.showFiltersButton?.isHidden = true
+    self.recordingTimePill?.isHidden = true
 }
 
 // 3️⃣: Helper per configurare i bottoni
@@ -2629,34 +2658,45 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
     
     private func updateModeToggleAppearance() {
-        guard let modeToggleButton = modeToggleButton else { return }
+        guard let photoButton = photoModeButton, let videoButton = videoModeButton else { return }
         
-        // Trova i bottoni all'interno del button
-        if let stackView = modeToggleButton.subviews.first(where: { $0 is UIStackView }) as? UIStackView {
-            for arrangedSubview in stackView.arrangedSubviews {
-                if let button = arrangedSubview as? UIButton {
-                    if button.tag == 100 { // FOTO
-                        let isSelected = (currentCameraMode == .photo)
-                        button.tintColor = isSelected ? .white : UIColor.white.withAlphaComponent(0.5)
-                        button.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.15) : UIColor.clear
-                        
-                        // Animazione sottile per il cambio stato
-                        UIView.animate(withDuration: 0.2) {
-                            button.transform = isSelected ? CGAffineTransform(scaleX: 1.05, y: 1.05) : .identity
-                        }
-                    } else if button.tag == 101 { // VIDEO
-                        let isSelected = (currentCameraMode == .video)
-                        button.tintColor = isSelected ? .white : UIColor.white.withAlphaComponent(0.5)
-                        button.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.15) : UIColor.clear
-                        
-                        // Animazione sottile per il cambio stato
-                        UIView.animate(withDuration: 0.2) {
-                            button.transform = isSelected ? CGAffineTransform(scaleX: 1.05, y: 1.05) : .identity
-                        }
-                    }
-                }
+        // Rimuovi overlay precedenti
+        modeTogglePill?.subviews.filter { $0.tag == 1001 }.forEach { $0.removeFromSuperview() }
+        
+        // Crea overlay di selezione
+        let selectionOverlay = UIView()
+        selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.2)
+        selectionOverlay.layer.cornerRadius = 20
+        selectionOverlay.tag = 1001
+        selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Aggiungi l'overlay al container
+        if let pillContainer = modeTogglePill {
+            pillContainer.insertSubview(selectionOverlay, at: 0)
+            
+            if currentCameraMode == .photo {
+                // Evidenzia bottone FOTO
+                NSLayoutConstraint.activate([
+                    selectionOverlay.leadingAnchor.constraint(equalTo: photoButton.leadingAnchor, constant: -4),
+                    selectionOverlay.trailingAnchor.constraint(equalTo: photoButton.trailingAnchor, constant: 4),
+                    selectionOverlay.topAnchor.constraint(equalTo: pillContainer.topAnchor, constant: 4),
+                    selectionOverlay.bottomAnchor.constraint(equalTo: pillContainer.bottomAnchor, constant: -4)
+                ])
+            } else {
+                // Evidenzia bottone VIDEO
+                NSLayoutConstraint.activate([
+                    selectionOverlay.leadingAnchor.constraint(equalTo: videoButton.leadingAnchor, constant: -4),
+                    selectionOverlay.trailingAnchor.constraint(equalTo: videoButton.trailingAnchor, constant: 4),
+                    selectionOverlay.topAnchor.constraint(equalTo: pillContainer.topAnchor, constant: 4),
+                    selectionOverlay.bottomAnchor.constraint(equalTo: pillContainer.bottomAnchor, constant: -4)
+                ])
             }
         }
+        
+        // Animazione sottile per il cambio modalità
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseInOut], animations: {
+            self.modeTogglePill?.layoutIfNeeded()
+        }, completion: nil)
     }
     
     // MARK: - Layer Management Helper
@@ -4049,11 +4089,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             self.photoPreviewImageView = nil
             self.savePhotoActionButton = nil
             self.discardPhotoButton = nil
+            self.capturedPhotoImage = nil
+            self.videoURL = nil
             
             // Reset dello zoom per la prossima preview
             self.resetPreviewZoom()
             
-            // NUOVO: Ripristina la camera live
+            // Ripristina la camera live
             self.showCameraLiveView()
         })
 
@@ -4061,21 +4103,38 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
 
     @objc private func savePhotoFromPreview() {
-        guard let image = capturedPhotoImage else { return }
-
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
 
-        // DEBUG: Controlla l'immagine prima di passarla
-        print("📷 DEBUG savePhotoFromPreview:")
-        print("   📐 Dimensioni: \(image.size)")
-        print("   🔄 Orientamento: \(image.imageOrientation.rawValue)")
+        // Gestisci sia foto che video
+        if let image = capturedPhotoImage {
+            // Salva foto
+            print("📷 DEBUG savePhotoFromPreview:")
+            print("   📐 Dimensioni: \(image.size)")
+            print("   🔄 Orientamento: \(image.imageOrientation.rawValue)")
 
-        // CORRETTO: Salva prima nell'app invece che direttamente nella galleria
-        delegate?.didCaptureImage(image)
-        print("✅ Foto salvata nell'app con successo!")
+            delegate?.didCaptureImage(image)
+            print("✅ Foto salvata nell'app con successo!")
+        } else if let videoURL = videoURL {
+            // Salva video
+            print("🎬 DEBUG saveVideoFromPreview:")
+            print("   📁 URL: \(videoURL)")
+            
+            // Salva il video nella galleria
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: videoURL)
+            }) { [weak self] success, error in
+                DispatchQueue.main.async {
+                    if success {
+                        print("✅ Video salvato nella galleria con successo!")
+                    } else {
+                        print("❌ Errore nel salvataggio del video: \(error?.localizedDescription ?? "Unknown")")
+                    }
+                }
+            }
+        }
 
-        // CORRETTO: Nascondi l'overlay e ripristina completamente la camera
+        // Nascondi l'overlay e ripristina la camera
         UIView.animate(withDuration: 0.3, animations: {
             self.photoPreviewOverlay?.alpha = 0
         }, completion: { _ in
@@ -4086,17 +4145,18 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             self.savePhotoActionButton = nil
             self.discardPhotoButton = nil
             self.capturedPhotoImage = nil
+            self.videoURL = nil
             
             // Reset dello zoom per la prossima preview
             self.resetPreviewZoom()
             
-            // NUOVO: Ripristina la camera live
+            // Ripristina la camera live
             self.showCameraLiveView()
             
-            // IMPORTANTE: Ripristina tutti i controlli della camera e torna alla home
+            // Ripristina tutti i controlli della camera e torna alla home
             self.showAllCameraControls(animated: false)
             
-            // NUOVO: Torna automaticamente alla home dopo aver salvato la foto
+            // Torna automaticamente alla home dopo aver salvato
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 self.dismissCamera()
             }
@@ -4837,14 +4897,17 @@ extension CameraViewController {
     }
     
     private func showRecordingTimer() {
-        guard let recordingTimeLabel = recordingTimeLabel else { return }
+        guard let recordingTimePill = recordingTimePill else { return }
         
-        recordingTimeLabel.isHidden = false
-        recordingTimeLabel.alpha = 0
+        recordingTimePill.isHidden = false
+        recordingTimePill.alpha = 0
+        recordingTimePill.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
         
-        UIView.animate(withDuration: 0.3) {
-            recordingTimeLabel.alpha = 1.0
-        }
+        // Animazione di entrata elegante
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+            recordingTimePill.alpha = 1.0
+            recordingTimePill.transform = .identity
+        })
         
         // Avvia il timer per aggiornare il tempo
         recordingTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -4853,16 +4916,18 @@ extension CameraViewController {
     }
     
     private func hideRecordingTimer() {
-        guard let recordingTimeLabel = recordingTimeLabel else { return }
+        guard let recordingTimePill = recordingTimePill else { return }
         
         // Ferma il timer
         recordingTimer?.invalidate()
         recordingTimer = nil
         
         UIView.animate(withDuration: 0.3, animations: {
-            recordingTimeLabel.alpha = 0
+            recordingTimePill.alpha = 0
+            recordingTimePill.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
         }) { _ in
-            recordingTimeLabel.isHidden = true
+            recordingTimePill.isHidden = true
+            recordingTimePill.transform = .identity
         }
     }
     
@@ -4877,6 +4942,27 @@ extension CameraViewController {
         recordingTimeLabel.text = String(format: "%02d:%02d", minutes, seconds)
     }
     
+    // MARK: - Recording Timer Border Animation
+    
+    private func startRecordingBorderPulse() {
+        guard let recordingTimeLabel = recordingTimeLabel else { return }
+        
+        let pulseAnimation = CABasicAnimation(keyPath: "borderColor")
+        pulseAnimation.fromValue = UIColor.red.withAlphaComponent(0.8).cgColor
+        pulseAnimation.toValue = UIColor.red.withAlphaComponent(0.3).cgColor
+        pulseAnimation.duration = 1.0
+        pulseAnimation.autoreverses = true
+        pulseAnimation.repeatCount = .infinity
+        pulseAnimation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        
+        recordingTimeLabel.layer.add(pulseAnimation, forKey: "borderPulse")
+    }
+    
+    private func stopRecordingBorderPulse() {
+        guard let recordingTimeLabel = recordingTimeLabel else { return }
+        recordingTimeLabel.layer.removeAnimation(forKey: "borderPulse")
+    }
+    
     // MARK: - AVCaptureFileOutputRecordingDelegate
     
     func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
@@ -4886,19 +4972,513 @@ extension CameraViewController {
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
         if let error = error {
             print("❌ Errore durante registrazione video: \(error.localizedDescription)")
+            DispatchQueue.main.async {
+                self.showVideoSaveError("Errore durante la registrazione")
+            }
             return
         }
         
         print("✅ Registrazione video completata: \(outputFileURL.lastPathComponent)")
         
-        // Salva il video nel rullino fotografico
+        // Genera thumbnail del video e mostra preview come per le foto
         DispatchQueue.main.async {
-            self.saveVideoToPhotoLibrary(videoURL: outputFileURL)
+            self.generateVideoThumbnail(from: AVAsset(url: outputFileURL)) { [weak self] thumbnail in
+                DispatchQueue.main.async {
+                    // Usa lo stesso sistema delle foto
+                    self?.capturedPhotoImage = thumbnail
+                    self?.videoURL = outputFileURL
+                    self?.showPhotoPreviewOverlay()
+                }
+            }
+        }
+    }
+    
+    // MARK: - Video Thumbnail Generation
+    private func generateVideoThumbnail(from asset: AVAsset, completion: @escaping (UIImage?) -> Void) {
+        let imageGenerator = AVAssetImageGenerator(asset: asset)
+        imageGenerator.appliesPreferredTrackTransform = true
+        imageGenerator.maximumSize = CGSize(width: 300, height: 300)
+        
+        let time = CMTimeMakeWithSeconds(1.0, preferredTimescale: 600)
+        
+        imageGenerator.generateCGImagesAsynchronously(forTimes: [NSValue(time: time)]) { _, cgImage, _, _, _ in
+            if let cgImage = cgImage {
+                let thumbnail = UIImage(cgImage: cgImage)
+                completion(thumbnail)
+            } else {
+                completion(nil)
+            }
+        }
+    }
+    
+    // MARK: - Video Preview Screen (Full-Screen)
+    
+    private func showVideoPreviewScreen(videoURL: URL) {
+        guard !isShowingVideoPreview else { return }
+        isShowingVideoPreview = true
+        self.videoURL = videoURL
+        
+        // Feedback haptico
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        
+        // Nascondi tutti i controlli della camera
+        hideAllCameraControls()
+        
+        // Crea overlay full-screen
+        let overlay = UIView(frame: view.bounds)
+        overlay.backgroundColor = UIColor.black
+        overlay.alpha = 0
+        view.addSubview(overlay)
+        self.videoPreviewOverlay = overlay
+        
+        // Setup video player
+        setupVideoPlayer(for: videoURL, in: overlay)
+        
+        // Crea i controlli per il video
+        createVideoPreviewControls(in: overlay)
+        
+        // Animazione di entrata
+        UIView.animate(withDuration: 0.3, animations: {
+            overlay.alpha = 1.0
+        }) { _ in
+            // Avvia la riproduzione del video
+            self.videoPlayer?.play()
+        }
+    }
+    
+    private func setupVideoPlayer(for url: URL, in container: UIView) {
+        // Crea il player
+        videoPlayer = AVPlayer(url: url)
+        
+        // Crea il layer per il video
+        videoPlayerLayer = AVPlayerLayer(player: videoPlayer)
+        videoPlayerLayer?.videoGravity = .resizeAspect
+        
+        // Calcola le dimensioni del video in base all'aspect ratio registrato
+        let videoFrame = calculateVideoPreviewFrame()
+        videoPlayerLayer?.frame = videoFrame
+        
+        container.layer.addSublayer(videoPlayerLayer!)
+        
+        // Observer per il loop del video
+        NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: videoPlayer?.currentItem,
+            queue: .main
+        ) { [weak self] _ in
+            self?.videoPlayer?.seek(to: .zero)
+            self?.videoPlayer?.play()
+        }
+    }
+    
+    private func calculateVideoPreviewFrame() -> CGRect {
+        // Usa lo stesso aspect ratio della preview camera
+        let screenBounds = view.bounds
+        let aspectRatio: CGFloat = currentResolutionIndex == 0 ? 3.0/4.0 : 9.0/16.0
+        
+        let maxWidth = screenBounds.width
+        let maxHeight = screenBounds.height - 200 // Lascia spazio per i controlli
+        
+        var videoWidth: CGFloat
+        var videoHeight: CGFloat
+        
+        if maxWidth / maxHeight > 1.0 / aspectRatio {
+            // Limitato dall'altezza
+            videoHeight = maxHeight
+            videoWidth = videoHeight / aspectRatio
+        } else {
+            // Limitato dalla larghezza
+            videoWidth = maxWidth
+            videoHeight = videoWidth * aspectRatio
+        }
+        
+        let x = (screenBounds.width - videoWidth) / 2
+        let y = (screenBounds.height - videoHeight) / 2
+        
+        return CGRect(x: x, y: y, width: videoWidth, height: videoHeight)
+    }
+    
+    private func createVideoPreviewControls(in container: UIView) {
+        // Bottone indietro (in alto a sinistra)
+        let backButton = UIButton(type: .system)
+        backButton.setImage(UIImage(systemName: "xmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .bold)), for: .normal)
+        backButton.tintColor = .white
+        backButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        backButton.layer.cornerRadius = 25
+        backButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        backButton.layer.borderWidth = 1
+        backButton.layer.shadowColor = UIColor.black.cgColor
+        backButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        backButton.layer.shadowRadius = 4
+        backButton.layer.shadowOpacity = 0.25
+        backButton.addTarget(self, action: #selector(dismissVideoPreview), for: .touchUpInside)
+        backButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(backButton)
+        
+        // Bottone Salva in Galleria
+        let saveToGalleryButton = UIButton(type: .system)
+        saveToGalleryButton.setTitle("Salva in Galleria", for: .normal)
+        saveToGalleryButton.setTitleColor(.white, for: .normal)
+        saveToGalleryButton.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .semibold)
+        saveToGalleryButton.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.9)
+        saveToGalleryButton.layer.cornerRadius = 25
+        saveToGalleryButton.layer.shadowColor = UIColor.black.cgColor
+        saveToGalleryButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        saveToGalleryButton.layer.shadowRadius = 8
+        saveToGalleryButton.layer.shadowOpacity = 0.3
+        saveToGalleryButton.addTarget(self, action: #selector(saveVideoToGalleryFromPreview), for: .touchUpInside)
+        saveToGalleryButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(saveToGalleryButton)
+        
+        // Bottone Salva nell'App
+        let saveToAppButton = UIButton(type: .system)
+        saveToAppButton.setTitle("Salva nell'App", for: .normal)
+        saveToAppButton.setTitleColor(.white, for: .normal)
+        saveToAppButton.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .medium)
+        saveToAppButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.3)
+        saveToAppButton.layer.cornerRadius = 25
+        saveToAppButton.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
+        saveToAppButton.layer.borderWidth = 1
+        saveToAppButton.layer.shadowColor = UIColor.black.cgColor
+        saveToAppButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        saveToAppButton.layer.shadowRadius = 8
+        saveToAppButton.layer.shadowOpacity = 0.3
+        saveToAppButton.addTarget(self, action: #selector(saveVideoToAppFromPreview), for: .touchUpInside)
+        saveToAppButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(saveToAppButton)
+        
+        // Bottone Modifica (opzionale)
+        let editButton = UIButton(type: .system)
+        editButton.setTitle("Modifica", for: .normal)
+        editButton.setTitleColor(.white, for: .normal)
+        editButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        editButton.backgroundColor = UIColor.clear
+        editButton.addTarget(self, action: #selector(editVideoFromPreview), for: .touchUpInside)
+        editButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(editButton)
+        
+        // Layout constraints
+        NSLayoutConstraint.activate([
+            // Bottone indietro
+            backButton.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 20),
+            backButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            backButton.widthAnchor.constraint(equalToConstant: 50),
+            backButton.heightAnchor.constraint(equalToConstant: 50),
+            
+            // Bottone Modifica (in alto a destra)
+            editButton.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 30),
+            editButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            editButton.heightAnchor.constraint(equalToConstant: 40),
+            
+            // Bottone Salva nell'App
+            saveToAppButton.bottomAnchor.constraint(equalTo: container.safeAreaLayoutGuide.bottomAnchor, constant: -80),
+            saveToAppButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            saveToAppButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            saveToAppButton.heightAnchor.constraint(equalToConstant: 50),
+            
+            // Bottone Salva in Galleria
+            saveToGalleryButton.bottomAnchor.constraint(equalTo: saveToAppButton.topAnchor, constant: -16),
+            saveToGalleryButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            saveToGalleryButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            saveToGalleryButton.heightAnchor.constraint(equalToConstant: 50)
+        ])
+    }
+    @objc private func dismissVideoPreview() {
+        guard let overlay = videoPreviewOverlay else { return }
+        
+        // Ferma il video
+        videoPlayer?.pause()
+        videoPlayer = nil
+        videoPlayerLayer?.removeFromSuperlayer()
+        videoPlayerLayer = nil
+        
+        // Rimuovi observer
+        NotificationCenter.default.removeObserver(self, name: .AVPlayerItemDidPlayToEndTime, object: nil)
+        
+        // Animazione di uscita
+        UIView.animate(withDuration: 0.3, animations: {
+            overlay.alpha = 0
+        }) { _ in
+            overlay.removeFromSuperview()
+            self.videoPreviewOverlay = nil
+            self.isShowingVideoPreview = false
+            self.videoURL = nil
+            
+            // Rimostra i controlli della camera
+            self.showAllCameraControls(animated: true)
+        }
+    }
+    
+    @objc private func saveVideoToGalleryFromPreview() {
+        guard let url = videoURL else { return }
+        
+        // Dismissi la preview
+        dismissVideoPreview()
+        
+        // Salva nel rullino fotografico
+        saveVideoToPhotoLibrary(videoURL: url)
+    }
+    
+    @objc private func saveVideoToAppFromPreview() {
+        guard let url = videoURL else { return }
+        
+        // Genera thumbnail per la home
+        generateVideoThumbnail(from: AVAsset(url: url)) { [weak self] thumbnail in
+            DispatchQueue.main.async {
+                // Dismissi la preview
+                self?.dismissVideoPreview()
+                
+                // Notifica la home con il thumbnail
+                if let thumb = thumbnail {
+                    self?.delegate?.didCaptureImage(thumb)
+                }
+                
+                // Torna alla home
+                self?.dismiss(animated: true)
+                
+                // Mostra conferma
+                self?.showVideoSaveSuccess()
+            }
+        }
+    }
+    
+    @objc private func editVideoFromPreview() {
+        guard let url = videoURL else { return }
+        
+        // Dismissi la preview
+        dismissVideoPreview()
+        
+        // Apri VideoEditViewController
+        let videoAsset = AVAsset(url: url)
+        let editVC = VideoEditViewController(videoAsset: videoAsset)
+        editVC.modalPresentationStyle = .fullScreen
+        
+        editVC.onVideoEdited = { [weak self] (editedVideoURL, thumbnail) in
+            DispatchQueue.main.async {
+                self?.delegate?.didCaptureImage(thumbnail)
+                self?.dismiss(animated: true)
+            }
+        }
+        
+        present(editVC, animated: true)
+    }
+    
+    private func hideAllCameraControls() {
+        // Nascondi controlli principali se esistono
+        captureButton?.isHidden = true
+        switchCameraButton?.isHidden = true
+        showFiltersButton?.isHidden = true
+        backButton?.isHidden = true
+        menuButton?.isHidden = true
+        
+        // Nascondi zoom buttons
+        for button in zoomButtons {
+            button.isHidden = true
+        }
+        zoomContainerView?.isHidden = true
+        mainZoomButton?.isHidden = true
+        
+        // Nascondi pillola di registrazione se esiste
+        recordingTimePill?.isHidden = true
+    }
+    
+    private func showAllCameraControls() {
+        // Mostra controlli principali se esistono
+        captureButton?.isHidden = false
+        switchCameraButton?.isHidden = false
+        showFiltersButton?.isHidden = false
+        backButton?.isHidden = false
+        menuButton?.isHidden = false
+        
+        // Mostra zoom buttons
+        for button in zoomButtons {
+            button.isHidden = false
+        }
+        zoomContainerView?.isHidden = false
+        mainZoomButton?.isHidden = false
+        
+        // Mostra pillola di registrazione se in modalità video e registrando
+        if currentCameraMode == .video && isRecordingVideo {
+            recordingTimePill?.isHidden = false
+        }
+    }
+    
+    private func showVideoCompletionPopup(videoURL: URL, thumbnail: UIImage?) {
+        // Feedback haptico di successo
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        
+        // Crea overlay di sfondo
+        let overlayView = UIView(frame: view.bounds)
+        overlayView.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        overlayView.alpha = 0
+        view.addSubview(overlayView)
+        
+        // Container principale del popup
+        let popupContainer = UIView()
+        popupContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.95)
+        popupContainer.layer.cornerRadius = 24
+        popupContainer.layer.shadowColor = UIColor.black.cgColor
+        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 8)
+        popupContainer.layer.shadowRadius = 24
+        popupContainer.layer.shadowOpacity = 0.3
+        popupContainer.translatesAutoresizingMaskIntoConstraints = false
+        overlayView.addSubview(popupContainer)
+        
+        // Anteprima video
+        let videoPreview = UIImageView()
+        videoPreview.image = thumbnail ?? UIImage(systemName: "video.fill")
+        videoPreview.contentMode = .scaleAspectFill
+        videoPreview.layer.cornerRadius = 16
+        videoPreview.clipsToBounds = true
+        videoPreview.backgroundColor = UIColor.gray.withAlphaComponent(0.3)
+        videoPreview.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(videoPreview)
+        
+        // Icona play sovrapposta
+        let playIcon = UIImageView(image: UIImage(systemName: "play.circle.fill"))
+        playIcon.tintColor = .white
+        playIcon.contentMode = .scaleAspectFit
+        playIcon.translatesAutoresizingMaskIntoConstraints = false
+        videoPreview.addSubview(playIcon)
+        
+        // Titolo
+        let titleLabel = UILabel()
+        titleLabel.text = "Video salvato!"
+        titleLabel.font = UIFont.systemFont(ofSize: 20, weight: .bold)
+        titleLabel.textColor = .white
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(titleLabel)
+        
+        // Bottone Salva nella galleria
+        let saveButton = UIButton(type: .system)
+        saveButton.setTitle("Salva nella galleria", for: .normal)
+        saveButton.setTitleColor(.white, for: .normal)
+        saveButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        saveButton.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.8)
+        saveButton.layer.cornerRadius = 22
+        saveButton.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(saveButton)
+        
+        // Bottone Modifica
+        let editButton = UIButton(type: .system)
+        editButton.setTitle("Modifica", for: .normal)
+        editButton.setTitleColor(.white, for: .normal)
+        editButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        editButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.3)
+        editButton.layer.cornerRadius = 22
+        editButton.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
+        editButton.layer.borderWidth = 1
+        editButton.translatesAutoresizingMaskIntoConstraints = false
+        popupContainer.addSubview(editButton)
+        
+        // Constraints
+        NSLayoutConstraint.activate([
+            // Container popup
+            popupContainer.centerXAnchor.constraint(equalTo: overlayView.centerXAnchor),
+            popupContainer.centerYAnchor.constraint(equalTo: overlayView.centerYAnchor),
+            popupContainer.widthAnchor.constraint(equalToConstant: 280),
+            popupContainer.heightAnchor.constraint(equalToConstant: 340),
+            
+            // Anteprima video
+            videoPreview.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
+            videoPreview.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
+            videoPreview.widthAnchor.constraint(equalToConstant: 120),
+            videoPreview.heightAnchor.constraint(equalToConstant: 120),
+            
+            // Icona play
+            playIcon.centerXAnchor.constraint(equalTo: videoPreview.centerXAnchor),
+            playIcon.centerYAnchor.constraint(equalTo: videoPreview.centerYAnchor),
+            playIcon.widthAnchor.constraint(equalToConstant: 40),
+            playIcon.heightAnchor.constraint(equalToConstant: 40),
+            
+            // Titolo
+            titleLabel.topAnchor.constraint(equalTo: videoPreview.bottomAnchor, constant: 20),
+            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            
+            // Bottone Salva
+            saveButton.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 24),
+            saveButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            saveButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            saveButton.heightAnchor.constraint(equalToConstant: 44),
+            
+            // Bottone Modifica
+            editButton.topAnchor.constraint(equalTo: saveButton.bottomAnchor, constant: 12),
+            editButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
+            editButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
+            editButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        
+        // Animazione di entrata
+        popupContainer.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+        popupContainer.alpha = 0
+        
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+            overlayView.alpha = 1.0
+            popupContainer.alpha = 1.0
+            popupContainer.transform = .identity
+        })
+        
+        // Actions
+        saveButton.addTarget(self, action: #selector(saveVideoFromPopup(_:)), for: .touchUpInside)
+        editButton.addTarget(self, action: #selector(editVideoFromPopup(_:)), for: .touchUpInside)
+        
+        // Tap per chiudere
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissVideoPopup(_:)))
+        overlayView.addGestureRecognizer(tapGesture)
+        
+        // Salva riferimenti per le actions
+        overlayView.tag = 9999
+        saveButton.accessibilityIdentifier = videoURL.absoluteString
+        editButton.accessibilityIdentifier = videoURL.absoluteString
+    }
+    
+    @objc private func saveVideoFromPopup(_ sender: UIButton) {
+        guard let videoURLString = sender.accessibilityIdentifier,
+              let videoURL = URL(string: videoURLString) else { return }
+        
+        dismissVideoPopup(nil)
+        
+        // Salva nel rullino fotografico
+        saveVideoToPhotoLibrary(videoURL: videoURL)
+    }
+    
+    @objc private func editVideoFromPopup(_ sender: UIButton) {
+        guard let videoURLString = sender.accessibilityIdentifier,
+              let videoURL = URL(string: videoURLString) else { return }
+        
+        dismissVideoPopup(nil)
+        
+        // Apri VideoEditViewController
+        let videoAsset = AVAsset(url: videoURL)
+        let editVC = VideoEditViewController(videoAsset: videoAsset)
+        editVC.modalPresentationStyle = .fullScreen
+        
+        editVC.onVideoEdited = { [weak self] (editedVideoURL, thumbnail) in
+            // Video modificato - torna alla home e mostra il video nella galleria
+            DispatchQueue.main.async {
+                self?.delegate?.didCaptureImage(thumbnail) // Usa il thumbnail per aggiornare la home
+                self?.dismiss(animated: true)
+            }
+        }
+        
+        present(editVC, animated: true)
+    }
+    
+    @objc private func dismissVideoPopup(_ sender: UITapGestureRecognizer?) {
+        guard let overlayView = view.subviews.first(where: { $0.tag == 9999 }) else { return }
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            overlayView.alpha = 0
+        }) { _ in
+            overlayView.removeFromSuperview()
         }
     }
     
     private func saveVideoToPhotoLibrary(videoURL: URL) {
-        // Verifica permessi foto
         PHPhotoLibrary.requestAuthorization { status in
             guard status == .authorized else {
                 DispatchQueue.main.async {
@@ -4934,31 +5514,45 @@ extension CameraViewController {
     }
     
     private func showVideoSaveSuccess() {
-        // Mostra un'animazione di conferma simile all'app Foto
-        let checkmarkView = UIImageView(image: UIImage(systemName: "checkmark.circle.fill"))
-        checkmarkView.tintColor = .systemGreen
-        checkmarkView.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        checkmarkView.layer.cornerRadius = 25
-        checkmarkView.clipsToBounds = true
-        checkmarkView.contentMode = .center
-        checkmarkView.frame = CGRect(x: 0, y: 0, width: 50, height: 50)
-        checkmarkView.center = view.center
-        checkmarkView.alpha = 0
-        checkmarkView.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
-        
-        view.addSubview(checkmarkView)
-        
-        UIView.animate(withDuration: 0.3, animations: {
-            checkmarkView.alpha = 1.0
-            checkmarkView.transform = .identity
-        }) { _ in
-            UIView.animate(withDuration: 0.2, delay: 1.0, options: [], animations: {
-                checkmarkView.alpha = 0
-                checkmarkView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-            }) { _ in
-                checkmarkView.removeFromSuperview()
-            }
-        }
+        // Animazione di conferma elegante stile MOYA
+        let popupSize: CGFloat = 110
+        let popupView = UIView(frame: CGRect(x: 0, y: 0, width: popupSize, height: popupSize))
+        popupView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.92)
+        popupView.layer.cornerRadius = popupSize / 2
+        popupView.layer.shadowColor = MOYAColors.uiElements.cgColor
+        popupView.layer.shadowOffset = CGSize(width: 0, height: 4)
+        popupView.layer.shadowRadius = 12
+        popupView.layer.shadowOpacity = 0.18
+        popupView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        popupView.alpha = 0.0
+        popupView.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+
+        // Checkmark
+        let checkmark = UIImageView(image: UIImage(systemName: "checkmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 38, weight: .bold)))
+        checkmark.tintColor = MOYAColors.uiElements
+        checkmark.contentMode = .scaleAspectFit
+        checkmark.translatesAutoresizingMaskIntoConstraints = false
+        popupView.addSubview(checkmark)
+
+        NSLayoutConstraint.activate([
+            checkmark.centerXAnchor.constraint(equalTo: popupView.centerXAnchor),
+            checkmark.centerYAnchor.constraint(equalTo: popupView.centerYAnchor),
+            checkmark.widthAnchor.constraint(equalToConstant: 44),
+            checkmark.heightAnchor.constraint(equalToConstant: 44)
+        ])
+
+        view.addSubview(popupView)
+
+        UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.45, options: [.curveEaseOut], animations: {
+            popupView.alpha = 1.0
+            popupView.transform = .identity
+        }, completion: { _ in
+            UIView.animate(withDuration: 0.22, delay: 0.7, options: [], animations: {
+                popupView.alpha = 0.0
+            }, completion: { _ in
+                popupView.removeFromSuperview()
+            })
+        })
     }
     
     private func showVideoSaveError(_ message: String) {
