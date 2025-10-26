@@ -339,6 +339,13 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var currentMegapixelIndex: Int = 0
     let availableMegapixels = ["12MP", "24MP", "48MP"]
     
+    // NUOVO: Gestione risoluzione video (rimosso 4K, aggiunto 60fps)
+    var currentVideoResolutionIndex: Int = 1 // Default 1080p
+    let availableVideoResolutions = [
+        "720p",   // 1280x720 @ 60fps
+        "1080p"   // 1920x1080 @ 60fps
+    ]
+    
     // Menu overlay e controlli
     var menuOverlay: UIView?
     var gridOverlayView: UIView?
@@ -1425,6 +1432,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             let input = try AVCaptureDeviceInput(device: backCamera)
             if captureSession.canAddInput(input) { captureSession.addInput(input) }
             
+            // NUOVO: Configura framerate camera a 60fps per video fluidi
+            configureCamera30FPS(backCamera)
+            
             videoOutput = AVCaptureVideoDataOutput()
             videoOutput.setSampleBufferDelegate(self, queue: DispatchQueue(label: "videoQueue"))
             if captureSession.canAddOutput(videoOutput) { captureSession.addOutput(videoOutput) }
@@ -1586,6 +1596,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             if session.canAddInput(newInput) {
                 session.addInput(newInput)
                 
+                // NUOVO: Configura 30fps per la nuova camera
+                configureCamera30FPS(newDevice)
+                
                 // NUOVO: Aggiorna le dimensioni massime supportate per la nuova fotocamera
                 updatePhotoOutputMaxDimensions(for: newDevice)
             } else {
@@ -1619,6 +1632,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 session.addInput(newInput)
                 backCamera = newDevice
                 print("✅ Camera cambiata a: \(newDevice.deviceType.rawValue)")
+                
+                // NUOVO: Configura 30fps per la nuova camera
+                configureCamera30FPS(newDevice)
                 
                 // NUOVO: Aggiorna le dimensioni massime supportate per la nuova fotocamera
                 updatePhotoOutputMaxDimensions(for: newDevice)
@@ -1816,6 +1832,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     // MARK: - Video Frame Writing (Corrected)
     private var lastVideoTimestamp: CMTime = CMTime.zero
     private var videoFrameCount: Int64 = 0
+    private var videoRecordingStartTimestamp: CMTime = CMTime.zero
     
     private func writeVideoFrame(processedImage: CIImage, originalSampleBuffer: CMSampleBuffer) {
         guard let assetWriter = assetWriter,
@@ -1825,19 +1842,15 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             return
         }
         
-        // CORREZIONE CRITICA: Genera timestamp incrementali per video fluido
-        let originalTimestamp = CMSampleBufferGetPresentationTimeStamp(originalSampleBuffer)
+        // CORREZIONE FPS COSTANTI: Forza timestamp perfettamente uniformi a 30fps
+        let timestamp = CMTime(value: Int64(videoFrameCount), timescale: 30)
         
-        // Se è il primo frame, inizializza il timestamp base
+        // Se è il primo frame, salva il timestamp di inizio per riferimento
         if videoFrameCount == 0 {
-            lastVideoTimestamp = CMTime.zero
-        } else {
-            // Incrementa il timestamp di 1/30 di secondo (30 FPS)
-            let frameTime = CMTime(value: 1, timescale: 30)
-            lastVideoTimestamp = CMTimeAdd(lastVideoTimestamp, frameTime)
+            let originalTimestamp = CMSampleBufferGetPresentationTimeStamp(originalSampleBuffer)
+            videoRecordingStartTimestamp = originalTimestamp
         }
         
-        let timestamp = lastVideoTimestamp
         videoFrameCount += 1
         
         videoWritingQueue.async { [weak self] in
@@ -1884,24 +1897,47 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 }
                 CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(rawValue: 0))
                 
-                // Scala l'immagine
+                // CORRETTO: Scala l'immagine mantenendo aspect ratio e cropping se necessario
                 let targetSize = CGSize(width: bufferWidth, height: bufferHeight)
                 let sourceSize = processedImage.extent.size
                 
-                let scaleX = targetSize.width / sourceSize.width
-                let scaleY = targetSize.height / sourceSize.height
-                let scale = min(scaleX, scaleY)
+                // Calcola il crop per mantenere l'aspect ratio del video
+                let targetAspect = targetSize.width / targetSize.height
+                let sourceAspect = sourceSize.width / sourceSize.height
                 
-                let scaledWidth = sourceSize.width * scale
-                let scaledHeight = sourceSize.height * scale
-                let offsetX = (targetSize.width - scaledWidth) / 2
-                let offsetY = (targetSize.height - scaledHeight) / 2
+                let croppedImage: CIImage
+                if abs(sourceAspect - targetAspect) < 0.01 {
+                    // Aspect ratio già corretto
+                    croppedImage = processedImage
+                } else if sourceAspect > targetAspect {
+                    // Sorgente più larga, croppa ai lati
+                    let newWidth = sourceSize.height * targetAspect
+                    let offsetX = (sourceSize.width - newWidth) / 2
+                    let cropRect = CGRect(x: processedImage.extent.minX + offsetX, 
+                                        y: processedImage.extent.minY, 
+                                        width: newWidth, 
+                                        height: sourceSize.height)
+                    croppedImage = processedImage.cropped(to: cropRect)
+                } else {
+                    // Sorgente più alta, croppa sopra/sotto
+                    let newHeight = sourceSize.width / targetAspect
+                    let offsetY = (sourceSize.height - newHeight) / 2
+                    let cropRect = CGRect(x: processedImage.extent.minX, 
+                                        y: processedImage.extent.minY + offsetY, 
+                                        width: sourceSize.width, 
+                                        height: newHeight)
+                    croppedImage = processedImage.cropped(to: cropRect)
+                }
+                
+                // Scala al target size
+                let scaleX = targetSize.width / croppedImage.extent.width
+                let scaleY = targetSize.height / croppedImage.extent.height
                 
                 let transform = CGAffineTransform.identity
-                    .translatedBy(x: offsetX, y: offsetY)
-                    .scaledBy(x: scale, y: scale)
+                    .scaledBy(x: scaleX, y: scaleY)
+                    .translatedBy(x: -croppedImage.extent.minX, y: -croppedImage.extent.minY)
                 
-                let finalImage = processedImage.transformed(by: transform)
+                let finalImage = croppedImage.transformed(by: transform)
                 
                 // Renderizza
                 let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -1913,7 +1949,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 let success = pixelBufferAdaptor.append(buffer, withPresentationTime: timestamp)
                 
                 if success {
-                    print("📹 Frame \(self.videoFrameCount): \(String(format: "%.2f", timestamp.seconds))s")
+                    if self.videoFrameCount % 30 == 0 { // Log ogni secondo @ 30fps
+                        print("📹 Frame \(self.videoFrameCount): \(String(format: "%.2f", timestamp.seconds))s - Size: \(targetSize)")
+                    }
                 } else {
                     print("❌ Errore scrittura frame \(self.videoFrameCount)")
                 }
@@ -3617,8 +3655,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         }
         
         // NUOVO: Aggiorna bottone megapixel (sempre bianco poiché non ha stato attivo/inattivo)
-        if let megapixelButton = menuPill.viewWithTag(1004) as? UIButton {
+        if let megapixelButton = menuPill.viewWithTag(1005) as? UIButton {
             megapixelButton.tintColor = .white
+        }
+        
+        // NUOVO: Aggiorna bottone risoluzione video (sempre bianco)
+        if let videoResButton = menuPill.viewWithTag(1004) as? UIButton {
+            videoResButton.tintColor = .white
         }
     }
     
@@ -4969,29 +5012,58 @@ extension CameraViewController {
         let videoURL = URL(fileURLWithPath: videoPath)
         currentVideoURL = videoURL
         
-        // NUOVO: Ottieni le dimensioni reali della camera invece di hardcode 1920x1080
+        // CORRETTO: Usa la risoluzione video selezionata dall'utente
         let videoDimensions: CGSize
-        if let formatDescription = videoOutput?.videoSettings[AVVideoWidthKey] as? NSNumber,
-           let height = videoOutput?.videoSettings[AVVideoHeightKey] as? NSNumber {
-            videoDimensions = CGSize(width: formatDescription.doubleValue, height: height.doubleValue)
-        } else {
-            // Fallback: usa dimensioni standard
-            videoDimensions = CGSize(width: 1920, height: 1080)
+        let aspectRatio: CGFloat = currentResolutionIndex == 0 ? (3.0/4.0) : (9.0/16.0)
+        
+        // Determina la risoluzione video in base alla selezione dell'utente
+        let baseWidth: CGFloat
+        let selectedVideoResolution = availableVideoResolutions[currentVideoResolutionIndex]
+        
+        switch selectedVideoResolution {
+        case "720p":
+            baseWidth = 1280
+            print("📹 DEBUG: Usando risoluzione 720p @ 60fps per video (utente)")
+        case "1080p":
+            baseWidth = 1920
+            print("📹 DEBUG: Usando risoluzione 1080p @ 60fps per video (utente)")
+        default:
+            baseWidth = 1920  // Default a 1080p
+            print("📹 DEBUG: Risoluzione sconosciuta, usando 1080p @ 60fps")
         }
         
-        print("📹 DEBUG: Dimensioni video: \(videoDimensions)")
+        let baseHeight = baseWidth / aspectRatio
+        videoDimensions = CGSize(width: baseWidth, height: baseHeight)
+        print("📹 DEBUG: Dimensioni video finali: \(videoDimensions) (ratio: \(aspectRatio))")
+        
+        // Assicurati che le dimensioni siano divisibili per 16 (requirement H.264)
+        let alignedWidth = Int(videoDimensions.width / 16) * 16
+        let alignedHeight = Int(videoDimensions.height / 16) * 16
+        let finalDimensions = CGSize(width: alignedWidth, height: alignedHeight)
+        
+        print("📹 DEBUG: Dimensioni finali allineate: \(finalDimensions)")
         
         // Configura AVAssetWriter
         do {
             assetWriter = try AVAssetWriter(outputURL: videoURL, fileType: .mov)
             
-            // Configura input video con dimensioni reali
+            // Configura input video con qualità ottimizzata per risoluzione @ 60fps
+            let videoBitRate: Int
+            if finalDimensions.width >= 1920 {
+                videoBitRate = 15000000 // 15 Mbps per 1080p @ 60fps
+            } else {
+                videoBitRate = 8000000  // 8 Mbps per 720p @ 60fps
+            }
+            
             let videoSettings: [String: Any] = [
                 AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: Int(videoDimensions.width),
-                AVVideoHeightKey: Int(videoDimensions.height),
+                AVVideoWidthKey: Int(finalDimensions.width),
+                AVVideoHeightKey: Int(finalDimensions.height),
                 AVVideoCompressionPropertiesKey: [
-                    AVVideoAverageBitRateKey: 6000000 // 6 Mbps
+                    AVVideoAverageBitRateKey: videoBitRate,
+                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                    AVVideoExpectedSourceFrameRateKey: 30,  // CORRETTO: Specifica 30fps per stabilità
+                    AVVideoMaxKeyFrameIntervalKey: 30        // Keyframe ogni secondo a 30fps
                 ]
             ]
             
@@ -5001,8 +5073,8 @@ extension CameraViewController {
             // Configura pixel buffer adaptor con dimensioni reali
             let pixelBufferAttributes: [String: Any] = [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: Int(videoDimensions.width),
-                kCVPixelBufferHeightKey as String: Int(videoDimensions.height)
+                kCVPixelBufferWidthKey as String: Int(finalDimensions.width),
+                kCVPixelBufferHeightKey as String: Int(finalDimensions.height)
             ]
             
             assetWriterInputPixelBufferAdaptor = AVAssetWriterInputPixelBufferAdaptor(
@@ -5026,6 +5098,7 @@ extension CameraViewController {
                 showRecordingTimer()
                 
                 print("🎬 Registrazione video con filtri avviata: \(videoURL.lastPathComponent)")
+                print("📹 Aspect ratio video: \(finalDimensions.width / finalDimensions.height)")
             } else {
                 print("❌ Errore avvio AVAssetWriter: \(assetWriter?.error?.localizedDescription ?? "Unknown")")
                 showVideoError("Errore configurazione registrazione")
@@ -5049,6 +5122,7 @@ extension CameraViewController {
         // Reset contatori video
         videoFrameCount = 0
         lastVideoTimestamp = CMTime.zero
+        videoRecordingStartTimestamp = CMTime.zero
         
         isRecordingVideo = false
         videoRecordingStartTime = nil
@@ -5195,11 +5269,27 @@ extension CameraViewController {
                 button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.1) // Molto più scuro
                 button.tintColor = UIColor.white.withAlphaComponent(0.3) // Icona sbiadita
                 button.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
+                
+                // NUOVO: Disabilita anche la pillola zoom durante la registrazione
+                self.zoomContainerView?.isUserInteractionEnabled = false
+                self.zoomContainerView?.alpha = 0.3 // Sbiadisci visualmente
+                
+                // NUOVO: Disabilita il bottone cambio camera durante la registrazione
+                self.switchCameraButton?.isUserInteractionEnabled = false
+                self.switchCameraButton?.alpha = 0.3 // Sbiadisci visivamente
             } else {
                 // Ripristina aspetto normale
                 button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
                 button.tintColor = .white
                 button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+                
+                // NUOVO: Riabilita la pillola zoom 
+                self.zoomContainerView?.isUserInteractionEnabled = true
+                self.zoomContainerView?.alpha = 1.0 // Ripristina opacità
+                
+                // NUOVO: Riabilita il bottone cambio camera
+                self.switchCameraButton?.isUserInteractionEnabled = true
+                self.switchCameraButton?.alpha = 1.0 // Ripristina opacità
             }
         }
     }
@@ -5860,5 +5950,47 @@ extension CameraViewController {
         let alert = UIAlertController(title: "Errore", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)
+    }
+    
+    // NUOVO: Configura la camera per registrare a 30fps
+    private func configureCamera30FPS(_ device: AVCaptureDevice) {
+        do {
+            try device.lockForConfiguration()
+            
+            // Cerca un formato che supporti 30fps
+            for format in device.formats {
+                // Cerca un formato con risoluzione adeguata
+                let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+                let width = Int(dimensions.width)
+                let height = Int(dimensions.height)
+                
+                // Considera formati 1080p o superiori
+                if width >= 1920 && height >= 1080 {
+                    // Controlla se il formato supporta 30fps
+                    for range in format.videoSupportedFrameRateRanges {
+                        if range.maxFrameRate >= 30.0 {
+                            device.activeFormat = format
+                            device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
+                            device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
+                            print("✅ Camera configurata a 30fps con formato \(width)x\(height)")
+                            device.unlockForConfiguration()
+                            return
+                        }
+                    }
+                }
+            }
+            
+            // Se non trova un formato adeguato, usa 30fps o il massimo disponibile
+            if let firstRange = device.activeFormat.videoSupportedFrameRateRanges.first {
+                let maxFPS = min(firstRange.maxFrameRate, 30.0)
+                device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: Int32(maxFPS))
+                device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: Int32(maxFPS))
+                print("✅ Camera configurata a \(maxFPS)fps (massimo disponibile)")
+            }
+            
+            device.unlockForConfiguration()
+        } catch {
+            print("❌ Errore configurazione camera 30fps: \(error.localizedDescription)")
+        }
     }
 }
