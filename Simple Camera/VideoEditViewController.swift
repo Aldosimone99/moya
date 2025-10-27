@@ -626,6 +626,14 @@ class VideoEditViewController: UIViewController {
             object: playerItem
         )
         
+        // Additional observer to ensure video always loops
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(playerDidFinishPlaying),
+            name: .AVPlayerItemDidPlayToEndTime,
+            object: nil  // Listen to all player items
+        )
+        
         print("✅ Video player setup completed")
         
         // Finalize interface setup after everything is ready
@@ -867,8 +875,26 @@ class VideoEditViewController: UIViewController {
             player?.pause()
             isPlaying = false
         } else {
-            player?.play()
-            isPlaying = true
+            // 🔧 FIX: Check if we're at the end and restart if needed
+            if let player = player, let duration = player.currentItem?.duration {
+                let currentTime = player.currentTime()
+                let timeRemaining = CMTimeSubtract(duration, currentTime)
+                
+                // If less than 0.1 seconds remaining, restart from beginning
+                if timeRemaining.seconds < 0.1 {
+                    print("🔄 Video near end - restarting from beginning")
+                    player.seek(to: .zero) { [weak self] _ in
+                        self?.player?.play()
+                        self?.isPlaying = true
+                    }
+                } else {
+                    player.play()
+                    isPlaying = true
+                }
+            } else {
+                player?.play()
+                isPlaying = true
+            }
         }
         print("🎬 Video \(isPlaying ? "playing" : "paused")")
     }
@@ -916,9 +942,15 @@ class VideoEditViewController: UIViewController {
     }
     
     @objc private func playerDidFinishPlaying() {
-        // Loop the video
-        player?.seek(to: .zero)
-        player?.play()
+        // Loop the video - always restart from beginning
+        print("🔄 Video finished playing - restarting from beginning")
+        player?.seek(to: .zero) { [weak self] finished in
+            if finished {
+                self?.player?.play()
+                self?.isPlaying = true
+                print("✅ Video restarted successfully")
+            }
+        }
     }
     
     @objc private func playerItemDidBecomeReady() {
@@ -1171,11 +1203,17 @@ class VideoEditViewController: UIViewController {
             return
         }
         
-        // Aggiorna la composizione video con la nuova intensità
-        updateVideoCompositionWithGrain()
-        
-        // Salva le impostazioni per rendere l'editing retroattivo
-        saveVideoSettings()
+        // 🔧 FIX: Debounce rapid intensity changes to prevent flickering
+        debounceTimer?.invalidate()
+        debounceTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: false) { [weak self] _ in
+            DispatchQueue.main.async {
+                // Aggiorna la composizione video con la nuova intensità
+                self?.updateVideoCompositionWithGrain()
+                
+                // Salva le impostazioni per rendere l'editing retroattivo
+                self?.saveVideoSettings()
+            }
+        }
     }
 
     // Notifiche dalla FiltersBar (intensità, tipo, stato editing)
@@ -1242,6 +1280,14 @@ class VideoEditViewController: UIViewController {
     private func updateVideoCompositionWithGrain() {
         print("🎞️ updateVideoCompositionWithGrain: tipo=\(selectedGrainType), intensità=\(grainIntensity)")
         
+        // 🔧 FIX: Prevent multiple simultaneous composition updates to avoid flickering
+        guard !isApplyingFilter else {
+            print("🎞️ Skipping composition update - filter application in progress")
+            return
+        }
+        
+        isApplyingFilter = true
+        
         // Se abbiamo già un filtro applicato, riapplicalo con la grana
         if selectedFilterIndex > 0 {
             createVideoCompositionWithFilterOptimized(at: selectedFilterIndex)
@@ -1251,6 +1297,11 @@ class VideoEditViewController: UIViewController {
         } else {
             // Rimuovi tutto
             removeVideoCompositionOptimized()
+        }
+        
+        // Reset flag after a short delay to prevent rapid updates
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.isApplyingFilter = false
         }
     }
     
@@ -1336,10 +1387,7 @@ class VideoEditViewController: UIViewController {
             // Apply the composition to the player
             print("🎞️ [VideoEdit] ✅ Applying grain-only video composition to player item")
             
-            // Clear existing composition first
-            playerItem.videoComposition = nil
-            
-            // Apply new composition smoothly
+            // 🔧 FIX: Apply new composition directly without clearing first to avoid flash/flicker
             playerItem.videoComposition = videoComposition
             
             // ⚡ INSTANT SAVE: Cache grain-only composition too
@@ -2932,10 +2980,8 @@ extension VideoEditViewController {
             // Apply the composition to the player - optimized transition
             print("🎬 [VideoEdit] ✅ Applying optimized video composition to player item")
             
-            // Clear existing composition first
-            playerItem.videoComposition = nil
-            
-            // Apply new composition smoothly
+            // 🔧 FIX: Apply new composition directly without clearing first to avoid flash/flicker
+            // This prevents the momentary display of unfiltered video
             playerItem.videoComposition = videoComposition
             
             // ⚡ INSTANT SAVE OPTIMIZATION: Cache the composition for instant export
