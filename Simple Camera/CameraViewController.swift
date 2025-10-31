@@ -1985,7 +1985,10 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             
             // NUOVO: Se stiamo registrando video, scrivi il frame processato SENZA grana (la grana verrà applicata in writeVideoFrame)
             if isRecordingVideo && currentVideoURL != nil {
+                print("🎥 [DEBUG] Calling writeVideoFrame - isRecordingVideo: \(isRecordingVideo), currentVideoURL: \(currentVideoURL?.lastPathComponent ?? "nil")")
                 writeVideoFrame(processedImage: imageForVideo, originalSampleBuffer: sampleBuffer)
+            } else {
+                print("🎥 [DEBUG] NOT calling writeVideoFrame - isRecordingVideo: \(isRecordingVideo), currentVideoURL: \(currentVideoURL?.lastPathComponent ?? "nil")")
             }
             
             DispatchQueue.main.async { [weak self] in
@@ -2024,10 +2027,13 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     private var videoRecordingStartTimestamp: CMTime = CMTime.zero
     
     private func writeVideoFrame(processedImage: CIImage, originalSampleBuffer: CMSampleBuffer) {
+        print("🎥 [DEBUG] writeVideoFrame chiamato - Frame: \(videoFrameCount)")
+        
         guard let assetWriter = assetWriter,
               let assetWriterVideoInput = assetWriterVideoInput,
               let pixelBufferAdaptor = assetWriterInputPixelBufferAdaptor,
               assetWriter.status == .writing else {
+            print("❌ [DEBUG] writeVideoFrame - Guard fallito: assetWriter status = \(assetWriter?.status.rawValue ?? -1)")
             return
         }
         
@@ -2049,13 +2055,19 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 // NUOVO: Applica la grana al frame video se attiva
                 var finalProcessedImage = processedImage
                 if self.selectedGrainType != .none && self.grainIntensity > self.grainZeroThreshold {
+                    print("🎞️ [Video] Applicando grana al frame \(self.videoFrameCount): tipo=\(self.selectedGrainType.displayName), intensità=\(self.grainIntensity)")
                     if let grainedImage = FilmGrainManager.shared.applyGrainGPUOptimized(
                         to: processedImage,
                         type: self.selectedGrainType,
                         globalIntensity: self.grainIntensity
                     ) {
                         finalProcessedImage = grainedImage
+                        print("🎞️ [Video] Grana applicata con successo al frame \(self.videoFrameCount)")
+                    } else {
+                        print("❌ [Video] Errore nell'applicazione della grana al frame \(self.videoFrameCount)")
                     }
+                } else {
+                    print("🎞️ [Video] Frame \(self.videoFrameCount) senza grana: tipo=\(self.selectedGrainType.displayName), intensità=\(self.grainIntensity), soglia=\(self.grainZeroThreshold)")
                 }
                 
                 // Crea pixel buffer
@@ -5445,11 +5457,14 @@ extension CameraViewController {
             DispatchQueue.main.async {
                 if granted {
                     // NUOVO: Decide quale metodo di registrazione usare
-                    if self.isApplyingLUT && self.cameraSelectedFilterName != nil {
-                        // Usa AVAssetWriter per registrazione con filtri
+                    if (self.isApplyingLUT && self.cameraSelectedFilterName != nil) || 
+                       (self.selectedGrainType != .none && self.grainIntensity > self.grainZeroThreshold) {
+                        // Usa AVAssetWriter per registrazione con filtri O con grana
+                        print("🎥 [DEBUG] Usando AVAssetWriter per video (Filtro: \(self.cameraSelectedFilterName ?? "none"), Grana: \(self.selectedGrainType.displayName))")
                         self.startVideoRecordingWithFilters()
                     } else {
                         // Usa AVCaptureMovieFileOutput per registrazione standard
+                        print("🎥 [DEBUG] Usando MovieOutput per video standard")
                         self.proceedWithVideoRecording()
                     }
                 } else {
