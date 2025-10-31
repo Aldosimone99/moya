@@ -1026,6 +1026,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
         // Aggiungi gesture long press per preview 3D Touch
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPressOnPhoto(_:)))
+        longPressGesture.minimumPressDuration = 0.1  // iOS gallery style - reattività immediata
         collectionView.addGestureRecognizer(longPressGesture)
 
         // Aggiungi contraints per posizionare la collezione

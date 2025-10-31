@@ -596,7 +596,7 @@ class VideoEditViewController: UIViewController {
         
         // Add long press gesture for before/after preview when filter is applied
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(videoPreviewLongPressed))
-        longPressGesture.minimumPressDuration = 0.3
+        longPressGesture.minimumPressDuration = 0.1  // Ridotto per maggiore reattività (iOS gallery style)
         videoPreviewView.addGestureRecognizer(longPressGesture)
         
         // Create player item from asset

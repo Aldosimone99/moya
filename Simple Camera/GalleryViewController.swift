@@ -524,6 +524,7 @@ class GalleryViewController: UIViewController,
 
         // Aggiungi gesture long press
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+        longPressGesture.minimumPressDuration = 0.1  // iOS gallery style - reattività immediata
         collectionView.addGestureRecognizer(longPressGesture)
     }
     
