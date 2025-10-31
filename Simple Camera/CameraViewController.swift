@@ -1180,7 +1180,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     
     // NUOVO: Metodo per animare la ricomparsa dei controlli camera
     private func animateCameraControlsVisibility(show: Bool) {
-        let duration: TimeInterval = show ? 0.3 : 0.2
+        let duration: TimeInterval = show ? 0.35 : 0.2
         let delay: TimeInterval = show ? 0.1 : 0
         let options: UIView.AnimationOptions = show ? [.curveEaseOut] : [.curveEaseIn]
         
@@ -1211,57 +1211,112 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             guard let control = control else { continue }
             control.isHidden = false
             control.alpha = 0
-            control.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            // Effetto più elegante: scala più piccola e leggera traslazione dal basso
+            control.transform = CGAffineTransform(scaleX: 0.6, y: 0.6).concatenating(
+                CGAffineTransform(translationX: 0, y: 15)
+            )
         }
         
-        // Pillola zoom con animazione speciale
+        // Pillola zoom con animazione speciale dall'alto
         if !isShowingGrainMode && !isMenuOpen && availableZoomFactors.count > 1 {
             zoomContainerView?.isHidden = false
             zoomContainerView?.alpha = 0
-            zoomContainerView?.transform = CGAffineTransform(translationX: 0, y: 20)
+            zoomContainerView?.transform = CGAffineTransform(scaleX: 0.7, y: 0.7).concatenating(
+                CGAffineTransform(translationX: 0, y: -25)
+            )
         }
     }
     
     private func animateControlsEntrance() {
-        var controlsToShow: [UIView?] = [
-            captureButton, switchCameraButton, showFiltersButton
-        ] + zoomButtons
+        // Controlli da animare contemporaneamente
+        let controlsToShow: [UIView?] = [
+            captureButton,
+            switchCameraButton,
+            showFiltersButton,
+            grainButton
+        ]
         
-        // Non animare il bottone grana se siamo in modalità grana
-        if !isShowingGrainMode {
-            controlsToShow.append(grainButton)
-        }
-        
+        // Anima tutti i controlli principali contemporaneamente con fade elegante
         for control in controlsToShow {
-            control?.alpha = 1.0
-            control?.transform = .identity
+            guard let control = control else { continue }
+            
+            // Salta la grana se siamo in modalità grana
+            if control == grainButton && isShowingGrainMode { continue }
+            
+            UIView.animate(
+                withDuration: 0.5,
+                delay: 0.0,
+                options: [.curveEaseOut, .allowUserInteraction],
+                animations: {
+                    control.alpha = 1.0
+                    control.transform = .identity
+                },
+                completion: nil
+            )
         }
         
-        // Pillola zoom con animazione speciale
+        // Anima tutti i pulsanti zoom contemporaneamente
+        for zoomButton in zoomButtons {
+            UIView.animate(
+                withDuration: 0.5,
+                delay: 0.0,
+                options: [.curveEaseOut, .allowUserInteraction],
+                animations: {
+                    zoomButton.alpha = 1.0
+                    zoomButton.transform = .identity
+                },
+                completion: nil
+            )
+        }
+        
+        // Pillola zoom con fade contemporaneo
         if !isShowingGrainMode && !isMenuOpen && availableZoomFactors.count > 1 {
-            zoomContainerView?.alpha = 1.0
-            zoomContainerView?.transform = .identity
+            UIView.animate(
+                withDuration: 0.5,
+                delay: 0.0,
+                options: [.curveEaseOut, .allowUserInteraction],
+                animations: {
+                    self.zoomContainerView?.alpha = 1.0
+                    self.zoomContainerView?.transform = .identity
+                },
+                completion: nil
+            )
         }
         
         // Timer se necessario
         if currentCameraMode == .video && isRecordingVideo {
             recordingTimePill?.isHidden = false
-            recordingTimePill?.alpha = 1.0
+            UIView.animate(
+                withDuration: 0.5,
+                delay: 0.0,
+                options: [.curveEaseOut],
+                animations: {
+                    self.recordingTimePill?.alpha = 1.0
+                },
+                completion: nil
+            )
         }
     }
     
     private func animateControlsExit() {
+        // Animazione di uscita più fluida e coordinata
         let controlsToHide: [UIView?] = [
             captureButton, switchCameraButton, showFiltersButton, grainButton
         ] + zoomButtons
         
         for control in controlsToHide {
             control?.alpha = 0
-            control?.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+            // Uscita più dolce: scala leggermente più grande e movimento verso il basso
+            control?.transform = CGAffineTransform(scaleX: 1.1, y: 1.1).concatenating(
+                CGAffineTransform(translationX: 0, y: 10)
+            )
         }
         
+        // Pillola zoom esce verso l'alto con scala ridotta
         zoomContainerView?.alpha = 0
-        zoomContainerView?.transform = CGAffineTransform(translationX: 0, y: 10)
+        zoomContainerView?.transform = CGAffineTransform(scaleX: 0.7, y: 0.7).concatenating(
+            CGAffineTransform(translationX: 0, y: -15)
+        )
         recordingTimePill?.alpha = 0
     }
     
@@ -3142,78 +3197,90 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         safelyManageCaptureButtonLayers { [weak self] in
             guard let self = self, let captureButton = self.captureButton else { return }
             
-            // Rimuovi solo i nostri layer personalizzati
-            self.removeCaptureButtonShapeLayers()
-            
-            if self.currentCameraMode == .video {
-                // Modalità video: cerchio rosso interno per indicare registrazione
-                let buttonDiameter = captureButton.bounds.width
-                let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
+            // Animazione fade+scale durante il cambio modalità
+            UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0, options: [.curveEaseOut]) {
+                captureButton.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+                captureButton.alpha = 0.7
+            } completion: { _ in
+                // Rimuovi solo i nostri layer personalizzati
+                self.removeCaptureButtonShapeLayers()
                 
-                // Ring esterno con dashes
-                let outerRing = CAShapeLayer()
-                outerRing.name = "videoOuterRing"
-                let outerRadius: CGFloat = buttonDiameter/2 - (self.isMaxDevice ? 10 : 8)
-                let outerPath = UIBezierPath(arcCenter: center,
-                                           radius: outerRadius,
-                                           startAngle: 0,
-                                           endAngle: .pi*2,
-                                           clockwise: true)
-                outerRing.path = outerPath.cgPath
-                outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
-                outerRing.fillColor = UIColor.clear.cgColor
-                outerRing.lineWidth = self.isMaxDevice ? 4 : 3
-                outerRing.lineDashPattern = [2, 4]
-                captureButton.layer.addSublayer(outerRing)
-                
-                // Cerchio interno rosso
-                let innerCircle = CAShapeLayer()
-                innerCircle.name = "videoInnerCircle"
-                let innerRadius: CGFloat = self.isMaxDevice ? 30 : 24
-                let innerPath = UIBezierPath(arcCenter: center,
-                                           radius: innerRadius,
-                                           startAngle: 0,
-                                           endAngle: .pi*2,
-                                           clockwise: true)
-                innerCircle.path = innerPath.cgPath
-                innerCircle.fillColor = UIColor.red.cgColor
-                captureButton.layer.addSublayer(innerCircle)
-                
-            } else {
-                // Modalità foto: ripristina l'aspetto originale
-                let buttonDiameter = captureButton.bounds.width
-                let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
-                
-                // Inner yellow ring
-                let innerRing = CAShapeLayer()
-                innerRing.name = "photoInnerRing"
-                let innerRadius: CGFloat = buttonDiameter / 2 - (self.isMaxDevice ? 10 : 8)
-                let innerPath = UIBezierPath(arcCenter: center,
-                                             radius: innerRadius,
-                                             startAngle: 0,
-                                             endAngle: .pi*2,
-                                             clockwise: true)
-                innerRing.path = innerPath.cgPath
-                innerRing.strokeColor = UIColor.systemYellow.cgColor
-                innerRing.fillColor = UIColor.clear.cgColor
-                innerRing.lineWidth = self.isMaxDevice ? 6 : 4
-                captureButton.layer.addSublayer(innerRing)
+                if self.currentCameraMode == .video {
+                    // Modalità video: cerchio rosso interno per indicare registrazione
+                    let buttonDiameter = captureButton.bounds.width
+                    let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
+                    
+                    // Ring esterno con dashes
+                    let outerRing = CAShapeLayer()
+                    outerRing.name = "videoOuterRing"
+                    let outerRadius: CGFloat = buttonDiameter/2 - (self.isMaxDevice ? 10 : 8)
+                    let outerPath = UIBezierPath(arcCenter: center,
+                                               radius: outerRadius,
+                                               startAngle: 0,
+                                               endAngle: .pi*2,
+                                               clockwise: true)
+                    outerRing.path = outerPath.cgPath
+                    outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
+                    outerRing.fillColor = UIColor.clear.cgColor
+                    outerRing.lineWidth = self.isMaxDevice ? 4 : 3
+                    outerRing.lineDashPattern = [2, 4]
+                    captureButton.layer.addSublayer(outerRing)
+                    
+                    // Cerchio interno rosso
+                    let innerCircle = CAShapeLayer()
+                    innerCircle.name = "videoInnerCircle"
+                    let innerRadius: CGFloat = self.isMaxDevice ? 30 : 24
+                    let innerPath = UIBezierPath(arcCenter: center,
+                                               radius: innerRadius,
+                                               startAngle: 0,
+                                               endAngle: .pi*2,
+                                               clockwise: true)
+                    innerCircle.path = innerPath.cgPath
+                    innerCircle.fillColor = UIColor.red.cgColor
+                    captureButton.layer.addSublayer(innerCircle)
+                    
+                } else {
+                    // Modalità foto: ripristina l'aspetto originale
+                    let buttonDiameter = captureButton.bounds.width
+                    let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
+                    
+                    // Inner yellow ring
+                    let innerRing = CAShapeLayer()
+                    innerRing.name = "photoInnerRing"
+                    let innerRadius: CGFloat = buttonDiameter / 2 - (self.isMaxDevice ? 10 : 8)
+                    let innerPath = UIBezierPath(arcCenter: center,
+                                                 radius: innerRadius,
+                                                 startAngle: 0,
+                                                 endAngle: .pi*2,
+                                                 clockwise: true)
+                    innerRing.path = innerPath.cgPath
+                    innerRing.strokeColor = UIColor.systemYellow.cgColor
+                    innerRing.fillColor = UIColor.clear.cgColor
+                    innerRing.lineWidth = self.isMaxDevice ? 6 : 4
+                    captureButton.layer.addSublayer(innerRing)
 
-                // Outer dashed ring
-                let outerRing = CAShapeLayer()
-                outerRing.name = "photoOuterRing"
-                let outerRadius: CGFloat = innerRadius + (self.isMaxDevice ? 8 : 6)
-                let outerPath = UIBezierPath(arcCenter: center,
-                                             radius: outerRadius,
-                                             startAngle: 0,
-                                             endAngle: .pi*2,
-                                             clockwise: true)
-                outerRing.path = outerPath.cgPath
-                outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
-                outerRing.fillColor = UIColor.clear.cgColor
-                outerRing.lineWidth = self.isMaxDevice ? 4 : 3
-                outerRing.lineDashPattern = [2, 4]
-                captureButton.layer.addSublayer(outerRing)
+                    // Outer dashed ring
+                    let outerRing = CAShapeLayer()
+                    outerRing.name = "photoOuterRing"
+                    let outerRadius: CGFloat = innerRadius + (self.isMaxDevice ? 8 : 6)
+                    let outerPath = UIBezierPath(arcCenter: center,
+                                                 radius: outerRadius,
+                                                 startAngle: 0,
+                                                 endAngle: .pi*2,
+                                                 clockwise: true)
+                    outerRing.path = outerPath.cgPath
+                    outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
+                    outerRing.fillColor = UIColor.clear.cgColor
+                    outerRing.lineWidth = self.isMaxDevice ? 4 : 3
+                    outerRing.lineDashPattern = [2, 4]
+                    captureButton.layer.addSublayer(outerRing)
+                }
+                
+                // Animazione di ritorno alla scala normale
+                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0, options: [.curveEaseOut]) {
+                    captureButton.transform = .identity
+                    captureButton.alpha = 1.0
+                }
             }
         }
     }
@@ -6179,11 +6246,19 @@ extension CameraViewController {
             view.bringSubviewToFront(hostingController.view)
             
             hostingController.view.alpha = 0
+            hostingController.view.transform = .identity
             hostingController.view.isHidden = false
             
-            UIView.animate(withDuration: 0.3) {
-                hostingController.view.alpha = 1
-            }
+            // Animazione fade coerente con i controlli camera
+            UIView.animate(
+                withDuration: 0.5,
+                delay: 0.0,
+                options: [.curveEaseOut, .allowUserInteraction],
+                animations: {
+                    hostingController.view.alpha = 1.0
+                },
+                completion: nil
+            )
         }
     }
     
@@ -6192,15 +6267,27 @@ extension CameraViewController {
         
         isGrainIntensityBarVisible = false
         
-        // Rimuovi immediatamente senza animazione per evitare conflict di constraint
+        // Nascondi con animazione fade coerente con i controlli camera
         if let hostingController = grainIntensityBarHostingController {
-            hostingController.view.removeFromSuperview()
-            hostingController.removeFromParent()
-            grainIntensityBarHostingController = nil
+            UIView.animate(
+                withDuration: 0.3,
+                delay: 0.0,
+                options: [.curveEaseOut],
+                animations: {
+                    hostingController.view.alpha = 0
+                },
+                completion: { _ in
+                    hostingController.view.removeFromSuperview()
+                    hostingController.removeFromParent()
+                    self.grainIntensityBarHostingController = nil
+                    self.grainIntensityBarView = nil
+                }
+            )
+        } else {
+            grainIntensityBarView = nil
         }
-        grainIntensityBarView = nil
         
-        print("🎞️ [Camera] Grain intensity bar completely removed")
+        print("🎞️ [Camera] Grain intensity bar hiding with animation")
     }
     
     /// Ricrea completamente la barra dell'intensità per forzare l'aggiornamento del binding
@@ -6429,14 +6516,28 @@ extension CameraViewController {
             view.bringSubviewToFront(intensityController.view)
         }
         
-        // Animazione di entrata elegante - IDENTICA AL PHOTOEDITVIEWCONTROLLER
+        // Animazione di entrata fade contemporaneo - STILE COERENTE CON I CONTROLLI CAMERA
         container.alpha = 0
-        container.transform = CGAffineTransform(translationX: 0, y: 15)
+        container.transform = .identity
         
-        UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.3, options: [.curveEaseOut], animations: {
-            container.alpha = 1
-            container.transform = .identity
-        })
+        // Applica lo stesso fade a tutti gli indicatori contemporaneamente
+        for indicator in grainIndicators {
+            indicator.alpha = 0
+            indicator.transform = .identity
+        }
+        
+        UIView.animate(
+            withDuration: 0.5,
+            delay: 0.0,
+            options: [.curveEaseOut, .allowUserInteraction],
+            animations: {
+                container.alpha = 1.0
+                for indicator in self.grainIndicators {
+                    indicator.alpha = 1.0
+                }
+            },
+            completion: nil
+        )
     }
     
     // NUOVO: Metodo per pulire immediatamente i controlli della grana senza animazioni
@@ -6466,14 +6567,23 @@ extension CameraViewController {
         // Nascondi anche la barra di intensità
         hideGrainIntensityBarForCamera()
         
-        UIView.animate(withDuration: 0.3, animations: {
-            self.grainIndicatorsContainer?.alpha = 0
-            self.grainIndicatorsContainer?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        }) { _ in
-            self.grainIndicatorsContainer?.removeFromSuperview()
-            self.grainIndicatorsContainer = nil
-            self.grainIndicators.removeAll()
-        }
+        // Animazione di uscita fade contemporaneo - STILE COERENTE CON I CONTROLLI CAMERA
+        UIView.animate(
+            withDuration: 0.3,
+            delay: 0.0,
+            options: [.curveEaseOut],
+            animations: {
+                self.grainIndicatorsContainer?.alpha = 0
+                for indicator in self.grainIndicators {
+                    indicator.alpha = 0
+                }
+            },
+            completion: { _ in
+                self.grainIndicatorsContainer?.removeFromSuperview()
+                self.grainIndicatorsContainer = nil
+                self.grainIndicators.removeAll()
+            }
+        )
         
         isShowingGrainMode = false
     }
@@ -6612,7 +6722,7 @@ extension CameraViewController {
         hideGrainIntensityBarForCamera()
         
         // 2. RIPRISTINA tutti i controlli della camera con animazione fluida
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self = self else { return }
             
             self.animateCameraControlsVisibility(show: true)
