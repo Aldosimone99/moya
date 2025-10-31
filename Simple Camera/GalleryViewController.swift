@@ -101,6 +101,12 @@ class GalleryViewController: UIViewController,
     }
     
     deinit {
+        // Ferma qualsiasi video in riproduzione
+        previewPlayer?.pause()
+        previewPlayer = nil
+        previewPlayerLayer?.removeFromSuperlayer()
+        previewPlayerLayer = nil
+        
         NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
     }
     
@@ -840,30 +846,162 @@ class GalleryViewController: UIViewController,
     }
     // MARK: - Preview Overlay
     private var previewOverlay: UIView?
+    private var previewPlayer: AVPlayer?
+    private var previewPlayerLayer: AVPlayerLayer?
 
     @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
         let point = gesture.location(in: collectionView)
         guard let indexPath = collectionView.indexPathForItem(at: point) else { return }
         let asset = assets[indexPath.item]
+        
+        if gesture.state == .began {
+            // Determine the cell's frame in view coordinates
+            let attributes = collectionView.layoutAttributesForItem(at: indexPath)
+            let cellFrameInCollection = attributes?.frame ?? .zero
+            let originFrame = collectionView.convert(cellFrameInCollection, to: view)
+            
+            // Se è un video, mostra l'overlay video con riproduzione
+            if asset.mediaType == .video {
+                showVideoPreviewOverlay(for: asset, from: originFrame)
+            } else {
+                // Se è un'immagine, carica e mostra l'overlay immagine normale
+                showImagePreviewOverlay(for: asset, from: originFrame)
+            }
+        } else if gesture.state == .ended || gesture.state == .cancelled {
+            hidePreviewOverlay()
+        }
+    }
+
+    private func showVideoPreviewOverlay(for asset: PHAsset, from originFrame: CGRect) {
+        // Remove any existing overlay and stop any playing video
+        previewOverlay?.removeFromSuperview()
+        previewPlayer?.pause()
+        previewPlayer = nil
+        previewPlayerLayer?.removeFromSuperlayer()
+        previewPlayerLayer = nil
+
+        // Dimmed background overlay - IDENTICO alle foto
+        let overlay = UIView(frame: view.bounds)
+        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.8)
+        overlay.isUserInteractionEnabled = true
+
+        // Container per il video che inizia dalla posizione della cella - IDENTICO alle foto
+        let videoContainer = UIView(frame: originFrame)
+        videoContainer.backgroundColor = UIColor.black
+        videoContainer.layer.cornerRadius = 18
+        videoContainer.clipsToBounds = true
+        overlay.addSubview(videoContainer)
+
+        view.addSubview(overlay)
+        previewOverlay = overlay
+
+        // Add gestures to close - IDENTICO alle foto
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
+        overlay.addGestureRecognizer(tapGesture)
+        let swipeGesture = UISwipeGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
+        swipeGesture.direction = .down
+        overlay.addGestureRecognizer(swipeGesture)
+
+        // Richiedi il video da PHAsset
+        let manager = PHImageManager.default()
+        let videoOptions = PHVideoRequestOptions()
+        videoOptions.isNetworkAccessAllowed = true
+        videoOptions.deliveryMode = .highQualityFormat
+        videoOptions.version = .original
+
+        manager.requestAVAsset(forVideo: asset, options: videoOptions) { [weak self] (avAsset, audioMix, info) in
+            DispatchQueue.main.async {
+                guard let self = self, 
+                      let avAsset = avAsset else { 
+                    self?.hidePreviewOverlay()
+                    return 
+                }
+                
+                // Calcola dimensioni finali per il video mantenendo aspect ratio
+                let maxWidth = self.view.bounds.width * 0.85
+                let maxHeight = self.view.bounds.height * 0.7
+                
+                // Ottieni aspect ratio del video usando le tracks
+                avAsset.loadValuesAsynchronously(forKeys: ["tracks"]) {
+                    DispatchQueue.main.async {
+                        var targetWidth: CGFloat = maxWidth
+                        var targetHeight: CGFloat = maxWidth * (9.0/16.0) // Default 16:9
+                        
+                        if avAsset.statusOfValue(forKey: "tracks", error: nil) == .loaded {
+                            let videoTracks = avAsset.tracks(withMediaType: .video)
+                            if let videoTrack = videoTracks.first {
+                                let videoSize = videoTrack.naturalSize
+                                let transform = videoTrack.preferredTransform
+                                
+                                // Gestisce correttamente la rotazione del video
+                                var actualSize = videoSize
+                                if transform.a == 0 && abs(transform.b) == 1 && transform.c == -transform.b && transform.d == 0 {
+                                    // Video ruotato di 90 o 270 gradi, scambia larghezza e altezza
+                                    actualSize = CGSize(width: videoSize.height, height: videoSize.width)
+                                }
+                                
+                                let videoAspectRatio = actualSize.width / actualSize.height
+                                
+                                // Calcola dimensioni mantenendo l'aspect ratio
+                                if videoAspectRatio > (maxWidth / maxHeight) {
+                                    // Video più largo: limita dalla larghezza
+                                    targetWidth = maxWidth
+                                    targetHeight = maxWidth / videoAspectRatio
+                                } else {
+                                    // Video più alto: limita dall'altezza
+                                    targetHeight = maxHeight
+                                    targetWidth = maxHeight * videoAspectRatio
+                                }
+                            }
+                        }
+                        
+                        let targetOrigin = CGPoint(x: (self.view.bounds.width - targetWidth) / 2,
+                                                 y: (self.view.bounds.height - targetHeight) / 2)
+                        let targetFrame = CGRect(origin: targetOrigin, size: CGSize(width: targetWidth, height: targetHeight))
+
+                        // Configura AVPlayer per il video PRIMA dell'animazione
+                        let playerItem = AVPlayerItem(asset: avAsset)
+                        self.previewPlayer = AVPlayer(playerItem: playerItem)
+                        self.previewPlayerLayer = AVPlayerLayer(player: self.previewPlayer)
+                        self.previewPlayerLayer?.videoGravity = .resizeAspect  // Mantiene le proporzioni
+                        
+                        // IMPORTANTE: Imposta il frame finale subito per evitare scatti durante l'animazione
+                        self.previewPlayerLayer?.frame = CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight)
+                        videoContainer.layer.addSublayer(self.previewPlayerLayer!)
+
+                        // ANIMAZIONE IDENTICA alle foto con spring damping - SOLO del container
+                        UIView.animate(withDuration: 0.4,
+                                       delay: 0,
+                                       usingSpringWithDamping: 0.75,
+                                       initialSpringVelocity: 0.3,
+                                       options: [.curveEaseOut],
+                                       animations: {
+                            // Anima SOLO il container, non il player layer
+                            videoContainer.frame = targetFrame
+                        }, completion: { _ in
+                            // DELAY prima di far partire il video (0.6 secondi come le foto)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                self.previewPlayer?.play()
+                            }
+                        })
+                    }
+                }
+            }
+        }
+    }
+
+    private func showImagePreviewOverlay(for asset: PHAsset, from originFrame: CGRect) {
         let manager = PHImageManager.default()
         let options = PHImageRequestOptions()
-        options.isSynchronous = false // Cambiato a false per permettere download da iCloud
+        options.isSynchronous = false
         options.deliveryMode = .highQualityFormat
-        options.isNetworkAccessAllowed = true // Permette download da iCloud
-        
+        options.isNetworkAccessAllowed = true
+
         manager.requestImage(for: asset, targetSize: CGSize(width: 900, height: 900), contentMode: .aspectFit, options: options) { [weak self] image, info in
             guard let self = self, let image = image else { return }
             
             DispatchQueue.main.async {
-                if gesture.state == .began {
-                    // Determine the cell's frame in view coordinates
-                    let attributes = self.collectionView.layoutAttributesForItem(at: indexPath)
-                    let cellFrameInCollection = attributes?.frame ?? .zero
-                    let originFrame = self.collectionView.convert(cellFrameInCollection, to: self.view)
-                    self.showPreviewOverlay(with: image, from: originFrame)
-                } else if gesture.state == .ended || gesture.state == .cancelled {
-                    self.hidePreviewOverlay()
-                }
+                self.showPreviewOverlay(with: image, from: originFrame)
             }
             
             // Log per debug
@@ -920,6 +1058,12 @@ class GalleryViewController: UIViewController,
     }
 
     @objc private func hidePreviewOverlay() {
+        // Ferma il video se sta riproducendo
+        previewPlayer?.pause()
+        previewPlayer = nil
+        previewPlayerLayer?.removeFromSuperlayer()
+        previewPlayerLayer = nil
+        
         previewOverlay?.removeFromSuperview()
         previewOverlay = nil
     }

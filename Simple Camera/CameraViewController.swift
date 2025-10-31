@@ -410,6 +410,27 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         "Fuji Velvia": "fujivelvia"
     ]
     
+    // MARK: - Film Grain Properties
+    // Proprietà per la grana cinematografica nella camera
+    private var selectedGrainType: FilmGrainType = .none
+    private var grainIntensity: CGFloat = 0.5
+    private let grainZeroThreshold: CGFloat = 0.005
+    private var isShowingGrainMode = false
+    private var grainIntensityBarHostingController: UIHostingController<GrainIntensityBarView>?
+    private var grainIntensityBarView: GrainIntensityBarView?
+    private var isGrainIntensityBarVisible = false
+    private var grainButton: UIButton?
+    private var isDraggingGrain = false
+    private var isChangingGrainType = false
+    private var grainSession: FilmGrainManager.GrainRenderSession?
+    private var previewGrainSession: FilmGrainManager.GrainRenderSession?
+    private var lastRenderedAlpha: CGFloat = -1
+    private var isEditingGrain = false
+    
+    // MARK: - Grain Indicators
+    private var grainIndicatorsContainer: UIView?
+    private var grainIndicators: [UIView] = []
+    
     // NUOVO: Override per forzare sempre la modalità scura
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
@@ -915,6 +936,10 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
             // NUOVO: Inizializza l'aspetto dei controlli modalità camera
             self.updateModeToggleAppearance()
             self.updateCaptureButtonForCurrentMode()
+            
+            // NUOVO: Configura il bottone per la grana cinematografica
+            self.setupGrainButtonForCamera()
+            self.setupGrainNotificationObservers()
         }
     }
 
@@ -938,6 +963,11 @@ private func updateCameraControlsVisibility(hide: Bool) {
         self.captureButton?.isHidden = hide
         self.switchCameraButton?.isHidden = hide
         self.showFiltersButton?.isHidden = hide
+        
+        // SPECIALE: Non nascondere il bottone grana se siamo in modalità grana
+        if !self.isShowingGrainMode {
+            self.grainButton?.isHidden = hide
+        }
         
         // Nascondi anche la pillola del timer se nascosta
         if hide {
@@ -1013,6 +1043,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         NotificationCenter.default.removeObserver(self,
                                                   name: UIDevice.orientationDidChangeNotification,
                                                   object: nil)
+        
+        // NUOVO: Rimuovi gli observer per la grana cinematografica
+        NotificationCenter.default.removeObserver(self, name: Notification.Name("MoyaGrainIntensityChanged"), object: nil)
+        NotificationCenter.default.removeObserver(self, name: Notification.Name("MoyaGrainTypeChanged"), object: nil)
+        NotificationCenter.default.removeObserver(self, name: Notification.Name("MoyaGrainDragChanged"), object: nil)
+        
         UIDevice.current.endGeneratingDeviceOrientationNotifications()
     }
 
@@ -1794,6 +1830,17 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 processedImage = applyFilter(named: filterName, to: processedImage)
             }
             
+            // NUOVO: Applica la grana cinematografica alla preview live
+            if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
+                if let grainedCIImage = FilmGrainManager.shared.applyGrainGPUOptimized(
+                    to: processedImage,
+                    type: selectedGrainType,
+                    globalIntensity: grainIntensity
+                ) {
+                    processedImage = grainedCIImage
+                }
+            }
+            
             // NUOVO: Se stiamo registrando video, scrivi il frame processato
             if isRecordingVideo && currentVideoURL != nil {
                 writeVideoFrame(processedImage: processedImage, originalSampleBuffer: sampleBuffer)
@@ -1857,6 +1904,18 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             guard let self = self else { return }
             
             if assetWriterVideoInput.isReadyForMoreMediaData {
+                // NUOVO: Applica la grana al frame video se attiva
+                var finalProcessedImage = processedImage
+                if self.selectedGrainType != .none && self.grainIntensity > self.grainZeroThreshold {
+                    if let grainedImage = FilmGrainManager.shared.applyGrainGPUOptimized(
+                        to: processedImage,
+                        type: self.selectedGrainType,
+                        globalIntensity: self.grainIntensity
+                    ) {
+                        finalProcessedImage = grainedImage
+                    }
+                }
+                
                 // Crea pixel buffer
                 var pixelBuffer: CVPixelBuffer?
                 
@@ -1899,7 +1958,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 
                 // CORRETTO: Scala l'immagine mantenendo aspect ratio e cropping se necessario
                 let targetSize = CGSize(width: bufferWidth, height: bufferHeight)
-                let sourceSize = processedImage.extent.size
+                let sourceSize = finalProcessedImage.extent.size
                 
                 // Calcola il crop per mantenere l'aspect ratio del video
                 let targetAspect = targetSize.width / targetSize.height
@@ -1908,25 +1967,25 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 let croppedImage: CIImage
                 if abs(sourceAspect - targetAspect) < 0.01 {
                     // Aspect ratio già corretto
-                    croppedImage = processedImage
+                    croppedImage = finalProcessedImage
                 } else if sourceAspect > targetAspect {
                     // Sorgente più larga, croppa ai lati
                     let newWidth = sourceSize.height * targetAspect
                     let offsetX = (sourceSize.width - newWidth) / 2
-                    let cropRect = CGRect(x: processedImage.extent.minX + offsetX, 
-                                        y: processedImage.extent.minY, 
+                    let cropRect = CGRect(x: finalProcessedImage.extent.minX + offsetX, 
+                                        y: finalProcessedImage.extent.minY, 
                                         width: newWidth, 
                                         height: sourceSize.height)
-                    croppedImage = processedImage.cropped(to: cropRect)
+                    croppedImage = finalProcessedImage.cropped(to: cropRect)
                 } else {
                     // Sorgente più alta, croppa sopra/sotto
                     let newHeight = sourceSize.width / targetAspect
                     let offsetY = (sourceSize.height - newHeight) / 2
-                    let cropRect = CGRect(x: processedImage.extent.minX, 
-                                        y: processedImage.extent.minY + offsetY, 
+                    let cropRect = CGRect(x: finalProcessedImage.extent.minX, 
+                                        y: finalProcessedImage.extent.minY + offsetY, 
                                         width: sourceSize.width, 
                                         height: newHeight)
-                    croppedImage = processedImage.cropped(to: cropRect)
+                    croppedImage = finalProcessedImage.cropped(to: cropRect)
                 }
                 
                 // Scala al target size
@@ -2024,6 +2083,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             if let cgImage = self.ciContext.createCGImage(filteredCIImage, from: filteredCIImage.extent) {
                 finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
             }
+        }
+
+        // NUOVO: Applica la grana cinematografica dopo i filtri
+        if self.selectedGrainType != .none && self.grainIntensity > self.grainZeroThreshold {
+            print("🎞️ [Camera] Applying grain to captured photo: \(self.selectedGrainType.displayName)")
+            finalImage = self.applyGrainToImage(finalImage)
         }
 
         self.capturedPhotoImage = finalImage
@@ -5796,4 +5861,754 @@ extension CameraViewController {
             print("❌ Errore configurazione camera 30fps: \(error.localizedDescription)")
         }
     }
+    
+    // MARK: - Film Grain Methods
+    
+    /// Configura il bottone per la grana nella camera
+    private func setupGrainButtonForCamera() {
+        print("🎞️ [Debug] Setting up grain button for camera...")
+        
+        grainButton = UIButton(type: .custom)
+        grainButton?.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        grainButton?.layer.cornerRadius = 25
+        grainButton?.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        grainButton?.layer.borderWidth = 1
+        grainButton?.layer.shadowColor = UIColor.black.cgColor
+        grainButton?.layer.shadowOffset = CGSize(width: 0, height: 2)
+        grainButton?.layer.shadowRadius = 4
+        grainButton?.layer.shadowOpacity = 0.25
+        grainButton?.translatesAutoresizingMaskIntoConstraints = false
+        
+        let grainIcon = UIImage(systemName: "sparkles", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
+        grainButton?.setImage(grainIcon, for: .normal)
+        grainButton?.tintColor = .white
+        grainButton?.addTarget(self, action: #selector(grainButtonTappedForCamera), for: .touchUpInside)
+        
+        // Debug per verificare che il bottone sia configurato correttamente
+        grainButton?.isUserInteractionEnabled = true
+        grainButton?.alpha = 1.0
+        grainButton?.isHidden = false
+        
+        if let grainButton = grainButton {
+            view.addSubview(grainButton)
+            
+            // Posiziona il bottone in una posizione più visibile, sotto al bottone menu
+            NSLayoutConstraint.activate([
+                grainButton.widthAnchor.constraint(equalToConstant: 50),
+                grainButton.heightAnchor.constraint(equalToConstant: 50),
+                grainButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80), // Spostato più in basso
+                grainButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20) // Più vicino al bordo destro
+            ])
+            
+            // Assicurati che il bottone sia sopra tutti gli altri elementi
+            view.bringSubviewToFront(grainButton)
+            
+            print("✅ [Debug] Grain button created and positioned")
+        } else {
+            print("❌ [Debug] Failed to create grain button")
+        }
+        
+        updateGrainButtonAppearanceForCamera()
+    }
+    
+    @objc private func grainButtonTappedForCamera() {
+        print("🎞️ [Camera] Grain button tapped")
+        
+        // Feedback aptico
+        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        impactFeedback.impactOccurred()
+        
+        if !isShowingGrainMode {
+            // ENTRA in modalità grana
+            isShowingGrainMode = true
+            
+            // 1. NASCONDI tutti i controlli della camera (come fa la barra filtri)
+            updateCameraControlsVisibility(hide: true)
+            
+            // 2. NASCONDI specificamente la barra filtri se è aperta
+            if let hostingController = cameraFiltersBarHostingController, !hostingController.view.isHidden {
+                hideCameraFilterBar()
+            }
+            
+            // 3. NASCONDI il menu se è aperto
+            if isMenuOpen {
+                hideCameraMenu()
+            }
+            
+            // 4. NASCONDI completamente la pillola zoom
+            for zoomButton in zoomButtons {
+                zoomButton.isHidden = true
+            }
+            zoomContainerView?.isHidden = true
+            zoomContainerView?.alpha = 0.0
+            
+            // 5. MOSTRA i controlli della grana
+            showGrainIndicatorsForCamera()
+            if selectedGrainType != .none {
+                showGrainIntensityBarForCamera()
+            }
+            
+            // 6. ASSICURATI che i controlli della grana rimangano visibili
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                if let container = self.grainIndicatorsContainer {
+                    container.isHidden = false
+                    container.alpha = 1.0
+                    self.view.bringSubviewToFront(container)
+                }
+                
+                if let hostingController = self.grainIntensityBarHostingController {
+                    hostingController.view.isHidden = false
+                    hostingController.view.alpha = 1.0
+                    self.view.bringSubviewToFront(hostingController.view)
+                }
+            }
+            
+        } else {
+            // ESCI dalla modalità grana
+            isShowingGrainMode = false
+            
+            // 1. NASCONDI i controlli della grana
+            hideGrainIndicatorsForCamera()
+            hideGrainIntensityBarForCamera()
+            
+            // 2. RIPRISTINA tutti i controlli della camera con delay per assicurare il timing
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                guard let self = self else { return }
+                
+                self.updateCameraControlsVisibility(hide: false)
+                
+                // RICREA completamente la pillola zoom con i bottoni
+                let screenHeight = UIScreen.main.bounds.height
+                let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+                let zoomButtonsY = self.calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+                let zoomButtonsWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
+                
+                // Rimuovi la pillola vecchia se esiste
+                self.zoomContainerView?.removeFromSuperview()
+                self.zoomButtons.removeAll()
+                
+                // Ricrea la pillola zoom completa
+                self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
+                
+                print("🔍 DEBUG: Ricreata pillola zoom completa con \(self.zoomButtons.count) bottoni")
+            }
+        }
+        
+        updateGrainButtonAppearanceForCamera()
+    }
+    
+    private func showGrainIntensityBarForCamera() {
+        print("🎞️ [Camera] Showing grain intensity bar")
+        
+        isGrainIntensityBarVisible = true
+        
+        // Create or recreate the grain intensity bar
+        recreateGrainIntensityBarForCamera()
+        
+        // Show with animation
+        if let hostingController = grainIntensityBarHostingController {
+            view.addSubview(hostingController.view)
+            hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+            
+            let screenHeight = UIScreen.main.bounds.height
+            let bottomConstant: CGFloat = screenHeight <= 667 ? -270 : -290 // Sopra i pallini
+            
+            NSLayoutConstraint.activate([
+                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: bottomConstant),
+                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+            ])
+            
+            // IMPORTANTE: Assicura z-order massimo 
+            view.bringSubviewToFront(hostingController.view)
+            
+            hostingController.view.alpha = 0
+            hostingController.view.isHidden = false
+            
+            UIView.animate(withDuration: 0.3) {
+                hostingController.view.alpha = 1
+            }
+        }
+    }
+    
+    private func hideGrainIntensityBarForCamera() {
+        print("🎞️ [Camera] Hiding grain intensity bar")
+        
+        isGrainIntensityBarVisible = false
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            self.grainIntensityBarHostingController?.view.alpha = 0
+        }) { _ in
+            self.grainIntensityBarHostingController?.view.removeFromSuperview()
+            self.grainIntensityBarHostingController = nil
+        }
+    }
+    
+    /// Ricrea completamente la barra dell'intensità per forzare l'aggiornamento del binding
+    private func recreateGrainIntensityBarForCamera() {
+        // Rimuovi la barra esistente
+        grainIntensityBarHostingController?.view.removeFromSuperview()
+        grainIntensityBarHostingController = nil
+        
+        // Crea una nuova barra con il binding corretto
+        let grainIntensityBarView = GrainIntensityBarView(
+            intensity: Binding(
+                get: { [weak self] in 
+                    let value = self?.grainIntensity ?? 0.5
+                    print("🎞️ [Camera] Grain intensity getter: \(value)")
+                    return value
+                },
+                set: { [weak self] newValue in 
+                    print("🎞️ [Camera] Grain intensity setter: \(newValue)")
+                    self?.grainIntensity = newValue
+                    self?.updateGrainIntensityForCamera(newValue)
+                }
+            ),
+            isVisible: Binding(
+                get: { [weak self] in self?.isGrainIntensityBarVisible ?? false },
+                set: { [weak self] _ in }
+            )
+        ) { [weak self] newIntensity in
+            print("🎞️ [Camera] Grain intensity callback: \(newIntensity)")
+            self?.updateGrainIntensityForCamera(newIntensity)
+        }
+        
+        let hostingController = UIHostingController(rootView: grainIntensityBarView)
+        hostingController.view.backgroundColor = UIColor.clear
+        grainIntensityBarHostingController = hostingController
+        
+        print("🔄 [Camera] Barra intensità grana ricreata con intensità: \(grainIntensity)")
+    }
+    
+    /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
+    private func updateGrainButtonAppearanceForCamera() {
+        guard let grainButton = grainButton else { return }
+        
+        let isActive = selectedGrainType != .none || isShowingGrainMode
+        
+        UIView.animate(withDuration: 0.2) {
+            if isActive {
+                grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.8)
+                grainButton.tintColor = .white
+            } else {
+                grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+                grainButton.tintColor = .white.withAlphaComponent(0.8)
+            }
+        }
+    }
+    
+    // MARK: - Grain Indicators per Camera
+    
+    private func showGrainIndicatorsForCamera() {
+        print("🎞️ [Camera] Showing grain indicators")
+        
+        // Pulisci eventuali indicatori esistenti prima di creare nuovi
+        cleanupGrainIndicators()
+        
+        // Aggiungi gesture recognizer per tocchi fuori dagli indicatori
+        let tapOutsideGesture = UITapGestureRecognizer(target: self, action: #selector(tappedOutsideGrainIndicators))
+        tapOutsideGesture.name = "grainModeBackgroundTap"
+        view.addGestureRecognizer(tapOutsideGesture)
+        
+        // Crea container per gli indicatori - POSIZIONATO SOPRA LA BARRA INTENSITÀ
+        let container = UIView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.backgroundColor = UIColor.clear // Sfondo trasparente come PhotoEditViewController
+        view.addSubview(container)
+        
+        // Assegna il container alla proprietà
+        grainIndicatorsContainer = container
+        
+        // POSIZIONAMENTO: Esattamente dove sta la pillola zoom (sopra il bottone scatto)
+        let grainIndicatorsHeight: CGFloat = 32
+        let grainIndicatorsY = calculateZoomButtonsY(zoomButtonsHeight: grainIndicatorsHeight)
+        
+        NSLayoutConstraint.activate([
+            container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            container.topAnchor.constraint(equalTo: view.topAnchor, constant: grainIndicatorsY),
+            container.heightAnchor.constraint(equalToConstant: grainIndicatorsHeight),
+            container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
+        ])
+        
+        // Porta in primo piano e assicurati che sia visibile
+        view.bringSubviewToFront(container)
+        container.isHidden = false
+        container.alpha = 1.0
+        
+        // Crea indicatori per ogni tipo di grana - STESSA LOGICA DEL PHOTOEDITVIEWCONTROLLER
+        grainIndicators.removeAll()
+        for (index, grainType) in FilmGrainType.allCases.enumerated() {
+            let indicatorContainer = UIView()
+            indicatorContainer.backgroundColor = UIColor.clear
+            container.addSubview(indicatorContainer)
+            
+            let isSelected = grainType == selectedGrainType
+            
+            // Crea l'indicatore specifico per tipo - IDENTICO AL PHOTOEDITVIEWCONTROLLER
+            if grainType == .none {
+                // Indicatore speciale per "Nessuna grana" - cerchio barrato
+                let circleView = UIView()
+                circleView.layer.cornerRadius = 12
+                circleView.layer.borderWidth = 2.5
+                circleView.backgroundColor = UIColor.clear
+                
+                // Linea diagonale per indicare "disabilitato"
+                let lineView = UIView()
+                lineView.backgroundColor = isSelected ? MOYAColors.uiElements : UIColor.white.withAlphaComponent(0.6)
+                lineView.layer.cornerRadius = 1
+                lineView.transform = CGAffineTransform(rotationAngle: .pi / 4)
+                
+                if isSelected {
+                    circleView.layer.borderColor = MOYAColors.uiElements.cgColor
+                    circleView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.2)
+                } else {
+                    circleView.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
+                }
+                
+                indicatorContainer.addSubview(circleView)
+                indicatorContainer.addSubview(lineView)
+                
+                circleView.translatesAutoresizingMaskIntoConstraints = false
+                lineView.translatesAutoresizingMaskIntoConstraints = false
+                
+                NSLayoutConstraint.activate([
+                    circleView.widthAnchor.constraint(equalToConstant: 24),
+                    circleView.heightAnchor.constraint(equalToConstant: 24),
+                    circleView.centerXAnchor.constraint(equalTo: indicatorContainer.centerXAnchor),
+                    circleView.centerYAnchor.constraint(equalTo: indicatorContainer.centerYAnchor),
+                    
+                    lineView.widthAnchor.constraint(equalToConstant: 18),
+                    lineView.heightAnchor.constraint(equalToConstant: 2),
+                    lineView.centerXAnchor.constraint(equalTo: circleView.centerXAnchor),
+                    lineView.centerYAnchor.constraint(equalTo: circleView.centerYAnchor)
+                ])
+                
+            } else {
+                // Indicatori per i diversi tipi di grana - cerchi con pattern
+                let baseCircle = UIView()
+                baseCircle.layer.cornerRadius = 12
+                baseCircle.layer.borderWidth = 2
+                
+                if isSelected {
+                    baseCircle.backgroundColor = MOYAColors.uiElements
+                    baseCircle.layer.borderColor = MOYAColors.buttons.cgColor
+                } else {
+                    baseCircle.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.3)
+                    baseCircle.layer.borderColor = UIColor.white.withAlphaComponent(0.4).cgColor
+                }
+                
+                // Aggiungi pattern di punti per simulare la grana
+                let dotCount = grainType == .ex1 || grainType == .og1 ? 3 : 5
+                for i in 0..<dotCount {
+                    let dot = UIView()
+                    dot.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.5)
+                    dot.layer.cornerRadius = 1
+                    baseCircle.addSubview(dot)
+                    
+                    dot.translatesAutoresizingMaskIntoConstraints = false
+                    
+                    // Posiziona i punti in modo casuale ma coerente
+                    let angle = Double(i) * (2.0 * Double.pi / Double(dotCount))
+                    let radius: CGFloat = grainType == .ex1 || grainType == .og1 ? 4 : 6
+                    let offsetX = cos(angle) * Double(radius)
+                    let offsetY = sin(angle) * Double(radius)
+                    
+                    NSLayoutConstraint.activate([
+                        dot.widthAnchor.constraint(equalToConstant: 2),
+                        dot.heightAnchor.constraint(equalToConstant: 2),
+                        dot.centerXAnchor.constraint(equalTo: baseCircle.centerXAnchor, constant: CGFloat(offsetX)),
+                        dot.centerYAnchor.constraint(equalTo: baseCircle.centerYAnchor, constant: CGFloat(offsetY))
+                    ])
+                }
+                
+                indicatorContainer.addSubview(baseCircle)
+                
+                baseCircle.translatesAutoresizingMaskIntoConstraints = false
+                NSLayoutConstraint.activate([
+                    baseCircle.widthAnchor.constraint(equalToConstant: 24),
+                    baseCircle.heightAnchor.constraint(equalToConstant: 24),
+                    baseCircle.centerXAnchor.constraint(equalTo: indicatorContainer.centerXAnchor),
+                    baseCircle.centerYAnchor.constraint(equalTo: indicatorContainer.centerYAnchor)
+                ])
+            }
+            
+            // Ombra elegante - IDENTICA AL PHOTOEDITVIEWCONTROLLER
+            indicatorContainer.layer.shadowColor = UIColor.black.cgColor
+            indicatorContainer.layer.shadowOffset = CGSize(width: 0, height: 2)
+            indicatorContainer.layer.shadowRadius = 4
+            indicatorContainer.layer.shadowOpacity = isSelected ? 0.3 : 0.15
+            
+            // Aggiungi gesture recognizer per il tap
+            let tapGesture = UITapGestureRecognizer(target: self, action: #selector(grainIndicatorTappedForCamera(_:)))
+            indicatorContainer.addGestureRecognizer(tapGesture)
+            indicatorContainer.isUserInteractionEnabled = true
+            indicatorContainer.tag = index
+            
+            grainIndicators.append(indicatorContainer)
+            
+            indicatorContainer.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                indicatorContainer.widthAnchor.constraint(equalToConstant: 32),
+                indicatorContainer.heightAnchor.constraint(equalToConstant: 32),
+                indicatorContainer.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                indicatorContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: CGFloat(index * 40))
+            ])
+        }
+        
+        // CREA E MOSTRA LA BARRA DI INTENSITÀ DELLA GRANA
+        setupGrainIntensityBar()
+        
+        // Assicurati che il container sia sopra tutto
+        view.bringSubviewToFront(container)
+        
+        // IMPORTANTE: Assicura z-order massimo per tutti i controlli della grana
+        if let intensityController = grainIntensityBarHostingController {
+            view.bringSubviewToFront(intensityController.view)
+        }
+        
+        // Animazione di entrata elegante - IDENTICA AL PHOTOEDITVIEWCONTROLLER
+        container.alpha = 0
+        container.transform = CGAffineTransform(translationX: 0, y: 15)
+        
+        UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.3, options: [.curveEaseOut], animations: {
+            container.alpha = 1
+            container.transform = .identity
+        })
+    }
+    
+    // NUOVO: Metodo per pulire immediatamente i controlli della grana senza animazioni
+    private func cleanupGrainIndicators() {
+        // Rimuovi gesture recognizer per tocchi fuori dagli indicatori
+        if let tapGesture = view.gestureRecognizers?.first(where: { $0.name == "grainModeBackgroundTap" }) {
+            view.removeGestureRecognizer(tapGesture)
+        }
+        
+        // Pulisci immediatamente senza animazioni
+        grainIndicatorsContainer?.removeFromSuperview()
+        grainIndicatorsContainer = nil
+        grainIndicators.removeAll()
+        
+        // Nascondi anche la barra di intensità
+        hideGrainIntensityBarForCamera()
+    }
+    
+    private func hideGrainIndicatorsForCamera() {
+        print("🎞️ [Camera] Hiding grain indicators")
+        
+        // Rimuovi gesture recognizer per tocchi fuori dagli indicatori
+        if let tapGesture = view.gestureRecognizers?.first(where: { $0.name == "grainModeBackgroundTap" }) {
+            view.removeGestureRecognizer(tapGesture)
+        }
+        
+        // Nascondi anche la barra di intensità
+        hideGrainIntensityBarForCamera()
+        
+        UIView.animate(withDuration: 0.3, animations: {
+            self.grainIndicatorsContainer?.alpha = 0
+            self.grainIndicatorsContainer?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }) { _ in
+            self.grainIndicatorsContainer?.removeFromSuperview()
+            self.grainIndicatorsContainer = nil
+            self.grainIndicators.removeAll()
+        }
+        
+        isShowingGrainMode = false
+    }
+    
+    private func setupGrainIntensityBar() {
+        print("🎞️ [Camera] Setting up grain intensity bar")
+        
+        // Rimuovi la barra esistente se presente
+        hideGrainIntensityBarForCamera()
+        
+        // Crea la barra di intensità della grana
+        grainIntensityBarView = GrainIntensityBarView(
+            intensity: Binding(
+                get: { self.grainIntensity },
+                set: { newValue in
+                    self.grainIntensity = newValue
+                    print("🎞️ [Camera] Grain intensity changed to: \(newValue)")
+                    // Applica il nuovo valore di intensità
+                    self.applyGrainToCurrentFrame()
+                }
+            ),
+            isVisible: Binding(
+                get: { true }, // Sempre visibile quando la barra è mostrata
+                set: { _ in }
+            ),
+            onIntensityChanged: { newValue in
+                print("🎞️ [Camera] Grain intensity changed via callback to: \(newValue)")
+                self.applyGrainToCurrentFrame()
+            }
+        )
+        
+        // Crea hosting controller
+        grainIntensityBarHostingController = UIHostingController(rootView: grainIntensityBarView!)
+        grainIntensityBarHostingController?.view.backgroundColor = UIColor.clear
+        grainIntensityBarHostingController?.view.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Aggiungi alla vista principale
+        view.addSubview(grainIntensityBarHostingController!.view)
+        addChild(grainIntensityBarHostingController!)
+        grainIntensityBarHostingController?.didMove(toParent: self)
+        
+        // POSIZIONAMENTO: Sotto i pallini della grana (nella zona della pillola zoom)
+        let intensityBarHeight: CGFloat = 50
+        let grainIndicatorsHeight: CGFloat = 32
+        let grainIndicatorsY = calculateZoomButtonsY(zoomButtonsHeight: grainIndicatorsHeight)
+        let intensityBarY = grainIndicatorsY + grainIndicatorsHeight + 10 // 10pt sotto i pallini
+        
+        NSLayoutConstraint.activate([
+            grainIntensityBarHostingController!.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            grainIntensityBarHostingController!.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            grainIntensityBarHostingController!.view.topAnchor.constraint(equalTo: view.topAnchor, constant: intensityBarY),
+            grainIntensityBarHostingController!.view.heightAnchor.constraint(equalToConstant: intensityBarHeight)
+        ])
+        
+        // Porta in primo piano e assicurati che sia visibile
+        view.bringSubviewToFront(grainIntensityBarHostingController!.view)
+        grainIntensityBarHostingController!.view.isHidden = false
+        grainIntensityBarHostingController!.view.alpha = 1.0
+        
+        print("🎞️ [Camera] Grain intensity bar setup completed")
+    }
+    
+    private func applyGrainToCurrentFrame() {
+        // Applica la grana con l'intensità corrente usando FilmGrainManager
+        // Questo metodo dovrebbe integrare con il sistema di preview della camera
+        print("🎞️ [Camera] Applying grain with intensity: \(grainIntensity) and type: \(selectedGrainType.displayName)")
+    }
+    
+    @objc private func tappedOutsideGrainIndicators() {
+        // Verifica se stiamo effettivamente in modalità grana
+        guard isShowingGrainMode else { return }
+        
+        print("🎞️ [Camera] Tapped outside grain indicators, exiting grain mode")
+        
+        // ESCI completamente dalla modalità grana (come toccando il bottone grana)
+        isShowingGrainMode = false
+        
+        // 1. NASCONDI i controlli della grana
+        hideGrainIndicatorsForCamera()
+        hideGrainIntensityBarForCamera()
+        
+        // 2. RIPRISTINA tutti i controlli della camera con delay per assicurare visibilità
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self = self else { return }
+            
+            self.updateCameraControlsVisibility(hide: false)
+            
+            // RICREA completamente la pillola zoom con i bottoni
+            let screenHeight = UIScreen.main.bounds.height
+            let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+            let zoomButtonsY = self.calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+            let zoomButtonsWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
+            
+            // Rimuovi la pillola vecchia se esiste
+            self.zoomContainerView?.removeFromSuperview()
+            self.zoomButtons.removeAll()
+            
+            // Ricrea la pillola zoom completa
+            self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
+            
+            print("🔍 DEBUG: Ricreata pillola zoom completa con \(self.zoomButtons.count) bottoni")
+        }
+        
+        updateGrainButtonAppearanceForCamera()
+    }
+    
+    @objc private func grainIndicatorTappedForCamera(_ gesture: UITapGestureRecognizer) {
+        let grainTypes: [FilmGrainType] = [.none, .ex1, .ex2, .og1, .og2]
+        let index = gesture.view?.tag ?? 0
+        
+        guard index < grainTypes.count else { return }
+        
+        let newGrainType = grainTypes[index]
+        print("🎞️ [Camera] Grain indicator tapped: \(newGrainType.displayName)")
+        
+        // Feedback aptico
+        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        impactFeedback.impactOccurred()
+        
+        // Aggiorna il tipo di grana
+        setGrainTypeForCamera(newGrainType)
+        
+        // Aggiorna l'aspetto degli indicatori
+        updateGrainIndicatorsAppearance()
+        
+        // Gestisci la barra dell'intensità
+        if newGrainType != .none {
+            if !isGrainIntensityBarVisible {
+                showGrainIntensityBarForCamera()
+            }
+        } else {
+            if isGrainIntensityBarVisible {
+                hideGrainIntensityBarForCamera()
+            }
+            // Nascondi automaticamente gli indicatori se si seleziona "OFF"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self.hideGrainIndicatorsForCamera()
+                self.updateGrainButtonAppearanceForCamera()
+            }
+        }
+    }
+    
+    private func updateGrainIndicatorsAppearance() {
+        for (index, indicatorContainer) in grainIndicators.enumerated() {
+            let grainType = FilmGrainType.allCases[index]
+            let isSelected = grainType == selectedGrainType
+            
+            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.4, options: [.curveEaseOut], animations: {
+                // Scala l'indicatore selezionato - IDENTICA AL PHOTOEDITVIEWCONTROLLER
+                if isSelected {
+                    indicatorContainer.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
+                    indicatorContainer.layer.shadowOpacity = 0.3
+                } else {
+                    indicatorContainer.transform = .identity
+                    indicatorContainer.layer.shadowOpacity = 0.15
+                }
+                
+                // Aggiorna i colori dei componenti interni - IDENTICA AL PHOTOEDITVIEWCONTROLLER
+                if grainType == .none {
+                    // Aggiorna l'indicatore "Nessuna grana"
+                    if let circleView = indicatorContainer.subviews.first {
+                        if isSelected {
+                            circleView.layer.borderColor = MOYAColors.uiElements.cgColor
+                            circleView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.2)
+                        } else {
+                            circleView.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
+                            circleView.backgroundColor = UIColor.clear
+                        }
+                    }
+                    
+                    // Aggiorna la linea diagonale
+                    if indicatorContainer.subviews.count > 1, let lineView = indicatorContainer.subviews[1] as? UIView {
+                        lineView.backgroundColor = isSelected ? MOYAColors.uiElements : UIColor.white.withAlphaComponent(0.6)
+                    }
+                } else {
+                    // Aggiorna gli indicatori dei tipi di grana
+                    if let baseCircle = indicatorContainer.subviews.first {
+                        if isSelected {
+                            baseCircle.backgroundColor = MOYAColors.uiElements
+                            baseCircle.layer.borderColor = MOYAColors.buttons.cgColor
+                        } else {
+                            baseCircle.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.3)
+                            baseCircle.layer.borderColor = UIColor.white.withAlphaComponent(0.4).cgColor
+                        }
+                        
+                        // Aggiorna i punti di grana
+                        for dot in baseCircle.subviews {
+                            dot.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.5)
+                        }
+                    }
+                }
+            })
+        }
+    }
+    
+    // MARK: - Grain Processing per Camera
+    
+    private func applyGrainToLivePreview() {
+        // Applica la grana al live preview della camera se necessario
+        print("🎞️ [Camera] Applying grain to live preview - Type: \(selectedGrainType.displayName), Intensity: \(grainIntensity)")
+        
+        // TODO: Se necessario, implementa l'applicazione della grana al live preview
+        // Per ora la grana viene applicata solo quando si scatta la foto o si registra il video
+    }
+    
+    private func setGrainTypeForCamera(_ type: FilmGrainType) {
+        print("🎞️ [Camera] Setting grain type: \(type.displayName)")
+        
+        selectedGrainType = type
+        
+        if type == .none {
+            grainIntensity = 0.0
+        } else {
+            grainIntensity = 0.5 // Default intensity
+        }
+        
+        // Aggiorna l'aspetto degli indicatori della grana
+        updateGrainIndicatorsAppearance()
+        updateGrainButtonAppearanceForCamera()
+        print("✅ [Camera] Grain type set to: \(type.displayName)")
+    }
+    
+    private func updateGrainIntensityForCamera(_ intensity: CGFloat) {
+        print("🎞️ [Camera] Updating grain intensity: \(intensity)")
+        grainIntensity = intensity
+        
+        // Feedback aptico leggero
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+    }
+    
+    /// Applica la grana a un'immagine durante il processamento della foto
+    private func applyGrainToImage(_ image: UIImage) -> UIImage {
+        guard selectedGrainType != .none, grainIntensity > grainZeroThreshold else {
+            return image
+        }
+        
+        print("🎞️ [Camera] Applying grain to captured image: \(selectedGrainType.displayName) at \(grainIntensity)")
+        
+        if let grainedImage = FilmGrainManager.shared.applyGrain(
+            to: image,
+            type: selectedGrainType,
+            globalIntensity: grainIntensity
+        ) {
+            print("✅ [Camera] Grain applied successfully")
+            return grainedImage
+        } else {
+            print("❌ [Camera] Failed to apply grain")
+            return image
+        }
+    }
+    
+    // MARK: - Grain Notification Observers
+    
+    private func setupGrainNotificationObservers() {
+        // Osserva i cambiamenti di intensità dalla barra
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onGrainIntensityChanged),
+            name: Notification.Name("MoyaGrainIntensityChanged"),
+            object: nil
+        )
+        
+        // Osserva i cambiamenti di tipo dalla UI
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onGrainTypeChanged),
+            name: Notification.Name("MoyaGrainTypeChanged"),
+            object: nil
+        )
+        
+        // Osserva l'inizio/fine del trascinamento
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onGrainDragChanged),
+            name: Notification.Name("MoyaGrainDragChanged"),
+            object: nil
+        )
+    }
+    
+    @objc private func onGrainIntensityChanged(_ notification: Notification) {
+        if let intensity = notification.userInfo?["value"] as? CGFloat {
+            updateGrainIntensityForCamera(intensity)
+        }
+    }
+    
+    @objc private func onGrainTypeChanged(_ notification: Notification) {
+        if let type = notification.userInfo?["type"] as? FilmGrainType {
+            setGrainTypeForCamera(type)
+        }
+    }
+    
+    @objc private func onGrainDragChanged(_ notification: Notification) {
+        if let isDragging = notification.userInfo?["isDragging"] as? Bool {
+            self.isDraggingGrain = isDragging
+            print("🎞️ [Camera] Grain drag changed: \(isDragging)")
+        }
+    }
 }
+

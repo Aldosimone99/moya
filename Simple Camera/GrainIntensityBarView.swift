@@ -34,20 +34,18 @@ struct GrainIntensityBarView: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .background(backgroundGradient)
+        // Rimuovi background per versione minimal/pulita
         .animation(.easeOut(duration: 0.2), value: isVisible)
     }
     
     private var grainIntensityContent: some View {
         VStack(spacing: 6) { // Ridotto da 8 a 6 per schermi 9:16
-            intensityHeaderView
+            // Rimuovi il header per versione minimal
             intensitySliderView
         }
         .padding(.horizontal, 16) // Ridotto da 20 a 16 per iPhone 16
-        .padding(.vertical, 16) // Standardizzato con blur: 16 invece di 10
-        .background(containerBackground)
-        .overlay(containerBorder)
-        .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 4) // Ombra più compatta
+        .padding(.vertical, 8) // Padding ridotto per versione minimal
+        // Rimosso background, overlay e shadow per versione pulita
         .padding(.horizontal, 16) // Ridotto da 20 a 16
         .padding(.bottom, -24) // Posizione fissa come il blur
     }
