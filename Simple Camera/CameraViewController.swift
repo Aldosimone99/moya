@@ -873,7 +873,6 @@ let cameraFiltersBarView = FiltersBarView(
         guard let self = self else { return }
         DispatchQueue.main.async {
             self.hideCameraFilterBar()
-            self.updateCameraControlsVisibility(hide: false)
         }
     },
     onCloseFilters: { [weak self] in
@@ -1090,10 +1089,49 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
         
-        UIView.animate(withDuration: 0.3, animations: {
+        // NUOVO: Se siamo in modalità grana, esci con animazione coordinata
+        if isShowingGrainMode {
+            isShowingGrainMode = false
+            
+            // Prima fase: Nascondi rapidamente i controlli grana con animazione
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn], animations: {
+                self.grainIndicatorsContainer?.alpha = 0
+                self.grainIndicatorsContainer?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+                self.grainIntensityBarHostingController?.view.alpha = 0
+                self.grainIntensityBarHostingController?.view.transform = CGAffineTransform(translationX: 0, y: 20)
+            }) { _ in
+                // Rimuovi i controlli grana dal superview
+                self.grainIndicatorsContainer?.removeFromSuperview()
+                self.grainIndicatorsContainer = nil
+                self.grainIndicators.removeAll()
+                self.hideGrainIntensityBarForCamera()
+                
+                // Seconda fase: Mostra la barra filtri con animazione Fade + Scale
+                hostingController.view.isHidden = false
+                hostingController.view.alpha = 0
+                hostingController.view.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+                
+                UIView.animate(withDuration: 0.4, delay: 0.1, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+                    hostingController.view.alpha = 1
+                    hostingController.view.transform = .identity
+                })
+            }
+            
+            print("🎞️ [Camera] Exiting grain mode with coordinated animation to show filter bar")
+        } else {
+            // Animazione normale quando non siamo in modalità grana - Fade + Scale elegante
             hostingController.view.isHidden = false
-        })
-        updateCameraControlsVisibility(hide: true)
+            hostingController.view.alpha = 0
+            hostingController.view.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+                hostingController.view.alpha = 1
+                hostingController.view.transform = .identity
+            })
+        }
+        
+        // Nascondi i controlli con animazione fluida
+        animateCameraControlsVisibility(show: false)
 
         // Dopo che la barra è visibile, forza snap al filtro selezionato
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -1127,31 +1165,119 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         
-        UIView.animate(withDuration: 0.3, animations: {
+        // Animazione di chiusura con fade + scale elegante
+        UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseIn], animations: {
+            hostingController.view.alpha = 0
+            hostingController.view.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }) { _ in
             hostingController.view.isHidden = true
-        })
+            hostingController.view.transform = .identity
+            
+            // Ripristina i controlli normali della camera con animazione fluida coordinata
+            self.animateCameraControlsVisibility(show: true)
+        }
+    }
+    
+    // NUOVO: Metodo per animare la ricomparsa dei controlli camera
+    private func animateCameraControlsVisibility(show: Bool) {
+        let duration: TimeInterval = show ? 0.3 : 0.2
+        let delay: TimeInterval = show ? 0.1 : 0
+        let options: UIView.AnimationOptions = show ? [.curveEaseOut] : [.curveEaseIn]
         
-        // CORRETTO: Non chiamare updateCameraControlsVisibility se siamo in modalità grana
-        if !isShowingGrainMode {
-            updateCameraControlsVisibility(hide: false)
+        if show {
+            // Prima imposta i controlli con stato iniziale per l'animazione di entrata
+            setupControlsForShowAnimation()
         }
         
-        // Ripristina aspetto del bottone filtri
-        if let button = showFiltersButton {
-            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
-            button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-            button.tintColor = .white
-        }
-        
-        // CORRETTO: Mostra la pillola zoom solo se il menu non è aperto E non siamo in modalità grana
-        if !isMenuOpen && !isShowingGrainMode {
-            for zoomButton in zoomButtons {
-                zoomButton.isHidden = false
+        UIView.animate(withDuration: duration, delay: delay, options: options, animations: {
+            if show {
+                self.animateControlsEntrance()
+            } else {
+                self.animateControlsExit()
             }
-            zoomContainerView?.isHidden = false
-            zoomContainerView?.alpha = 1.0
-            zoomContainerView?.transform = .identity  // Reset del transform
+        }) { _ in
+            if !show {
+                self.hideControlsAfterAnimation()
+            }
         }
+    }
+    
+    private func setupControlsForShowAnimation() {
+        var controlsToShow: [UIView?] = [
+            captureButton, switchCameraButton, showFiltersButton, grainButton
+        ] + zoomButtons
+        
+        for control in controlsToShow {
+            guard let control = control else { continue }
+            control.isHidden = false
+            control.alpha = 0
+            control.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }
+        
+        // Pillola zoom con animazione speciale
+        if !isShowingGrainMode && !isMenuOpen && availableZoomFactors.count > 1 {
+            zoomContainerView?.isHidden = false
+            zoomContainerView?.alpha = 0
+            zoomContainerView?.transform = CGAffineTransform(translationX: 0, y: 20)
+        }
+    }
+    
+    private func animateControlsEntrance() {
+        var controlsToShow: [UIView?] = [
+            captureButton, switchCameraButton, showFiltersButton
+        ] + zoomButtons
+        
+        // Non animare il bottone grana se siamo in modalità grana
+        if !isShowingGrainMode {
+            controlsToShow.append(grainButton)
+        }
+        
+        for control in controlsToShow {
+            control?.alpha = 1.0
+            control?.transform = .identity
+        }
+        
+        // Pillola zoom con animazione speciale
+        if !isShowingGrainMode && !isMenuOpen && availableZoomFactors.count > 1 {
+            zoomContainerView?.alpha = 1.0
+            zoomContainerView?.transform = .identity
+        }
+        
+        // Timer se necessario
+        if currentCameraMode == .video && isRecordingVideo {
+            recordingTimePill?.isHidden = false
+            recordingTimePill?.alpha = 1.0
+        }
+    }
+    
+    private func animateControlsExit() {
+        let controlsToHide: [UIView?] = [
+            captureButton, switchCameraButton, showFiltersButton, grainButton
+        ] + zoomButtons
+        
+        for control in controlsToHide {
+            control?.alpha = 0
+            control?.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+        }
+        
+        zoomContainerView?.alpha = 0
+        zoomContainerView?.transform = CGAffineTransform(translationX: 0, y: 10)
+        recordingTimePill?.alpha = 0
+    }
+    
+    private func hideControlsAfterAnimation() {
+        let controlsToHide: [UIView?] = [
+            captureButton, switchCameraButton, showFiltersButton, grainButton
+        ] + zoomButtons
+        
+        for control in controlsToHide {
+            control?.isHidden = true
+            control?.transform = .identity
+        }
+        
+        zoomContainerView?.isHidden = true
+        zoomContainerView?.transform = .identity
+        recordingTimePill?.isHidden = true
     }
 
     @objc func dismissCamera() {
@@ -1843,6 +1969,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 processedImage = applyFilter(named: filterName, to: processedImage)
             }
             
+            // Salva una copia senza grana per la registrazione video
+            let imageForVideo = processedImage
+            
             // NUOVO: Applica la grana cinematografica alla preview live
             if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
                 if let grainedCIImage = FilmGrainManager.shared.applyGrainGPUOptimized(
@@ -1854,9 +1983,9 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 }
             }
             
-            // NUOVO: Se stiamo registrando video, scrivi il frame processato
+            // NUOVO: Se stiamo registrando video, scrivi il frame processato SENZA grana (la grana verrà applicata in writeVideoFrame)
             if isRecordingVideo && currentVideoURL != nil {
-                writeVideoFrame(processedImage: processedImage, originalSampleBuffer: sampleBuffer)
+                writeVideoFrame(processedImage: imageForVideo, originalSampleBuffer: sampleBuffer)
             }
             
             DispatchQueue.main.async { [weak self] in
@@ -4303,6 +4432,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             
             // NUOVO: Ripristina la camera live
             self.showCameraLiveView()
+            
+            // NUOVO: Assicurati che il bottone grana sia sempre visibile dopo l'overlay
+            self.grainButton?.isHidden = false
+            self.grainButton?.alpha = 1.0
 
             self.showAllCameraControls(animated: true)
         }
@@ -4617,6 +4750,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             
             // Ripristina la camera live
             self.showCameraLiveView()
+            
+            // NUOVO: Assicurati che il bottone grana sia sempre visibile dopo l'annullamento
+            self.grainButton?.isHidden = false
+            self.grainButton?.alpha = 1.0
         })
 
         showAllCameraControls(animated: true)
@@ -4709,13 +4846,30 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 view?.isHidden = false
             }
             
-            // CORRETTO: Ripristina anche la visibilità della pillola zoom se necessaria
+            // CORRETTO: Gestisci correttamente la pillola zoom in base allo stato della grana
             if self.availableZoomFactors.count > 1 {
-                // Mostra la pillola zoom solo se la barra filtri è nascosta
+                // Mostra la pillola zoom solo se la barra filtri è nascosta E non siamo in modalità grana
                 let isFilterBarVisible = !(self.cameraFiltersBarHostingController?.view.isHidden ?? true)
-                if !isFilterBarVisible {
+                if !isFilterBarVisible && !self.isShowingGrainMode {
                     self.zoomContainerView?.isHidden = false
                     self.zoomContainerView?.alpha = 1
+                } else if self.isShowingGrainMode {
+                    // Se siamo in modalità grana, nascondi la pillola zoom
+                    self.zoomContainerView?.isHidden = true
+                    self.zoomContainerView?.alpha = 0.0
+                    
+                    // Assicurati che i controlli della grana siano visibili
+                    if let grainContainer = self.grainIndicatorsContainer {
+                        grainContainer.isHidden = false
+                        grainContainer.alpha = 1.0
+                        self.view.bringSubviewToFront(grainContainer)
+                    }
+                    
+                    if let grainBar = self.grainIntensityBarHostingController?.view, self.selectedGrainType != .none {
+                        grainBar.isHidden = false
+                        grainBar.alpha = 1.0
+                        self.view.bringSubviewToFront(grainBar)
+                    }
                 }
             }
         }
@@ -5905,12 +6059,12 @@ extension CameraViewController {
         if let grainButton = grainButton {
             view.addSubview(grainButton)
             
-            // Posiziona il bottone in una posizione più visibile, sotto al bottone menu
+            // Posiziona il bottone in basso a sinistra nella preview
             NSLayoutConstraint.activate([
                 grainButton.widthAnchor.constraint(equalToConstant: 50),
                 grainButton.heightAnchor.constraint(equalToConstant: 50),
-                grainButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 80), // Spostato più in basso
-                grainButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20) // Più vicino al bordo destro
+                grainButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -80), // In basso
+                grainButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20) // A sinistra
             ])
             
             // Assicurati che il bottone sia sopra tutti gli altri elementi
@@ -5951,6 +6105,12 @@ extension CameraViewController {
             }
             zoomContainerView?.isHidden = true
             zoomContainerView?.alpha = 0.0
+            
+            // 3.5. IMPOSTA il tipo di grana di default a EX1 quando si entra in modalità grana
+            if selectedGrainType == .none {
+                selectedGrainType = .ex1
+                print("🎞️ [Camera] Default grain type set to EX1 on entry")
+            }
             
             // 4. MOSTRA i controlli della grana AL POSTO della pillola zoom
             showGrainIndicatorsForCamera()
@@ -6436,11 +6596,11 @@ extension CameraViewController {
         hideGrainIndicatorsForCamera()
         hideGrainIntensityBarForCamera()
         
-        // 2. RIPRISTINA tutti i controlli della camera con delay per assicurare visibilità
+        // 2. RIPRISTINA tutti i controlli della camera con animazione fluida
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self = self else { return }
             
-            self.updateCameraControlsVisibility(hide: false)
+            self.animateCameraControlsVisibility(show: true)
             
             // RICREA completamente la pillola zoom con i bottoni
             let screenHeight = UIScreen.main.bounds.height
@@ -6486,14 +6646,12 @@ extension CameraViewController {
                 showGrainIntensityBarForCamera()
             }
         } else {
+            // Per grana "none", nascondi solo la barra dell'intensità ma rimani in modalità grana
             if isGrainIntensityBarVisible {
                 hideGrainIntensityBarForCamera()
             }
-            // Nascondi automaticamente gli indicatori se si seleziona "OFF"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                self.hideGrainIndicatorsForCamera()
-                self.updateGrainButtonAppearanceForCamera()
-            }
+            // NON nascondere gli indicatori - rimani in modalità grana
+            print("🎞️ [Camera] Grain set to 'none' - intensity bar hidden, staying in grain mode")
         }
     }
     
