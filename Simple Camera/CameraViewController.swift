@@ -969,6 +969,14 @@ private func updateCameraControlsVisibility(hide: Bool) {
             self.grainButton?.isHidden = hide
         }
         
+        // IMPORTANTISSIMO: Non nascondere mai la barra di intensità della grana quando è in modalità grana
+        if self.isShowingGrainMode, let barView = self.grainIntensityBarHostingController?.view {
+            barView.isHidden = false
+            barView.alpha = 1.0
+            self.view.bringSubviewToFront(barView)
+            barView.layer.zPosition = 9999
+        }
+        
         // Nascondi anche la pillola del timer se nascosta
         if hide {
             self.recordingTimePill?.isHidden = true
@@ -977,11 +985,12 @@ private func updateCameraControlsVisibility(hide: Bool) {
         }
         
         // CORRETTO: Gestisci correttamente sia isHidden che alpha per la pillola zoom
-        if hide {
+        if hide || self.isShowingGrainMode {
+            // Nascondi la pillola zoom se siamo in modalità grana
             self.zoomContainerView?.isHidden = true
             self.zoomContainerView?.alpha = 0.0
         } else if !self.isMenuOpen {
-            // Riabilita la pillola zoom solo se il menu non è aperto
+            // Riabilita la pillola zoom solo se il menu non è aperto E non siamo in modalità grana
             self.zoomContainerView?.isHidden = false
             self.zoomContainerView?.alpha = 1.0
             self.zoomContainerView?.transform = .identity  // Reset del transform
@@ -1121,7 +1130,11 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         UIView.animate(withDuration: 0.3, animations: {
             hostingController.view.isHidden = true
         })
-        updateCameraControlsVisibility(hide: false)
+        
+        // CORRETTO: Non chiamare updateCameraControlsVisibility se siamo in modalità grana
+        if !isShowingGrainMode {
+            updateCameraControlsVisibility(hide: false)
+        }
         
         // Ripristina aspetto del bottone filtri
         if let button = showFiltersButton {
@@ -1130,8 +1143,8 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             button.tintColor = .white
         }
         
-        // CORRETTO: Mostra la pillola zoom solo se il menu non è aperto
-        if !isMenuOpen {
+        // CORRETTO: Mostra la pillola zoom solo se il menu non è aperto E non siamo in modalità grana
+        if !isMenuOpen && !isShowingGrainMode {
             for zoomButton in zoomButtons {
                 zoomButton.isHidden = false
             }
@@ -5922,45 +5935,27 @@ extension CameraViewController {
             // ENTRA in modalità grana
             isShowingGrainMode = true
             
-            // 1. NASCONDI tutti i controlli della camera (come fa la barra filtri)
-            updateCameraControlsVisibility(hide: true)
-            
-            // 2. NASCONDI specificamente la barra filtri se è aperta
+            // 1. NASCONDI specificamente la barra filtri se è aperta
             if let hostingController = cameraFiltersBarHostingController, !hostingController.view.isHidden {
                 hideCameraFilterBar()
             }
             
-            // 3. NASCONDI il menu se è aperto
+            // 2. NASCONDI il menu se è aperto
             if isMenuOpen {
                 hideCameraMenu()
             }
             
-            // 4. NASCONDI completamente la pillola zoom
+            // 3. NASCONDI SOLO la pillola zoom (non tutti i controlli!)
             for zoomButton in zoomButtons {
                 zoomButton.isHidden = true
             }
             zoomContainerView?.isHidden = true
             zoomContainerView?.alpha = 0.0
             
-            // 5. MOSTRA i controlli della grana
+            // 4. MOSTRA i controlli della grana AL POSTO della pillola zoom
             showGrainIndicatorsForCamera()
             if selectedGrainType != .none {
                 showGrainIntensityBarForCamera()
-            }
-            
-            // 6. ASSICURATI che i controlli della grana rimangano visibili
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                if let container = self.grainIndicatorsContainer {
-                    container.isHidden = false
-                    container.alpha = 1.0
-                    self.view.bringSubviewToFront(container)
-                }
-                
-                if let hostingController = self.grainIntensityBarHostingController {
-                    hostingController.view.isHidden = false
-                    hostingController.view.alpha = 1.0
-                    self.view.bringSubviewToFront(hostingController.view)
-                }
             }
             
         } else {
@@ -5971,11 +5966,9 @@ extension CameraViewController {
             hideGrainIndicatorsForCamera()
             hideGrainIntensityBarForCamera()
             
-            // 2. RIPRISTINA tutti i controlli della camera con delay per assicurare il timing
+            // 2. RIPRISTINA la pillola zoom con delay per assicurare il timing
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                 guard let self = self else { return }
-                
-                self.updateCameraControlsVisibility(hide: false)
                 
                 // RICREA completamente la pillola zoom con i bottoni
                 let screenHeight = UIScreen.main.bounds.height
@@ -6002,24 +5995,11 @@ extension CameraViewController {
         
         isGrainIntensityBarVisible = true
         
-        // Create or recreate the grain intensity bar
-        recreateGrainIntensityBarForCamera()
+        // Create or recreate the grain intensity bar usando setupGrainIntensityBar
+        setupGrainIntensityBar()
         
-        // Show with animation
+        // Show with animation - setupGrainIntensityBar già aggiunge i constraint
         if let hostingController = grainIntensityBarHostingController {
-            view.addSubview(hostingController.view)
-            hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-            
-            let screenHeight = UIScreen.main.bounds.height
-            let bottomConstant: CGFloat = screenHeight <= 667 ? -270 : -290 // Sopra i pallini
-            
-            NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: bottomConstant),
-                hostingController.view.heightAnchor.constraint(equalToConstant: 100)
-            ])
-            
             // IMPORTANTE: Assicura z-order massimo 
             view.bringSubviewToFront(hostingController.view)
             
@@ -6037,12 +6017,15 @@ extension CameraViewController {
         
         isGrainIntensityBarVisible = false
         
-        UIView.animate(withDuration: 0.3, animations: {
-            self.grainIntensityBarHostingController?.view.alpha = 0
-        }) { _ in
-            self.grainIntensityBarHostingController?.view.removeFromSuperview()
-            self.grainIntensityBarHostingController = nil
+        // Rimuovi immediatamente senza animazione per evitare conflict di constraint
+        if let hostingController = grainIntensityBarHostingController {
+            hostingController.view.removeFromSuperview()
+            hostingController.removeFromParent()
+            grainIntensityBarHostingController = nil
         }
+        grainIntensityBarView = nil
+        
+        print("🎞️ [Camera] Grain intensity bar completely removed")
     }
     
     /// Ricrea completamente la barra dell'intensità per forzare l'aggiornamento del binding
@@ -6120,13 +6103,17 @@ extension CameraViewController {
         // Assegna il container alla proprietà
         grainIndicatorsContainer = container
         
-        // POSIZIONAMENTO: Esattamente dove sta la pillola zoom (sopra il bottone scatto)
+        // POSIZIONAMENTO: Sopra il tasto di scatto
         let grainIndicatorsHeight: CGFloat = 32
-        let grainIndicatorsY = calculateZoomButtonsY(zoomButtonsHeight: grainIndicatorsHeight)
+        
+        // Usa la posizione del capture button come riferimento
+        let captureButtonTop = captureButton?.frame.minY ?? (view.bounds.height - 140) // Fallback se nil
+        let spacing: CGFloat = 20 // Spazio sopra il capture button
+        let indicatorsY = captureButtonTop - grainIndicatorsHeight - spacing
         
         NSLayoutConstraint.activate([
             container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            container.topAnchor.constraint(equalTo: view.topAnchor, constant: grainIndicatorsY),
+            container.topAnchor.constraint(equalTo: view.topAnchor, constant: indicatorsY),
             container.heightAnchor.constraint(equalToConstant: grainIndicatorsHeight),
             container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
         ])
@@ -6319,6 +6306,12 @@ extension CameraViewController {
     private func setupGrainIntensityBar() {
         print("🎞️ [Camera] Setting up grain intensity bar")
         
+        // Evita di ricreare se già esiste
+        if grainIntensityBarHostingController != nil {
+            print("🎞️ [Camera] Grain intensity bar already exists, skipping setup")
+            return
+        }
+        
         // Rimuovi la barra esistente se presente
         hideGrainIntensityBarForCamera()
         
@@ -6344,32 +6337,82 @@ extension CameraViewController {
         )
         
         // Crea hosting controller
-        grainIntensityBarHostingController = UIHostingController(rootView: grainIntensityBarView!)
-        grainIntensityBarHostingController?.view.backgroundColor = UIColor.clear
-        grainIntensityBarHostingController?.view.translatesAutoresizingMaskIntoConstraints = false
+        guard let grainIntensityBarView = grainIntensityBarView else {
+            print("❌ [Camera] Grain intensity bar view is nil")
+            return
+        }
+        
+        grainIntensityBarHostingController = UIHostingController(rootView: grainIntensityBarView)
+        
+        guard let hostingController = grainIntensityBarHostingController,
+              let barView = hostingController.view else {
+            print("❌ [Camera] Failed to create hosting controller")
+            return
+        }
+        
+        barView.backgroundColor = UIColor.black.withAlphaComponent(0.3) // Background temporaneo per test
+        barView.translatesAutoresizingMaskIntoConstraints = false
+        barView.layer.cornerRadius = 8
         
         // Aggiungi alla vista principale
-        view.addSubview(grainIntensityBarHostingController!.view)
-        addChild(grainIntensityBarHostingController!)
-        grainIntensityBarHostingController?.didMove(toParent: self)
+        view.addSubview(barView)
+        addChild(hostingController)
+        hostingController.didMove(toParent: self)
         
-        // POSIZIONAMENTO: Sotto i pallini della grana (nella zona della pillola zoom)
+        // POSIZIONAMENTO: Sopra i pallini della grana (che sono sopra il capture button)
         let intensityBarHeight: CGFloat = 50
+        
+        // Usa la posizione del capture button come riferimento
+        let captureButtonTop = captureButton?.frame.minY ?? (view.bounds.height - 140) // Fallback se nil
         let grainIndicatorsHeight: CGFloat = 32
-        let grainIndicatorsY = calculateZoomButtonsY(zoomButtonsHeight: grainIndicatorsHeight)
-        let intensityBarY = grainIndicatorsY + grainIndicatorsHeight + 10 // 10pt sotto i pallini
+        let totalSpacing: CGFloat = 20 + 15 // 20pt sopra capture button + 15pt spacing tra barra e pallini
+        let intensityBarY = captureButtonTop - grainIndicatorsHeight - intensityBarHeight - totalSpacing
+        
+        let leadingConstraint = barView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20)
+        let trailingConstraint = barView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20)
+        let topConstraint = barView.topAnchor.constraint(equalTo: view.topAnchor, constant: intensityBarY)
+        let heightConstraint = barView.heightAnchor.constraint(equalToConstant: intensityBarHeight)
+        
+        // Imposta priorità più bassa per evitare conflitti
+        leadingConstraint.priority = UILayoutPriority(999)
+        trailingConstraint.priority = UILayoutPriority(999)
+        topConstraint.priority = UILayoutPriority(999)
+        heightConstraint.priority = UILayoutPriority(999)
         
         NSLayoutConstraint.activate([
-            grainIntensityBarHostingController!.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            grainIntensityBarHostingController!.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            grainIntensityBarHostingController!.view.topAnchor.constraint(equalTo: view.topAnchor, constant: intensityBarY),
-            grainIntensityBarHostingController!.view.heightAnchor.constraint(equalToConstant: intensityBarHeight)
+            leadingConstraint,
+            trailingConstraint,
+            topConstraint,
+            heightConstraint
         ])
         
         // Porta in primo piano e assicurati che sia visibile
-        view.bringSubviewToFront(grainIntensityBarHostingController!.view)
-        grainIntensityBarHostingController!.view.isHidden = false
-        grainIntensityBarHostingController!.view.alpha = 1.0
+        view.bringSubviewToFront(barView)
+        barView.isHidden = false
+        barView.alpha = 1.0
+        
+        // Assicurati che rimanga sempre in primo piano con uno z-index molto alto
+        barView.layer.zPosition = 9999
+        
+        // Aggiungi un delay per assicurarsi che rimanga visibile
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self = self, let barView = self.grainIntensityBarHostingController?.view else { return }
+            self.view.bringSubviewToFront(barView)
+            barView.layer.zPosition = 9999
+            print("🎞️ [Camera] Grain intensity bar forced to front")
+        }
+        
+        // Controllo periodico per mantenere la barra sempre visibile
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self, self.isShowingGrainMode else { return }
+            if let barView = self.grainIntensityBarHostingController?.view {
+                barView.isHidden = false
+                barView.alpha = 1.0
+                self.view.bringSubviewToFront(barView)
+                barView.layer.zPosition = 9999
+                print("🎞️ [Camera] Grain intensity bar visibility check passed")
+            }
+        }
         
         print("🎞️ [Camera] Grain intensity bar setup completed")
     }
