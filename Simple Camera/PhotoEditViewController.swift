@@ -330,10 +330,10 @@ private var useMetalPreview: Bool = true
         super.viewDidLoad()
         
         // Pulisce i timestamp di sblocco scaduti
-        cleanupExpiredUnlocks()
+        GlobalPremiumUnlockManager.cleanupExpiredUnlocks()
         
-        // Controlla se l'accesso premium tramite pubblicità è ancora valido (5 minuti)
-        self.isCurrentPhotoUnlocked = checkIfUnlockStillValid()
+        // Controlla se l'accesso premium globale tramite pubblicità è ancora valido (3 minuti)
+        self.isCurrentPhotoUnlocked = GlobalPremiumUnlockManager.isPremiumUnlockedGlobally()
         
         debugEditedPhotos()
         
@@ -5324,7 +5324,7 @@ extension PhotoEditViewController {
         // Bottone Guarda Pubblicità
         let adButton = createPremiumButton(
             title: "📱 " + "Watch Ad".loc,
-            subtitle: "Unlock This Photo".loc,
+            subtitle: "Unlock Premium for 3 Minutes".loc,  // New global unlock text
             isHighlighted: false
         )
         adButton.tag = 2 // Tag per identificare il bottone pubblicità
@@ -5646,21 +5646,13 @@ extension PhotoEditViewController {
     }
     
     private func unlockPremiumFoldersTemporarily() {
-        guard let photoId = photoIdentifier else {
-            print("❌ Errore: photoIdentifier mancante")
-            return
-        }
-        
-        // Salva il timestamp dello sblocco per questa foto specifica
-        let unlockTimestamp = Date().timeIntervalSince1970
-        let key = "adUnlock_\(photoId)"
-        UserDefaults.standard.set(unlockTimestamp, forKey: key)
-        UserDefaults.standard.synchronize()
+        // Usa il sistema globale di sblocco per 3 minuti
+        GlobalPremiumUnlockManager.unlockPremiumGlobally()
         
         // Sblocca per questa istanza
         self.isCurrentPhotoUnlocked = true
         
-        print("🔓 Cartelle premium sbloccate per 5 minuti per foto \(photoId) (timestamp: \(unlockTimestamp))")
+        print("🔓 Premium sbloccato GLOBALMENTE per 3 minuti per tutte le foto e video")
         
         // Mostra popup di conferma
         showUnlockSuccessPopup()
@@ -5669,68 +5661,8 @@ extension PhotoEditViewController {
         refreshFiltersBarUI()
     }
     
-    private func checkIfUnlockStillValid() -> Bool {
-        // Controlla se l'utente è premium (accesso sempre garantito)
-        if UserDefaults.standard.bool(forKey: "isPremiumUser") {
-            return true
-        }
-        
-        guard let photoId = photoIdentifier else {
-            print("❌ Errore: photoIdentifier mancante per controllo sblocco")
-            return false
-        }
-        
-        // Controlla se c'è un timestamp di sblocco salvato per questa foto specifica
-        let key = "adUnlock_\(photoId)"
-        let lastUnlockTimestamp = UserDefaults.standard.double(forKey: key)
-        
-        // Se non c'è timestamp, non è sbloccato
-        if lastUnlockTimestamp == 0 {
-            return false
-        }
-        
-        // Calcola quanto tempo è passato (5 minuti = 300 secondi)
-        let currentTime = Date().timeIntervalSince1970
-        let timePassed = currentTime - lastUnlockTimestamp
-        let fiveMinutes: TimeInterval = 300
-        
-        let isStillValid = timePassed < fiveMinutes
-        
-        if !isStillValid {
-            // Timer scaduto, rimuovi il timestamp per questa foto
-            UserDefaults.standard.removeObject(forKey: key)
-            UserDefaults.standard.synchronize()
-            print("⏰ Timer di 5 minuti scaduto per foto \(photoId), accesso premium rimosso")
-        } else {
-            let remainingTime = Int(fiveMinutes - timePassed)
-            print("✅ Accesso premium ancora valido per foto \(photoId) per \(remainingTime) secondi")
-        }
-        
-        return isStillValid
-    }
-    
-    // Pulisce i timestamp scaduti per evitare accumulo di dati
-    private func cleanupExpiredUnlocks() {
-        let userDefaults = UserDefaults.standard
-        let currentTime = Date().timeIntervalSince1970
-        let fiveMinutes: TimeInterval = 300
-        
-        // Trova tutte le chiavi che iniziano con "adUnlock_"
-        let allKeys = userDefaults.dictionaryRepresentation().keys
-        let unlockKeys = allKeys.filter { $0.hasPrefix("adUnlock_") }
-        
-        for key in unlockKeys {
-            let timestamp = userDefaults.double(forKey: key)
-            if timestamp > 0 && (currentTime - timestamp) >= fiveMinutes {
-                userDefaults.removeObject(forKey: key)
-                print("🧹 Rimosso timestamp scaduto: \(key)")
-            }
-        }
-        
-        if !unlockKeys.isEmpty {
-            userDefaults.synchronize()
-        }
-    }
+    // MARK: - Premium Support Methods (Using Global System)
+    // Note: Premium unlock methods now use GlobalPremiumUnlockManager
     
     private func showUnlockSuccessPopup() {
         let backdrop = UIView(frame: view.bounds)

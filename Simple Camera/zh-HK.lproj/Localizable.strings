@@ -165,12 +165,17 @@
 "Unlimited Access" = "無限制永久訪問";
 "Watch Ad" = "觀看廣告";
 "Unlock This Photo" = "僅為此照片解鎖";
+"Unlock This Video" = "僅為此視頻解鎖";
+
+/* Global Premium Unlock - 3 minutes for all content */
+"Unlock Premium for 3 Minutes" = "解鎖高級版3分鐘";
+"3-Minute Global Access" = "3分鐘全球存取";
 "Loading Ad" = "載入廣告中...";
 "Advertisement" = "廣告";
 "Watch Video Unlock" = "觀看視頻以解鎖\n濾鏡資料夾5分鐘";
 "Skip" = "跳過";
 "Folders Unlocked" = "資料夾已解鎖！";
-"Unlock Success Message" = "您可以訪問所有濾鏡資料夾\n接下來5分鐘！";
+"Unlock Success Message" = "您可以訪問所有濾鏡資料夾\n接下來3分鐘！";
 "Perfect" = "完美！";
 
 /* New Privacy and Terms Section */

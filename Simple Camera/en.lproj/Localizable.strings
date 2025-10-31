@@ -170,12 +170,17 @@
 "Unlimited Access" = "Unlimited permanent access";
 "Watch Ad" = "Watch Ad";
 "Unlock This Photo" = "Unlock for this photo only";
+"Unlock This Video" = "Unlock for this video only";
+
+/* Global Premium Unlock - 3 minutes for all content */
+"Unlock Premium for 3 Minutes" = "Unlock Premium for 3 Minutes";
+"3-Minute Global Access" = "3-Minute Global Access";
 "Loading Ad" = "Loading advertisement...";
 "Advertisement" = "Advertisement";
 "Watch Video Unlock" = "Watch the video to unlock\nfilter folders for 5 minutes";
 "Skip" = "Skip";
 "Folders Unlocked" = "Folders Unlocked!";
-"Unlock Success Message" = "You have access to all filter folders\nfor the next 5 minutes!";
+"Unlock Success Message" = "You have access to all filter folders\nfor the next 3 minutes!";
 "Perfect" = "Perfect!";
 
 /* Space Optimization */

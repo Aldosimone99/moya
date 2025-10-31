@@ -198,12 +198,17 @@
 "Unlimited Access" = "Accesso illimitato permanente";
 "Watch Ad" = "Guarda Pubblicità";
 "Unlock This Photo" = "Sblocca solo per questa foto";
+"Unlock This Video" = "Sblocca solo per questo video";
+
+/* Global Premium Unlock - 3 minutes for all content */
+"Unlock Premium for 3 Minutes" = "Sblocca Premium per 3 Minuti";
+"3-Minute Global Access" = "Accesso Globale 3 Minuti";
 "Loading Ad" = "Caricamento pubblicità...";
 "Advertisement" = "Pubblicità";
 "Watch Video Unlock" = "Guarda il video per sbloccare\nle cartelle filtri per 5 minuti";
 "Skip" = "Salta";
 "Folders Unlocked" = "Cartelle Sbloccate!";
-"Unlock Success Message" = "Hai accesso a tutte le cartelle filtri\nper i prossimi 5 minuti!";
+"Unlock Success Message" = "Hai accesso a tutte le cartelle filtri\nper i prossimi 3 minuti!";
 "Perfect" = "Perfetto!";
 
 /* Space Optimization */

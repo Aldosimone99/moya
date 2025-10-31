@@ -155,12 +155,17 @@
 "Unlimited Access" = "Неограниченный постоянный доступ";
 "Watch Ad" = "Смотреть Рекламу";
 "Unlock This Photo" = "Разблокировать только для этого фото";
+"Unlock This Video" = "Разблокировать только для этого видео";
+
+/* Global Premium Unlock - 3 minutes for all content */
+"Unlock Premium for 3 Minutes" = "Разблокировать Premium на 3 минуты";
+"3-Minute Global Access" = "Глобальный доступ на 3 минуты";
 "Loading Ad" = "Загрузка рекламы...";
 "Advertisement" = "Реклама";
 "Watch Video Unlock" = "Посмотрите видео, чтобы разблокировать\nпапки фильтров на 5 минут";
 "Skip" = "Пропустить";
 "Folders Unlocked" = "Папки Разблокированы!";
-"Unlock Success Message" = "У вас есть доступ ко всем папкам фильтров\nна следующие 5 минут!";
+"Unlock Success Message" = "У вас есть доступ ко всем папкам фильтров\nна следующие 3 минуты!";
 "Perfect" = "Отлично!";
 
 /* New Privacy and Terms Section */
