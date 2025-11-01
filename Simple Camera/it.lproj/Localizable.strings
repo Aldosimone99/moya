@@ -271,3 +271,8 @@
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet.";
+
+/* Media Filter Types - Gallery */
+"Tutti" = "Tutti";
+"Foto" = "Foto";
+"Video" = "Video";

@@ -242,3 +242,8 @@
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Nutzungsbedingungen können nicht geöffnet werden. Überprüfen Sie Ihre Internetverbindung.";
 
+/* Media Filter Types - Gallery */
+"Tutti" = "Alle";
+"Foto" = "Fotos";
+"Video" = "Videos";
+

@@ -222,4 +222,9 @@
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Невозможно открыть Условия Использования. Проверьте подключение к интернету.";
 
+/* Media Filter Types - Gallery */
+"Tutti" = "Все";
+"Foto" = "Фото";
+"Video" = "Видео";
+
 

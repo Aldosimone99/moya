@@ -227,3 +227,8 @@
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "无法打开使用条款。请检查您的网络连接。";
 
+/* Media Filter Types - Gallery */
+"Tutti" = "全部";
+"Foto" = "照片";
+"Video" = "视频";
+

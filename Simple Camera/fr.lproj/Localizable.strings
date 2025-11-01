@@ -241,3 +241,8 @@
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Impossible d'ouvrir les Conditions d'Utilisation. Vérifiez votre connexion internet.";
 
+/* Media Filter Types - Gallery */
+"Tutti" = "Tous";
+"Foto" = "Photos";
+"Video" = "Vidéos";
+

@@ -41,9 +41,9 @@ class GalleryViewController: UIViewController,
         
         var title: String {
             switch self {
-            case .all: return "Tutti"
-            case .photos: return "Foto"
-            case .videos: return "Video"
+            case .all: return "Tutti".loc
+            case .photos: return "Foto".loc
+            case .videos: return "Video".loc
             }
         }
         

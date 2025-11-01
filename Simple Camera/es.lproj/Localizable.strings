@@ -232,3 +232,8 @@
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "No se puede abrir los Términos de Uso. Verifica tu conexión a internet.";
 
+/* Media Filter Types - Gallery */
+"Tutti" = "Todos";
+"Foto" = "Fotos";
+"Video" = "Videos";
+
