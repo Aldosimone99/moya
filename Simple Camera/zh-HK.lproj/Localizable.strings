@@ -237,3 +237,14 @@
 "Foto" = "照片";
 "Video" = "影片";
 
+/* Video Save Location Alert */
+"Salva Video" = "儲存影片";
+"Dove vuoi salvare il video?" = "您想將影片儲存到哪裡？";
+"Salva in Galleria" = "儲存到相簿";
+"Salva in App" = "儲存到應用程式";
+"Video salvato in Galleria" = "影片已儲存到相簿";
+"Video salvato nell'app" = "影片已儲存到應用程式";
+"Video aggiunto alla collezione" = "影片已加入收藏";
+"Video non trovato" = "找不到影片";
+"Errore nel caricamento del video" = "影片載入錯誤";
+

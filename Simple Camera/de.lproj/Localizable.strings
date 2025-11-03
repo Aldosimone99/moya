@@ -247,3 +247,14 @@
 "Foto" = "Fotos";
 "Video" = "Videos";
 
+/* Video Save Location Alert */
+"Salva Video" = "Video Speichern";
+"Dove vuoi salvare il video?" = "Wo möchten Sie das Video speichern?";
+"Salva in Galleria" = "In Galerie Speichern";
+"Salva in App" = "In App Speichern";
+"Video salvato in Galleria" = "Video in Galerie gespeichert";
+"Video salvato nell'app" = "Video in App gespeichert";
+"Video aggiunto alla collezione" = "Video zur Sammlung hinzugefügt";
+"Video non trovato" = "Video nicht gefunden";
+"Errore nel caricamento del video" = "Fehler beim Laden des Videos";
+

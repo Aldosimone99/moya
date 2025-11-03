@@ -227,4 +227,15 @@
 "Foto" = "Фото";
 "Video" = "Видео";
 
+/* Video Save Location Alert */
+"Salva Video" = "Сохранить Видео";
+"Dove vuoi salvare il video?" = "Где вы хотите сохранить видео?";
+"Salva in Galleria" = "Сохранить в Галерею";
+"Salva in App" = "Сохранить в Приложение";
+"Video salvato in Galleria" = "Видео сохранено в Галерею";
+"Video salvato nell'app" = "Видео сохранено в приложение";
+"Video aggiunto alla collezione" = "Видео добавлено в коллекцию";
+"Video non trovato" = "Видео не найдено";
+"Errore nel caricamento del video" = "Ошибка при загрузке видео";
+
 

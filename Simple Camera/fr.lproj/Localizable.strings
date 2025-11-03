@@ -246,3 +246,14 @@
 "Foto" = "Photos";
 "Video" = "Vidéos";
 
+/* Video Save Location Alert */
+"Salva Video" = "Enregistrer Vidéo";
+"Dove vuoi salvare il video?" = "Où voulez-vous enregistrer la vidéo ?";
+"Salva in Galleria" = "Enregistrer dans la Galerie";
+"Salva in App" = "Enregistrer dans l'App";
+"Video salvato in Galleria" = "Vidéo enregistrée dans la Galerie";
+"Video salvato nell'app" = "Vidéo enregistrée dans l'app";
+"Video aggiunto alla collezione" = "Vidéo ajoutée à la collection";
+"Video non trovato" = "Vidéo non trouvée";
+"Errore nel caricamento del video" = "Erreur lors du chargement de la vidéo";
+

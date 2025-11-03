@@ -4801,25 +4801,25 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     // NUOVO: Mostra alert per scegliere dove salvare il video
     private func showSaveVideoLocationAlert(videoURL: URL) {
         let alert = UIAlertController(
-            title: "Salva Video",
-            message: "Dove vuoi salvare il video?",
+            title: "Salva Video".loc,
+            message: "Dove vuoi salvare il video?".loc,
             preferredStyle: .actionSheet
         )
         
         // Opzione 1: Salva in Galleria
-        let saveToGalleryAction = UIAlertAction(title: "Salva in Galleria", style: .default) { [weak self] _ in
+        let saveToGalleryAction = UIAlertAction(title: "Salva in Galleria".loc, style: .default) { [weak self] _ in
             self?.saveVideoToPhotoLibrary(videoURL: videoURL)
             self?.hidePhotoPreviewOverlay()
         }
         
         // Opzione 2: Salva in App
-        let saveToAppAction = UIAlertAction(title: "Salva in App", style: .default) { [weak self] _ in
+        let saveToAppAction = UIAlertAction(title: "Salva in App".loc, style: .default) { [weak self] _ in
             self?.saveVideoToApp(videoURL: videoURL)
             self?.hidePhotoPreviewOverlay()
         }
         
         // Opzione 3: Annulla
-        let cancelAction = UIAlertAction(title: "Annulla", style: .cancel)
+        let cancelAction = UIAlertAction(title: "Annulla".loc, style: .cancel)
         
         alert.addAction(saveToGalleryAction)
         alert.addAction(saveToAppAction)
@@ -4881,7 +4881,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     generator.notificationOccurred(.success)
                     
                     // Mostra animazione di conferma
-                    self.showVideoSaveSuccess(message: "Video salvato nell'app")
+                    self.showVideoSaveSuccess(message: "Video salvato nell'app".loc)
                 }
             }
             
@@ -6123,7 +6123,7 @@ extension CameraViewController {
                         generator.notificationOccurred(.success)
                         
                         // Animazione di conferma
-                        self.showVideoSaveSuccess(message: "Video salvato in Galleria")
+                        self.showVideoSaveSuccess(message: "Video salvato in Galleria".loc)
                     } else {
                         print("❌ Errore nel salvare il video: \(error?.localizedDescription ?? "Sconosciuto")")
                         self.showVideoSaveError("Errore nel salvare il video")

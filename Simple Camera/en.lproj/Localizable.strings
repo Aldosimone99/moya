@@ -252,3 +252,14 @@
 "Tutti" = "All";
 "Foto" = "Photos";
 "Video" = "Videos";
+
+/* Video Save Location Alert */
+"Salva Video" = "Save Video";
+"Dove vuoi salvare il video?" = "Where do you want to save the video?";
+"Salva in Galleria" = "Save to Gallery";
+"Salva in App" = "Save to App";
+"Video salvato in Galleria" = "Video saved to Gallery";
+"Video salvato nell'app" = "Video saved to app";
+"Video aggiunto alla collezione" = "Video added to collection";
+"Video non trovato" = "Video not found";
+"Errore nel caricamento del video" = "Error loading video";

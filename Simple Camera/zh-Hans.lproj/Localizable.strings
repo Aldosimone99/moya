@@ -232,3 +232,14 @@
 "Foto" = "照片";
 "Video" = "视频";
 
+/* Video Save Location Alert */
+"Salva Video" = "保存视频";
+"Dove vuoi salvare il video?" = "您想将视频保存到哪里？";
+"Salva in Galleria" = "保存到相册";
+"Salva in App" = "保存到应用";
+"Video salvato in Galleria" = "视频已保存到相册";
+"Video salvato nell'app" = "视频已保存到应用";
+"Video aggiunto alla collezione" = "视频已添加到收藏";
+"Video non trovato" = "未找到视频";
+"Errore nel caricamento del video" = "视频加载错误";
+
