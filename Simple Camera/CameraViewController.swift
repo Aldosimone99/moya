@@ -102,7 +102,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
                     
                     let centerX = (leftEdge + rightEdge) / 2
                     self.zoomPillCenterX = centerX
-                    print("🔍 DEBUG: Pillola frontale adattiva - Spazio: \(availableSpace.clean), Ottimale: \(optimalWidth.clean), Finale: \(zoomButtonsWidth.clean)")
                 } else {
                     // Per camera posteriore: usa larghezza ottimale calcolata
                     zoomButtonsWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
@@ -177,8 +176,6 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // CORRETTO: Usa la larghezza esatta senza margini extra per un fit perfetto
         let finalWidth = minRequiredWidth
         
-        print("📱 DEBUG: Pillola adattiva - Bottoni: \(buttonsCount) (\(displayZooms.map(\.clean).joined(separator: ", "))), Larghezza esatta: \(finalWidth.clean)pt")
-        
         return finalWidth
     }
     // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
@@ -246,11 +243,16 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Variabili per pan esposizione
     var exposurePanGesture: UIPanGestureRecognizer?
     var exposurePanStartValue: Float = 0.0
+    
+    // NUOVO: Variabile per tracciare se il focus è attivo e permette esposizione
+    private var isFocusActive: Bool = false
+    private var focusActiveTimer: Timer?
 
     var savePhotoButton: UIButton? // Button to save the processed photo
     var processedImage: UIImage? // Store the processed image for saving
 
     var currentZoomFactor: CGFloat = 1.0
+    private var lastZoomUpdateTime: TimeInterval = 0
 
     // Barra filtri stile VSCO
     var filterCollectionView: UICollectionView?
@@ -334,6 +336,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var currentFlashMode: AVCaptureDevice.FlashMode = .off
     var isGridEnabled: Bool = false
     var currentResolutionIndex: Int = 0
+    
+    // NUOVO: Memorizza il crop precedente per ripristinarlo quando si esce dalla modalità video
+    private var previousResolutionIndex: Int = 0
     
     // NUOVO: Gestione megapixel
     var currentMegapixelIndex: Int = 0
@@ -994,9 +999,9 @@ private func updateCameraControlsVisibility(hide: Bool) {
             self.zoomContainerView?.alpha = 1.0
             self.zoomContainerView?.transform = .identity  // Reset del transform
             
-            // DEBUG: Stampa le dimensioni attuali per verificare
+            // Verifica lo stato del container zoom
             if let container = self.zoomContainerView {
-                print("🔍 DEBUG: Pillola zoom riabilitata - Frame: \(container.frame), Alpha: \(container.alpha), Hidden: \(container.isHidden)")
+                // Container ripristinato correttamente
             }
         }
     }
@@ -1460,7 +1465,6 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         #if targetEnvironment(simulator)
         if availableCameras.isEmpty {
             // Crea array di fotocamere fittizie per il simulatore
-            print("📱 SIMULATORE: Aggiunta fotocamere fittizie per debug layout")
             // Per il simulatore, creiamo un array di zoom factors fittizi
             if !isFrontCamera {
                 availableZoomFactors = [0.5, 1.0, 2.0, 5.0] // Camera posteriore: ultra-wide, wide, tele, super-tele
@@ -1993,6 +1997,11 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         simulatorImageView.addGestureRecognizer(tapGesture)
         simulatorImageView.isUserInteractionEnabled = true
         
+        // NUOVO: Aggiungi gesture per controllo esposizione verticale
+        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
+        panGesture.maximumNumberOfTouches = 1
+        simulatorImageView.addGestureRecognizer(panGesture)
+        
         print("📱 SIMULATORE: Preview fittizia creata - Frame: \(previewFrame)")
     }
     
@@ -2040,10 +2049,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             
             // NUOVO: Se stiamo registrando video, scrivi il frame processato SENZA grana (la grana verrà applicata in writeVideoFrame)
             if isRecordingVideo && currentVideoURL != nil {
-                print("🎥 [DEBUG] Calling writeVideoFrame - isRecordingVideo: \(isRecordingVideo), currentVideoURL: \(currentVideoURL?.lastPathComponent ?? "nil")")
                 writeVideoFrame(processedImage: imageForVideo, originalSampleBuffer: sampleBuffer)
-            } else {
-                print("🎥 [DEBUG] NOT calling writeVideoFrame - isRecordingVideo: \(isRecordingVideo), currentVideoURL: \(currentVideoURL?.lastPathComponent ?? "nil")")
             }
             
             DispatchQueue.main.async { [weak self] in
@@ -2082,13 +2088,10 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     private var videoRecordingStartTimestamp: CMTime = CMTime.zero
     
     private func writeVideoFrame(processedImage: CIImage, originalSampleBuffer: CMSampleBuffer) {
-        print("🎥 [DEBUG] writeVideoFrame chiamato - Frame: \(videoFrameCount)")
-        
         guard let assetWriter = assetWriter,
               let assetWriterVideoInput = assetWriterVideoInput,
               let pixelBufferAdaptor = assetWriterInputPixelBufferAdaptor,
               assetWriter.status == .writing else {
-            print("❌ [DEBUG] writeVideoFrame - Guard fallito: assetWriter status = \(assetWriter?.status.rawValue ?? -1)")
             return
         }
         
@@ -2696,7 +2699,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             }
             device.unlockForConfiguration()
         } catch {
-            print("❌ Impossibile impostare focus/exposure: \(error)")
+            // Errore nella configurazione focus/exposure - fail silently
         }
 
         // Mostra il quadrato giallo
@@ -2705,14 +2708,15 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             focusView.alpha = 1.0
             focusView.isHidden = false
 
-            // Animazione: ingrandisci e poi torna normale, poi svanisce
-            UIView.animate(withDuration: 0.2, animations: {
-                focusView.transform = CGAffineTransform(scaleX: 1.2, y: 1.2)
+            // MIGLIORATO: Animazione più fluida e moderna per il focus
+            UIView.animate(withDuration: 0.15, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0.8, options: [], animations: {
+                focusView.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
             }) { _ in
-                UIView.animate(withDuration: 0.2, animations: {
+                UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [], animations: {
                     focusView.transform = .identity
                 }) { _ in
-                    UIView.animate(withDuration: 0.5, delay: 0.7, options: [], animations: {
+                    // Mantieni visibile più a lungo per dare feedback migliore
+                    UIView.animate(withDuration: 0.6, delay: 1.0, options: [], animations: {
                         focusView.alpha = 0
                     }, completion: { _ in
                         focusView.isHidden = true
@@ -2721,82 +2725,89 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             }
         }
 
-        if let slider = self.exposureSlider, let label = self.exposureValueLabel, let bar = self.exposureBar, let icon = self.exposureIcon {
-            // CORRETTO: Converte l'esposizione reale (-2.0 a +2.0) al range dello slider (0-10) con inversione
-            let sliderValue = (device.exposureTargetBias + 2.0) * 2.5 // Converte da [-2,2] a [0,10]
-            slider.value = 10.0 - sliderValue // Inverti per corrispondere alla logica dello slider
-            label.text = ""  // Nasconde i numeri
-            
-            // Posiziona la barra fissa sulla destra della preview
-            guard let cameraView = self.cameraView else { return }
-            let barX = cameraView.frame.maxX - 40 // Sovrapposta di 40pt alla preview (stesso offset di handleExposurePan)
-            let barHeight: CGFloat = 150 // Ridotto da 200 a 150 per corrispondere alla nuova dimensione
-            let barY = cameraView.center.y - (barHeight / 2) // Centrata verticalmente rispetto alla preview
-            
-            bar.frame = CGRect(x: barX, y: barY, width: 50, height: barHeight)
-            
-            slider.isHidden = false
-            label.isHidden = false
-            bar.isHidden = false
-            icon.isHidden = false
-            view.bringSubviewToFront(bar)
-            view.bringSubviewToFront(slider)
-            view.bringSubviewToFront(label)
-            view.bringSubviewToFront(icon)
-            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
-            self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
+        // NUOVO: Attiva il focus e permetti controllo esposizione
+        isFocusActive = true
+        focusActiveTimer?.invalidate()
+        focusActiveTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
+            self?.isFocusActive = false
+            print("📸 Focus disattivato - controllo esposizione non più disponibile")
         }
+
+        print("📸 Focus attivato su punto: \(localPoint) - Controllo esposizione disponibile per 3 secondi")
     }
 
     @objc func handleExposurePan(_ gesture: UIPanGestureRecognizer) {
         guard let device = backCamera else { return }
+        
+        // NUOVO: Verifica che il focus sia attivo prima di permettere il controllo esposizione
+        guard isFocusActive else { 
+            print("📸 Controllo esposizione ignorato - devi prima toccare per il focus")
+            return 
+        }
+        
         let translation = gesture.translation(in: cameraView)
+        
         switch gesture.state {
         case .began:
+            // MIGLIORATO: Verifica che sia un movimento prevalentemente verticale
+            let velocity = gesture.velocity(in: cameraView)
+            guard abs(velocity.y) > abs(velocity.x) * 1.5 else { return } // Solo se movimento verticale
+            
             // CORRETTO: Converte l'esposizione reale della camera al valore dello slider (0-10) con inversione
             let realExposure = device.exposureTargetBias
             let sliderValue = (realExposure + 2.0) * 2.5 // Converte da [-2,2] a [0,10]
             exposurePanStartValue = 10.0 - sliderValue // Inverti per corrispondere alla logica dello slider
             
-            // Mostra slider, label, barra e icona del sole se nascosti
+            // MIGLIORATO: Animazione di entrata più fluida per la barra esposizione
             if let slider = self.exposureSlider,
                let label = self.exposureValueLabel,
                let bar = self.exposureBar,
                let icon = self.exposureIcon {
-                // Imposta il valore dello slider al valore convertito e invertito
-                slider.value = exposurePanStartValue
-                lastExposureTargetBias = realExposure
                 
                 // Posiziona la barra fissa sulla destra della preview
                 guard let cameraView = self.cameraView else { return }
-                let barHeight: CGFloat = 150 // Ridotto da 200 a 150 per corrispondere alla nuova dimensione
-                let barX = cameraView.frame.maxX - 40 // Sovrapposta di 40pt alla preview
-                let barY = cameraView.center.y - (barHeight / 2) // Centrata verticalmente rispetto alla preview
+                let barHeight: CGFloat = 150
+                let barX = cameraView.frame.maxX - 50 // Aumentato leggermente per migliore visibilità
+                let barY = cameraView.center.y - (barHeight / 2)
                 bar.frame = CGRect(x: barX, y: barY, width: 50, height: barHeight)
                 
-                slider.isHidden = false
-                label.text = ""  // Nasconde i numeri
-                label.isHidden = true  // Nascondi completamente la label
+                // Configurazione iniziale
+                slider.value = exposurePanStartValue
+                lastExposureTargetBias = realExposure
+                label.text = ""
+                label.isHidden = true
+                
+                // MIGLIORATO: Animazione di entrata fluida
+                bar.alpha = 0.0
                 bar.isHidden = false
+                slider.isHidden = false
                 icon.isHidden = false
-                // Porta gli elementi esposizione in primo piano
+                
+                // Porta in primo piano
                 view.bringSubviewToFront(bar)
                 view.bringSubviewToFront(slider)
                 view.bringSubviewToFront(label)
                 view.bringSubviewToFront(icon)
+                
+                UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [], animations: {
+                    bar.alpha = 1.0
+                })
             }
             updateExposureUI()
-        case .changed:
-            let delta = Float(translation.y / 20) * 2.5 // CORRETTO: Rimosso il segno negativo per movimento naturale
-            var newSliderValue = exposurePanStartValue + delta
-            newSliderValue = min(max(newSliderValue, 0.0), 10.0) // Limita al range dello slider
             
-            // CORRETTO: Usa la stessa logica di inversione di exposureSliderChanged
+        case .changed:
+            // MIGLIORATO: Sensibilità migliorata per controllo più preciso
+            let sensitivity: CGFloat = 25.0 // Ridotto per maggiore precisione
+            let delta = Float(translation.y / sensitivity) * 2.5
+            var newSliderValue = exposurePanStartValue + delta
+            newSliderValue = min(max(newSliderValue, 0.0), 10.0)
+            
+            // CORRETTO: Usa la stessa logica di inversione
             let invertedValue = 10.0 - newSliderValue
-            let realExposureValue = (invertedValue - 5.0) / 2.5 // Converte da [0,10] a [-2,2]
+            let realExposureValue = (invertedValue - 5.0) / 2.5
             
             exposureSlider?.value = newSliderValue
-            exposureValueLabel?.text = ""  // Nasconde i numeri
+            
             do {
                 try device.lockForConfiguration()
                 device.setExposureTargetBias(realExposureValue, completionHandler: nil)
@@ -2806,18 +2817,18 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 print("❌ Impossibile regolare esposizione: \(error)")
             }
             updateExposureUI()
-            // Porta gli elementi esposizione in primo piano mentre aggiorni
-            if let slider = self.exposureSlider, let label = self.exposureValueLabel, let bar = self.exposureBar, let icon = self.exposureIcon {
-                view.bringSubviewToFront(slider)
-                view.bringSubviewToFront(label)
-                view.bringSubviewToFront(bar)
-                view.bringSubviewToFront(icon)
-            }
-            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
-            self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
+            
         case .ended, .cancelled, .failed:
-            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
-            self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
+            // MIGLIORATO: Animazione di uscita fluida con delay
+            UIView.animate(withDuration: 0.3, delay: 1.5, options: [], animations: {
+                self.exposureBar?.alpha = 0.0
+            }, completion: { _ in
+                self.exposureBar?.isHidden = true
+                self.exposureSlider?.isHidden = true
+                self.exposureValueLabel?.isHidden = true
+                self.exposureIcon?.isHidden = true
+            })
+            
         default:
             break
         }
@@ -2880,19 +2891,61 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
     @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
         guard let device = backCamera else { return }
+        
         switch gesture.state {
         case .began:
             currentZoomFactor = device.videoZoomFactor
+            gesture.scale = 1.0 // Reset per evitare accumuli
+            
         case .changed:
-            var newZoom = currentZoomFactor * gesture.scale
-            newZoom = max(1.0, min(newZoom, device.activeFormat.videoMaxZoomFactor))
-            do {
-                try device.lockForConfiguration()
-                device.videoZoomFactor = newZoom
-                device.unlockForConfiguration()
-            } catch {
-                print("❌ Impossibile applicare zoom: \(error)")
+            // MIGLIORATO: Zoom super fluido con calcoli ultra-ottimizzati
+            let scaleFactor = gesture.scale
+            var newZoom = currentZoomFactor * scaleFactor
+            
+            // Limita lo zoom tra 1.0 e il massimo supportato dal dispositivo
+            let maxZoom = min(device.activeFormat.videoMaxZoomFactor, 10.0) // Ridotto a 10x per fluidità
+            newZoom = max(1.0, min(newZoom, maxZoom))
+            
+            // ULTRA-MIGLIORATO: Zoom istantaneo con controllo frequenza
+            let currentTime = CACurrentMediaTime()
+            let currentZoom = device.videoZoomFactor
+            
+            // Limita aggiornamenti a 60fps per performance ottimali
+            if abs(newZoom - currentZoom) > 0.005 && (currentTime - lastZoomUpdateTime) > 0.016 {
+                do {
+                    try device.lockForConfiguration()
+                    // ISTANTANEO: Assegnazione diretta senza ramp per fluidità totale
+                    device.videoZoomFactor = newZoom
+                    device.unlockForConfiguration()
+                    lastZoomUpdateTime = currentTime
+                } catch {
+                    // Errore nello zoom - fail silently
+                }
             }
+            
+        case .ended, .cancelled:
+            // MIGLIORATO: Snap più preciso con tolleranza ridotta
+            let currentZoom = device.videoZoomFactor
+            let snapThreshold: CGFloat = 0.1 // Ridotto da 0.15 a 0.1
+            
+            // Punti di snap ottimizzati
+            let snapPoints: [CGFloat] = [1.0, 2.0, 3.0, 5.0]
+            
+            for snapPoint in snapPoints {
+                if abs(currentZoom - snapPoint) < snapThreshold && snapPoint <= device.activeFormat.videoMaxZoomFactor {
+                    do {
+                        try device.lockForConfiguration()
+                        device.ramp(toVideoZoomFactor: snapPoint, withRate: 8.0) // Rate più alto per snap veloce
+                        device.unlockForConfiguration()
+                    } catch {
+                        // Errore nello snap zoom - fail silently
+                    }
+                    break
+                }
+            }
+            // Reset gesture scale per il prossimo ciclo
+            gesture.scale = 1.0
+            
         default:
             break
         }
@@ -2945,14 +2998,22 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         do {
             try device.lockForConfiguration()
             
-            // Logica semplificata - applica sempre il zoom richiesto
+            // MASSIMA REATTIVITÀ: Approccio ibrido per eliminare il delay
             let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
-            device.videoZoomFactor = validZoom
-            print("📸 DEBUG: \(device.deviceType.rawValue) - impostato zoom \(validZoom)x")
+            let currentZoom = device.videoZoomFactor
+            let zoomDifference = abs(validZoom - currentZoom)
+            
+            if zoomDifference < 1.5 {
+                // Piccoli aggiustamenti: assegnazione diretta istantanea
+                device.videoZoomFactor = validZoom
+            } else {
+                // Grandi salti: ramp ultra veloce per evitare disorientamento
+                device.ramp(toVideoZoomFactor: validZoom, withRate: 40.0) // Rate massimo
+            }
             
             device.unlockForConfiguration()
         } catch {
-            print("❌ Impossibile applicare zoom: \(error)")
+            // Errore nello zoom - fail silently
         }
     }
 
@@ -3076,69 +3137,142 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             stopVideoRecording()
         }
         
-        currentCameraMode = .photo
-        updateModeToggleAppearance()
-        updateCaptureButtonForCurrentMode()
-        
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
-        print("📸 Modalità foto selezionata")
+        // MIGLIORATO: Transizione super fluida con blur temporaneo
+        UIView.animate(withDuration: 0.1, animations: {
+            self.blurOverlayView.alpha = 0.3 // Blur leggero per mascherare il cambio
+        }) { _ in
+            self.currentCameraMode = .photo
+            self.updateModeToggleAppearance()
+            self.updateCaptureButtonForCurrentMode()
+            
+            // NUOVO: Ripristina il crop precedente quando si torna alla modalità foto
+            if self.currentResolutionIndex == 1 && self.previousResolutionIndex != 1 {
+                self.currentResolutionIndex = self.previousResolutionIndex
+                
+                // MIGLIORATO: Applica il cambio risoluzione in modo fluido
+                UIView.animate(withDuration: 0.2, animations: {
+                    self.applyResolutionChange()
+                }) { _ in
+                    // Rimuovi il blur dopo la transizione
+                    UIView.animate(withDuration: 0.15) {
+                        self.blurOverlayView.alpha = 0.0
+                    }
+                }
+                
+                print("📱 Crop ripristinato a \(self.availableResolutions[self.currentResolutionIndex]) per modalità foto")
+            } else {
+                // Nessun cambio di crop necessario, rimuovi solo il blur
+                UIView.animate(withDuration: 0.15) {
+                    self.blurOverlayView.alpha = 0.0
+                }
+            }
+            
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            
+            print("📸 Modalità foto selezionata")
+        }
     }
     
     @objc func selectVideoMode() {
         guard currentCameraMode != .video else { return }
         
-        currentCameraMode = .video
-        updateModeToggleAppearance()
-        updateCaptureButtonForCurrentMode()
-        
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
-        print("🎥 Modalità video selezionata")
+        // MIGLIORATO: Transizione super fluida con blur temporaneo
+        UIView.animate(withDuration: 0.1, animations: {
+            self.blurOverlayView.alpha = 0.3 // Blur leggero per mascherare il cambio
+        }) { _ in
+            self.currentCameraMode = .video
+            self.updateModeToggleAppearance()
+            self.updateCaptureButtonForCurrentMode()
+            
+            // NUOVO: Memorizza il crop attuale e imposta automaticamente il crop 9:16 per i video
+            if self.currentResolutionIndex != 1 {
+                self.previousResolutionIndex = self.currentResolutionIndex // Memorizza il crop precedente
+                self.currentResolutionIndex = 1 // 9:16 format
+                
+                // MIGLIORATO: Applica il cambio risoluzione in modo fluido
+                UIView.animate(withDuration: 0.2, animations: {
+                    self.applyResolutionChange()
+                }) { _ in
+                    // Rimuovi il blur dopo la transizione
+                    UIView.animate(withDuration: 0.15) {
+                        self.blurOverlayView.alpha = 0.0
+                    }
+                }
+                
+                print("📱 Crop automaticamente impostato su 9:16 per modalità video (precedente: \(self.availableResolutions[self.previousResolutionIndex]))")
+            } else {
+                // Nessun cambio di crop necessario, rimuovi solo il blur
+                UIView.animate(withDuration: 0.15) {
+                    self.blurOverlayView.alpha = 0.0
+                }
+            }
+            
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            
+            print("🎥 Modalità video selezionata")
+        }
     }
     
     private func updateModeToggleAppearance() {
         guard let photoButton = photoModeButton, let videoButton = videoModeButton else { return }
         
-        // Rimuovi overlay precedenti
-        modeTogglePill?.subviews.filter { $0.tag == 1001 }.forEach { $0.removeFromSuperview() }
-        
-        // Crea overlay di selezione
-        let selectionOverlay = UIView()
-        selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.2)
-        selectionOverlay.layer.cornerRadius = 20
-        selectionOverlay.tag = 1001
-        selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Aggiungi l'overlay al container
-        if let pillContainer = modeTogglePill {
-            pillContainer.insertSubview(selectionOverlay, at: 0)
+        // MIGLIORATO: Animazione fluida con effetto transizione
+        UIView.animate(withDuration: 0.15, animations: {
+            // Primo step: fade out dell'overlay precedente
+            self.modeTogglePill?.subviews.filter { $0.tag == 1001 }.forEach { 
+                $0.alpha = 0.0 
+            }
+        }) { _ in
+            // Rimuovi overlay precedenti
+            self.modeTogglePill?.subviews.filter { $0.tag == 1001 }.forEach { $0.removeFromSuperview() }
             
-            if currentCameraMode == .photo {
-                // Evidenzia bottone FOTO
-                NSLayoutConstraint.activate([
-                    selectionOverlay.leadingAnchor.constraint(equalTo: photoButton.leadingAnchor, constant: -4),
-                    selectionOverlay.trailingAnchor.constraint(equalTo: photoButton.trailingAnchor, constant: 4),
-                    selectionOverlay.topAnchor.constraint(equalTo: pillContainer.topAnchor, constant: 4),
-                    selectionOverlay.bottomAnchor.constraint(equalTo: pillContainer.bottomAnchor, constant: -4)
-                ])
-            } else {
-                // Evidenzia bottone VIDEO
-                NSLayoutConstraint.activate([
-                    selectionOverlay.leadingAnchor.constraint(equalTo: videoButton.leadingAnchor, constant: -4),
-                    selectionOverlay.trailingAnchor.constraint(equalTo: videoButton.trailingAnchor, constant: 4),
-                    selectionOverlay.topAnchor.constraint(equalTo: pillContainer.topAnchor, constant: 4),
-                    selectionOverlay.bottomAnchor.constraint(equalTo: pillContainer.bottomAnchor, constant: -4)
-                ])
+            // Crea nuovo overlay di selezione
+            let selectionOverlay = UIView()
+            selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.2)
+            selectionOverlay.layer.cornerRadius = 20
+            selectionOverlay.tag = 1001
+            selectionOverlay.alpha = 0.0 // Inizia invisibile
+            selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
+            
+            // Aggiungi l'overlay al container
+            if let pillContainer = self.modeTogglePill {
+                pillContainer.insertSubview(selectionOverlay, at: 0)
+                
+                if self.currentCameraMode == .photo {
+                    // Evidenzia bottone FOTO
+                    NSLayoutConstraint.activate([
+                        selectionOverlay.leadingAnchor.constraint(equalTo: photoButton.leadingAnchor, constant: -4),
+                        selectionOverlay.trailingAnchor.constraint(equalTo: photoButton.trailingAnchor, constant: 4),
+                        selectionOverlay.topAnchor.constraint(equalTo: pillContainer.topAnchor, constant: 4),
+                        selectionOverlay.bottomAnchor.constraint(equalTo: pillContainer.bottomAnchor, constant: -4)
+                    ])
+                } else {
+                    // Evidenzia bottone VIDEO
+                    NSLayoutConstraint.activate([
+                        selectionOverlay.leadingAnchor.constraint(equalTo: videoButton.leadingAnchor, constant: -4),
+                        selectionOverlay.trailingAnchor.constraint(equalTo: videoButton.trailingAnchor, constant: 4),
+                        selectionOverlay.topAnchor.constraint(equalTo: pillContainer.topAnchor, constant: 4),
+                        selectionOverlay.bottomAnchor.constraint(equalTo: pillContainer.bottomAnchor, constant: -4)
+                    ])
+                }
+                
+                // Secondo step: anima l'entrata del nuovo overlay
+                UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.8, options: [.curveEaseOut], animations: {
+                    selectionOverlay.alpha = 1.0
+                    pillContainer.layoutIfNeeded()
+                    
+                    // MIGLIORATO: Aggiungi una leggera scala per enfatizzare il cambio
+                    selectionOverlay.transform = CGAffineTransform(scaleX: 1.05, y: 1.05)
+                }, completion: { _ in
+                    // Ritorna alla scala normale
+                    UIView.animate(withDuration: 0.15, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0, options: [], animations: {
+                        selectionOverlay.transform = .identity
+                    })
+                })
             }
         }
-        
-        // Animazione sottile per il cambio modalità
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseInOut], animations: {
-            self.modeTogglePill?.layoutIfNeeded()
-        }, completion: nil)
     }
     
     // MARK: - Layer Management Helper
@@ -6396,7 +6530,6 @@ extension CameraViewController {
                 // Ricrea la pillola zoom completa
                 self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
                 
-                print("🔍 DEBUG: Ricreata pillola zoom completa con \(self.zoomButtons.count) bottoni")
             }
         }
         
@@ -6911,7 +7044,6 @@ extension CameraViewController {
             // Ricrea la pillola zoom completa
             self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
             
-            print("🔍 DEBUG: Ricreata pillola zoom completa con \(self.zoomButtons.count) bottoni")
         }
         
         updateGrainButtonAppearanceForCamera()
