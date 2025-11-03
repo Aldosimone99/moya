@@ -2453,6 +2453,22 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     self.zoomContainerView?.isHidden = true
     self.showFiltersButton?.isHidden = true
     self.recordingTimePill?.isHidden = true
+    
+    // NUOVO: Nascondi anche la barra dei filtri se è visibile
+    if let filtersBarView = self.cameraFiltersBarHostingController?.view, !filtersBarView.isHidden {
+        hideCameraFilterBar()
+    }
+    
+    // NUOVO: Nascondi anche la barra dell'intensità grana se è visibile
+    if isGrainIntensityBarVisible {
+        hideGrainIntensityBarForCamera()
+    }
+    
+    // NUOVO: Nascondi anche gli indicatori grana se sono visibili
+    if let grainContainer = grainIndicatorsContainer, !grainContainer.isHidden {
+        grainContainer.isHidden = true
+        grainContainer.alpha = 0.0
+    }
 }
 
 // 3️⃣: Helper per configurare i bottoni
