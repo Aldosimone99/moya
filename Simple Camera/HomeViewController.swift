@@ -401,9 +401,33 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Ottieni l'URL del video salvato
         var videoURL: URL? {
-            guard let videoPath = videoPath else { return nil }
+            guard let videoPath = videoPath else { 
+                print("🎬 DEBUG ImageItem.videoURL: videoPath è nil")
+                return nil 
+            }
+            
             let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            return documentsDirectory.appendingPathComponent(videoPath)
+            
+            // CORRETTO: Prima controlla nella directory Videos, poi fallback alla directory principale
+            let videosDirectoryURL = documentsDirectory.appendingPathComponent("Videos").appendingPathComponent(videoPath)
+            
+            print("🎬 DEBUG ImageItem.videoURL:")
+            print("   📄 videoPath: \(videoPath)")
+            print("   📁 videosDirectoryURL: \(videosDirectoryURL)")
+            print("   ✅ File esiste in Videos: \(FileManager.default.fileExists(atPath: videosDirectoryURL.path))")
+            
+            if FileManager.default.fileExists(atPath: videosDirectoryURL.path) {
+                print("   ✅ Restituendo URL dalla directory Videos")
+                return videosDirectoryURL
+            }
+            
+            // Fallback per compatibilità con video salvati precedentemente
+            let fallbackURL = documentsDirectory.appendingPathComponent(videoPath)
+            print("   📁 fallbackURL: \(fallbackURL)")
+            print("   ✅ File esiste nel fallback: \(FileManager.default.fileExists(atPath: fallbackURL.path))")
+            print("   ⚠️ Restituendo URL fallback")
+            
+            return fallbackURL
         }
         
         // Carica un'immagine dal suo path (mantenuto statico)
@@ -714,6 +738,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSNotification.Name("VideoSaveStarted"), object: nil)
         NotificationCenter.default.removeObserver(self, name: NSNotification.Name("VideoSaveCompleted"), object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSNotification.Name("VideoSavedToApp"), object: nil)
     }
     
     override func viewDidLoad() {
@@ -725,6 +750,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Non impostiamo più alpha 0 qui, viene gestito dal LaunchScreenViewController
         
         loadSavedImages()
+        loadExistingVideosFromDirectory() // NUOVO: Carica i video esistenti
         setupUI()
         setupTabBar()
         setupCollectionView()
@@ -777,6 +803,14 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             self,
             selector: #selector(videoSaveCompleted(_:)),
             name: NSNotification.Name("VideoSaveCompleted"),
+            object: nil
+        )
+        
+        // NUOVO: Configura il listener per i video salvati nell'app
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(videoSavedToApp(_:)),
+            name: NSNotification.Name("VideoSavedToApp"),
             object: nil
         )
     }
@@ -1547,6 +1581,39 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
     }
     
+    // NUOVO: Gestisce i video salvati nell'app dalla camera
+    @objc private func videoSavedToApp(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self,
+                  let userInfo = notification.userInfo,
+                  let videoURL = userInfo["videoURL"] as? URL,
+                  let thumbnail = userInfo["thumbnail"] as? UIImage else {
+                print("❌ Errore: dati mancanti nella notifica VideoSavedToApp")
+                return
+            }
+            
+            print("📱 HomeViewController: Ricevuto video salvato nell'app: \(videoURL.lastPathComponent)")
+            
+            // Crea un nuovo ImageItem per il video
+            let videoItem = ImageItem(videoURL: videoURL, thumbnail: thumbnail, originalIdentifier: nil)
+            
+            // Aggiungi il video all'inizio della collezione
+            self.selectedImages.insert(videoItem, at: 0)
+            
+            // Salva la collezione aggiornata
+            self.saveImages()
+            
+            // Aggiorna la UI
+            self.collectionView.reloadData()
+            self.updateEmptyStateVisibility()
+            
+            // Mostra un toast di conferma
+            self.showToast(message: "Video aggiunto alla collezione")
+            
+            print("✅ Video aggiunto alla collezione HomeViewController")
+        }
+    }
+    
     private func showVideoProcessingIndicator(notification: Notification) {
         // Se l'indicatore è già visibile, non fare nulla
         guard videoProcessingIndicator == nil else { return }
@@ -1899,6 +1966,91 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             selectedImages = try JSONDecoder().decode([ImageItem].self, from: data)
         } catch {
             print("Errore nel caricare le immagini salvate: \(error)")
+        }
+    }
+    
+    // NUOVO: Carica i video esistenti dalla directory Videos all'avvio
+    private func loadExistingVideosFromDirectory() {
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let videosDirectory = documentsPath.appendingPathComponent("Videos")
+        
+        guard FileManager.default.fileExists(atPath: videosDirectory.path) else {
+            print("📁 Directory Videos non esiste ancora")
+            return
+        }
+        
+        do {
+            let videoFiles = try FileManager.default.contentsOfDirectory(at: videosDirectory, includingPropertiesForKeys: [.creationDateKey], options: [.skipsHiddenFiles])
+            
+            print("📱 Trovati \(videoFiles.count) video nella directory Videos")
+            
+            for videoURL in videoFiles {
+                // Controlla se questo video è già nella collezione
+                let videoExists = selectedImages.contains { item in
+                    item.isVideo && item.videoURL?.lastPathComponent == videoURL.lastPathComponent
+                }
+                
+                if !videoExists {
+                    print("➕ Aggiungendo video mancante: \(videoURL.lastPathComponent)")
+                    
+                    // Genera thumbnail per il video
+                    generateThumbnailForExistingVideo(from: videoURL) { [weak self] thumbnail in
+                        DispatchQueue.main.async {
+                            guard let self = self, let thumbnail = thumbnail else { return }
+                            
+                            // Crea un nuovo ImageItem per il video
+                            let videoItem = ImageItem(videoURL: videoURL, thumbnail: thumbnail, originalIdentifier: nil)
+                            
+                            // Aggiungi il video alla collezione
+                            self.selectedImages.append(videoItem)
+                            
+                            // Ordina per data di creazione (più recenti prima)
+                            self.selectedImages.sort { item1, item2 in
+                                // Per i video, usa la data di modifica del file
+                                if item1.isVideo && item2.isVideo {
+                                    let url1 = item1.videoURL
+                                    let url2 = item2.videoURL
+                                    
+                                    let date1 = url1?.creationDate ?? Date.distantPast
+                                    let date2 = url2?.creationDate ?? Date.distantPast
+                                    
+                                    return date1 > date2
+                                }
+                                // Altri casi: mantieni l'ordine esistente
+                                return false
+                            }
+                            
+                            // Salva la collezione aggiornata
+                            self.saveImages()
+                            
+                            // Aggiorna la UI
+                            self.collectionView.reloadData()
+                            self.updateEmptyStateVisibility()
+                        }
+                    }
+                }
+            }
+        } catch {
+            print("❌ Errore nel caricare i video dalla directory: \(error)")
+        }
+    }
+    
+    // NUOVO: Genera thumbnail per video esistenti
+    private func generateThumbnailForExistingVideo(from videoURL: URL, completion: @escaping (UIImage?) -> Void) {
+        let asset = AVAsset(url: videoURL)
+        let imageGenerator = AVAssetImageGenerator(asset: asset)
+        imageGenerator.appliesPreferredTrackTransform = true
+        imageGenerator.maximumSize = CGSize(width: 300, height: 300)
+        
+        let time = CMTime(seconds: 1, preferredTimescale: 60)
+        
+        imageGenerator.generateCGImagesAsynchronously(forTimes: [NSValue(time: time)]) { _, image, _, _, _ in
+            if let image = image {
+                let thumbnail = UIImage(cgImage: image)
+                completion(thumbnail)
+            } else {
+                completion(nil)
+            }
         }
     }
     
@@ -2351,7 +2503,23 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // 📹 Se è un video, apri VideoEditViewController
         if imageItem.isVideo {
             if let videoURL = imageItem.videoURL {
+                // NUOVO: Debug logging per verificare l'URL del video
+                print("🎬 DEBUG: Tentativo di aprire video per editing")
+                print("   📁 Video URL: \(videoURL)")
+                print("   📄 Video path: \(imageItem.videoPath ?? "nil")")
+                print("   ✅ File esiste: \(FileManager.default.fileExists(atPath: videoURL.path))")
+                
+                // Verifica che il file esista prima di aprire l'editor
+                guard FileManager.default.fileExists(atPath: videoURL.path) else {
+                    print("❌ ERRORE: Il file video non esiste al percorso: \(videoURL.path)")
+                    showToast(message: "Video non trovato")
+                    return
+                }
+                
                 openVideoEditViewController(with: videoURL, editingIndex: editingIndex)
+            } else {
+                print("❌ ERRORE: videoURL è nil per il video all'indice \(editingIndex)")
+                showToast(message: "Errore nel caricamento del video")
             }
             return
         }
@@ -3755,5 +3923,12 @@ fileprivate struct ActionBarView: View {
             .cornerRadius(barHeight / 2)
             .padding(.horizontal, sidePadding) // padding esterno
         }
+    }
+}
+
+// NUOVO: Estensione per ottenere la data di creazione del file
+extension URL {
+    var creationDate: Date? {
+        return (try? resourceValues(forKeys: [.creationDateKey]))?.creationDate
     }
 }

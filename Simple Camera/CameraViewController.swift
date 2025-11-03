@@ -4794,8 +4794,123 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     @objc private func saveVideoFromPreview() {
         guard let videoURL = self.videoURL else { return }
         
-        saveVideoToPhotoLibrary(videoURL: videoURL)
-        hidePhotoPreviewOverlay()
+        // Mostra alert per scegliere dove salvare il video
+        showSaveVideoLocationAlert(videoURL: videoURL)
+    }
+    
+    // NUOVO: Mostra alert per scegliere dove salvare il video
+    private func showSaveVideoLocationAlert(videoURL: URL) {
+        let alert = UIAlertController(
+            title: "Salva Video",
+            message: "Dove vuoi salvare il video?",
+            preferredStyle: .actionSheet
+        )
+        
+        // Opzione 1: Salva in Galleria
+        let saveToGalleryAction = UIAlertAction(title: "Salva in Galleria", style: .default) { [weak self] _ in
+            self?.saveVideoToPhotoLibrary(videoURL: videoURL)
+            self?.hidePhotoPreviewOverlay()
+        }
+        
+        // Opzione 2: Salva in App
+        let saveToAppAction = UIAlertAction(title: "Salva in App", style: .default) { [weak self] _ in
+            self?.saveVideoToApp(videoURL: videoURL)
+            self?.hidePhotoPreviewOverlay()
+        }
+        
+        // Opzione 3: Annulla
+        let cancelAction = UIAlertAction(title: "Annulla", style: .cancel)
+        
+        alert.addAction(saveToGalleryAction)
+        alert.addAction(saveToAppAction)
+        alert.addAction(cancelAction)
+        
+        // Per iPad, imposta il popover
+        if let popover = alert.popoverPresentationController {
+            if let saveButton = self.savePhotoActionButton {
+                popover.sourceView = saveButton
+                popover.sourceRect = saveButton.bounds
+            } else {
+                popover.sourceView = self.view
+                popover.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 0, height: 0)
+            }
+            popover.permittedArrowDirections = [.up, .down]
+        }
+        
+        present(alert, animated: true)
+    }
+    
+    // NUOVO: Salva il video nell'app (Documents directory)
+    private func saveVideoToApp(videoURL: URL) {
+        // Crea la directory "Videos" se non esiste
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let videosDirectory = documentsPath.appendingPathComponent("Videos")
+        
+        do {
+            try FileManager.default.createDirectory(at: videosDirectory, withIntermediateDirectories: true, attributes: nil)
+            
+            // Genera un nome unico per il video
+            let dateFormatter = DateFormatter()
+            dateFormatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+            let timestamp = dateFormatter.string(from: Date())
+            let filename = "SimpleCameraVideo_\(timestamp).mov"
+            let destinationURL = videosDirectory.appendingPathComponent(filename)
+            
+            // Copia il video nella directory dell'app
+            try FileManager.default.copyItem(at: videoURL, to: destinationURL)
+            
+            print("✅ Video salvato nell'app: \(destinationURL.path)")
+            
+            // Genera thumbnail per il video
+            generateVideoThumbnailForApp(from: destinationURL) { [weak self] thumbnail in
+                DispatchQueue.main.async {
+                    guard let self = self, let thumbnail = thumbnail else {
+                        print("❌ Errore nella generazione del thumbnail per l'app")
+                        return
+                    }
+                    
+                    // Notifica la HomeViewController tramite NotificationCenter
+                    let userInfo: [String: Any] = [
+                        "videoURL": destinationURL,
+                        "thumbnail": thumbnail
+                    ]
+                    NotificationCenter.default.post(name: NSNotification.Name("VideoSavedToApp"), object: nil, userInfo: userInfo)
+                    
+                    // Feedback haptico di successo
+                    let generator = UINotificationFeedbackGenerator()
+                    generator.notificationOccurred(.success)
+                    
+                    // Mostra animazione di conferma
+                    self.showVideoSaveSuccess(message: "Video salvato nell'app")
+                }
+            }
+            
+            // Rimuovi il file temporaneo originale
+            try? FileManager.default.removeItem(at: videoURL)
+            
+        } catch {
+            print("❌ Errore nel salvare il video nell'app: \(error.localizedDescription)")
+            showVideoSaveError("Errore nel salvare il video nell'app")
+        }
+    }
+    
+    // NUOVO: Genera thumbnail specifico per i video salvati nell'app
+    private func generateVideoThumbnailForApp(from videoURL: URL, completion: @escaping (UIImage?) -> Void) {
+        let asset = AVAsset(url: videoURL)
+        let imageGenerator = AVAssetImageGenerator(asset: asset)
+        imageGenerator.appliesPreferredTrackTransform = true
+        imageGenerator.maximumSize = CGSize(width: 300, height: 300)
+        
+        let time = CMTime(seconds: 1, preferredTimescale: 60)
+        
+        imageGenerator.generateCGImagesAsynchronously(forTimes: [NSValue(time: time)]) { _, image, _, _, _ in
+            if let image = image {
+                let thumbnail = UIImage(cgImage: image)
+                completion(thumbnail)
+            } else {
+                completion(nil)
+            }
+        }
     }
     
     // NUOVO: Azione per scartare il video dalla preview
@@ -6008,7 +6123,7 @@ extension CameraViewController {
                         generator.notificationOccurred(.success)
                         
                         // Animazione di conferma
-                        self.showVideoSaveSuccess()
+                        self.showVideoSaveSuccess(message: "Video salvato in Galleria")
                     } else {
                         print("❌ Errore nel salvare il video: \(error?.localizedDescription ?? "Sconosciuto")")
                         self.showVideoSaveError("Errore nel salvare il video")
@@ -6021,7 +6136,7 @@ extension CameraViewController {
         }
     }
     
-    private func showVideoSaveSuccess() {
+    private func showVideoSaveSuccess(message: String? = nil) {
         // Animazione di conferma elegante stile MOYA
         let popupSize: CGFloat = 110
         let popupView = UIView(frame: CGRect(x: 0, y: 0, width: popupSize, height: popupSize))
@@ -6051,6 +6166,11 @@ extension CameraViewController {
 
         view.addSubview(popupView)
 
+        // Se è fornito un messaggio, mostra un toast con il messaggio
+        if let message = message {
+            showToastMessage(message)
+        }
+
         UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.45, options: [.curveEaseOut], animations: {
             popupView.alpha = 1.0
             popupView.transform = .identity
@@ -6059,6 +6179,57 @@ extension CameraViewController {
                 popupView.alpha = 0.0
             }, completion: { _ in
                 popupView.removeFromSuperview()
+            })
+        })
+    }
+    
+    // NUOVO: Mostra un toast message elegante
+    private func showToastMessage(_ message: String) {
+        let toastView = UIView()
+        toastView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
+        toastView.layer.cornerRadius = 20
+        toastView.layer.shadowColor = UIColor.black.cgColor
+        toastView.layer.shadowOffset = CGSize(width: 0, height: 2)
+        toastView.layer.shadowRadius = 8
+        toastView.layer.shadowOpacity = 0.25
+        toastView.translatesAutoresizingMaskIntoConstraints = false
+        
+        let messageLabel = UILabel()
+        messageLabel.text = message
+        messageLabel.textColor = .white
+        messageLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        messageLabel.textAlignment = .center
+        messageLabel.numberOfLines = 2
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        
+        toastView.addSubview(messageLabel)
+        view.addSubview(toastView)
+        
+        NSLayoutConstraint.activate([
+            messageLabel.leadingAnchor.constraint(equalTo: toastView.leadingAnchor, constant: 16),
+            messageLabel.trailingAnchor.constraint(equalTo: toastView.trailingAnchor, constant: -16),
+            messageLabel.topAnchor.constraint(equalTo: toastView.topAnchor, constant: 12),
+            messageLabel.bottomAnchor.constraint(equalTo: toastView.bottomAnchor, constant: -12),
+            
+            toastView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            toastView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100),
+            toastView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 40),
+            toastView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -40)
+        ])
+        
+        // Animazione di apparizione
+        toastView.alpha = 0.0
+        toastView.transform = CGAffineTransform(translationX: 0, y: 20)
+        
+        UIView.animate(withDuration: 0.3, delay: 0.5, options: .curveEaseOut, animations: {
+            toastView.alpha = 1.0
+            toastView.transform = .identity
+        }, completion: { _ in
+            UIView.animate(withDuration: 0.3, delay: 2.0, options: .curveEaseIn, animations: {
+                toastView.alpha = 0.0
+                toastView.transform = CGAffineTransform(translationX: 0, y: 20)
+            }, completion: { _ in
+                toastView.removeFromSuperview()
             })
         })
     }
