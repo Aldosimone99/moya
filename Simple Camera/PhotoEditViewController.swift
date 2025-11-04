@@ -702,9 +702,19 @@ private var useMetalPreview: Bool = true
                 print("🌫️ Blur caricato con intensità: \(savedBlurIntensity)")
             }
             
-            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.selectedGrainType != .none || self.blurIntensity > 0.0 {
+            // Carica parametri del nuovo sistema Film Grain VSCO
+            if let savedFilmGrainIntensity = adjustments["filmGrainIntensity"] as? CGFloat {
+                self.filmGrainIntensity = savedFilmGrainIntensity
+                print("🎞️ Film Grain VSCO intensità caricata: \(savedFilmGrainIntensity)")
+            }
+            if let savedFilmGrainSize = adjustments["filmGrainSize"] as? CGFloat {
+                self.filmGrainSize = savedFilmGrainSize
+                print("🎞️ Film Grain VSCO dimensione caricata: \(savedFilmGrainSize)")
+            }
+            
+            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.selectedGrainType != .none || self.blurIntensity > 0.0 || self.filmGrainIntensity > 0.0 {
                 hasModifications = true
-                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast), grana: \(self.selectedGrainType), blur: \(self.blurIntensity)")
+                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast), grana: \(self.selectedGrainType), blur: \(self.blurIntensity), filmGrain: \(self.filmGrainIntensity)")
             }
         } else {
             print("ℹ️ Nessuna regolazione salvata")
@@ -3879,119 +3889,19 @@ private var useMetalPreview: Bool = true
         // Cancella operazioni precedenti
         currentFilterOperation?.cancel()
         
-        // Crea una nuova operazione cancellabile
-        let operation = DispatchWorkItem { [weak self] in
-            guard let self = self else {
-                DispatchQueue.main.async {
-                    self?.releaseFilterOperation()
-                }
-                return
-            }
+        // Aggiorna subito l'indice del filtro selezionato
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.selectedFilterIndex = index
             
-            // Controlla se l'operazione è stata cancellata
-            guard !Thread.current.isCancelled else {
-                print("🚫 Operazione filtro cancellata")
-                DispatchQueue.main.async {
-                    self.releaseFilterOperation()
-                }
-                return
-            }
+            // Usa refreshCurrentImage per mantenere tutti gli effetti (inclusa la grana)
+            self.refreshCurrentImage()
             
-            // Controlla di nuovo che l'indice sia valido
-            guard index >= 0 && index < self.filters.count else {
-                print("❌ Indice filtro non valido in applyFilterThreadSafe: \(index)")
-                DispatchQueue.main.async {
-                    self.releaseFilterOperation()
-                }
-                return
-            }
+            // Cleanup
+            self.releaseFilterOperation()
             
-            let filterName = self.filters[index]
-            print("🎯 Applicazione filtro thread-safe: \(filterName) (indice \(index))")
-            
-            // Applica il filtro in un autorelease pool per gestire la memoria
-            var processedImage: UIImage?
-            autoreleasepool {
-                // CRASH FIX: Protezione aggiuntiva per l'immagine base
-                let baseImage = self.getCleanBaseImageForEditing()
-                // Verifica che l'immagine sia valida
-                guard baseImage.size.width > 0 && baseImage.size.height > 0,
-                      baseImage.cgImage != nil else {
-                    print("❌ Immagine base non valida")
-                    processedImage = nil
-                    return
-                }
-                
-                // Controlla di nuovo se l'operazione è stata cancellata
-                guard !Thread.current.isCancelled else {
-                    print("🚫 Operazione filtro cancellata durante processing")
-                    processedImage = nil
-                    return
-                }
-                
-                // Applica il filtro
-                if index == 0 {
-                    // Filtro "Normale" - usa l'immagine base
-                    processedImage = baseImage
-                } else {
-                    // Ottieni il nome del filtro dall'indice
-                    let filterName = self.filters[index]
-                    print("🎨 Applicando filtro: \(filterName)")
-                    
-                    // CRASH FIX: Protezione per applicazione filtro
-                    let result = self.filterManager.applyFilter(named: filterName, to: baseImage)
-                    if let result = result {
-                        processedImage = result
-                    } else {
-                        print("⚠️ FilterManager ha restituito nil, usando immagine base")
-                        processedImage = baseImage
-                    }
-                }
-            }
-            
-            // Controlla una volta di più se l'operazione è stata cancellata prima di aggiornare l'UI
-            guard !Thread.current.isCancelled else {
-                print("🚫 Operazione filtro cancellata prima dell'aggiornamento UI")
-                DispatchQueue.main.async {
-                    self.releaseFilterOperation()
-                }
-                return
-            }
-            
-            // Aggiorna l'UI nel main thread
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                
-                if let image = processedImage {
-                    self.currentImage = image
-                    self.filteredImage = image
-                    self.imageView.image = image
-                    
-                    print("✅ Filtro applicato con successo: \(filterName)")
-                } else {
-                    print("❌ Errore nell'applicazione del filtro: \(filterName)")
-                }
-                
-                // Cleanup
-                self.releaseFilterOperation()
-            }
-        }
-        
-        // Salva il riferimento all'operazione
-        currentFilterOperation = operation
-        
-        // Esegui l'operazione in una queue con priorità alta
-        DispatchQueue.global(qos: .userInitiated).async(execute: operation)
-        
-        // Timeout di sicurezza (10 secondi)
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 10.0) { [weak self] in
-            if operation === self?.currentFilterOperation {
-                print("⚠️ Timeout operazione filtro - cancellazione forzata")
-                operation.cancel()
-                DispatchQueue.main.async {
-                    self?.releaseFilterOperation()
-                }
-            }
+            let filterName = index < self.filters.count ? self.filters[index] : "Sconosciuto"
+            print("✅ Filtro applicato mantenendo grana: \(filterName) (indice \(index))")
         }
     }
     
@@ -4220,6 +4130,16 @@ private var useMetalPreview: Bool = true
         if blurIntensity > 0.0 {
             adjustments["blurIntensity"] = blurIntensity
             print("💾 Salvando blur con intensità: \(blurIntensity)")
+        }
+        
+        // Salva i parametri del nuovo sistema Film Grain VSCO
+        if filmGrainIntensity > 0.0 {
+            adjustments["filmGrainIntensity"] = filmGrainIntensity
+            print("💾 Salvando Film Grain VSCO intensità: \(filmGrainIntensity)")
+        }
+        if filmGrainSize != 1.0 {
+            adjustments["filmGrainSize"] = filmGrainSize
+            print("💾 Salvando Film Grain VSCO dimensione: \(filmGrainSize)")
         }
         
         let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil
