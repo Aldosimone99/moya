@@ -102,6 +102,14 @@ private var useMetalPreview: Bool = true
     private var grainIntensityBarHostingController: UIHostingController<GrainIntensityBarView>?
     private var isGrainIntensityBarVisible = false
     
+    // MARK: - New Film Grain System (VSCO-style)
+    
+    /// Nuove proprietà per il sistema Film Grain VSCO con controlli Intensità e Dimensione
+    private var filmGrainIntensity: CGFloat = 0.0
+    private var filmGrainSize: CGFloat = 1.0
+    private var isFilmGrainControlsVisible = false
+    private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
+    
     // Proprietà per l'effetto blur vintage
     private var blurButton: UIButton!
     private var blurIntensity: CGFloat = 0.0
@@ -1079,22 +1087,52 @@ private var useMetalPreview: Bool = true
             }
         }
         
-        // 3. Applica la grana (se presente) sopra tutto
+        // 3. Applica gli effetti grain (vecchio + nuovo sistema VSCO)
         var finalImage = adjustedImage
+        
+        // 3a. Applica il vecchio sistema grain (se presente)
         if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-            print("🔍 DEBUG refreshCurrentImage: Orientamento prima della grana: \(adjustedImage.imageOrientation.rawValue)")
+            print("🔍 DEBUG refreshCurrentImage: Applicando vecchio sistema grain")
             let grainManager = FilmGrainManager.shared
             if let grainedImage = grainManager.applyGrain(
                 to: adjustedImage,
                 type: selectedGrainType,
                 globalIntensity: grainIntensity
             ) {
-                print("🔍 DEBUG refreshCurrentImage: Orientamento dopo la grana: \(grainedImage.imageOrientation.rawValue)")
                 finalImage = grainedImage
+                print("✅ Vecchio grain '\(selectedGrainType.displayName)' applicato con intensità \(grainIntensity)")
             }
-            print("✅ Grana '\(selectedGrainType.displayName)' applicata con intensità \(grainIntensity)")
-        } else if selectedGrainType != .none {
-            print("ℹ️ Saltata applicazione grana (refresh) perché intensità <= soglia: \(grainIntensity)")
+        }
+        
+        // 3b. Applica il nuovo sistema Film Grain VSCO (se presente)
+        if filmGrainIntensity > 0.0 {
+            print("🔍 DEBUG refreshCurrentImage: Applicando nuovo Film Grain VSCO")
+            
+            if let ciImage = CIImage(image: finalImage) {
+                let config = FilmGrainConfig(
+                    intensity: filmGrainIntensity,
+                    size: filmGrainSize,
+                    blendMode: .overlay
+                )
+                
+                // Applicazione sincrona per refreshCurrentImage
+                do {
+                    let processedImage = try FilmGrainProcessor.shared.applySync(
+                        grain: config,
+                        to: ciImage
+                    )
+                    
+                    let context = CIContext()
+                    if let cgImage = context.createCGImage(processedImage, from: processedImage.extent) {
+                        finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
+                        print("✅ Film Grain VSCO applicato: intensità=\(filmGrainIntensity), size=\(filmGrainSize)")
+                    }
+                } catch {
+                    print("❌ Errore applicazione Film Grain VSCO: \(error)")
+                }
+            } else {
+                print("❌ Impossibile convertire in CIImage per Film Grain VSCO")
+            }
         }
         
         // 4. Applica il blur vintage (se presente) sopra tutto
@@ -1824,16 +1862,30 @@ private var useMetalPreview: Bool = true
         }
     }
     
-    /// Reset solo della grana
+    /// Reset solo della grana (include nuovo sistema VSCO)
     func resetGrain() {
+        var wasGrainActive = false
+        
+        // Reset del vecchio sistema
         if selectedGrainType != .none {
             selectedGrainType = .none
             grainIntensity = 0.5
+            wasGrainActive = true
+        }
+        
+        // Reset del nuovo sistema Film Grain VSCO
+        if filmGrainIntensity > 0.0 || filmGrainSize != 1.0 {
+            filmGrainIntensity = 0.0
+            filmGrainSize = 1.0
+            wasGrainActive = true
+        }
+        
+        if wasGrainActive {
             refreshCurrentImage()
             updateGrainButtonAppearance()
             
             showResetFeedback(for: "Grana")
-            print("🔄 Reset grana completato")
+            print("🔄 Reset grana completato (entrambi i sistemi)")
         }
     }
     
@@ -1857,17 +1909,21 @@ private var useMetalPreview: Bool = true
         }
         
         print("🔍 DEBUG updateGrainButtonAppearance:")
-        print("   isShowingGrainMode: \(isShowingGrainMode)")
-        print("   selectedGrainType: \(selectedGrainType)")
+        print("   isFilmGrainControlsVisible: \(isFilmGrainControlsVisible)")
+        print("   filmGrainIntensity: \(filmGrainIntensity)")
+        print("   filmGrainSize: \(filmGrainSize)")
         
         // Rimuovi eventuali overlay esistenti
         effectsPillContainer?.subviews.filter { $0.tag == 999 }.forEach { $0.removeFromSuperview() }
         
-        if isShowingGrainMode && selectedGrainType != .none {
-            print("   ✅ Creando overlay grana - modalità attiva")
-            // Crea overlay di selezione per il lato sinistro della pillola
+        // Controlla se il nuovo sistema Film Grain VSCO è attivo
+        let isGrainActive = isFilmGrainControlsVisible || filmGrainIntensity > 0.0
+        
+        if isGrainActive {
+            print("   ✅ Creando overlay grana VSCO - controlli attivi")
+            // Crea overlay di selezione per il nuovo sistema
             let selectionOverlay = UIView()
-            selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+            selectionOverlay.backgroundColor = UIColor.orange.withAlphaComponent(0.2) // Colore arancione per distinguere
             selectionOverlay.tag = 999 // Tag per identificarlo
             selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
             selectionOverlay.isUserInteractionEnabled = false // IMPORTANTE: Non bloccare i tocchi
@@ -4495,55 +4551,138 @@ extension PhotoEditViewController {
     // MARK: - Grain Management
     
     @objc private func grainButtonTapped() {
-        print("🎯 DEBUG: grainButtonTapped chiamato!")
-        print("Grain button tapped - toggling grain UI mode")
+        print("🎯 DEBUG: grainButtonTapped chiamato - usando nuovo sistema VSCO!")
+        print("Grain button tapped - toggling new VSCO-style grain controls")
         
-        // Se la modalità grana è attiva O la barra di intensità grana è visibile, esci solo dalla modalità UI
-        if isShowingGrainMode || isGrainIntensityBarVisible {
-            // Disattiva SOLO la modalità UI della grana (NON rimuovere l'effetto)
-            isShowingGrainMode = false
-            
-            hideGrainIndicators()
-            // Rimuove anche l'indicatore del tipo di grana se presente
-            if let grainTypeIndicator = view.viewWithTag(888) {
-                grainTypeIndicator.removeFromSuperview()
-            }
-            hideGrainIntensityBar(showFiltersBar: true)
-            
-            print("✅ Modalità grana UI disattivata - effetto grana mantenuto")
+        // Toggle dei nuovi controlli Film Grain VSCO
+        if isFilmGrainControlsVisible {
+            // Nascondi i controlli VSCO
+            hideFilmGrainControls()
+            print("✅ Controlli Film Grain VSCO nascosti")
         } else {
-            // Attiva modalità grana UI
-            isShowingGrainMode = true
+            // Mostra i controlli VSCO
+            showFilmGrainControls()
+            print("✅ Controlli Film Grain VSCO mostrati")
             
-            // Nascondi la barra dei filtri per evitare sovrapposizioni
-            filtersBarHostingController?.view.isHidden = true
-            
-            // Se la barra intensità blur è visibile, nascondila ma NON rimuovere il blur applicato
+            // Nascondi altri controlli se visibili
+            if isGrainIntensityBarVisible {
+                hideGrainIntensityBar(showFiltersBar: false)
+            }
             if isBlurIntensityBarVisible {
                 hideBlurIntensityBar(showFiltersBar: false)
             }
             
-            // Disattiva la modalità blur (UI) ma mantieni il blur applicato
-            if isShowingBlurMode {
-                isShowingBlurMode = false
-            }
-            
-            // Prepara sessione di rendering live per performance ottimali
-            prepareGrainSession(scale: 1.0)
-            
-            showGrainIndicators()
-            
-            // Mostra la barra dell'intensità se c'è grana applicata, altrimenti non mostrarla
-            if selectedGrainType != .none {
-                showGrainIntensityBar()
-            }
-            
-            print("✅ Modalità grana UI attivata - blur mantenuto se presente")
+            // Nascondi la barra dei filtri
+            filtersBarHostingController?.view.isHidden = true
         }
         
-        // Aggiorna l'aspetto di entrambi i pulsanti
+        // Aggiorna l'aspetto del pulsante
         updateGrainButtonAppearance()
-        updateBlurButtonAppearance()
+    }
+    
+    // MARK: - New Film Grain VSCO Controls
+    
+    /// Mostra i controlli Film Grain in stile VSCO
+    private func showFilmGrainControls() {
+        guard filmGrainControlsHostingController == nil else { return }
+        
+        // Crea un wrapper per i binding reattivi
+        let filmGrainControlsView = FilmGrainControlsViewWrapper(
+            initialIntensity: filmGrainIntensity,
+            initialSize: filmGrainSize,
+            onIntensityChanged: { [weak self] newIntensity in
+                self?.updateFilmGrainIntensity(newIntensity)
+            },
+            onSizeChanged: { [weak self] newSize in
+                self?.updateFilmGrainSize(newSize)
+            }
+        )
+        
+        let hostingController = UIHostingController(rootView: filmGrainControlsView)
+        hostingController.view.backgroundColor = .clear
+        
+        // Aggiungi alla vista principale
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+        
+        // Layout
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 120)
+        ])
+        
+        filmGrainControlsHostingController = hostingController
+        isFilmGrainControlsVisible = true
+        
+        print("✅ Film Grain VSCO controls mostrati")
+    }
+    
+    /// Nascondi i controlli Film Grain VSCO
+    private func hideFilmGrainControls() {
+        filmGrainControlsHostingController?.view.removeFromSuperview()
+        filmGrainControlsHostingController?.removeFromParent()
+        filmGrainControlsHostingController = nil
+        isFilmGrainControlsVisible = false
+        
+        // Mostra di nuovo la barra dei filtri
+        filtersBarHostingController?.view.isHidden = false
+        
+        print("✅ Film Grain VSCO controls nascosti")
+    }
+    
+    /// Aggiorna l'intensità del film grain con il nuovo sistema
+    private func updateFilmGrainIntensity(_ newIntensity: CGFloat) {
+        print("🎞️ [DEBUG] updateFilmGrainIntensity chiamato: \(newIntensity)")
+        filmGrainIntensity = newIntensity
+        refreshCurrentImage()
+        print("🎞️ Film Grain Intensity aggiornata: \(newIntensity)")
+    }
+    
+    /// Aggiorna la dimensione del film grain con il nuovo sistema
+    private func updateFilmGrainSize(_ newSize: CGFloat) {
+        print("🎞️ [DEBUG] updateFilmGrainSize chiamato: \(newSize)")
+        filmGrainSize = newSize
+        refreshCurrentImage()
+        print("🎞️ Film Grain Size aggiornata: \(newSize)")
+    }
+    
+    /// Applica l'effetto Film Grain usando il nuovo sistema
+    private func applyFilmGrainEffect() {
+        guard let currentCIImage = currentCIImage else { return }
+        
+        // Usa il nuovo sistema FilmGrainProcessor per applicare l'effetto
+        let config = FilmGrainConfig(
+            intensity: filmGrainIntensity,
+            size: filmGrainSize,
+            blendMode: .overlay
+        )
+        
+        FilmGrainProcessor.shared.apply(
+            grain: config,
+            to: currentCIImage
+        ) { [weak self] result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let processedImage):
+                    self?.updateImageView(with: processedImage)
+                case .failure(let error):
+                    print("❌ Errore applicazione Film Grain: \(error)")
+                }
+            }
+        }
+    }
+    
+    /// Helper per aggiornare l'ImageView con CIImage
+    private func updateImageView(with ciImage: CIImage) {
+        let context = CIContext()
+        guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else { return }
+        let uiImage = UIImage(cgImage: cgImage)
+        imageView.image = uiImage
+        currentImage = uiImage
     }
     
     @objc private func blurButtonTapped() {
