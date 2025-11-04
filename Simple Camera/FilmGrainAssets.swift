@@ -7,195 +7,242 @@
 
 import Foundation
 import CoreImage
+import UIKit
 
 #if canImport(UIKit)
 import UIKit
 #endif
 
-// MARK: - Film Grain Configuration
+// MARK: - Clean VSCO Grain System
 
-/// Configurazione completa per l'effetto Film Grain in stile VSCO
-public struct FilmGrainConfig {
-    /// Intensità della grana (0.0 = invisibile, 1.0 = massima)
-    public var intensity: CGFloat
-    
-    /// Dimensione della grana (0.5 = fine, 2.5 = grossolana)
-    public var size: CGFloat
-    
-    /// Modalità di blending per combinare la texture con l'immagine
-    public var blendMode: FilmGrainBlendMode
-    
-    /// Aggiungi rumore dinamico per rendere la grana "viva"
-    public var addDynamicNoise: Bool
-    
-    /// Configurazione predefinita VSCO-style
-    public static let `default` = FilmGrainConfig(
-        intensity: 0.35,
-        size: 1.0,
-        blendMode: .overlay,
-        addDynamicNoise: true
-    )
-    
-    public init(intensity: CGFloat = 0.35, 
-                size: CGFloat = 1.0, 
-                blendMode: FilmGrainBlendMode = .overlay, 
-                addDynamicNoise: Bool = true) {
-        self.intensity = max(0.0, min(1.0, intensity))
-        self.size = max(0.5, min(2.5, size))
-        self.blendMode = blendMode
-        self.addDynamicNoise = addDynamicNoise
-    }
-}
-
-// MARK: - Blend Modes
-
-/// Modalità di blending supportate per la grana
-public enum FilmGrainBlendMode: String, CaseIterable {
-    case overlay = "overlay"
+/// Modalità di blending per la grana pulita VSCO-style
+public enum GrainBlendMode: String, CaseIterable {
     case softLight = "softLight"
+    case overlay = "overlay"
     
     /// Nome del filtro Core Image corrispondente
     var ciFilterName: String {
         switch self {
-        case .overlay:
-            return "CIOverlayBlendMode"
         case .softLight:
             return "CISoftLightBlendMode"
+        case .overlay:
+            return "CIOverlayBlendMode"
         }
     }
     
     /// Nome display per UI
     var displayName: String {
         switch self {
-        case .overlay:
-            return "Overlay"
         case .softLight:
             return "Soft Light"
+        case .overlay:
+            return "Overlay"
         }
     }
 }
 
-// MARK: - Texture Mapping
+/// Configurazione per la grana pulita VSCO-style
+public struct CleanGrainConfig {
+    /// Intensità della grana (0.0 = invisibile, 1.0 = massima)
+    public var intensity: CGFloat   // 0...1 (suggerito 0.35)
+    
+    /// Dimensione della grana (0.5 = fine, 3.0 = grossa)
+    public var size: CGFloat        // 0.5...3.0 (1.0 default)
+    
+    /// Bias verso le ombre (0 = uniforme, 0.35 tipico VSCO)
+    public var shadowBias: CGFloat  // 0...1 (0.35 tipico VSCO)
+    
+    /// Modalità di blending
+    public var blend: GrainBlendMode
 
-/// Mappa la dimensione alle texture disponibili (usando le texture esistenti)
-internal enum GrainTextureType: String, CaseIterable {
-    case fine = "grain_og1"      // < 0.9 → texture fine (OG 1)
-    case medium = "grain_og2"    // 0.9-1.4 → texture media (OG 2)  
-    case coarse = "grain_ex1"    // 1.4-2.0 → texture grossa (EX 1)
-    case strong = "grain_ex2"    // 2.0+ → texture molto grossa (EX 2)
-    
-    /// Determina il tipo di texture in base alla dimensione
-    static func from(size: CGFloat) -> GrainTextureType {
-        switch size {
-        case ..<0.9:
-            return .fine
-        case 0.9..<1.4:
-            return .medium
-        case 1.4..<2.0:
-            return .coarse
-        default:
-            return .strong
-        }
+    /// Configurazione predefinita VSCO-style
+    public static let `default` = CleanGrainConfig(
+        intensity: 0.35,
+        size: 1.0,
+        shadowBias: 0.35,
+        blend: .softLight
+    )
+
+    public init(intensity: CGFloat = 0.35,
+                size: CGFloat = 1.0,
+                shadowBias: CGFloat = 0.35,
+                blend: GrainBlendMode = .softLight) {
+        self.intensity = max(0.0, min(1.0, intensity))
+        self.size = max(0.5, min(3.0, size))
+        self.shadowBias = max(0.0, min(1.0, shadowBias))
+        self.blend = blend
     }
     
-    /// Intensità base per questo tipo di texture
-    var baseIntensity: CGFloat {
-        switch self {
-        case .fine:
-            return 0.8      // Texture fine → intensità ridotta
-        case .medium:
-            return 1.0      // Texture media → intensità normale
-        case .coarse:
-            return 1.1      // Texture grossa → intensità aumentata
-        case .strong:
-            return 1.2      // Texture molto grossa → intensità massima
-        }
-    }
-    
-    /// Scala UV per questo tipo di texture
-    var uvScale: CGFloat {
-        switch self {
-        case .fine:
-            return 1.8      // Texture fine → pattern più denso
-        case .medium:
-            return 1.5      // Texture media → scala normale
-        case .coarse:
-            return 1.2      // Texture grossa → pattern più largo
-        case .strong:
-            return 1.0      // Texture molto grossa → scala minima
-        }
-    }
+    // Preset VSCO-style
+    public static let subtleFine: CleanGrainConfig = .init(intensity: 0.25, size: 0.8, shadowBias: 0.25, blend: .softLight)
+    public static let mediumSoft: CleanGrainConfig = .init(intensity: 0.35, size: 1.2, shadowBias: 0.35, blend: .softLight)
+    public static let strongOverlay: CleanGrainConfig = .init(intensity: 0.45, size: 1.8, shadowBias: 0.45, blend: .overlay)
+    public static let maxGrain: CleanGrainConfig = .init(intensity: 0.6, size: 2.5, shadowBias: 0.5, blend: .overlay)
 }
 
-// MARK: - Asset Loading Helper
+/// Processore per la grana pulita VSCO-style
+public final class CleanGrainProcessor {
+    public static let shared = CleanGrainProcessor()
 
-#if canImport(UIKit)
-/// Helper per caricare le texture di grana dagli Assets
-internal struct GrainAssetLoader {
-    
-    /// Cache delle texture caricate per evitare ricaricamenti
-    private static var textureCache: [GrainTextureType: UIImage] = [:]
-    
-    /// Carica una texture di grana dagli Assets con caching
-    static func loadTexture(type: GrainTextureType) -> UIImage? {
-        // Controlla la cache prima
-        if let cached = textureCache[type] {
-            return cached
-        }
+    private let context = CIContext(options: [
+        .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+        .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+    ])
+
+    private init() {}
+
+    public func apply(to image: UIImage, config: CleanGrainConfig) -> UIImage? {
+        guard let input = CIImage(image: image) else { return nil }
         
-        // Carica dagli Assets
-        guard let image = UIImage(named: type.rawValue) else {
-            print("⚠️ [FilmGrain] Texture '\(type.rawValue)' not found in Assets")
-            return createFallbackTexture()
-        }
+        print("🎞️ [VSCO Clean] Applicando grana procedurale - intensity: \(config.intensity), size: \(config.size)")
+
+        // 1) Rumore bianco [0,1] e controllo "Dimensione"
+        //    Riduciamo o aumentiamo la frequenza con una trasformazione.
+        //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
+        let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
+        let freqScale = max(config.size, 0.01)
+        let scaleT = CGAffineTransform(scaleX: 1.0/freqScale, y: 1.0/freqScale)
+        var noise = baseNoise.transformed(by: scaleT)
+
+        // 2) Band-limit: leggero blur per evitare "pixel noise" digitale
+        //    (più grande la grana, appena più blur per pulizia)
+        let blurRadius = max(0.0, (config.size - 1.0) * 0.6) + 0.15
+        noise = noise.applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blurRadius])
+
+        // 3) Correzione colore per grana neutra (niente tinta verde)
+        //    Neutralizzazione cromatica + controllo ampiezza filmico
+        let amp: CGFloat = 0.55
+        let bias = 0.5 - 0.5 * amp
+        let mono = noise
+            .applyingFilter("CIColorMonochrome", parameters: [
+                kCIInputColorKey: CIColor(red: 0.5, green: 0.5, blue: 0.5),
+                kCIInputIntensityKey: 1.0
+            ])
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: amp, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: amp, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: amp, w: 0),
+                "inputBiasVector": CIVector(x: bias, y: bias, z: bias, w: 0)
+            ])
         
-        // Salva in cache e restituisci
-        textureCache[type] = image
-        print("✅ [FilmGrain] Loaded texture '\(type.rawValue)' (\(Int(image.size.width))×\(Int(image.size.height)))")
-        return image
-    }
-    
-    /// Pulisce la cache delle texture (da chiamare in caso di memoria bassa)
-    static func clearCache() {
-        textureCache.removeAll()
-        print("🗑️ [FilmGrain] Texture cache cleared")
-    }
-    
-    /// Crea una texture di fallback procedurale in caso di asset mancanti
-    private static func createFallbackTexture() -> UIImage {
-        let size = CGSize(width: 1024, height: 1024)
-        let renderer = UIGraphicsImageRenderer(size: size)
+        // 4) Copertura intera + crop
+        let tiled = mono
+            .applyingFilter("CIAffineTile", parameters: [kCIInputTransformKey: CGAffineTransform.identity])
+            .cropped(to: input.extent)
         
-        return renderer.image { context in
-            let cgContext = context.cgContext
-            
-            // Sfondo grigio neutro
-            cgContext.setFillColor(CGColor(gray: 0.5, alpha: 1.0))
-            cgContext.fill(CGRect(origin: .zero, size: size))
-            
-            // Aggiungi pattern di rumore semplice
-            cgContext.setBlendMode(.overlay)
-            
-            for _ in 0..<5000 {
-                let x = CGFloat.random(in: 0...size.width)
-                let y = CGFloat.random(in: 0...size.height)
-                let intensity = CGFloat.random(in: 0.3...0.7)
-                
-                cgContext.setFillColor(CGColor(gray: intensity, alpha: 0.8))
-                cgContext.fillEllipse(in: CGRect(x: x, y: y, width: 2, height: 2))
+        // 5) Film-like softness per grana grossa (opzionale)
+        let softened: CIImage = {
+            if config.size > 1.5 {
+                return tiled.applyingFilter("CIGaussianBlur", parameters: [
+                    kCIInputRadiusKey: 0.25
+                ])
+            } else {
+                return tiled
             }
+        }()
+
+        // 6) Blend pulito tipo VSCO
+        let blended: CIImage = {
+            let key = config.blend.ciFilterName
+            return CIFilter(name: key, parameters: [
+                kCIInputImageKey: softened,
+                kCIInputBackgroundImageKey: input
+            ])!.outputImage!
+        }()
+
+                // 8) Applica mask e ritorna
+        let finalMask: CIImage = {
+            guard config.shadowBias > 0.0001 else {
+                // Maschera bianca (applica ovunque)
+                return CIImage(color: .init(red: 1, green: 1, blue: 1, alpha: 1))
+                    .cropped(to: input.extent)
+            }
+            // Luminanza dell'input → invertita → curva di potenza per controllare la caduta
+            let luma = CIFilter(name: "CIColorMatrix", parameters: [
+                kCIInputImageKey: input,
+                "inputRVector": CIVector(x: 0.2126, y: 0.2126, z: 0.2126, w: 0),
+                "inputGVector": CIVector(x: 0.7152, y: 0.7152, z: 0.7152, w: 0),
+                "inputBVector": CIVector(x: 0.0722, y: 0.0722, z: 0.0722, w: 0),
+            ])!.outputImage!
+            let inv = luma.applyingFilter("CIColorInvert")
+            // Potenza: più alto → più selettivo nelle ombre
+            let gamma = 1.0 + config.shadowBias * 1.6
+            return inv.applyingFilter("CIGammaAdjust", parameters: ["inputPower": gamma])
+                      .cropped(to: input.extent)
+        }()
+
+        // 7) Intensità utente (mix finale tra originale e blended)
+        //    intensity controlla quanto dell'immagine blended teniamo.
+        let mixed = CIFilter(name: "CIBlendWithAlphaMask", parameters: [
+            kCIInputImageKey: blended,
+            kCIInputBackgroundImageKey: input,
+            kCIInputMaskImageKey: finalMask.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: config.intensity, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: config.intensity, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: config.intensity, w: 0)
+            ])
+        ])!.outputImage!
+
+        guard let cg = context.createCGImage(mixed, from: input.extent) else { return nil }
+        let result = UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+        
+        print("✅ [VSCO Clean] Grana procedurale applicata con successo")
+        return result
+    }
+}
+
+public extension UIImage {
+    func withCleanVSCOGrain(_ config: CleanGrainConfig = .init()) -> UIImage? {
+        CleanGrainProcessor.shared.apply(to: self, config: config)
+    }
+}
+
+// MARK: - Backward Compatibility
+
+/// Compatibilità per il vecchio sistema
+public struct FilmGrainConfig {
+    public var intensity: CGFloat
+    public var size: CGFloat
+    public var blendMode: FilmGrainBlendMode
+    public var addDynamicNoise: Bool
+    
+    public static let `default` = FilmGrainConfig(
+        intensity: 0.35,
+        size: 1.0,
+        blendMode: .softLight,
+        addDynamicNoise: true
+    )
+    
+    public init(intensity: CGFloat = 0.35, size: CGFloat = 1.0, blendMode: FilmGrainBlendMode = .softLight, addDynamicNoise: Bool = true) {
+        self.intensity = intensity
+        self.size = size
+        self.blendMode = blendMode
+        self.addDynamicNoise = addDynamicNoise
+    }
+}
+
+/// Compatibilità per vecchie blend mode
+public enum FilmGrainBlendMode: String, CaseIterable {
+    case overlay = "overlay"
+    case softLight = "softLight"
+    case screen = "screen"
+    case multiply = "multiply"
+    
+    var ciFilterName: String {
+        switch self {
+        case .overlay: return "CIOverlayBlendMode"
+        case .softLight: return "CISoftLightBlendMode"
+        case .screen: return "CIScreenBlendMode"
+        case .multiply: return "CIMultiplyBlendMode"
         }
     }
     
-    /// Pre-carica tutte le texture per prestazioni ottimali
-    static func preloadAllTextures() {
-        print("📦 [FilmGrain] Preloading all grain textures...")
-        
-        for textureType in GrainTextureType.allCases {
-            _ = loadTexture(type: textureType)
+    var displayName: String {
+        switch self {
+        case .overlay: return "Overlay"
+        case .softLight: return "Soft Light"
+        case .screen: return "Screen"
+        case .multiply: return "Multiply"
         }
-        
-        print("✅ [FilmGrain] All textures preloaded (\(textureCache.count)/\(GrainTextureType.allCases.count))")
     }
 }
-#endif
