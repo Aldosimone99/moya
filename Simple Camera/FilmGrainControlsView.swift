@@ -137,7 +137,7 @@ struct FilmGrainControlsView: View {
             Slider(value: Binding(
                 get: { 2.5 - grainSize },
                 set: { grainSize = 2.5 - $0 }
-            ), in: 0.5...2.0, step: 0.1) { editing in
+            ), in: 0.5...2.0, step: 0.01) { editing in
                 print("🎛️ [DEBUG] Size slider changed: \(grainSize), editing: \(editing)")
                 isDraggingSize = editing
                 onSizeChanged(grainSize) // Sempre chiamare per feedback in tempo reale
