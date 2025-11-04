@@ -839,6 +839,23 @@ private var useMetalPreview: Bool = true
             }
         }
         
+        // 3b. Applica il nuovo Film Grain VSCO (se presente) sopra tutto
+        if filmGrainIntensity > 0.0 {
+            print("🎞️ Applicando Film Grain VSCO - intensità: \(filmGrainIntensity), dimensione: \(filmGrainSize)")
+            let grainConfig = CleanGrainConfig(
+                intensity: filmGrainIntensity,
+                size: filmGrainSize,
+                shadowBias: 0.35,
+                blend: .softLight
+            )
+            if let grainedImage = CleanGrainProcessor.shared.apply(to: workingImage, config: grainConfig) {
+                workingImage = grainedImage
+                print("✅ Film Grain VSCO applicato")
+            } else {
+                print("⚠️ Errore nell'applicazione Film Grain VSCO")
+            }
+        }
+        
         // 4. Applica il blur vintage (se presente) sopra tutto
         if blurIntensity > 0.0 {
             print("🌫️ Applicando blur vintage con intensità: \(blurIntensity)")
@@ -955,20 +972,53 @@ private var useMetalPreview: Bool = true
             print("ℹ️ Saltata applicazione grana ad alta risoluzione perché intensità <= soglia (\(grainIntensity))")
         }
         
+        // 3b. Applica il nuovo Film Grain VSCO (se presente) sopra tutto
+        if filmGrainIntensity > 0.0 {
+            print("🎞️ Applicando Film Grain VSCO ad alta risoluzione - intensità: \(filmGrainIntensity), dimensione: \(filmGrainSize)")
+            
+            // SEMPLIFICAZIONE: Usa gli stessi identici parametri della preview per massima fedeltà
+            let grainConfig = CleanGrainConfig(
+                intensity: filmGrainIntensity,
+                size: filmGrainSize,
+                shadowBias: 0.35,
+                blend: .softLight
+            )
+            
+            print("📊 PARAMETRI IDENTICI: intensità=\(filmGrainIntensity), size=\(filmGrainSize)")
+            
+            if let grainedImage = CleanGrainProcessor.shared.apply(to: workingImage, config: grainConfig) {
+                workingImage = grainedImage
+                print("✅ Film Grain VSCO ad alta risoluzione applicato con parametri identici alla preview")
+            } else {
+                print("⚠️ Errore nell'applicazione Film Grain VSCO ad alta risoluzione")
+            }
+        }
+        
         // 4. Applica il blur vintage (se presente) sopra tutto
         if blurIntensity > 0.0 {
             print("🌫️ Applicando blur ad alta risoluzione con intensità: \(blurIntensity)")
+            
+            // CALIBRAZIONE BLUR: Calcola il fattore di scala per compensare la differenza di risoluzione
+            let currentImageSize = getCleanBaseImageForEditing().size
+            let originalImageSize = originalImage.size
+            let scaleFactor = min(originalImageSize.width / currentImageSize.width, originalImageSize.height / currentImageSize.height)
+            
+            // Il raggio del blur deve scalare con la risoluzione per mantenere lo stesso effetto visivo
+            let baseBlurRadius = blurIntensity * 15.0 // Raggio base per la preview
+            let scaledBlurRadius = baseBlurRadius * scaleFactor // Scala proporzionalmente alla risoluzione
+            
+            print("📊 CALIBRAZIONE BLUR HR: scala=\(scaleFactor), intensità=\(blurIntensity), raggio base=\(baseBlurRadius)→\(scaledBlurRadius)")
+            
             if let ciImage = CIImage(image: workingImage) {
                 if let blurFilter = CIFilter(name: "CIGaussianBlur") {
-                    let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur
                     blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
-                    blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
+                    blurFilter.setValue(scaledBlurRadius, forKey: kCIInputRadiusKey)
                     
                     if let blurredCIImage = blurFilter.outputImage {
                         let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
                         if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
                             workingImage = UIImage(cgImage: cgImage, scale: workingImage.scale, orientation: workingImage.imageOrientation)
-                            print("✅ Blur vintage ad alta risoluzione applicato")
+                            print("✅ Blur vintage ad alta risoluzione applicato con raggio calibrato \(scaledBlurRadius)")
                         }
                     }
                 }
@@ -1118,30 +1168,17 @@ private var useMetalPreview: Bool = true
         if filmGrainIntensity > 0.0 {
             print("🔍 DEBUG refreshCurrentImage: Applicando nuovo Film Grain VSCO")
             
-            if let ciImage = CIImage(image: finalImage) {
-                let config = FilmGrainConfig(
-                    intensity: filmGrainIntensity,
-                    size: filmGrainSize,
-                    blendMode: .overlay
-                )
-                
-                // Applicazione sincrona per refreshCurrentImage
-                do {
-                    let processedImage = try FilmGrainProcessor.shared.applySync(
-                        grain: config,
-                        to: ciImage
-                    )
-                    
-                    let context = CIContext()
-                    if let cgImage = context.createCGImage(processedImage, from: processedImage.extent) {
-                        finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
-                        print("✅ Film Grain VSCO applicato: intensità=\(filmGrainIntensity), size=\(filmGrainSize)")
-                    }
-                } catch {
-                    print("❌ Errore applicazione Film Grain VSCO: \(error)")
-                }
+            let grainConfig = CleanGrainConfig(
+                intensity: filmGrainIntensity,
+                size: filmGrainSize,
+                shadowBias: 0.35,
+                blend: .softLight
+            )
+            if let grainedImage = CleanGrainProcessor.shared.apply(to: finalImage, config: grainConfig) {
+                finalImage = grainedImage
+                print("✅ Film Grain VSCO applicato: intensità=\(filmGrainIntensity), size=\(filmGrainSize)")
             } else {
-                print("❌ Impossibile convertire in CIImage per Film Grain VSCO")
+                print("❌ Errore applicazione Film Grain VSCO nella preview")
             }
         }
         
@@ -4625,9 +4662,14 @@ extension PhotoEditViewController {
             // Nascondi esplicitamente la barra dei filtri per evitare sovrapposizioni
             filtersBarHostingController?.view.isHidden = true
             
-            // Se la barra intensità grana è visibile, nascondila ma NON rimuovere la grana applicata
+            // Nascondi tutti i controlli della grana se visibili (ma mantieni gli effetti applicati)
             if isGrainIntensityBarVisible {
                 hideGrainIntensityBar(showFiltersBar: false)
+            }
+            
+            // Nascondi i controlli Film Grain VSCO se visibili (ma mantieni l'effetto applicato)
+            if isFilmGrainControlsVisible {
+                hideFilmGrainControls()
             }
             
             // Disattiva la modalità grana (UI) ma mantieni la grana applicata
