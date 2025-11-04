@@ -130,11 +130,14 @@ struct FilmGrainControlsView: View {
                 Image(systemName: "circle.dotted").foregroundColor(.blue)
                 Text("Dimensione").foregroundColor(.white).font(.system(size: 16, weight: .medium))
                 Spacer()
-                Text(grainSizeLabel).foregroundColor(.blue).font(.system(size: 16, weight: .semibold))
+                // Rimossa etichetta descrittiva
             }
             
             // Slider standard di SwiftUI per il debugging  
-            Slider(value: $grainSize, in: 0.5...2.5, step: 0.1) { editing in
+            Slider(value: Binding(
+                get: { 2.5 - grainSize },
+                set: { grainSize = 2.5 - $0 }
+            ), in: 0.5...2.0, step: 0.1) { editing in
                 print("🎛️ [DEBUG] Size slider changed: \(grainSize), editing: \(editing)")
                 isDraggingSize = editing
                 onSizeChanged(grainSize) // Sempre chiamare per feedback in tempo reale
@@ -150,8 +153,7 @@ struct FilmGrainControlsView: View {
     private var grainInfoView: some View {
         HStack {
             HStack(spacing: 4) {
-                Image(systemName: "sparkles").foregroundColor(.yellow).font(.caption)
-                Text("Texture: \(currentTextureType)").foregroundColor(.white.opacity(0.7)).font(.caption)
+                // Rimossa icona sparkles
             }
             Spacer()
             if intensity > 0.0 || grainSize != 1.0 {
@@ -167,18 +169,9 @@ struct FilmGrainControlsView: View {
         }
     }
     
-    private var grainSizeLabel: String {
-        switch grainSize {
-        case ..<0.9: return "Fine"
-        case 0.9..<1.4: return "Media"
-        case 1.4..<2.0: return "Grossa"
-        default: return "Max"
-        }
-    }
+    // Rimossa funzione grainSizeLabel (non più necessaria)
     
-    private var currentTextureType: String {
-        return grainSizeLabel
-    }
+    // Rimossa funzione currentTextureType (non più necessaria)
     
     private func selectControl(_ controlType: ControlType) {
         guard selectedControl != controlType else { return }

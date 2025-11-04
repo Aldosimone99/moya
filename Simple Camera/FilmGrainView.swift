@@ -182,18 +182,19 @@ struct FilmGrainView: View {
                     
                     Spacer()
                     
-                    Text(grainSizeLabel)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                    // Rimossa etichetta descrittiva
                 }
                 
-                Slider(value: $grainSize, in: 0.5...2.5, step: 0.1) {
+                Slider(value: Binding(
+                    get: { 2.5 - grainSize },
+                    set: { grainSize = 2.5 - $0 }
+                ), in: 0.5...2.0, step: 0.1) {
                     Text("Dimensione")
                 } minimumValueLabel: {
-                    Text("Fine")
+                    Text("Grossa")
                         .font(.caption2)
                 } maximumValueLabel: {
-                    Text("Grossa")
+                    Text("Fine")
                         .font(.caption2)
                 }
                 .accentColor(.blue)
@@ -298,18 +299,7 @@ struct FilmGrainView: View {
     
     // MARK: - Computed Properties
     
-    private var grainSizeLabel: String {
-        switch grainSize {
-        case ..<0.9:
-            return "Fine"
-        case 0.9..<1.4:
-            return "Media"
-        case 1.4..<2.0:
-            return "Grossa"
-        default:
-            return "Molto Grossa"
-        }
-    }
+    // Rimossa funzione grainSizeLabel (non più necessaria)
     
     // MARK: - Methods
     

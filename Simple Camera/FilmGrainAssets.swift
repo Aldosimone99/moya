@@ -77,7 +77,7 @@ public struct CleanGrainConfig {
     public static let subtleFine: CleanGrainConfig = .init(intensity: 0.25, size: 0.8, shadowBias: 0.25, blend: .softLight)
     public static let mediumSoft: CleanGrainConfig = .init(intensity: 0.35, size: 1.2, shadowBias: 0.35, blend: .softLight)
     public static let strongOverlay: CleanGrainConfig = .init(intensity: 0.45, size: 1.8, shadowBias: 0.45, blend: .overlay)
-    public static let maxGrain: CleanGrainConfig = .init(intensity: 0.6, size: 2.5, shadowBias: 0.5, blend: .overlay)
+    public static let maxGrain: CleanGrainConfig = .init(intensity: 0.6, size: 2.0, shadowBias: 0.5, blend: .overlay)
 }
 
 /// Processore per la grana pulita VSCO-style
