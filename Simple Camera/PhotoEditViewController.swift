@@ -4517,24 +4517,34 @@ extension PhotoEditViewController {
             hideFilmGrainControls()
             print("✅ Controlli Film Grain VSCO nascosti")
         } else {
-            // Mostra i controlli VSCO
-            showFilmGrainControls()
-            print("✅ Controlli Film Grain VSCO mostrati")
+            // IMPORTANTE: Nascondi TUTTI gli altri controlli prima di mostrare la grana
             
-            // Nascondi altri controlli se visibili
+            // 1. Nascondi la vecchia barra dell'intensità grana se visibile
             if isGrainIntensityBarVisible {
                 hideGrainIntensityBar(showFiltersBar: false)
             }
+            
+            // 2. Nascondi la barra del blur se visibile (PRIORITÀ MASSIMA)
             if isBlurIntensityBarVisible {
                 hideBlurIntensityBar(showFiltersBar: false)
             }
             
-            // Nascondi la barra dei filtri
+            // 3. Disattiva la modalità blur UI (ma mantieni l'effetto applicato)
+            if isShowingBlurMode {
+                isShowingBlurMode = false
+            }
+            
+            // 4. Nascondi la barra dei filtri per evitare sovrapposizioni
             filtersBarHostingController?.view.isHidden = true
+            
+            // 5. Mostra i controlli VSCO
+            showFilmGrainControls()
+            print("✅ Controlli Film Grain VSCO mostrati - tutti gli altri controlli nascosti")
         }
         
-        // Aggiorna l'aspetto del pulsante
+        // Aggiorna l'aspetto di entrambi i pulsanti
         updateGrainButtonAppearance()
+        updateBlurButtonAppearance()
     }
     
     // MARK: - New Film Grain VSCO Controls
@@ -4659,33 +4669,45 @@ extension PhotoEditViewController {
             // Attiva modalità blur
             isShowingBlurMode = true
             
-            // Nascondi esplicitamente la barra dei filtri per evitare sovrapposizioni
-            filtersBarHostingController?.view.isHidden = true
+            // IMPORTANTE: Nascondi TUTTI i controlli della grana prima di mostrare il blur
             
-            // Nascondi tutti i controlli della grana se visibili (ma mantieni gli effetti applicati)
+            // 1. Nascondi la vecchia barra dell'intensità grana se visibile
             if isGrainIntensityBarVisible {
                 hideGrainIntensityBar(showFiltersBar: false)
             }
             
-            // Nascondi i controlli Film Grain VSCO se visibili (ma mantieni l'effetto applicato)
+            // 2. Nascondi i controlli Film Grain VSCO se visibili (PRIORITÀ MASSIMA)
             if isFilmGrainControlsVisible {
                 hideFilmGrainControls()
             }
             
-            // Disattiva la modalità grana (UI) ma mantieni la grana applicata
+            // 3. Disattiva la modalità grana (UI) ma mantieni la grana applicata
             if isShowingGrainMode {
                 isShowingGrainMode = false
                 hideGrainIndicators()
             }
             
-            // Assicurati che la barra filtri sia nascosta prima di mostrare quella blur
+            // 4. Nascondi esplicitamente la barra dei filtri per evitare sovrapposizioni
+            filtersBarHostingController?.view.isHidden = true
+            
+            // 5. Mostra la barra del blur dopo aver nascosto tutto il resto
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
+                
+                // Double-check: assicurati che TUTTE le altre UI siano nascoste
                 self.filtersBarHostingController?.view.isHidden = true
+                
+                // Rimuovi eventuali hosting controller di grana rimasti attivi
+                if let grainControls = self.filmGrainControlsHostingController {
+                    grainControls.view.isHidden = true
+                    grainControls.view.removeFromSuperview()
+                }
+                
+                // Ora mostra la barra del blur
                 self.showBlurIntensityBar()
+                
+                print("✅ Modalità blur attivata - tutte le altre UI nascoste")
             }
-            
-            print("✅ Modalità blur attivata - grana mantenuta se presente")
         }
         
         // Aggiorna l'aspetto di entrambi i pulsanti
