@@ -3028,7 +3028,7 @@ private var useMetalPreview: Bool = true
         }
     }
     
-    private func saveInApp() {
+    private func saveInApp(showSuccessPopup: Bool = true, completion: (() -> Void)? = nil) {
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
 
@@ -3074,12 +3074,18 @@ private var useMetalPreview: Bool = true
         // Imposta il flag per indicare che l'immagine è stata salvata
         hasBeenSaved = true
 
-        showSuccessPopup()
+        // Mostra il popup di successo solo se richiesto
+        if showSuccessPopup {
+            self.showSuccessPopup(completion: completion)
+        } else {
+            // Se non mostriamo il popup, chiama subito il completion
+            completion?()
+        }
 
         // Non chiudere più automaticamente l'editor dopo il salvataggio
     }
     // Mostra un popup centrale con cerchio e checkmark per conferma salvataggio
-    private func showSuccessPopup() {
+    private func showSuccessPopup(completion: (() -> Void)? = nil) {
         let popupSize: CGFloat = 110
         let popupView = UIView(frame: CGRect(x: 0, y: 0, width: popupSize, height: popupSize))
         popupView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.92)
@@ -3117,6 +3123,8 @@ private var useMetalPreview: Bool = true
                 popupView.alpha = 0.0
             }, completion: { _ in
                 popupView.removeFromSuperview()
+                // Chiama il completion handler dopo che il popup è scomparso
+                completion?()
             })
         })
     }
@@ -3156,7 +3164,12 @@ private var useMetalPreview: Bool = true
     // Rimosso il menu legacy e la condivisione: ora solo salvataggio
 
     @objc private func saveButtonTapped() {
-        saveInApp()
+        // Salva la foto nell'app mostrando il popup di successo
+        saveInApp(showSuccessPopup: true) { [weak self] in
+            // Dopo che l'utente ha visto il popup di conferma,
+            // torna automaticamente alla HomeViewController
+            self?.dismiss(animated: true)
+        }
     }
     
     @objc private func editModeButtonTapped(_ sender: UIButton) {

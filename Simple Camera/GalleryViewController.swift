@@ -339,7 +339,23 @@ class GalleryViewController: UIViewController,
         }
         
         var assets: [PHAsset] = []
-        fetchResult.enumerateObjects { asset, _, _ in assets.append(asset) }
+        fetchResult.enumerateObjects { [weak self] asset, _, _ in 
+            guard let self = self else { return }
+            // Applica filtro aggiuntivo per i video per evitare false classificazioni
+            if asset.mediaType == .video {
+                // Solo per video, verifica che sia effettivamente un video valido
+                if self.selectedMediaType == .videos || self.selectedMediaType == .all {
+                    if self.isValidVideoAsset(asset) {
+                        assets.append(asset)
+                    }
+                }
+            } else {
+                // Per le immagini, aggiungi sempre (tranne quando filtro è solo video)
+                if self.selectedMediaType != .videos {
+                    assets.append(asset)
+                }
+            }
+        }
         self.assets = assets
         DispatchQueue.main.async {
             self.collectionView.reloadData()
@@ -592,8 +608,8 @@ class GalleryViewController: UIViewController,
             }
         }
 
-        // Aggiungi icona video se necessario
-        if asset.mediaType == .video {
+        // Aggiungi icona video se necessario - con validazione rigorosa
+        if asset.mediaType == .video && isValidVideoAsset(asset) {
             addVideoIcon(to: cell, duration: asset.duration)
         }
         
@@ -654,6 +670,35 @@ class GalleryViewController: UIViewController,
         let minutes = Int(duration) / 60
         let seconds = Int(duration) % 60
         return String(format: "%d:%02d", minutes, seconds)
+    }
+    
+    private func isValidVideoAsset(_ asset: PHAsset) -> Bool {
+        // Verifica che sia effettivamente un video con durata significativa
+        guard asset.mediaType == .video else { return false }
+        
+        // Controllo durata: deve essere maggiore di 0.1 secondi
+        // Le foto (incluse Live Photos) di solito hanno durata 0 o molto piccola
+        guard asset.duration > 0.1 else { 
+            print("🚫 Asset ignorato: durata troppo breve (\(asset.duration)s) - potrebbe essere una foto classificata erroneamente")
+            return false 
+        }
+        
+        // Verifica che non sia una Live Photo
+        // Le Live Photos hanno mediaType .image normalmente, ma in alcuni casi 
+        // possono essere classificate come .video con durata molto breve
+        if (asset.mediaSubtypes.contains(.photoLive)) {
+            print("🚫 Asset ignorato: è una Live Photo classificata erroneamente come video")
+            return false
+        }
+        
+        // Controllo finale: verifica dimensioni minime per video validi
+        guard asset.pixelWidth >= 100 && asset.pixelHeight >= 100 else {
+            print("🚫 Asset ignorato: risoluzione troppo bassa (\(asset.pixelWidth)x\(asset.pixelHeight)) - potrebbe essere un'immagine corrotta")
+            return false
+        }
+        
+        print("✅ Video valido confermato: durata=\(String(format: "%.1f", asset.duration))s, risoluzione=\(asset.pixelWidth)x\(asset.pixelHeight)")
+        return true
     }
     
     private func importMixedMediaAssets(imageAssets: [PHAsset], videoAssets: [PHAsset]) {
@@ -861,8 +906,8 @@ class GalleryViewController: UIViewController,
             let cellFrameInCollection = attributes?.frame ?? .zero
             let originFrame = collectionView.convert(cellFrameInCollection, to: view)
             
-            // Se è un video, mostra l'overlay video con riproduzione
-            if asset.mediaType == .video {
+            // Se è un video valido, mostra l'overlay video con riproduzione
+            if asset.mediaType == .video && isValidVideoAsset(asset) {
                 showVideoPreviewOverlay(for: asset, from: originFrame)
             } else {
                 // Se è un'immagine, carica e mostra l'overlay immagine normale
@@ -1138,9 +1183,9 @@ class GalleryViewController: UIViewController,
     private func performImport() {
         guard !selectedAssets.isEmpty else { return }
         
-        // Separa i media per tipo
+        // Separa i media per tipo con validazione per i video
         let imageAssets = selectedAssets.filter { $0.mediaType == .image }
-        let videoAssets = selectedAssets.filter { $0.mediaType == .video }
+        let videoAssets = selectedAssets.filter { $0.mediaType == .video && isValidVideoAsset($0) }
         
         // Se ci sono solo video
         if !videoAssets.isEmpty && imageAssets.isEmpty {
@@ -1374,7 +1419,6 @@ class GalleryViewController: UIViewController,
     private func handleVideoImportCompletion(videosToImport: [URL], hasAtLeastOneSuccess: Bool, isTimeout: Bool) {
         hideLoadingIndicator()
         
-        let totalSelected = videosToImport.count
         let importedCount = videosToImport.count
         
         if isTimeout {
