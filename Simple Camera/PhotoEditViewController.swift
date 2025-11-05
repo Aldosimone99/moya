@@ -4598,7 +4598,7 @@ extension PhotoEditViewController {
     }
     
     /// Nascondi i controlli Film Grain MOYA con animazione fluida
-    private func hideFilmGrainControls() {
+    private func hideFilmGrainControls(showFiltersBar: Bool = true) {
         guard let hostingController = filmGrainControlsHostingController else { return }
         
         // Animazione di uscita elegante e sofisticata stile MOYA
@@ -4613,12 +4613,14 @@ extension PhotoEditViewController {
         filmGrainControlsHostingController = nil
         isFilmGrainControlsVisible = false
         
-        // Mostra di nuovo la barra dei filtri con leggero ritardo per fluidità MOYA
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            self.filtersBarHostingController?.view.isHidden = false
+        // Mostra di nuovo la barra dei filtri solo se richiesto
+        if showFiltersBar {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                self.filtersBarHostingController?.view.isHidden = false
+            }
         }
         
-        print("✅ Film Grain MOYA controls nascosti con animazione fluida e vintage")
+        print("✅ Film Grain MOYA controls nascosti con animazione fluida e vintage - showFiltersBar: \(showFiltersBar)")
     }
     
     /// Aggiorna l'intensità del film grain con controlli MOYA eleganti
@@ -4698,7 +4700,8 @@ extension PhotoEditViewController {
             
             // 2. Nascondi i controlli Film Grain VSCO se visibili (PRIORITÀ MASSIMA)
             if isFilmGrainControlsVisible {
-                hideFilmGrainControls()
+                hideFilmGrainControls(showFiltersBar: false)
+                print("✅ Controlli Film Grain nascosti dal blur")
             }
             
             // 3. Disattiva la modalità grana (UI) ma mantieni la grana applicata
