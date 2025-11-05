@@ -50,18 +50,17 @@ struct FilmGrainControlsView: View {
         VStack(spacing: 16) {
             controlTypeSelector
             currentSliderView
-            grainInfoView
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .background(
             RoundedRectangle(cornerRadius: 20)
-                .fill(Color(UIColor(red: 239/255, green: 237/255, blue: 233/255, alpha: 0.95))) // MOYAColors.texture
+                .fill(Color(MOYAColors.texture.withAlphaComponent(0.95)))
                 .overlay(
                     RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color(UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 0.4)), lineWidth: 1.5) // MOYAColors.uiElements
+                        .stroke(Color(MOYAColors.uiElements.withAlphaComponent(0.4)), lineWidth: 1.5)
                 )
-                .shadow(color: Color(UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 0.3)), radius: 8, x: 0, y: 4)
+                .shadow(color: Color(MOYAColors.uiElements.withAlphaComponent(0.3)), radius: 8, x: 0, y: 4)
         )
         .padding(.horizontal, 20)
         .padding(.bottom, 24)
@@ -79,20 +78,20 @@ struct FilmGrainControlsView: View {
                             .font(.system(size: 15, weight: .semibold))
                     }
                     .foregroundColor(selectedControl == controlType ? 
-                        Color(UIColor(red: 29/255, green: 29/255, blue: 29/255, alpha: 1.0)) : // MOYAColors.mainText (dark)
-                        Color(UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 1.0))   // MOYAColors.uiElements
+                        Color(MOYAColors.mainText) :
+                        Color(MOYAColors.uiElements)
                     )
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .background(
                         RoundedRectangle(cornerRadius: 12)
                             .fill(selectedControl == controlType ? 
-                                Color(UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 1.0)) : // MOYAColors.buttons (rosa polvere)
+                                Color(MOYAColors.buttons) :
                                 Color.clear
                             )
                             .shadow(
                                 color: selectedControl == controlType ? 
-                                    Color(UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 0.4)) :
+                                    Color(MOYAColors.buttons.withAlphaComponent(0.4)) :
                                     Color.clear,
                                 radius: selectedControl == controlType ? 4 : 0,
                                 x: 0, y: 2
@@ -103,18 +102,29 @@ struct FilmGrainControlsView: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 16)
-                .fill(Color(UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 0.15))) // MOYAColors.uiElements trasparente
+                .fill(Color(MOYAColors.uiElements.withAlphaComponent(0.15)))
         )
     }
     
     @ViewBuilder
     private var currentSliderView: some View {
-        switch selectedControl {
-        case .intensity:
-            intensitySliderView
-        case .size:
-            sizeSliderView
+        Group {
+            switch selectedControl {
+            case .intensity:
+                intensitySliderView
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.95).combined(with: .opacity),
+                        removal: .scale(scale: 1.05).combined(with: .opacity)
+                    ))
+            case .size:
+                sizeSliderView
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.95).combined(with: .opacity),
+                        removal: .scale(scale: 1.05).combined(with: .opacity)
+                    ))
+            }
         }
+        .animation(.easeInOut(duration: 0.3), value: selectedControl)
     }
     
     @ViewBuilder
@@ -122,14 +132,14 @@ struct FilmGrainControlsView: View {
         VStack(spacing: 12) {
             HStack {
                 Image(systemName: "dial.low")
-                    .foregroundColor(Color(UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 1.0))) // MOYAColors.buttons
+                    .foregroundColor(Color(MOYAColors.buttons))
                     .font(.system(size: 17, weight: .semibold))
                 Text("Intensità")
-                    .foregroundColor(Color(UIColor(red: 90/255, green: 62/255, blue: 53/255, alpha: 1.0))) // MOYAColors.titleText
+                    .foregroundColor(Color(MOYAColors.titleText))
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                 Spacer()
                 Text("\(Int(intensity * 100))%")
-                    .foregroundColor(Color(UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 1.0))) // MOYAColors.buttons
+                    .foregroundColor(Color(MOYAColors.buttons))
                     .font(.system(size: 17, weight: .bold, design: .rounded))
                     .monospacedDigit()
             }
@@ -143,12 +153,7 @@ struct FilmGrainControlsView: View {
                     triggerHapticFeedback(.light)
                 }
             }
-            .accentColor(Color(UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 1.0))) // MOYAColors.buttons
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 0.1))) // MOYAColors.uiElements trasparente
-                    .frame(height: 44)
-            )
+            .accentColor(Color(MOYAColors.buttons))
         }
     }
     
@@ -157,16 +162,12 @@ struct FilmGrainControlsView: View {
         VStack(spacing: 12) {
             HStack {
                 Image(systemName: "circle.dotted")
-                    .foregroundColor(Color(UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 1.0))) // MOYAColors.uiElements
+                    .foregroundColor(Color(MOYAColors.uiElements))
                     .font(.system(size: 17, weight: .semibold))
                 Text("Dimensione")
-                    .foregroundColor(Color(UIColor(red: 90/255, green: 62/255, blue: 53/255, alpha: 1.0))) // MOYAColors.titleText
+                    .foregroundColor(Color(MOYAColors.titleText))
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                 Spacer()
-                // Etichetta elegante per la dimensione
-                Text(grainSizeDescription)
-                    .foregroundColor(Color(UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 0.8))) // MOYAColors.uiElements trasparente
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
             }
             
             // Slider MOYA style con colori vintage  
@@ -181,63 +182,7 @@ struct FilmGrainControlsView: View {
                     triggerHapticFeedback(.selection)
                 }
             }
-            .accentColor(Color(UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 1.0))) // MOYAColors.uiElements
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 0.1))) // MOYAColors.buttons trasparente
-                    .frame(height: 44)
-            )
-        }
-    }
-    
-    /// Descrizione elegante per la dimensione della grana in stile MOYA
-    private var grainSizeDescription: String {
-        switch grainSize {
-        case 0.5...0.8:
-            return "Fine"
-        case 0.8...1.2:
-            return "Naturale"
-        case 1.2...1.6:
-            return "Marcata"
-        case 1.6...2.0:
-            return "Intensa"
-        default:
-            return "Naturale"
-        }
-    }
-    
-    @ViewBuilder
-    private var grainInfoView: some View {
-        HStack {
-            // Info elegante sull'effetto corrente
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .foregroundColor(Color(UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 0.7)))
-                    .font(.system(size: 14, weight: .medium))
-                Text("Film Grain")
-                    .foregroundColor(Color(UIColor(red: 90/255, green: 62/255, blue: 53/255, alpha: 0.8)))
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-            }
-            
-            Spacer()
-            
-            if intensity > 0.0 || grainSize != 1.0 {
-                Button(action: resetGrain) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("Reset")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundColor(Color(UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 1.0))) // MOYAColors.buttons
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color(UIColor(red: 215/255, green: 167/255, blue: 160/255, alpha: 0.15)))
-                    )
-                }
-            }
+            .accentColor(Color(MOYAColors.uiElements))
         }
     }
     
@@ -247,16 +192,12 @@ struct FilmGrainControlsView: View {
     
     private func selectControl(_ controlType: ControlType) {
         guard selectedControl != controlType else { return }
-        selectedControl = controlType
+        
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.8, blendDuration: 0.1)) {
+            selectedControl = controlType
+        }
+        
         triggerHapticFeedback(.selection)
-    }
-    
-    private func resetGrain() {
-        intensity = 0.0
-        grainSize = 1.0
-        onIntensityChanged(0.0)
-        onSizeChanged(1.0)
-        triggerHapticFeedback(.success)
     }
     
     private func triggerHapticFeedback(_ type: HapticType) {
