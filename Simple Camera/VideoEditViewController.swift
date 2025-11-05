@@ -120,12 +120,9 @@ class VideoEditViewController: UIViewController {
     private var isChangingGrainType = false // Traccia se stiamo cambiando tipo di grana per evitare race conditions
     
     // Proprietà per gli indicatori di grana video
-    private var grainIndicatorsContainer: UIView?
-    private var grainIndicators: [UIView] = []
+
     
-    // Barra di intensità della grana per video
-    private var grainIntensityBarHostingController: UIHostingController<GrainIntensityBarView>?
-    private var isGrainIntensityBarVisible = false
+    // Barra di intensità della grana per video - RIMOSSA
     
     // Bottone grana per video
     private var grainButton: UIButton!
@@ -1180,7 +1177,7 @@ class VideoEditViewController: UIViewController {
         if type == .none {
             // Rimuovi la grana dalla composizione video e nascondi la grain intensity bar
             DispatchQueue.main.async { [weak self] in
-                self?.hideGrainIntensityBarForVideo()
+                // self?.hideGrainIntensityBarForVideo() // RIMOSSO: controlli grana
                 self?.updateVideoCompositionWithGrain()
                 self?.isChangingGrainType = false
             }
@@ -1190,7 +1187,7 @@ class VideoEditViewController: UIViewController {
                 guard let self = self else { return }
                 
                 // CRUCIALE: Mostra la grain intensity bar quando selezioniamo un tipo di grana
-                self.showGrainIntensityBarForVideo()
+                // self.showGrainIntensityBarForVideo() // RIMOSSO: controlli grana
                 
                 // Aggiorna la composizione video
                 self.updateVideoCompositionWithGrain()
@@ -1423,6 +1420,8 @@ class VideoEditViewController: UIViewController {
         }
     }
     
+    // RIMOSSO: Metodo per i controlli grana
+    /*
     // Ricreare la barra dell'intensità per aggiornare il binding
     private func recreateGrainIntensityBar() {
         // Rimuovi la barra esistente
@@ -1458,6 +1457,7 @@ class VideoEditViewController: UIViewController {
         
         // NON aggiungere la vista qui - sarà aggiunta in showGrainIntensityBarForVideo()
     }
+    */
 
     // MARK: - Video Settings Persistence
     
@@ -3102,12 +3102,12 @@ extension VideoEditViewController {
         print("🎞️ [VideoEdit] Grain button tapped - current mode: \(isShowingGrainMode)")
         
         // Se la modalità grana è attiva O la barra intensità è visibile, esci dalla modalità UI
-        if isShowingGrainMode || isGrainIntensityBarVisible {
+        if isShowingGrainMode /* || isGrainIntensityBarVisible */ { // RIMOSSO: controlli grana
             // Disattiva SOLO la modalità UI della grana (NON rimuovere l'effetto)
             isShowingGrainMode = false
             
-            hideGrainIndicatorsForVideo()
-            hideGrainIntensityBarForVideo(showFiltersBar: true)
+            // hideGrainIndicatorsForVideo() // RIMOSSO: controlli grana
+            // hideGrainIntensityBarForVideo(showFiltersBar: true) // RIMOSSO: controlli grana
             
             print("✅ [VideoEdit] Modalità grana UI disattivata - effetto grana mantenuto")
         } else {
@@ -3117,11 +3117,11 @@ extension VideoEditViewController {
             // Nascondi la barra dei filtri per evitare sovrapposizioni
             filtersBarHostingController?.view.isHidden = true
             
-            showGrainIndicatorsForVideo()
+            // showGrainIndicatorsForVideo() // RIMOSSO: controlli grana
             
             // Mostra la barra dell'intensità se c'è grana applicata
             if selectedGrainType != .none {
-                showGrainIntensityBarForVideo()
+                // showGrainIntensityBarForVideo() // RIMOSSO: controlli grana
             }
             
             print("✅ [VideoEdit] Modalità grana UI attivata")
@@ -3130,6 +3130,8 @@ extension VideoEditViewController {
         updateGrainButtonAppearanceForVideo()
     }
     
+    // RIMOSSO: Metodo per i controlli grana
+    /*
     private func showGrainIntensityBarForVideo() {
         print("🎞️ [VideoEdit] Showing grain intensity bar for video")
         
@@ -3157,7 +3159,10 @@ extension VideoEditViewController {
             }
         }
     }
+    */
     
+    // RIMOSSO: Metodo per i controlli grana
+    /*
     private func hideGrainIntensityBarForVideo(showFiltersBar: Bool = false) {
         print("🎞️ [VideoEdit] Hiding grain intensity bar for video - showFiltersBar: \(showFiltersBar)")
         
@@ -3178,13 +3183,14 @@ extension VideoEditViewController {
             }
         }
     }
+    */
     
     /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
     private func updateGrainButtonAppearanceForVideo() {
         guard let grainButton = grainButton else { return }
         
         let hasGrain = selectedGrainType != .none && grainIntensity > grainZeroThreshold
-        let isGrainModeActive = isShowingGrainMode || isGrainIntensityBarVisible
+        let isGrainModeActive = isShowingGrainMode // || isGrainIntensityBarVisible // RIMOSSO: controlli grana
         
         // Colore del bottone - evidenziato quando in modalità grana o quando ha grana applicata
         if isGrainModeActive || hasGrain {
@@ -3212,6 +3218,8 @@ extension VideoEditViewController {
     
     // MARK: - Video Grain Indicators
     
+    // RIMOSSO: Metodo per i controlli grana
+    /*
     private func showGrainIndicatorsForVideo() {
         hideGrainIndicatorsForVideo() // Rimuovi eventuali indicatori esistenti
         
@@ -3361,7 +3369,10 @@ extension VideoEditViewController {
         
         print("🎞️ [VideoEdit] ✅ Grain indicators shown with \(FilmGrainType.allCases.count) types")
     }
+    */
     
+    // RIMOSSO: Metodo per i controlli grana
+    /*
     private func hideGrainIndicatorsForVideo() {
         guard let container = grainIndicatorsContainer else { return }
         
@@ -3377,6 +3388,7 @@ extension VideoEditViewController {
         
         print("🎞️ [VideoEdit] ✅ Grain indicators hidden")
     }
+    */
     
     @objc private func grainIndicatorTappedForVideo(_ gesture: UITapGestureRecognizer) {
         guard let tappedIndicator = gesture.view else { return }
@@ -3393,13 +3405,13 @@ extension VideoEditViewController {
         setGrainType(newGrainType)
         
         // Aggiorna gli indicatori per mostrare la nuova selezione
-        showGrainIndicatorsForVideo()
+        // showGrainIndicatorsForVideo() // RIMOSSO: controlli grana
         
         // Se non è "none", mostra la barra dell'intensità
         if newGrainType != .none {
-            showGrainIntensityBarForVideo()
+            // showGrainIntensityBarForVideo() // RIMOSSO: controlli grana
         } else {
-            hideGrainIntensityBarForVideo()
+            // hideGrainIntensityBarForVideo() // RIMOSSO: controlli grana
         }
         
         // Aggiorna l'aspetto del bottone
