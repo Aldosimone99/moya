@@ -2632,6 +2632,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private func deleteSelectedImages() {
         guard !selectedImageIndices.isEmpty else { return }
         
+        // 🔧 FIX: Evita chiamate multiple se un popup è già visibile
+        if view.viewWithTag(999) != nil {
+            return // Popup già visibile, evita duplicati
+        }
+        
         let selectedCount = selectedImageIndices.count
         
         // 🔧 FIX: Salva gli indici selezionati PRIMA di mostrare il popup
@@ -3515,7 +3520,24 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         cancelButton.addTarget(self, action: #selector(dismissDeletePopup), for: .touchUpInside)
         
         deleteButton.addAction(UIAction { [weak self] _ in
-            self?.dismissDeletePopup()
+            guard let self = self else { return }
+            guard let overlayView = self.view.viewWithTag(999) else { return }
+            
+            // 🔧 FIX: Rimuovi immediatamente il tag e il completion per evitare chiamate multiple
+            overlayView.tag = 0
+            objc_setAssociatedObject(overlayView, "completion", nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            
+            // Animazione di scomparsa
+            UIView.animate(withDuration: 0.3, animations: {
+                overlayView.alpha = 0
+                if let popupContainer = overlayView.subviews.first {
+                    popupContainer.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+                }
+            }) { _ in
+                overlayView.removeFromSuperview()
+            }
+            
+            // Chiama il completion SOLO dopo aver rimosso il popup
             completion(true)
         }, for: .touchUpInside)
         
@@ -3537,8 +3559,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     @objc private func dismissDeletePopup() {
         guard let overlayView = view.viewWithTag(999) else { return }
         
-        // Recupera il completion handler
+        // 🔧 FIX: Rimuovi immediatamente il tag per evitare chiamate multiple
+        overlayView.tag = 0
+        
+        // Recupera il completion handler SOLO se è il primo dismiss (annullamento)
         if let completion = objc_getAssociatedObject(overlayView, "completion") as? (Bool) -> Void {
+            // Rimuovi il completion per evitare chiamate multiple
+            objc_setAssociatedObject(overlayView, "completion", nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             completion(false) // Chiamato solo se annullato
         }
         

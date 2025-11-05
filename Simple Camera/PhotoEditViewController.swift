@@ -5194,7 +5194,7 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.topAnchor.constraint(equalTo: view.topAnchor, constant: referenceBottom + 60), // Spazio per i pallini (20) + gap (40)
+            hostingController.view.topAnchor.constraint(equalTo: view.topAnchor, constant: referenceBottom + 120), // Spostata più in basso: spazio per i pallini (20) + gap aumentato (100)
             hostingController.view.heightAnchor.constraint(equalToConstant: 80)
         ])
         
