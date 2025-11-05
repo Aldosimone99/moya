@@ -1968,9 +1968,9 @@ private var useMetalPreview: Bool = true
         
         if isGrainActive {
             print("   ✅ Creando overlay grana - controlli attivi")
-            // Crea overlay di selezione per il nuovo sistema
+            // Crea overlay di selezione per il nuovo sistema con colori MOYA eleganti
             let selectionOverlay = UIView()
-            selectionOverlay.backgroundColor = UIColor.orange.withAlphaComponent(0.2) // Colore arancione per distinguere
+            selectionOverlay.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.3) // Rosa polvere/arancio dorato MOYA
             selectionOverlay.tag = 999 // Tag per identificarlo
             selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
             selectionOverlay.isUserInteractionEnabled = false // IMPORTANTE: Non bloccare i tocchi
@@ -2012,11 +2012,14 @@ private var useMetalPreview: Bool = true
         // Rimuovi eventuali overlay esistenti per blur
         effectsPillContainer?.subviews.filter { $0.tag == 998 }.forEach { $0.removeFromSuperview() }
         
-        if isShowingBlurMode && blurIntensity > 0.0 {
-            print("   ✅ Creando overlay blur - modalità attiva con intensità \(blurIntensity)")
-            // Crea overlay di selezione per il lato destro della pillola
+        // Usa la stessa logica della grana: attivo se modalità UI attiva OPPURE intensità > 0
+        let isBlurActive = isShowingBlurMode || blurIntensity > 0.0
+        
+        if isBlurActive {
+            print("   ✅ Creando overlay blur - controlli attivi o intensità > 0")
+            // Crea overlay di selezione per il lato destro della pillola con colori MOYA eleganti
             let selectionOverlay = UIView()
-            selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+            selectionOverlay.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.3) // Rosa polvere/arancio dorato MOYA
             selectionOverlay.tag = 998 // Tag diverso per blur
             selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
             selectionOverlay.isUserInteractionEnabled = false // IMPORTANTE: Non bloccare i tocchi
