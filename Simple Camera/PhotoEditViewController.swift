@@ -1963,11 +1963,11 @@ private var useMetalPreview: Bool = true
         // Rimuovi eventuali overlay esistenti
         effectsPillContainer?.subviews.filter { $0.tag == 999 }.forEach { $0.removeFromSuperview() }
         
-        // Controlla se il nuovo sistema Film Grain VSCO è attivo
+        // Controlla se il nuovo sistema Film Grain è attivo
         let isGrainActive = isFilmGrainControlsVisible || filmGrainIntensity > 0.0
         
         if isGrainActive {
-            print("   ✅ Creando overlay grana VSCO - controlli attivi")
+            print("   ✅ Creando overlay grana - controlli attivi")
             // Crea overlay di selezione per il nuovo sistema
             let selectionOverlay = UIView()
             selectionOverlay.backgroundColor = UIColor.orange.withAlphaComponent(0.2) // Colore arancione per distinguere
@@ -2106,7 +2106,7 @@ private var useMetalPreview: Bool = true
         blurButton.translatesAutoresizingMaskIntoConstraints = false
         
         // DEBUG: Controlla che il target sia collegato correttamente
-        print("🔍 DEBUG: Blur button target collegato a blurButtonTapped")
+        print("🔍 DEBUG: Blur button MOYA target collegato a blurButtonTapped")
         
         effectsPillContainer.addSubview(blurButton)
         
@@ -4508,14 +4508,14 @@ extension PhotoEditViewController {
     // MARK: - Grain Management
     
     @objc private func grainButtonTapped() {
-        print("🎯 DEBUG: grainButtonTapped chiamato - usando nuovo sistema VSCO!")
-        print("Grain button tapped - toggling new VSCO-style grain controls")
+        print("🎯 DEBUG: grainButtonTapped chiamato - usando nuovo sistema!")
+        print("Grain button tapped - toggling new grain controls")
         
-        // Toggle dei nuovi controlli Film Grain VSCO
+        // Toggle dei nuovi controlli Film Grain
         if isFilmGrainControlsVisible {
-            // Nascondi i controlli VSCO
+            // Nascondi i controlli
             hideFilmGrainControls()
-            print("✅ Controlli Film Grain VSCO nascosti")
+            print("✅ Controlli Film Grain nascosti")
         } else {
             // IMPORTANTE: Nascondi TUTTI gli altri controlli prima di mostrare la grana
             
@@ -4537,9 +4537,9 @@ extension PhotoEditViewController {
             // 4. Nascondi la barra dei filtri per evitare sovrapposizioni
             filtersBarHostingController?.view.isHidden = true
             
-            // 5. Mostra i controlli VSCO
+            // 5. Mostra i controlli
             showFilmGrainControls()
-            print("✅ Controlli Film Grain VSCO mostrati - tutti gli altri controlli nascosti")
+            print("✅ Controlli Film Grain mostrati - tutti gli altri controlli nascosti")
         }
         
         // Aggiorna l'aspetto di entrambi i pulsanti
@@ -4549,11 +4549,11 @@ extension PhotoEditViewController {
     
     // MARK: - New Film Grain VSCO Controls
     
-    /// Mostra i controlli Film Grain in stile VSCO
+    /// Mostra i controlli Film Grain con stile MOYA elegante
     private func showFilmGrainControls() {
         guard filmGrainControlsHostingController == nil else { return }
         
-        // Crea un wrapper per i binding reattivi
+        // Crea un wrapper per i binding reattivi con stile MOYA
         let filmGrainControlsView = FilmGrainControlsViewWrapper(
             initialIntensity: filmGrainIntensity,
             initialSize: filmGrainSize,
@@ -4568,53 +4568,73 @@ extension PhotoEditViewController {
         let hostingController = UIHostingController(rootView: filmGrainControlsView)
         hostingController.view.backgroundColor = .clear
         
-        // Aggiungi alla vista principale
+        // Aggiungi alla vista principale con animazione di ingresso MOYA elegante
         addChild(hostingController)
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
         
-        // Layout
+        // Layout con padding elegante stile MOYA
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.alpha = 0.0
+        hostingController.view.transform = CGAffineTransform(translationX: 0, y: 40)
+        
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 120)
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 160) // Leggermente più alto per MOYA
         ])
+        
+        // Animazione di ingresso fluida e sofisticata stile MOYA
+        UIView.animate(withDuration: 0.6, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.4, options: [.curveEaseOut], animations: {
+            hostingController.view.alpha = 1.0
+            hostingController.view.transform = .identity
+        }, completion: nil)
         
         filmGrainControlsHostingController = hostingController
         isFilmGrainControlsVisible = true
         
-        print("✅ Film Grain VSCO controls mostrati")
+        print("✅ Film Grain MOYA controls mostrati con animazione elegante e vintage")
     }
     
-    /// Nascondi i controlli Film Grain VSCO
+    /// Nascondi i controlli Film Grain MOYA con animazione fluida
     private func hideFilmGrainControls() {
-        filmGrainControlsHostingController?.view.removeFromSuperview()
-        filmGrainControlsHostingController?.removeFromParent()
+        guard let hostingController = filmGrainControlsHostingController else { return }
+        
+        // Animazione di uscita elegante e sofisticata stile MOYA
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.3, options: [.curveEaseIn], animations: {
+            hostingController.view.alpha = 0.0
+            hostingController.view.transform = CGAffineTransform(translationX: 0, y: 25)
+        }) { _ in
+            hostingController.view.removeFromSuperview()
+            hostingController.removeFromParent()
+        }
+        
         filmGrainControlsHostingController = nil
         isFilmGrainControlsVisible = false
         
-        // Mostra di nuovo la barra dei filtri
-        filtersBarHostingController?.view.isHidden = false
+        // Mostra di nuovo la barra dei filtri con leggero ritardo per fluidità MOYA
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            self.filtersBarHostingController?.view.isHidden = false
+        }
         
-        print("✅ Film Grain VSCO controls nascosti")
+        print("✅ Film Grain MOYA controls nascosti con animazione fluida e vintage")
     }
     
-    /// Aggiorna l'intensità del film grain con il nuovo sistema
+    /// Aggiorna l'intensità del film grain con controlli MOYA eleganti
     private func updateFilmGrainIntensity(_ newIntensity: CGFloat) {
-        print("🎞️ [DEBUG] updateFilmGrainIntensity chiamato: \(newIntensity)")
+        print("🎞️ [MOYA VINTAGE] updateFilmGrainIntensity chiamato: \(newIntensity)")
         filmGrainIntensity = newIntensity
         refreshCurrentImage()
-        print("🎞️ Film Grain Intensity aggiornata: \(newIntensity)")
+        print("🎞️ Film Grain Intensity MOYA vintage aggiornata: \(newIntensity)")
     }
     
-    /// Aggiorna la dimensione del film grain con il nuovo sistema
+    /// Aggiorna la dimensione del film grain con controlli MOYA eleganti
     private func updateFilmGrainSize(_ newSize: CGFloat) {
-        print("🎞️ [DEBUG] updateFilmGrainSize chiamato: \(newSize)")
+        print("🎞️ [MOYA VINTAGE] updateFilmGrainSize chiamato: \(newSize)")
         filmGrainSize = newSize
         refreshCurrentImage()
-        print("🎞️ Film Grain Size aggiornata: \(newSize)")
+        print("🎞️ Film Grain Size MOYA vintage aggiornata: \(newSize)")
     }
     
     /// Applica l'effetto Film Grain usando il nuovo sistema
@@ -4767,26 +4787,36 @@ extension PhotoEditViewController {
             existingIndicator.removeFromSuperview()
         }
         
+        // Indicatore elegante in stile MOYA vintage
         let indicator = UIView()
-        indicator.backgroundColor = UIColor.black.withAlphaComponent(0.8)
-        indicator.layer.cornerRadius = 12
+        indicator.backgroundColor = MOYAColors.texture.withAlphaComponent(0.95)
+        indicator.layer.cornerRadius = 16
+        indicator.layer.borderWidth = 1.5
+        indicator.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.4).cgColor
+        
+        // Shadow elegante MOYA
+        indicator.layer.shadowColor = MOYAColors.uiElements.cgColor
+        indicator.layer.shadowOffset = CGSize(width: 0, height: 4)
+        indicator.layer.shadowRadius = 12
+        indicator.layer.shadowOpacity = 0.3
+        
         indicator.tag = 888
         
         let iconImageView = UIImageView()
         iconImageView.image = UIImage(systemName: selectedGrainType.iconName)
-        iconImageView.tintColor = .white
+        iconImageView.tintColor = MOYAColors.buttons
         iconImageView.contentMode = .scaleAspectFit
         
         let titleLabel = UILabel()
         titleLabel.text = selectedGrainType.displayName
-        titleLabel.textColor = .white
-        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        titleLabel.textColor = MOYAColors.uiElements
+        titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold) // Font più definito per MOYA
         titleLabel.textAlignment = .center
         
         let descriptionLabel = UILabel()
         descriptionLabel.text = selectedGrainType.description
-        descriptionLabel.textColor = .white.withAlphaComponent(0.8)
-        descriptionLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
+        descriptionLabel.textColor = MOYAColors.uiElements.withAlphaComponent(0.8)
+        descriptionLabel.font = UIFont.systemFont(ofSize: 13, weight: .regular)
         descriptionLabel.textAlignment = .center
         descriptionLabel.numberOfLines = 2
         
@@ -4878,25 +4908,31 @@ extension PhotoEditViewController {
             
             let isSelected = grainType == selectedGrainType
             
-            // Crea l'indicatore specifico per tipo
+            // Crea l'indicatore specifico per tipo in stile MOYA elegante
             if grainType == .none {
-                // Indicatore speciale per "Nessuna grana" - cerchio barrato
+                // Indicatore speciale per "Nessuna grana" - cerchio barrato stile vintage MOYA
                 let circleView = UIView()
                 circleView.layer.cornerRadius = 12
                 circleView.layer.borderWidth = 2.5
                 circleView.backgroundColor = UIColor.clear
                 
-                // Linea diagonale per indicare "disabilitato"
+                // Linea diagonale elegante per indicare "disabilitato" in stile MOYA
                 let lineView = UIView()
-                lineView.backgroundColor = isSelected ? MOYAColors.uiElements : UIColor.white.withAlphaComponent(0.6)
+                lineView.backgroundColor = isSelected ? MOYAColors.buttons : MOYAColors.uiElements.withAlphaComponent(0.7)
                 lineView.layer.cornerRadius = 1
                 lineView.transform = CGAffineTransform(rotationAngle: .pi / 4)
                 
                 if isSelected {
-                    circleView.layer.borderColor = MOYAColors.uiElements.cgColor
-                    circleView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.2)
+                    circleView.layer.borderColor = MOYAColors.buttons.cgColor
+                    circleView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.25)
+                    // Aggiungi subtle glow per selezione MOYA
+                    circleView.layer.shadowColor = MOYAColors.buttons.cgColor
+                    circleView.layer.shadowOffset = CGSize(width: 0, height: 0)
+                    circleView.layer.shadowRadius = 4
+                    circleView.layer.shadowOpacity = 0.4
                 } else {
-                    circleView.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
+                    circleView.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.6).cgColor
+                    circleView.layer.shadowOpacity = 0
                 }
                 
                 indicatorContainer.addSubview(circleView)
@@ -4918,30 +4954,36 @@ extension PhotoEditViewController {
                 ])
                 
             } else {
-                // Indicatori per i diversi tipi di grana - cerchi con pattern
+                // Indicatori per i diversi tipi di grana - cerchi con pattern vintage MOYA
                 let baseCircle = UIView()
                 baseCircle.layer.cornerRadius = 12
                 baseCircle.layer.borderWidth = 2
                 
                 if isSelected {
-                    baseCircle.backgroundColor = MOYAColors.uiElements
-                    baseCircle.layer.borderColor = MOYAColors.buttons.cgColor
+                    baseCircle.backgroundColor = MOYAColors.buttons
+                    baseCircle.layer.borderColor = MOYAColors.uiElements.cgColor
+                    // Aggiungi elegante glow effect per selezione MOYA
+                    baseCircle.layer.shadowColor = MOYAColors.buttons.cgColor
+                    baseCircle.layer.shadowOffset = CGSize(width: 0, height: 1)
+                    baseCircle.layer.shadowRadius = 6
+                    baseCircle.layer.shadowOpacity = 0.4
                 } else {
-                    baseCircle.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.3)
-                    baseCircle.layer.borderColor = UIColor.white.withAlphaComponent(0.4).cgColor
+                    baseCircle.backgroundColor = MOYAColors.texture
+                    baseCircle.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.5).cgColor
+                    baseCircle.layer.shadowOpacity = 0
                 }
                 
-                // Aggiungi pattern di punti per simulare la grana
+                // Aggiungi pattern di punti vintage per simulare la grana MOYA
                 let dotCount = grainType == .ex1 || grainType == .og1 ? 3 : 5
                 for i in 0..<dotCount {
                     let dot = UIView()
-                    dot.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.5)
+                    dot.backgroundColor = isSelected ? MOYAColors.mainText.withAlphaComponent(0.9) : MOYAColors.uiElements.withAlphaComponent(0.6)
                     dot.layer.cornerRadius = 1
                     baseCircle.addSubview(dot)
                     
                     dot.translatesAutoresizingMaskIntoConstraints = false
                     
-                    // Posiziona i punti in modo casuale ma coerente
+                    // Posiziona i punti in modo casuale ma coerente per effetto vintage
                     let angle = Double(i) * (2.0 * Double.pi / Double(dotCount))
                     let radius: CGFloat = grainType == .ex1 || grainType == .og1 ? 4 : 6
                     let offsetX = cos(angle) * Double(radius)
@@ -5026,37 +5068,45 @@ extension PhotoEditViewController {
                     indicatorContainer.layer.shadowOpacity = 0.15
                 }
                 
-                // Aggiorna i colori dei componenti interni
+                // Aggiorna i colori dei componenti interni in stile MOYA elegante
                 if grainType == .none {
-                    // Aggiorna l'indicatore "Nessuna grana"
+                    // Aggiorna l'indicatore "Nessuna grana" con colori MOYA
                     if let circleView = indicatorContainer.subviews.first {
                         if isSelected {
-                            circleView.layer.borderColor = MOYAColors.uiElements.cgColor
-                            circleView.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.2)
+                            circleView.layer.borderColor = MOYAColors.buttons.cgColor
+                            circleView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.25)
+                            // Aggiungi glow per selezione
+                            circleView.layer.shadowColor = MOYAColors.buttons.cgColor
+                            circleView.layer.shadowOpacity = 0.4
                         } else {
-                            circleView.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
+                            circleView.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.6).cgColor
                             circleView.backgroundColor = UIColor.clear
+                            circleView.layer.shadowOpacity = 0
                         }
                     }
                     
-                    // Aggiorna la linea diagonale
+                    // Aggiorna la linea diagonale con colori MOYA
                     if indicatorContainer.subviews.count > 1, let lineView = indicatorContainer.subviews[1] as? UIView {
-                        lineView.backgroundColor = isSelected ? MOYAColors.uiElements : UIColor.white.withAlphaComponent(0.6)
+                        lineView.backgroundColor = isSelected ? MOYAColors.buttons : MOYAColors.uiElements.withAlphaComponent(0.7)
                     }
                 } else {
-                    // Aggiorna gli indicatori con pattern di grana
+                    // Aggiorna gli indicatori con pattern di grana vintage MOYA
                     if let baseCircle = indicatorContainer.subviews.first {
                         if isSelected {
-                            baseCircle.backgroundColor = MOYAColors.uiElements
-                            baseCircle.layer.borderColor = MOYAColors.buttons.cgColor
+                            baseCircle.backgroundColor = MOYAColors.buttons
+                            baseCircle.layer.borderColor = MOYAColors.uiElements.cgColor
+                            // Aggiungi glow elegante per selezione MOYA
+                            baseCircle.layer.shadowColor = MOYAColors.buttons.cgColor
+                            baseCircle.layer.shadowOpacity = 0.4
                         } else {
-                            baseCircle.backgroundColor = MOYAColors.mainText.withAlphaComponent(0.3)
-                            baseCircle.layer.borderColor = UIColor.white.withAlphaComponent(0.4).cgColor
+                            baseCircle.backgroundColor = MOYAColors.texture
+                            baseCircle.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.5).cgColor
+                            baseCircle.layer.shadowOpacity = 0
                         }
                         
-                        // Aggiorna i punti della grana
+                        // Aggiorna i punti della grana con colori MOYA eleganti
                         for dotView in baseCircle.subviews {
-                            dotView.backgroundColor = isSelected ? UIColor.white.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.5)
+                            dotView.backgroundColor = isSelected ? MOYAColors.mainText.withAlphaComponent(0.9) : MOYAColors.uiElements.withAlphaComponent(0.6)
                         }
                     }
                 }
