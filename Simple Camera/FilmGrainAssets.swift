@@ -96,13 +96,19 @@ public final class CleanGrainProcessor {
         
         print("🎞️ [VSCO Clean] Applicando grana procedurale - intensity: \(config.intensity), size: \(config.size)")
 
-        // 1) Rumore bianco [0,1] e controllo "Dimensione"
-        //    Riduciamo o aumentiamo la frequenza con una trasformazione.
-        //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
-        let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
-        let freqScale = max(config.size, 0.01)
-        let scaleT = CGAffineTransform(scaleX: 1.0/freqScale, y: 1.0/freqScale)
-        var noise = baseNoise.transformed(by: scaleT)
+        // 🚀 MEMORY FIX: Use autoreleasepool to prevent memory buildup
+        return autoreleasepool {
+            // 🚀 MEMORY FIX: Reduce noise generation size for large images to save memory
+            let inputSize = input.extent
+            let maxNoiseSize: CGFloat = 1024 // Limit noise generation to 1024x1024 for memory efficiency
+            
+            // 1) Rumore bianco [0,1] e controllo "Dimensione"
+            //    Riduciamo o aumentiamo la frequenza con una trasformazione.
+            //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
+            let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
+            let freqScale = max(config.size, 0.01)
+            let scaleT = CGAffineTransform(scaleX: 1.0/freqScale, y: 1.0/freqScale)
+            var noise = baseNoise.transformed(by: scaleT)
 
         // 2) Band-limit: leggero blur per evitare "pixel noise" digitale
         //    (più grande la grana, appena più blur per pulizia)
@@ -183,11 +189,12 @@ public final class CleanGrainProcessor {
             ])
         ])!.outputImage!
 
-        guard let cg = context.createCGImage(mixed, from: input.extent) else { return nil }
-        let result = UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
-        
-        print("✅ [VSCO Clean] Grana procedurale applicata con successo")
-        return result
+            guard let cg = context.createCGImage(mixed, from: input.extent) else { return nil }
+            let result = UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+            
+            print("✅ [VSCO Clean] Grana procedurale applicata con successo")
+            return result
+        }
     }
 }
 

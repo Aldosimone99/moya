@@ -78,6 +78,8 @@ class VideoEditViewController: UIViewController {
         let filterFade: CGFloat
         let grainType: String
         let grainIntensity: CGFloat
+        let filmGrainIntensity: CGFloat
+        let filmGrainSize: CGFloat
     }
     
     // Processing queues
@@ -118,6 +120,14 @@ class VideoEditViewController: UIViewController {
     private var grainViewHostingController: UIHostingController<AnyView>?
     private var isDraggingGrain = false // Traccia se stiamo trascinando per regolare la grana
     private var isChangingGrainType = false // Traccia se stiamo cambiando tipo di grana per evitare race conditions
+    
+    // MARK: - New Film Grain System (VSCO-style) for Video
+    
+    /// Nuove proprietà per il sistema Film Grain VSCO con controlli Intensità e Dimensione
+    private var filmGrainIntensity: CGFloat = 0.0
+    private var filmGrainSize: CGFloat = 1.0
+    private var isFilmGrainControlsVisible = false
+    private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
     
     // Proprietà per gli indicatori di grana video
 
@@ -207,6 +217,10 @@ class VideoEditViewController: UIViewController {
         previewGrainSession = nil
         displayLink?.invalidate()
         displayLink = nil
+        
+        // Cleanup film grain controls
+        filmGrainControlsHostingController?.removeFromParent()
+        filmGrainControlsHostingController = nil
         
         // Remove KVO observers
         playerItem?.removeObserver(self, forKeyPath: "status")
@@ -329,6 +343,11 @@ class VideoEditViewController: UIViewController {
         // Pause video
         player?.pause()
         isPlaying = false
+        
+        // Hide film grain controls if visible
+        if isFilmGrainControlsVisible {
+            hideFilmGrainControlsForVideo(showFiltersBar: false)
+        }
         
         // Cancel all operations
         cancelAllOperations()
@@ -1496,7 +1515,12 @@ class VideoEditViewController: UIViewController {
                 grainIntensity = settings.grainIntensity
             }
             
+            // Load film grain settings
+            filmGrainIntensity = settings.filmGrainIntensity
+            filmGrainSize = settings.filmGrainSize
+            
             print("   📱 After loading - new selectedFilterIndex: \(selectedFilterIndex)")
+            print("   🎞️ Film grain: intensity=\(filmGrainIntensity), size=\(filmGrainSize)")
             print("✅ Video settings loaded successfully")
         } catch {
             print("❌ Failed to load video settings: \(error)")
@@ -1522,7 +1546,9 @@ class VideoEditViewController: UIViewController {
             gamma: gamma,
             filterFade: filterFade,
             grainType: selectedGrainType.rawValue,
-            grainIntensity: grainIntensity
+            grainIntensity: grainIntensity,
+            filmGrainIntensity: filmGrainIntensity,
+            filmGrainSize: filmGrainSize
         )
         
         do {
@@ -1531,6 +1557,7 @@ class VideoEditViewController: UIViewController {
             print("✅ Video settings saved for: \(videoIdentifier ?? "unknown")")
             print("   🎨 Saved filter index: \(selectedFilterIndex)")
             print("   🌾 Saved grain: \(selectedGrainType.rawValue) intensity: \(grainIntensity)")
+            print("   🎞️ Saved film grain: intensity=\(filmGrainIntensity), size=\(filmGrainSize)")
         } catch {
             print("❌ Failed to save video settings: \(error)")
         }
@@ -1863,78 +1890,83 @@ extension VideoEditViewController {
         let compositionToSave = isCompositionReady ? preProcessedComposition : playerItem?.videoComposition
         
         DispatchQueue.global(qos: .background).async {
-            // Use a more balanced preset for faster export while maintaining good quality
-            let presetName = self.selectedFilterIndex == 0 ? 
-                AVAssetExportPresetHighestQuality : // Original video gets highest quality
-                AVAssetExportPreset1920x1080 // Filtered videos get optimized quality for speed
-            
-            guard let exportSession = AVAssetExportSession(
-                asset: videoAssetToSave,
-                presetName: presetName
-            ) else {
-                print("❌ Export session creation failed")
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                        "success": false
-                    ])
+            // 🚀 MEMORY FIX: Use autoreleasepool for export to prevent memory buildup
+            autoreleasepool {
+                // 🚀 MEMORY FIX: Use more memory-efficient presets
+                let presetName: String
+                if self.selectedFilterIndex == 0 {
+                    presetName = AVAssetExportPresetHighestQuality // Original video gets highest quality
+                } else {
+                    // For filtered videos with grain, use medium quality to reduce memory usage
+                    if self.filmGrainIntensity > 0.0 {
+                        presetName = AVAssetExportPresetMediumQuality // Lower memory usage for grain
+                    } else {
+                        presetName = AVAssetExportPreset1920x1080 // Standard quality for filters
+                    }
                 }
-                return
-            }
-            
-            // Configure export
-            exportSession.outputFileType = .mp4
-            let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            let outputURL = documentsPath.appendingPathComponent("elegant_filtered_\(Date().timeIntervalSince1970).mp4")
-            exportSession.outputURL = outputURL
-            
-            if let composition = compositionToSave {
-                exportSession.videoComposition = composition
-            }
-            
-            // Ottimizzazioni per velocità di export
-            exportSession.shouldOptimizeForNetworkUse = false
-            
-            // Solo per video originali usiamo multi-pass, per i filtrati privilegiamo la velocità
-            exportSession.canPerformMultiplePassesOverSourceMediaData = (self.selectedFilterIndex == 0)
+                
+                guard let exportSession = AVAssetExportSession(
+                    asset: videoAssetToSave,
+                    presetName: presetName
+                ) else {
+                    print("❌ Export session creation failed")
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                            "success": false
+                        ])
+                    }
+                    return
+                }
+                
+                // Configure export
+                exportSession.outputFileType = .mp4
+                let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+                let outputURL = documentsPath.appendingPathComponent("elegant_filtered_\(Date().timeIntervalSince1970).mp4")
+                exportSession.outputURL = outputURL
+                
+                if let composition = compositionToSave {
+                    exportSession.videoComposition = composition
+                }
             
             // Start export
             let semaphore = DispatchSemaphore(value: 0)
             exportSession.exportAsynchronously {
                 semaphore.signal()
             }
-            semaphore.wait()
-            
-            if exportSession.status == .completed,
-               let outputURL = exportSession.outputURL {
-                print("✅ Filtered video exported successfully")
+                semaphore.wait()
                 
-                DispatchQueue.main.async {
-                    // Generate thumbnail for the video
-                    let asset = AVAsset(url: outputURL)
-                    let imageGenerator = AVAssetImageGenerator(asset: asset)
-                    imageGenerator.appliesPreferredTrackTransform = true
-                    let time = CMTime(seconds: 1.0, preferredTimescale: 600)
+                if exportSession.status == .completed,
+                   let outputURL = exportSession.outputURL {
+                    print("✅ Filtered video exported successfully")
                     
-                    if let cgImage = try? imageGenerator.copyCGImage(at: time, actualTime: nil) {
-                        let thumbnail = UIImage(cgImage: cgImage)
+                    DispatchQueue.main.async {
+                        // Generate thumbnail for the video
+                        let asset = AVAsset(url: outputURL)
+                        let imageGenerator = AVAssetImageGenerator(asset: asset)
+                        imageGenerator.appliesPreferredTrackTransform = true
+                        let time = CMTime(seconds: 1.0, preferredTimescale: 600)
                         
-                        // Use callback to show in gallery instead of saving to photo library
-                        self.onVideoEdited?(outputURL, thumbnail)
+                        if let cgImage = try? imageGenerator.copyCGImage(at: time, actualTime: nil) {
+                            let thumbnail = UIImage(cgImage: cgImage)
+                            
+                            // Use callback to show in gallery instead of saving to photo library
+                            self.onVideoEdited?(outputURL, thumbnail)
+                        }
+                        
+                        // Notify completion
+                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                            "success": true
+                        ])
                     }
-                    
-                    // Notify completion
-                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                        "success": true
-                    ])
+                } else {
+                    print("❌ Export failed: \(exportSession.error?.localizedDescription ?? "Unknown")")
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
+                            "success": false
+                        ])
+                    }
                 }
-            } else {
-                print("❌ Export failed: \(exportSession.error?.localizedDescription ?? "Unknown")")
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                        "success": false
-                    ])
-                }
-            }
+            } // End autoreleasepool
         }
     }
     
@@ -2981,7 +3013,9 @@ extension VideoEditViewController {
                 temperature: temperature,
                 tint: tint,
                 grainType: selectedGrainType,
-                grainIntensity: grainIntensity
+                grainIntensity: grainIntensity,
+                filmGrainIntensity: filmGrainIntensity,
+                filmGrainSize: filmGrainSize
             )
             
             videoComposition.instructions = [filterInstruction]
@@ -3099,35 +3133,209 @@ extension VideoEditViewController {
     }
     
     @objc private func grainButtonTappedForVideo() {
-        print("🎞️ [VideoEdit] Grain button tapped - current mode: \(isShowingGrainMode)")
+        print("🎞️ [VideoEdit] Grain button tapped - current mode: \(isFilmGrainControlsVisible)")
         
-        // Se la modalità grana è attiva O la barra intensità è visibile, esci dalla modalità UI
-        if isShowingGrainMode /* || isGrainIntensityBarVisible */ { // RIMOSSO: controlli grana
-            // Disattiva SOLO la modalità UI della grana (NON rimuovere l'effetto)
-            isShowingGrainMode = false
-            
-            // hideGrainIndicatorsForVideo() // RIMOSSO: controlli grana
-            // hideGrainIntensityBarForVideo(showFiltersBar: true) // RIMOSSO: controlli grana
-            
-            print("✅ [VideoEdit] Modalità grana UI disattivata - effetto grana mantenuto")
+        // Se i controlli Film Grain sono visibili, nascondili
+        if isFilmGrainControlsVisible {
+            hideFilmGrainControlsForVideo()
+            print("✅ [VideoEdit] Film Grain controls nascosti")
         } else {
-            // Attiva modalità grana UI
-            isShowingGrainMode = true
-            
-            // Nascondi la barra dei filtri per evitare sovrapposizioni
-            filtersBarHostingController?.view.isHidden = true
-            
-            // showGrainIndicatorsForVideo() // RIMOSSO: controlli grana
-            
-            // Mostra la barra dell'intensità se c'è grana applicata
-            if selectedGrainType != .none {
-                // showGrainIntensityBarForVideo() // RIMOSSO: controlli grana
-            }
-            
-            print("✅ [VideoEdit] Modalità grana UI attivata")
+            // Mostra i controlli Film Grain
+            showFilmGrainControlsForVideo()
+            print("✅ [VideoEdit] Film Grain controls mostrati")
         }
         
         updateGrainButtonAppearanceForVideo()
+    }
+    
+    // MARK: - New Film Grain VSCO Controls for Video
+    
+    /// Mostra i controlli Film Grain con stile MOYA elegante per video
+    private func showFilmGrainControlsForVideo() {
+        guard filmGrainControlsHostingController == nil else { return }
+        
+        // Nascondi la barra dei filtri per evitare sovrapposizioni
+        filtersBarHostingController?.view.isHidden = true
+        
+        // Crea un wrapper per i binding reattivi con stile MOYA
+        let filmGrainControlsView = FilmGrainControlsViewWrapper(
+            initialIntensity: filmGrainIntensity,
+            initialSize: filmGrainSize,
+            onIntensityChanged: { [weak self] newIntensity in
+                self?.updateFilmGrainIntensityForVideo(newIntensity)
+            },
+            onSizeChanged: { [weak self] newSize in
+                self?.updateFilmGrainSizeForVideo(newSize)
+            }
+        )
+        
+        let hostingController = UIHostingController(rootView: filmGrainControlsView)
+        hostingController.view.backgroundColor = .clear
+        
+        // Aggiungi alla vista principale con animazione di ingresso MOYA elegante
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+        
+        // Layout con padding elegante stile MOYA
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.alpha = 0.0
+        hostingController.view.transform = CGAffineTransform(translationX: 0, y: 40)
+        
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: +50),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 160) // Leggermente più alto per MOYA
+        ])
+        
+        // Animazione di ingresso fluida e sofisticata stile MOYA
+        UIView.animate(withDuration: 0.6, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.4, options: [.curveEaseOut], animations: {
+            hostingController.view.alpha = 1.0
+            hostingController.view.transform = .identity
+        }, completion: nil)
+        
+        filmGrainControlsHostingController = hostingController
+        isFilmGrainControlsVisible = true
+        
+        print("✅ Film Grain MOYA controls per video mostrati con animazione elegante e vintage")
+    }
+    
+    /// Nascondi i controlli Film Grain MOYA con animazione fluida per video
+    private func hideFilmGrainControlsForVideo(showFiltersBar: Bool = true) {
+        guard let hostingController = filmGrainControlsHostingController else { return }
+        
+        // Animazione di uscita elegante e sofisticata stile MOYA
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.3, options: [.curveEaseIn], animations: {
+            hostingController.view.alpha = 0.0
+            hostingController.view.transform = CGAffineTransform(translationX: 0, y: 25)
+        }) { _ in
+            hostingController.view.removeFromSuperview()
+            hostingController.removeFromParent()
+        }
+        
+        filmGrainControlsHostingController = nil
+        isFilmGrainControlsVisible = false
+        
+        // Mostra di nuovo la barra dei filtri solo se richiesto
+        if showFiltersBar {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                self.filtersBarHostingController?.view.isHidden = false
+            }
+        }
+        
+        print("✅ Film Grain MOYA controls per video nascosti con animazione fluida e vintage - showFiltersBar: \(showFiltersBar)")
+    }
+    
+    /// Aggiorna l'intensità del film grain con controlli MOYA eleganti per video
+    private func updateFilmGrainIntensityForVideo(_ newIntensity: CGFloat) {
+        print("🎞️ [MOYA VINTAGE VIDEO] updateFilmGrainIntensity chiamato: \(newIntensity)")
+        filmGrainIntensity = newIntensity
+        updateVideoCompositionWithFilmGrain()
+        print("🎞️ Film Grain Intensity MOYA vintage per video aggiornata: \(newIntensity)")
+    }
+    
+    /// Aggiorna la dimensione del film grain con controlli MOYA eleganti per video
+    private func updateFilmGrainSizeForVideo(_ newSize: CGFloat) {
+        print("🎞️ [MOYA VINTAGE VIDEO] updateFilmGrainSize chiamato: \(newSize)")
+        filmGrainSize = newSize
+        updateVideoCompositionWithFilmGrain()
+        print("🎞️ Film Grain Size MOYA vintage per video aggiornata: \(newSize)")
+    }
+    
+    /// Aggiorna la composizione video con il nuovo sistema Film Grain VSCO
+    private func updateVideoCompositionWithFilmGrain() {
+        print("🎞️ updateVideoCompositionWithFilmGrain: intensità=\(filmGrainIntensity), dimensione=\(filmGrainSize)")
+        
+        // 🔧 FIX: Prevent multiple simultaneous composition updates to avoid flickering
+        guard !isApplyingFilter else {
+            print("🎞️ Skipping film grain composition update - filter application in progress")
+            return
+        }
+        
+        isApplyingFilter = true
+        
+        // Se abbiamo già un filtro applicato, riapplicalo con il film grain
+        if selectedFilterIndex > 0 {
+            createVideoCompositionWithFilterAndFilmGrain(at: selectedFilterIndex)
+        } else if filmGrainIntensity > 0.0 {
+            // Applica solo il film grain senza filtro
+            createVideoCompositionWithFilmGrainOnly()
+        } else {
+            // Rimuovi tutto
+            removeVideoCompositionOptimized()
+        }
+        
+        // Reset flag after a short delay to prevent rapid updates
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.isApplyingFilter = false
+        }
+    }
+    
+    /// Crea una composizione video con solo il film grain (senza filtro)
+    private func createVideoCompositionWithFilmGrainOnly() {
+        guard filmGrainIntensity > 0.0 else {
+            removeVideoCompositionOptimized()
+            return
+        }
+        
+        let composition = AVMutableVideoComposition()
+        
+        // Imposta i parametri base
+        composition.frameDuration = CMTime(value: 1, timescale: 30)
+        composition.renderSize = CGSize(width: 1080, height: 1920) // Default per video verticali
+        
+        // Get video track per determinare le dimensioni reali
+        guard let videoTrack = currentVideoAsset.tracks(withMediaType: .video).first else {
+            print("❌ Nessun track video trovato")
+            return
+        }
+        
+        let trackSize = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
+        let actualSize = CGSize(width: abs(trackSize.width), height: abs(trackSize.height))
+        composition.renderSize = actualSize
+        
+        // Crea l'instruction usando VideoFilterInstruction (senza filtro, solo film grain)
+        let filterInstruction = VideoFilterInstruction(
+            timeRange: CMTimeRange(start: .zero, duration: currentVideoAsset.duration),
+            sourceTrackID: videoTrack.trackID,
+            videoTransform: videoTrack.preferredTransform,
+            filterName: nil, // Nessun filtro colore
+            filterIndex: 0,
+            brightness: brightness,
+            contrast: contrast,
+            saturation: saturation,
+            exposure: exposure,
+            shadows: shadows,
+            highlights: highlights,
+            temperature: temperature,
+            tint: tint,
+            grainType: selectedGrainType,
+            grainIntensity: grainIntensity,
+            filmGrainIntensity: filmGrainIntensity,
+            filmGrainSize: filmGrainSize
+        )
+        
+        composition.instructions = [filterInstruction]
+        
+        // Usa il VideoFilterCompositor che ora gestisce anche il film grain
+        composition.customVideoCompositorClass = VideoFilterCompositor.self
+        
+        // Applica la composizione al player
+        playerItem.videoComposition = composition
+        
+        print("✅ Composizione video con solo Film Grain creata - intensità: \(filmGrainIntensity), dimensione: \(filmGrainSize)")
+    }
+    
+    /// Crea una composizione video con filtro E film grain combinati
+    private func createVideoCompositionWithFilterAndFilmGrain(at filterIndex: Int) {
+        print("🎞️ createVideoCompositionWithFilterAndFilmGrain: filterIndex=\(filterIndex), filmGrainIntensity=\(filmGrainIntensity)")
+        
+        // Usa la funzione esistente che ora include anche i parametri del film grain
+        // Il VideoFilterCompositor gestirà sia il filtro che il film grain
+        createVideoCompositionWithFilterOptimized(at: filterIndex)
+        
+        print("✅ Film Grain + Filter combinati usando VideoFilterCompositor")
     }
     
     // RIMOSSO: Metodo per i controlli grana
@@ -3189,11 +3397,13 @@ extension VideoEditViewController {
     private func updateGrainButtonAppearanceForVideo() {
         guard let grainButton = grainButton else { return }
         
-        let hasGrain = selectedGrainType != .none && grainIntensity > grainZeroThreshold
-        let isGrainModeActive = isShowingGrainMode // || isGrainIntensityBarVisible // RIMOSSO: controlli grana
+        let hasOldGrain = selectedGrainType != .none && grainIntensity > grainZeroThreshold
+        let hasFilmGrain = filmGrainIntensity > 0.0
+        let hasAnyGrain = hasOldGrain || hasFilmGrain
+        let isGrainModeActive = isFilmGrainControlsVisible
         
         // Colore del bottone - evidenziato quando in modalità grana o quando ha grana applicata
-        if isGrainModeActive || hasGrain {
+        if isGrainModeActive || hasAnyGrain {
             grainButton.tintColor = MOYAColors.buttons // Arancione MOYA quando attivo
             grainButton.backgroundColor = UIColor.white.withAlphaComponent(0.15)
         } else {
@@ -3213,7 +3423,7 @@ extension VideoEditViewController {
         
         grainButton.layer.cornerRadius = 22
         
-        print("🎞️ [VideoEdit] Updated grain button: hasGrain=\(hasGrain), isGrainModeActive=\(isGrainModeActive)")
+        print("🎞️ [VideoEdit] Updated grain button: hasOldGrain=\(hasOldGrain), hasFilmGrain=\(hasFilmGrain), isGrainModeActive=\(isGrainModeActive)")
     }
     
     // MARK: - Video Grain Indicators
