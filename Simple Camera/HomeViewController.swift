@@ -1629,9 +1629,12 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Trova una cella video nella collection view per posizionare lo spinner
         var targetFrame = CGRect(x: view.bounds.midX - 25, y: view.bounds.midY - 25, width: 50, height: 50)
         
-        // Cerca l'ultima cella video (l'ultima aggiunta)
-        if let lastVideoIndex = selectedImages.lastIndex(where: { $0.mediaType == .video }),
-           let cell = collectionView.cellForItem(at: IndexPath(item: lastVideoIndex, section: 0)) as? ImageCell {
+        // Cerca il video specifico che sta elaborando, se disponibile l'URL
+        if let videoURL = userInfo?["videoURL"] as? URL,
+           let videoIndex = selectedImages.firstIndex(where: { 
+               $0.mediaType == .video && $0.videoURL == videoURL 
+           }),
+           let cell = collectionView.cellForItem(at: IndexPath(item: videoIndex, section: 0)) as? ImageCell {
             let cellFrame = collectionView.convert(cell.frame, to: view)
             targetFrame = CGRect(x: cellFrame.midX - 25, y: cellFrame.midY - 25, width: 50, height: 50)
             
@@ -1642,6 +1645,21 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             overlay.tag = 8888 // Tag per identificarlo
             overlay.isUserInteractionEnabled = false
             cell.imageView.addSubview(overlay) // Aggiunto all'imageView per coprire tutta la preview
+        } else {
+            // Fallback: cerca l'ultima cella video (l'ultima aggiunta)
+            if let lastVideoIndex = selectedImages.lastIndex(where: { $0.mediaType == .video }),
+               let cell = collectionView.cellForItem(at: IndexPath(item: lastVideoIndex, section: 0)) as? ImageCell {
+                let cellFrame = collectionView.convert(cell.frame, to: view)
+                targetFrame = CGRect(x: cellFrame.midX - 25, y: cellFrame.midY - 25, width: 50, height: 50)
+                
+                // Aggiungi overlay scuro sull'imageView della cella per coprire tutta la preview
+                let overlay = UIView()
+                overlay.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+                overlay.frame = cell.imageView.bounds
+                overlay.tag = 8888 // Tag per identificarlo
+                overlay.isUserInteractionEnabled = false
+                cell.imageView.addSubview(overlay) // Aggiunto all'imageView per coprire tutta la preview
+            }
         }
         
         spinner.frame = targetFrame
@@ -1666,11 +1684,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         videoProcessingSpinner?.stopAnimating()
         
-        // Rimuovi anche l'overlay scuro dall'imageView della cella
-        if let lastVideoIndex = selectedImages.lastIndex(where: { $0.mediaType == .video }),
-           let cell = collectionView.cellForItem(at: IndexPath(item: lastVideoIndex, section: 0)) as? ImageCell,
-           let overlay = cell.imageView.viewWithTag(8888) {
-            overlay.removeFromSuperview()
+        // Rimuovi l'overlay scuro da tutte le celle video (più sicuro)
+        for case let cell as ImageCell in collectionView.visibleCells {
+            if let overlay = cell.imageView.viewWithTag(8888) {
+                overlay.removeFromSuperview()
+            }
         }
         
         // Animazione di uscita semplice

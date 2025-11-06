@@ -1078,11 +1078,12 @@ class VideoEditViewController: UIViewController {
         
         // 🔧 FIX: Prevent multiple simultaneous composition updates to avoid flickering
         guard !isApplyingFilter else {
-            print("🎞️ Skipping composition update - filter application in progress")
+            print("🎞️ 🚀 PERFORMANCE: Skipping composition update - filter application in progress")
             return
         }
         
         isApplyingFilter = true
+        print("🎞️ 🚀 PERFORMANCE: Starting composition update with grain optimization")
         
         // Se abbiamo già un filtro applicato, riapplicalo con il nuovo sistema di grana
         if selectedFilterIndex > 0 {
@@ -1095,9 +1096,10 @@ class VideoEditViewController: UIViewController {
             removeVideoCompositionOptimized()
         }
         
-        // Reset flag after a short delay to prevent rapid updates
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+        // 🚀 PERFORMANCE: Reset flag faster to allow quicker subsequent updates
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             self?.isApplyingFilter = false
+            print("🎞️ 🚀 PERFORMANCE: Composition update completed, ready for next update")
         }
     }
     
@@ -1144,17 +1146,21 @@ class VideoEditViewController: UIViewController {
             // Use final render size to maintain video quality and proper 4K display
             videoComposition.renderSize = renderSize
             
-            // Use original video frame rate to avoid playback issues
+            // 🚀 PERFORMANCE OPTIMIZATION: Use lower frame rate for grain to reduce processing
             let originalFrameRate = track.nominalFrameRate
-            if originalFrameRate > 0 {
-                // Use the original frame rate for compatibility
-                videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(originalFrameRate))
-                print("🎞️ [VideoEdit] Using original frame rate: \(originalFrameRate) FPS")
+            
+            // For grain processing, use a more reasonable frame rate to avoid excessive computation
+            let optimizedFrameRate: Float
+            if filmGrainIntensity > 0.0 {
+                // Lower frame rate for grain processing to improve performance
+                optimizedFrameRate = min(30.0, originalFrameRate > 0 ? originalFrameRate : 30.0)
+                print("🎞️ [VideoEdit] 🚀 GRAIN OPTIMIZATION: Using reduced frame rate: \(optimizedFrameRate) FPS (original: \(originalFrameRate) FPS)")
             } else {
-                // Fallback to 60 FPS
-                videoComposition.frameDuration = CMTime(value: 1, timescale: 60)
-                print("🎞️ [VideoEdit] Using fallback frame rate: 60 FPS")
+                optimizedFrameRate = originalFrameRate > 0 ? originalFrameRate : 60.0
+                print("🎞️ [VideoEdit] Using original frame rate: \(optimizedFrameRate) FPS")
             }
+            
+            videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(optimizedFrameRate))
             
             // Create custom video composition instruction with only grain parameters
             let grainInstruction = VideoFilterInstruction(
@@ -1598,7 +1604,8 @@ extension VideoEditViewController {
         // Post notification to HomeViewController to show processing indicator
         NotificationCenter.default.post(name: NSNotification.Name("VideoSaveStarted"), object: nil, userInfo: [
             "isOriginal": true,
-            "estimatedDuration": 2.0 // Quick copy
+            "estimatedDuration": 2.0, // Quick copy
+            "videoURL": originalURL
         ])
         
         DispatchQueue.global(qos: .userInitiated).async {
@@ -1653,10 +1660,17 @@ extension VideoEditViewController {
         }
         
         // Post notification to HomeViewController to show processing indicator
-        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveStarted"), object: nil, userInfo: [
+        var notificationUserInfo: [String: Any] = [
             "isOriginal": false,
             "estimatedDuration": 30.0 // Longer for filtering
-        ])
+        ]
+        
+        // Includi l'URL del video per identificarlo correttamente
+        if let urlAsset = currentVideoAsset as? AVURLAsset {
+            notificationUserInfo["videoURL"] = urlAsset.url
+        }
+        
+        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveStarted"), object: nil, userInfo: notificationUserInfo)
         
         let videoAssetToSave = currentVideoAsset
         let compositionToSave = isCompositionReady ? preProcessedComposition : playerItem?.videoComposition
@@ -1664,18 +1678,8 @@ extension VideoEditViewController {
         DispatchQueue.global(qos: .background).async {
             // 🚀 MEMORY FIX: Use autoreleasepool for export to prevent memory buildup
             autoreleasepool {
-                // 🚀 MEMORY FIX: Use more memory-efficient presets
-                let presetName: String
-                if self.selectedFilterIndex == 0 {
-                    presetName = AVAssetExportPresetHighestQuality // Original video gets highest quality
-                } else {
-                    // For filtered videos with grain, use medium quality to reduce memory usage
-                    if self.filmGrainIntensity > 0.0 {
-                        presetName = AVAssetExportPresetMediumQuality // Lower memory usage for grain
-                    } else {
-                        presetName = AVAssetExportPreset1920x1080 // Standard quality for filters
-                    }
-                }
+                // 🚀 HIGH QUALITY: Always use highest quality for better user experience
+                let presetName = AVAssetExportPresetHighestQuality
                 
                 guard let exportSession = AVAssetExportSession(
                     asset: videoAssetToSave,
@@ -1690,8 +1694,11 @@ extension VideoEditViewController {
                     return
                 }
                 
-                // Configure export
+                // Configure export for MAXIMUM QUALITY
                 exportSession.outputFileType = .mp4
+                exportSession.shouldOptimizeForNetworkUse = false  // Don't compress for streaming
+                exportSession.canPerformMultiplePassesOverSourceMediaData = true  // Better quality encoding
+                
                 let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
                 let outputURL = documentsPath.appendingPathComponent("elegant_filtered_\(Date().timeIntervalSince1970).mp4")
                 exportSession.outputURL = outputURL
@@ -2757,17 +2764,22 @@ extension VideoEditViewController {
             // Use final render size to maintain video quality and proper 4K display
             videoComposition.renderSize = renderSize
             
-            // Use original video frame rate to avoid playback issues
+            // 🚀 PERFORMANCE OPTIMIZATION: Use optimal frame rate based on effects applied
             let originalFrameRate = track.nominalFrameRate
-            if originalFrameRate > 0 {
-                // Use the original frame rate for compatibility
-                videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(originalFrameRate))
-                print("🎬 [VideoEdit] Using original frame rate: \(originalFrameRate) FPS")
+            
+            // Optimize frame rate based on applied effects to balance quality and performance
+            let optimizedFrameRate: Float
+            if filmGrainIntensity > 0.0 {
+                // Lower frame rate for grain processing to improve performance significantly
+                optimizedFrameRate = min(30.0, originalFrameRate > 0 ? originalFrameRate : 30.0)
+                print("🎬 [VideoEdit] 🚀 GRAIN OPTIMIZATION: Using reduced frame rate: \(optimizedFrameRate) FPS (original: \(originalFrameRate) FPS)")
             } else {
-                // Fallback to 60 FPS to better preserve high frame rate videos
-                videoComposition.frameDuration = CMTime(value: 1, timescale: 60)
-                print("🎬 [VideoEdit] Using fallback frame rate: 60 FPS")
+                // Use full frame rate for filter-only processing
+                optimizedFrameRate = originalFrameRate > 0 ? originalFrameRate : 60.0
+                print("🎬 [VideoEdit] Using original frame rate: \(optimizedFrameRate) FPS")
             }
+            
+            videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(optimizedFrameRate))
             
             // Create custom video composition instruction with filter parameters
             let filterInstruction = VideoFilterInstruction(
@@ -3003,7 +3015,13 @@ extension VideoEditViewController {
     private func updateFilmGrainIntensityForVideo(_ newIntensity: CGFloat) {
         print("🎞️ [MOYA VINTAGE VIDEO] updateFilmGrainIntensity chiamato: \(newIntensity)")
         filmGrainIntensity = newIntensity
-        updateVideoCompositionWithFilmGrain()
+        
+        // 🚀 PERFORMANCE: Debounce updates to avoid excessive recomposition
+        debounceTimer?.invalidate()
+        debounceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
+            self?.updateVideoCompositionWithFilmGrain()
+        }
+        
         print("🎞️ Film Grain Intensity MOYA vintage per video aggiornata: \(newIntensity)")
     }
     
@@ -3011,7 +3029,13 @@ extension VideoEditViewController {
     private func updateFilmGrainSizeForVideo(_ newSize: CGFloat) {
         print("🎞️ [MOYA VINTAGE VIDEO] updateFilmGrainSize chiamato: \(newSize)")
         filmGrainSize = newSize
-        updateVideoCompositionWithFilmGrain()
+        
+        // 🚀 PERFORMANCE: Debounce updates to avoid excessive recomposition
+        debounceTimer?.invalidate()
+        debounceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
+            self?.updateVideoCompositionWithFilmGrain()
+        }
+        
         print("🎞️ Film Grain Size MOYA vintage per video aggiornata: \(newSize)")
     }
     
@@ -3053,9 +3077,11 @@ extension VideoEditViewController {
         
         let composition = AVMutableVideoComposition()
         
-        // Imposta i parametri base
-        composition.frameDuration = CMTime(value: 1, timescale: 30)
+        // 🚀 PERFORMANCE OPTIMIZATION: Use optimized frame rate for grain processing
+        composition.frameDuration = CMTime(value: 1, timescale: 24) // Lower frame rate for better performance
         composition.renderSize = CGSize(width: 1080, height: 1920) // Default per video verticali
+        
+        print("🎞️ [FilmGrain] 🚀 Using optimized 24 FPS for film grain processing")
         
         // Get video track per determinare le dimensioni reali
         guard let videoTrack = currentVideoAsset.tracks(withMediaType: .video).first else {
