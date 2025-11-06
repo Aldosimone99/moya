@@ -2969,7 +2969,7 @@ extension VideoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: +50),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 20),
             hostingController.view.heightAnchor.constraint(equalToConstant: 160) // Leggermente più alto per MOYA
         ])
         

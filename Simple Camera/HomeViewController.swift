@@ -1628,37 +1628,67 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Trova una cella video nella collection view per posizionare lo spinner
         var targetFrame = CGRect(x: view.bounds.midX - 25, y: view.bounds.midY - 25, width: 50, height: 50)
+        var foundTargetCell = false
         
-        // Cerca il video specifico che sta elaborando, se disponibile l'URL
-        if let videoURL = userInfo?["videoURL"] as? URL,
-           let videoIndex = selectedImages.firstIndex(where: { 
-               $0.mediaType == .video && $0.videoURL == videoURL 
-           }),
-           let cell = collectionView.cellForItem(at: IndexPath(item: videoIndex, section: 0)) as? ImageCell {
-            let cellFrame = collectionView.convert(cell.frame, to: view)
-            targetFrame = CGRect(x: cellFrame.midX - 25, y: cellFrame.midY - 25, width: 50, height: 50)
+        // MIGLIORATO: Cerca il video specifico che sta elaborando con logica più robusta
+        if let videoURL = userInfo?["videoURL"] as? URL {
+            print("🎬 Cercando cella per video: \(videoURL.lastPathComponent)")
             
-            // Aggiungi overlay scuro sull'imageView della cella per coprire tutta la preview
-            let overlay = UIView()
-            overlay.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-            overlay.frame = cell.imageView.bounds
-            overlay.tag = 8888 // Tag per identificarlo
-            overlay.isUserInteractionEnabled = false
-            cell.imageView.addSubview(overlay) // Aggiunto all'imageView per coprire tutta la preview
-        } else {
-            // Fallback: cerca l'ultima cella video (l'ultima aggiunta)
-            if let lastVideoIndex = selectedImages.lastIndex(where: { $0.mediaType == .video }),
+            // Metodo 1: Confronta per path completo
+            if let videoIndex = selectedImages.firstIndex(where: { imageItem in
+                guard imageItem.mediaType == .video else { return false }
+                if let itemVideoURL = imageItem.videoURL {
+                    let match = itemVideoURL.path == videoURL.path || 
+                               itemVideoURL.lastPathComponent == videoURL.lastPathComponent
+                    return match
+                }
+                return false
+            }) {
+                print("✅ Trovato video tramite path match all'indice \(videoIndex)")
+                if let cell = collectionView.cellForItem(at: IndexPath(item: videoIndex, section: 0)) as? ImageCell {
+                    let cellFrame = collectionView.convert(cell.frame, to: view)
+                    targetFrame = CGRect(x: cellFrame.midX - 25, y: cellFrame.midY - 25, width: 50, height: 50)
+                    foundTargetCell = true
+                    
+                    print("🎯 Posizionando spinner sulla cella video all'indice \(videoIndex)")
+                    
+                    // Aggiungi overlay scuro sull'imageView della cella
+                    let overlay = UIView()
+                    overlay.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+                    overlay.frame = cell.imageView.bounds
+                    overlay.tag = 8888 // Tag per identificarlo
+                    overlay.isUserInteractionEnabled = false
+                    cell.imageView.addSubview(overlay)
+                }
+            }
+        }
+        
+        // FALLBACK MIGLIORATO: Se non troviamo il video specifico
+        if !foundTargetCell {
+            print("⚠️ Video specifico non trovato, usando fallback intelligente")
+            
+            // Cerca il video più recentemente aggiunto (ultimo nell'array)
+            let videoIndices = selectedImages.enumerated().compactMap { index, item in
+                item.mediaType == .video ? index : nil
+            }
+            
+            if let lastVideoIndex = videoIndices.last,
                let cell = collectionView.cellForItem(at: IndexPath(item: lastVideoIndex, section: 0)) as? ImageCell {
                 let cellFrame = collectionView.convert(cell.frame, to: view)
                 targetFrame = CGRect(x: cellFrame.midX - 25, y: cellFrame.midY - 25, width: 50, height: 50)
+                foundTargetCell = true
                 
-                // Aggiungi overlay scuro sull'imageView della cella per coprire tutta la preview
+                print("🎯 Fallback: Posizionando spinner sull'ultimo video all'indice \(lastVideoIndex)")
+                
+                // Aggiungi overlay scuro sull'imageView della cella
                 let overlay = UIView()
                 overlay.backgroundColor = UIColor.black.withAlphaComponent(0.5)
                 overlay.frame = cell.imageView.bounds
                 overlay.tag = 8888 // Tag per identificarlo
                 overlay.isUserInteractionEnabled = false
-                cell.imageView.addSubview(overlay) // Aggiunto all'imageView per coprire tutta la preview
+                cell.imageView.addSubview(overlay)
+            } else {
+                print("❌ Nessuna cella video trovata, usando posizione centrale")
             }
         }
         
@@ -1682,13 +1712,25 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private func hideVideoProcessingIndicator() {
         guard let spinner = videoProcessingIndicator else { return }
         
+        print("🏁 Nascondendo indicatore di elaborazione video")
+        
         videoProcessingSpinner?.stopAnimating()
         
-        // Rimuovi l'overlay scuro da tutte le celle video (più sicuro)
-        for case let cell as ImageCell in collectionView.visibleCells {
-            if let overlay = cell.imageView.viewWithTag(8888) {
-                overlay.removeFromSuperview()
+        // MIGLIORATO: Rimuovi l'overlay scuro da TUTTE le celle, non solo quelle visibili
+        // Questo è più sicuro perché le celle potrebbero essere riciclate
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            
+            // Controlla tutte le celle visibili
+            for case let cell as ImageCell in self.collectionView.visibleCells {
+                if let overlay = cell.imageView.viewWithTag(8888) {
+                    print("🧹 Rimuovendo overlay da cella visibile")
+                    overlay.removeFromSuperview()
+                }
             }
+            
+            // Extra sicurezza: ricarica le celle per rimuovere eventuali overlay rimasti
+            self.collectionView.reloadData()
         }
         
         // Animazione di uscita semplice
@@ -1700,6 +1742,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             self.videoProcessingIndicator = nil
             self.videoProcessingSpinner = nil
             self.videoProcessingLabel = nil
+            print("✅ Indicatore di elaborazione video rimosso completamente")
         })
     }
     
