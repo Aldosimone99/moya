@@ -28,9 +28,7 @@ class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
     let temperature: CGFloat
     let tint: CGFloat
     
-    // Grain parameters (old system)
-    let grainType: FilmGrainType
-    let grainIntensity: CGFloat
+    // Old grain system parameters removed
     
     // Film Grain parameters (new VSCO-style system)
     let filmGrainIntensity: CGFloat
@@ -49,8 +47,7 @@ class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
          highlights: CGFloat,
          temperature: CGFloat,
          tint: CGFloat,
-         grainType: FilmGrainType = .none,
-         grainIntensity: CGFloat = 0.0,
+         // Old grain parameters removed
          filmGrainIntensity: CGFloat = 0.0,
          filmGrainSize: CGFloat = 1.0) {
         
@@ -68,8 +65,7 @@ class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
         self.highlights = highlights
         self.temperature = temperature
         self.tint = tint
-        self.grainType = grainType
-        self.grainIntensity = grainIntensity
+        // Old grain assignments removed
         self.filmGrainIntensity = filmGrainIntensity
         self.filmGrainSize = filmGrainSize
         
@@ -282,12 +278,9 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         // 2. Apply adjustments (brightness, contrast, etc.)
         workingImage = applyAdjustments(to: workingImage, instruction: instruction)
         
-        // 3. Apply grain if specified (old system)
-        if instruction.grainType != .none && instruction.grainIntensity > 0.005 {
-            workingImage = applyGrainToImage(workingImage, grainType: instruction.grainType, intensity: instruction.grainIntensity)
-        }
+        // OLD GRAIN SYSTEM REMOVED
         
-        // 4. Apply film grain if specified (new VSCO-style system)
+        // 3. Apply film grain if specified (new VSCO-style system)
         if instruction.filmGrainIntensity > 0.0 {
             workingImage = applyFilmGrainVSCO(to: workingImage, intensity: instruction.filmGrainIntensity, size: instruction.filmGrainSize)
         }
@@ -585,22 +578,9 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     
     // MARK: - Grain Application
     
-    private func applyGrainToImage(_ image: CIImage, grainType: FilmGrainType, intensity: CGFloat) -> CIImage {
-        guard grainType != .none && intensity > 0.005 else { return image }
-        
-        // Removed grain logging for export performance
-        
-        // Use FilmGrainManager to apply grain optimally for video
-        if let grainedImage = FilmGrainManager.shared.applyGrainGPUOptimized(
-            to: image, 
-            type: grainType, 
-            globalIntensity: intensity,
-            sharedContext: ciContext
-        ) {
-            return grainedImage
-        }
-        
-        print("⚠️ [VideoCompositor] Failed to apply grain, returning original image")
+    // Old grain system method removed - use CleanGrainProcessor for video grain effects
+    private func applyGrainToImage_deprecated(_ image: CIImage) -> CIImage {
+        print("⚠️ applyGrainToImage is deprecated - old grain system removed")
         return image
     }
     

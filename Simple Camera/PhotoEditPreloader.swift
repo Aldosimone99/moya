@@ -147,20 +147,7 @@ class PhotoEditPreloader {
         return nil
     }
     
-    /// Restituisce la grana usando i valori precaricati CIImage con approssimazione
-    func getPreloadedGrainCIImage(grainType: FilmGrainType, intensity: CGFloat) -> CIImage? {
-        // Arrotonda all'intensità precaricata più vicina (step 0.2)
-        let roundedIntensity = round(intensity * 5) / 5
-        let key = "\(grainType.rawValue)_\(String(format: "%.1f", roundedIntensity))"
-        
-        if let cached = preloadedGrainsCIImage[key] {
-            print("🌾 GPU CACHE HIT GRANA: \(key)")
-            return cached
-        }
-        
-        print("❌ GPU CACHE MISS GRANA: \(key)")
-        return nil
-    }
+    // Old grain system method removed - use CleanGrainProcessor instead
     
     /// Aggiorna il progress
     private func updateProgress() {

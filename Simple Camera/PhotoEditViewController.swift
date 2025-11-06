@@ -22,17 +22,7 @@ class PhotoEditViewController: UIViewController {
     private var filtersBarHostingController: UIHostingController<AnyView>?
     private var toolsBarHostingController: UIHostingController<AnyView>?
     
-    // MARK: - Film Grain Live Preview (Metal/CI)
-private var grainSession: FilmGrainManager.GrainRenderSession?
-private var previewGrainSession: FilmGrainManager.GrainRenderSession?
-private var grainRenderInFlight = false
-private var pendingGrainAlpha: CGFloat?
-private var lastRenderedAlpha: CGFloat = -1
-private var displayLink: CADisplayLink?
-private var queuedAlpha: CGFloat?
-private var isEditingGrain = false
-private var mtkPreviewView: MTKView?
-private var useMetalPreview: Bool = true
+    // MARK: - Old Grain System (DEPRECATED) - Removed
     
     // Stato dell'editing
     enum EditMode: Int {
@@ -84,23 +74,8 @@ private var useMetalPreview: Bool = true
     private var isLoadingFilters = false
     private var filtersLoadingIndicator: UIView!
     
-    // Proprietà per la grana cinematografica
-    private var selectedGrainType: FilmGrainType = .none
-    private var grainIntensity: CGFloat = 0.5
-    // Soglia per considerare l'intensità grana come zero (evita artefatti di floating point)
-    private let grainZeroThreshold: CGFloat = 0.005
-    private var isShowingGrainMode = false
-    private var grainViewHostingController: UIHostingController<AnyView>?
-    private var isDraggingGrain = false // Traccia se stiamo trascinando per regolare la grana
-    private var isChangingGrainType = false // Traccia se stiamo cambiando tipo di grana per evitare race conditions
-    
-    // Proprietà per gli indicatori di grana
-    private var grainIndicatorsContainer: UIView?
-    private var grainIndicators: [UIView] = []
-    
-    // Barra di intensità della grana
-    private var grainIntensityBarHostingController: UIHostingController<GrainIntensityBarView>?
-    private var isGrainIntensityBarVisible = false
+    // MARK: - Old Grain System Properties (DEPRECATED) - Removed
+    // The old grain system has been removed. Use filmGrainIntensity and filmGrainSize instead.
     
     // MARK: - New Film Grain System (VSCO-style)
     
@@ -287,7 +262,6 @@ private var useMetalPreview: Bool = true
     deinit {
 
         NotificationCenter.default.removeObserver(self)
-        stopGrainDisplayLink()
         // Cancella tutte le operazioni in corso
         cancelAllOperations()
         
@@ -382,7 +356,6 @@ private var useMetalPreview: Bool = true
                     // Avvia background processing intelligente solo per foto nuove
                     // (non per foto con modifiche già salvate per evitare conflitti di cache)
                     let hasSavedEdits = self.selectedFilterIndex > 0 || 
-                                       self.selectedGrainType != .none ||
                                        self.brightness != 0.0 || 
                                        self.contrast != 1.0 || 
                                        self.saturation != 1.0
@@ -401,11 +374,7 @@ private var useMetalPreview: Bool = true
         
         // Crea automaticamente la barra dei filtri all'avvio
         updateUIForCurrentMode()
-        NotificationCenter.default.addObserver(self, selector: #selector(onGrainIntensityChanged(_:)), name: Notification.Name("MoyaGrainIntensityDidChange"), object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(onGrainTypeChanged(_:)), name: Notification.Name("MoyaGrainTypeDidChange"), object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(onGrainEditingChanged(_:)), name: Notification.Name("MoyaGrainEditingChanged"), object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(onGrainDragChanged(_:)), name: Notification.Name("MoyaGrainDragChanged"), object: nil)
-        startGrainDisplayLink()
+        // Old grain system notification observers removed
     }
     
     // MARK: - Advanced Systems Initialization
@@ -527,12 +496,7 @@ private var useMetalPreview: Bool = true
             }
         }
         
-        // Keep Metal preview aligned with imageView
-        if let v = mtkPreviewView {
-            v.frame = imageView.frame
-            v.drawableSize = CGSize(width: imageView.bounds.width * UIScreen.main.scale,
-                                     height: imageView.bounds.height * UIScreen.main.scale)
-        }
+        // Old Metal preview removed
     }
     
     override func viewDidAppear(_ animated: Bool) {
@@ -674,27 +638,7 @@ private var useMetalPreview: Bool = true
             self.filterGrain = adjustments["filterGrain"] as? CGFloat ?? 0.0
             self.filterFade = adjustments["filterFade"] as? CGFloat ?? 0.0
             
-            // Carica grana
-            if let savedGrainTypeString = adjustments["grainType"] as? String,
-               let savedGrainType = FilmGrainType(rawValue: savedGrainTypeString) {
-                self.selectedGrainType = savedGrainType
-                print("🎞️ Grana caricata: \(savedGrainType.displayName)")
-                
-                // Carica intensità grana o usa default
-                if let savedGrainIntensity = adjustments["grainIntensity"] as? CGFloat {
-                        self.grainIntensity = savedGrainIntensity
-                        // Clamp tiny values to zero to avoid visual artifacts when reloading
-                        if self.grainIntensity <= grainZeroThreshold {
-                            print("ℹ️ Intensità grana \(self.grainIntensity) <= threshold; trattando come zero")
-                            self.grainIntensity = 0.0
-                            self.selectedGrainType = .none
-                        }
-                        print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
-                } else {
-                    self.grainIntensity = 0.5 // Default se non salvata
-                    print("🔆 Usando intensità grana default: 0.5")
-                }
-            }
+            // Old grain loading removed
             
             // Carica blur
             if let savedBlurIntensity = adjustments["blurIntensity"] as? CGFloat {
@@ -712,9 +656,9 @@ private var useMetalPreview: Bool = true
                 print("🎞️ Film Grain VSCO dimensione caricata: \(savedFilmGrainSize)")
             }
             
-            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.selectedGrainType != .none || self.blurIntensity > 0.0 || self.filmGrainIntensity > 0.0 {
+            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.blurIntensity > 0.0 || self.filmGrainIntensity > 0.0 {
                 hasModifications = true
-                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast), grana: \(self.selectedGrainType), blur: \(self.blurIntensity), filmGrain: \(self.filmGrainIntensity)")
+                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast), blur: \(self.blurIntensity), filmGrain: \(self.filmGrainIntensity)")
             }
         } else {
             print("ℹ️ Nessuna regolazione salvata")
@@ -725,18 +669,7 @@ private var useMetalPreview: Bool = true
             print("🔄 APPLICAZIONE modifiche immediate...")
             applyAllModifications()
             
-            // 🎞️ IMPORTANTE: Inizializza correttamente le sessioni di grana con i valori caricati
-            if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-                print("🎞️ GRAIN INIT: Inizializzo sessioni grana con tipo: \(selectedGrainType) intensità: \(grainIntensity)")
-                prepareGrainSession(scale: 1.0) // Prepara sessione full-res
-                // NON renderizzare subito - lasciamo che l'immagine mostri il risultato composito
-                lastRenderedAlpha = grainIntensity // Sincronizza lo stato interno
-            } else {
-                print("🎞️ GRAIN INIT: Nessuna grana da inizializzare")
-                grainSession = nil
-                previewGrainSession = nil
-                lastRenderedAlpha = -1
-            }
+            // Old grain system initialization removed
             
             // 6. PROGRAMMA L'AGGIORNAMENTO DELL'UI DOPO CHE LA VISTA È CARICATA
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
@@ -824,20 +757,7 @@ private var useMetalPreview: Bool = true
             }
         }
         
-    // 3. Applica la grana (se presente) sopra tutto
-    if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-            print("🎞️ Applicando grana: \(selectedGrainType.displayName)")
-            print("🔍 DEBUG: Orientamento prima della grana: \(workingImage.imageOrientation.rawValue)")
-            if let grainedImage = FilmGrainManager.shared.applyGrain(
-                to: workingImage,
-                type: selectedGrainType,
-                globalIntensity: grainIntensity
-            ) {
-                print("🔍 DEBUG: Orientamento dopo la grana: \(grainedImage.imageOrientation.rawValue)")
-                workingImage = grainedImage
-                print("✅ Grana applicata")
-            }
-        }
+    // 3. Old grain system removed
         
         // 3b. Applica il nuovo Film Grain VSCO (se presente) sopra tutto
         if filmGrainIntensity > 0.0 {
@@ -957,20 +877,7 @@ private var useMetalPreview: Bool = true
             }
         }
         
-        // 3. Applica la grana (se presente) sopra tutto
-        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-            print("🎞️ Applicando grana ad alta risoluzione: \(selectedGrainType.displayName)")
-            if let grainedImage = FilmGrainManager.shared.applyGrain(
-                to: workingImage,
-                type: selectedGrainType,
-                globalIntensity: grainIntensity
-            ) {
-                workingImage = grainedImage
-                print("✅ Grana ad alta risoluzione applicata")
-            }
-        } else if selectedGrainType != .none {
-            print("ℹ️ Saltata applicazione grana ad alta risoluzione perché intensità <= soglia (\(grainIntensity))")
-        }
+        // 3. Old grain system removed
         
         // 3b. Applica il nuovo Film Grain VSCO (se presente) sopra tutto
         if filmGrainIntensity > 0.0 {
@@ -1150,19 +1057,7 @@ private var useMetalPreview: Bool = true
         // 3. Applica gli effetti grain (vecchio + nuovo sistema VSCO)
         var finalImage = adjustedImage
         
-        // 3a. Applica il vecchio sistema grain (se presente)
-        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-            print("🔍 DEBUG refreshCurrentImage: Applicando vecchio sistema grain")
-            let grainManager = FilmGrainManager.shared
-            if let grainedImage = grainManager.applyGrain(
-                to: adjustedImage,
-                type: selectedGrainType,
-                globalIntensity: grainIntensity
-            ) {
-                finalImage = grainedImage
-                print("✅ Vecchio grain '\(selectedGrainType.displayName)' applicato con intensità \(grainIntensity)")
-            }
-        }
+        // 3a. Old grain system removed
         
         // 3b. Applica il nuovo sistema Film Grain VSCO (se presente)
         if filmGrainIntensity > 0.0 {
@@ -1326,31 +1221,8 @@ private var useMetalPreview: Bool = true
             } // Fine autoreleasepool
         }
         
-        // 3. Applica la grana (se presente) sopra tutto
+        // 3. Old grain system removed
         var finalImage = adjustedImage
-        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-            // CRASH FIX: Protezione per applicazione grana (iPhone 13)
-            autoreleasepool {
-                do {
-                    print("🔍 DEBUG refreshCurrentImageSafely: Orientamento prima della grana: \(adjustedImage.imageOrientation.rawValue)")
-                    let grainManager = FilmGrainManager.shared
-                    if let grainedImage = grainManager.applyGrain(
-                        to: adjustedImage,
-                        type: selectedGrainType,
-                        globalIntensity: grainIntensity
-                    ) {
-                        print("🔍 DEBUG refreshCurrentImageSafely: Orientamento dopo la grana: \(grainedImage.imageOrientation.rawValue)")
-                        finalImage = grainedImage
-                    }
-                    print("✅ Grana '\(selectedGrainType.displayName)' applicata con intensità \(grainIntensity) (thread-safe)")
-                } catch {
-                    print("❌ CRASH FIX: Errore durante applicazione grana: \(error.localizedDescription)")
-                    // Continua con l'immagine precedente in caso di errore
-                }
-            }
-        } else if selectedGrainType != .none {
-            print("ℹ️ Saltata applicazione grana (refresh thread-safe) perché intensità <= soglia: \(grainIntensity)")
-        }
         
         // 4. Applica il blur vintage (se presente) sopra tutto
         if blurIntensity > 0.0 {
@@ -1526,22 +1398,7 @@ private var useMetalPreview: Bool = true
                 print("🌫️ Fade caricato: \(savedFade)")
             }
             
-            // Carica i dati della grana cinematografica
-            if let savedGrainTypeString = adjustments["grainType"] as? String,
-               let savedGrainType = FilmGrainType(rawValue: savedGrainTypeString) {
-                self.selectedGrainType = savedGrainType
-                print("🎞️ Tipo grana caricato: \(savedGrainType.displayName)")
-            }
-            
-            if let savedGrainIntensity = adjustments["grainIntensity"] as? CGFloat {
-                self.grainIntensity = savedGrainIntensity
-                if self.grainIntensity <= grainZeroThreshold {
-                    print("ℹ️ Intensità grana \(self.grainIntensity) <= threshold; trattando come zero")
-                    self.grainIntensity = 0.0
-                    self.selectedGrainType = .none
-                }
-                print("🔆 Intensità grana caricata: \(savedGrainIntensity)")
-            }
+            // Old grain loading removed
 
             hasAdjustments = true
         }
@@ -1656,21 +1513,7 @@ private var useMetalPreview: Bool = true
             }
         }
         
-        // 2. Aggiorna la visualizzazione della grana
-        if selectedGrainType != .none {
-            // Aggiorna solo l'aspetto del bottone grana per indicare che c'è una grana applicata
-            // NON attivare la modalità grana - deve rimanere disattivata all'apertura
-            updateGrainButtonAppearance()
-            
-            // IMPORTANTE: Sincronizza l'UI della grana senza attivare la modalità editing
-            syncGrainUIWithLoadedValues()
-            
-            print("✅ Grana caricata: \(selectedGrainType.displayName) - bottone aggiornato senza attivare modalità")
-        } else {
-            // Assicurati che la modalità grana sia disattivata se non c'è grana
-            isShowingGrainMode = false
-            grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        }
+        // 2. Old grain UI update removed
         
         // 3. Aggiorna la visualizzazione del blur
         if blurIntensity > 0.0 {
@@ -1700,37 +1543,7 @@ private var useMetalPreview: Bool = true
         }
     }
     
-    /// Sincronizza l'UI della grana con i valori caricati senza attivare la modalità editing
-    private func syncGrainUIWithLoadedValues() {
-        print("🎞️ GRAIN SYNC: Sincronizzazione UI grana - tipo: \(selectedGrainType), intensità: \(grainIntensity)")
-        
-        // Aggiorna l'aspetto del bottone grana
-        updateGrainButtonAppearance()
-        
-        // Se esiste una barra di intensità grana attiva, sincronizzala
-        if let grainIntensityBar = grainIntensityBarHostingController {
-            // Invia notifica per sincronizzare lo slider con il valore caricato
-            print("🔄 Sincronizzazione slider grana con valore: \(grainIntensity)")
-            NotificationCenter.default.post(
-                name: Notification.Name("SyncGrainIntensitySlider"),
-                object: nil,
-                userInfo: ["intensity": grainIntensity]
-            )
-        }
-        
-        // Se c'è una barra filtri attiva e supporta la grana, sincronizzala
-        if let filtersBar = filtersBarHostingController {
-            print("🔄 Sincronizzazione barra filtri con grana")
-            NotificationCenter.default.post(
-                name: Notification.Name("SyncFiltersBarGrain"),
-                object: nil,
-                userInfo: [
-                    "type": selectedGrainType.rawValue,
-                    "intensity": grainIntensity
-                ]
-            )
-        }
-    }
+    // syncGrainUIWithLoadedValues method removed (old grain system)
     
     /// Resetta tutte le modifiche e torna all'immagine originale
     private func resetToOriginal() {
@@ -1749,9 +1562,8 @@ private var useMetalPreview: Bool = true
         gamma = 1.0
         filterGrain = 0.0
         filterFade = 0.0
-        selectedGrainType = .none
-        grainIntensity = 0.5
         blurIntensity = 0.0
+        // Old grain system reset removed
         
         // Reset immagini - usa l'immagine base pulita appropriata
         let cleanBaseImage = getCleanBaseImageForEditing()
@@ -1814,8 +1626,8 @@ private var useMetalPreview: Bool = true
     private func hasResetableChanges() -> Bool {
         return selectedFilterIndex > 0 || 
                hasAnyAdjustments() || 
-               selectedGrainType != .none ||
-               blurIntensity > 0.0
+               blurIntensity > 0.0 ||
+               filmGrainIntensity > 0.0
     }
     
     /// Mostra feedback visivo per il reset dei parametri (come VSCO)
@@ -1909,16 +1721,11 @@ private var useMetalPreview: Bool = true
         }
     }
     
-    /// Reset solo della grana (include nuovo sistema VSCO)
+    /// Reset solo della grana (nuovo sistema VSCO)
     func resetGrain() {
         var wasGrainActive = false
         
-        // Reset del vecchio sistema
-        if selectedGrainType != .none {
-            selectedGrainType = .none
-            grainIntensity = 0.5
-            wasGrainActive = true
-        }
+        // Old grain system removed
         
         // Reset del nuovo sistema Film Grain VSCO
         if filmGrainIntensity > 0.0 || filmGrainSize != 1.0 {
@@ -2136,9 +1943,9 @@ private var useMetalPreview: Bool = true
         // Assicurati che i bottoni inizino in stato neutro
         DispatchQueue.main.async { [weak self] in
             // IMPORTANTE: Forza lo stato iniziale neutro per entrambi i bottoni
-            self?.isShowingGrainMode = false
+            // isShowingGrainMode removed - old grain system deprecated
             self?.isShowingBlurMode = false
-            self?.updateGrainButtonAppearance()
+            // updateGrainButtonAppearance removed - old grain system deprecated
             self?.updateBlurButtonAppearance()
             print("🔧 Bottoni effects pill inizializzati in stato neutro")
         }
@@ -2165,340 +1972,23 @@ private var useMetalPreview: Bool = true
     }
     
     // MARK: - Grain Preview (Metal/CI)
-    private func setupMetalPreviewIfNeeded() {
-        guard useMetalPreview else { return }
-        if mtkPreviewView == nil {
-            let v = MTKView(frame: imageView.frame, device: FilmGrainManager.shared.metalDevice)
-            v.isPaused = true
-            v.enableSetNeedsDisplay = true
-            v.framebufferOnly = false
-            v.isHidden = true
-            v.contentScaleFactor = UIScreen.main.scale
-            if let dev = FilmGrainManager.shared.metalDevice { v.device = dev }
-            view.addSubview(v)
-            view.bringSubviewToFront(v)
-            mtkPreviewView = v
-        }
-        if let v = mtkPreviewView {
-            v.frame = imageView.frame
-            v.drawableSize = CGSize(width: imageView.bounds.width * UIScreen.main.scale,
-                                     height: imageView.bounds.height * UIScreen.main.scale)
-        }
-    }
-
-    private func previewScaleForCurrentImage() -> CGFloat {
-        guard let ui = imageView.image, let ci = CIImage(image: ui) else { return 0.6 }
-        let viewW = imageView.bounds.width * UIScreen.main.scale
-        let viewH = imageView.bounds.height * UIScreen.main.scale
-        let sx = max(0.25, min(1.0, viewW / max(1, ci.extent.width)))
-        let sy = max(0.25, min(1.0, viewH / max(1, ci.extent.height)))
-        return min(sx, sy)
-    }
+    // setupMetalPreviewIfNeeded and previewScaleForCurrentImage methods removed (old grain system)
 
     // Prepara la sessione live della grana (full o preview in base alla scala)
-    private func prepareGrainSession(scale: CGFloat = 1.0, forceCreate: Bool = false) {
-        guard let ui = imageView.image, let ci = CIImage(image: ui) else { 
-            print("🎞️ prepareGrainSession: nessuna immagine disponibile")
-            return 
-        }
-        if scale == 1.0 { FilmGrainManager.shared.clearGrainCaches() }
-        
-        // Passiamo l'orientamento dell'immagine originale alla sessione grana
-        let imageScale = ui.scale
-        let imageOrientation = ui.imageOrientation
-        
-        // Se il tipo è none, pulisci sempre le sessioni
-        if selectedGrainType == .none {
-            print("🎞️ prepareGrainSession: tipo grana none, pulisco sessioni")
-            grainSession = nil
-            previewGrainSession = nil
-            return
-        }
-        
-        // Se l'intensità è praticamente zero e non è forzata la creazione, non creare sessioni
-        if grainIntensity <= grainZeroThreshold && !forceCreate {
-            print("🎞️ prepareGrainSession: intensità \(grainIntensity) <= threshold \(grainZeroThreshold), non creo sessioni")
-            grainSession = nil
-            previewGrainSession = nil
-            return
-        }
+    // MARK: - Old Grain Session Methods (REMOVED)
+    // These methods have been removed as part of old grain system deprecation
 
-        print("🎞️ prepareGrainSession: creo sessione per tipo \(selectedGrainType) con scala \(scale)")
-        if scale == 1.0 {
-            grainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType, originalScale: imageScale, originalOrientation: imageOrientation)
-            print("🎞️ Sessione full-res creata: \(grainSession != nil)")
-        } else {
-            previewGrainSession = FilmGrainManager.shared.makeSession(for: ci, type: selectedGrainType, scale: scale, originalScale: imageScale, originalOrientation: imageOrientation)
-            print("🎞️ Sessione preview creata: \(previewGrainSession != nil)")
-        }
-    }
+    // MARK: - Old Grain Rendering Methods (REMOVED)
 
-    private func startGrainDisplayLink() {
-        guard displayLink == nil else { return }
-        let dl = CADisplayLink(target: self, selector: #selector(onDisplayLinkTick))
-        dl.add(to: .main, forMode: .common)
-        displayLink = dl
-    }
+    // renderGrainPreviewNow method removed
 
-    private func stopGrainDisplayLink() {
-        displayLink?.invalidate()
-        displayLink = nil
-    }
+    // setGrainType method removed (old grain system deprecated)
 
-    @objc private func onDisplayLinkTick() {
-        guard let alpha = queuedAlpha else { return }
-        queuedAlpha = nil
-        renderGrainPreviewNow(alpha: alpha)
-    }
-
-    // Coalescing: accoda l'ultimo valore, render a 60Hz via DisplayLink
-    private func renderGrainPreview(alpha: CGFloat) {
-        let a = max(0, min(1, alpha))
-        print("🎞️ renderGrainPreview chiamato con alpha: \(a), lastRenderedAlpha: \(lastRenderedAlpha)")
-        
-        // Se l'alpha è praticamente identico al precedente, non renderizzare
-        if abs(a - lastRenderedAlpha) < 0.01 { 
-            print("🎞️ Alpha invariato, skipping render")
-            return 
-        }
-        
-        // Se non abbiamo sessioni e il tipo di grana è valido, creale
-        if selectedGrainType != .none && grainSession == nil && previewGrainSession == nil {
-            print("🎞️ Sessioni mancanti ma grana valida - ricreo sessioni")
-            let scale = isEditingGrain ? previewScaleForCurrentImage() : 1.0
-            prepareGrainSession(scale: scale, forceCreate: true)
-        }
-        
-        // Se siamo appena inizializzati e non abbiamo sessioni pronte, aspetta
-        if lastRenderedAlpha < 0 && (grainSession == nil && previewGrainSession == nil) {
-            print("🎞️ Sessioni non pronte, skipping render iniziale")
-            return
-        }
-        
-        queuedAlpha = a
-    }
-
-    private func renderGrainPreviewNow(alpha: CGFloat) {
-        let a = max(0, min(1, alpha))
-        print("🎞️ renderGrainPreviewNow: alpha=\(a), lastRendered=\(lastRenderedAlpha), isEditing=\(isEditingGrain)")
-        
-        if isEditingGrain, useMetalPreview, let v = mtkPreviewView, let session = (previewGrainSession ?? grainSession) {
-            // Render diretto su MTKView per massima fluidità
-            session.renderToMTKView(alpha: a, mtkView: v)
-            lastRenderedAlpha = a
-            return
-        }
-        
-        // Fallback UIImage(ciImage:) per compatibilità
-        let sessionToUse = (previewGrainSession != nil ? previewGrainSession : grainSession)
-        guard let session = sessionToUse else { 
-            print("🎞️ Nessuna sessione grana disponibile")
-            // Se non abbiamo sessioni ma dovremmo averne (grana valida e intensità > 0), ricreale
-            if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-                print("🎞️ Ricreo sessioni mancanti per tipo \(selectedGrainType) con intensità \(grainIntensity)")
-                let scale = isEditingGrain ? previewScaleForCurrentImage() : 1.0
-                prepareGrainSession(scale: scale, forceCreate: true)
-                // Riprova dopo la creazione
-                if let newSession = (previewGrainSession ?? grainSession) {
-                    print("🎞️ Sessioni ricreate, continuo con il render")
-                    grainRenderInFlight = true
-                    newSession.renderAsync(alpha: a) { [weak self] ui in
-                        guard let self = self else { return }
-                        DispatchQueue.main.async {
-                            self.imageView.image = ui
-                            self.lastRenderedAlpha = a
-                            self.grainRenderInFlight = false
-                        }
-                    }
-                    return
-                }
-            }
-            print("🎞️ Skipping render - nessuna sessione disponibile")
-            return 
-        }
-
-        if grainRenderInFlight { 
-            print("🎞️ Render già in corso, pendingAlpha: \(a)")
-            pendingGrainAlpha = a
-            return 
-        }
-        
-        grainRenderInFlight = true
-        print("🎞️ Avvio render asincrono con alpha: \(a)")
-        session.renderAsync(alpha: a) { [weak self] ui in
-            guard let self = self else { return }
-            DispatchQueue.main.async {
-                self.imageView.image = ui
-                self.lastRenderedAlpha = a
-                self.grainRenderInFlight = false
-                print("🎞️ Render completato con alpha: \(a)")
-                if let next = self.pendingGrainAlpha {
-                    self.pendingGrainAlpha = nil
-                    print("🎞️ Processando alpha pendente: \(next)")
-                    self.renderGrainPreviewNow(alpha: next)
-                }
-            }
-        }
-    }
-
-    // API da collegare alla UI (slider/segment)
-    func setGrainType(_ type: FilmGrainType) {
-        print("🎞️ setGrainType: cambio da \(selectedGrainType) a \(type)")
-        
-        // Flag per bloccare updateGrainIntensity durante il cambio tipo
-        isChangingGrainType = true
-        
-        selectedGrainType = type
-        
-        // CRUCIALE: Reset intensità a 0 quando si cambia tipo per eliminare flash
-        // Questo annulla completamente la grana precedente
-        grainIntensity = 0.0
-        
-        // SEMPRE: Pulisci tutte le sessioni e cache di grana prima di applicare il nuovo tipo
-        grainSession = nil
-        previewGrainSession = nil
-        lastRenderedAlpha = -1 // Reset anche l'ultimo alpha renderizzato
-        
-        // CRUCIALE: Pulisci anche la cache del FilmGrainManager per evitare sovrapposizioni
-        FilmGrainManager.shared.clearGrainCaches()
-        
-        if type == .none {
-            // IMPORTANTE: Ricomponi sempre l'immagine partendo dalla base pulita per evitare sovrapposizioni
-            DispatchQueue.main.async { [weak self] in
-                self?.refreshCurrentImage()
-                // Reset flag dopo aver completato il cambio
-                self?.isChangingGrainType = false
-            }
-            print("🧹 Grana rimossa - tutte le sessioni e cache pulite")
-        } else {
-            // IMPORTANTE: Aggiorna l'UI dello slider per mostrare il reset dell'intensità
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                
-                // CRUCIALE: Ricreare la barra dell'intensità per forzare l'aggiornamento del binding
-                self.recreateGrainIntensityBar()
-                
-                // Ricomponi l'immagine partendo dalla base pulita (senza grana perché intensità = 0)
-                self.refreshCurrentImage()
-                
-                // Reset flag immediatamente dato che l'intensità è 0 e non serve preparare sessioni
-                self.isChangingGrainType = false
-                print("🎞️ Cambio tipo grana completato per: \(type.displayName) - intensità resettata a 0, barra ricreata")
-            }
-        }
-    }
-
-    func updateGrainIntensity(_ value: CGFloat) {
-        let oldIntensity = grainIntensity
-        grainIntensity = value
-        
-        print("🔄 updateGrainIntensity: \(oldIntensity) → \(value), isChangingType: \(isChangingGrainType)")
-        
-        // Se stiamo cambiando tipo di grana, non fare nulla per evitare race conditions
-        if isChangingGrainType {
-            print("🚫 updateGrainIntensity bloccato durante cambio tipo grana")
-            return
-        }
-        
-        // Se siamo molto vicini a zero consideriamo la grana come rimossa
-        if grainIntensity <= grainZeroThreshold {
-            print("🧹 Grana intensity sotto threshold: puliamo sessioni e mostriamo immagine composita")
-            // Pulisci sessioni di anteprima ma mantieni l'immagine composita corrente
-            previewGrainSession = nil
-            grainSession = nil
-            lastRenderedAlpha = -1
-            
-            // Mostra l'immagine composita senza grana
-            DispatchQueue.main.async { [weak self] in
-                self?.refreshCurrentImage()
-            }
-        } else {
-            // Se stavamo a 0 e ora torniamo sopra, ricrea le sessioni
-            let wasAtZero = (oldIntensity <= grainZeroThreshold)
-            if wasAtZero || grainSession == nil {
-                print("🔄 Ricreo sessioni grana perché eravamo a zero o non esistono")
-                // Determina la scala appropriata e forza la creazione anche se l'intensità è bassa
-                let scale = isEditingGrain ? previewScaleForCurrentImage() : 1.0
-                prepareGrainSession(scale: scale, forceCreate: true)
-            }
-            
-            // IMPORTANTE: Usa sempre il sistema di preview quando stiamo interagendo con la grana
-            // per evitare flash, indipendentemente dallo stato di dragging
-            if isDraggingGrain || isEditingGrain {
-                // Durante interazione, usa sempre il sistema di preview veloce per fluidità
-                renderGrainPreview(alpha: grainIntensity)
-            } else {
-                // Solo quando non stiamo interagendo affatto, usa il refresh completo
-                // Ma con un piccolo ritardo per evitare flash se iniziamo subito a trascinare
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                    // Controlla di nuovo se nel frattempo abbiamo iniziato a interagire
-                    if let self = self, !self.isDraggingGrain && !self.isEditingGrain && !self.isChangingGrainType {
-                        self.refreshCurrentImage()
-                    }
-                }
-            }
-        }
-    }
+    // updateGrainIntensity method removed (old grain system deprecated)
 
     // Notifiche dalla FiltersBar (intensità, tipo, stato editing)
-    @objc private func onGrainIntensityChanged(_ note: Notification) {
-        if let v = note.userInfo?["value"] as? CGFloat { updateGrainIntensity(v) }
-        else if let d = note.userInfo?["value"] as? Double { updateGrainIntensity(CGFloat(d)) }
-        else if let f = note.userInfo?["value"] as? Float { updateGrainIntensity(CGFloat(f)) }
-    }
-
-    @objc private func onGrainTypeChanged(_ note: Notification) {
-        if let t = note.userInfo?["type"] as? FilmGrainType { setGrainType(t) }
-        else if let raw = note.userInfo?["type"] as? String, let t = FilmGrainType(rawValue: raw) { setGrainType(t) }
-    }
-
-    @objc private func onGrainEditingChanged(_ note: Notification) {
-        setupMetalPreviewIfNeeded()
-        let editing = (note.userInfo?["isEditing"] as? Bool) ?? false
-        print("🎞️ onGrainEditingChanged: editing=\(editing), currentIntensity=\(grainIntensity)")
-        
-        isEditingGrain = editing
-        if editing {
-            mtkPreviewView?.isHidden = false
-            imageView.isHidden = true
-            // Quando entriamo in modalità editing, prepara la sessione con l'intensità corrente
-            prepareGrainSession(scale: previewScaleForCurrentImage())
-            // Assicurati che la preview parta dall'intensità corretta
-            if grainIntensity > grainZeroThreshold && selectedGrainType != .none {
-                renderGrainPreview(alpha: grainIntensity)
-            }
-        } else {
-            mtkPreviewView?.isHidden = true
-            imageView.isHidden = false
-            previewGrainSession = nil
-            // Se l'intensità è praticamente zero, non creare sessione full-res e mostra immagine pulita
-            if grainIntensity > grainZeroThreshold && selectedGrainType != .none {
-                print("🎞️ Uscendo da editing: preparo sessione full-res con intensità \(grainIntensity)")
-                prepareGrainSession(scale: 1.0)
-                renderGrainPreview(alpha: grainIntensity)
-            } else {
-                print("🎞️ Uscendo da editing: nessuna grana da applicare")
-                DispatchQueue.main.async { [weak self] in
-                    self?.refreshCurrentImage()
-                }
-            }
-        }
-    }
-
-    @objc private func onGrainDragChanged(_ note: Notification) {
-        let dragging = (note.userInfo?["isDragging"] as? Bool) ?? false
-        isDraggingGrain = dragging
-        print("🎞️ onGrainDragChanged: isDragging=\(dragging)")
-        
-        // Quando finiamo di trascinare, fai il refresh completo per qualità finale
-        if !dragging {
-            print("🎞️ Fine trascinamento: refresh completo per qualità finale")
-            // Refresh diretto senza transizioni per evitare flash dell'immagine originale
-            DispatchQueue.main.async { [weak self] in
-                self?.refreshCurrentImage()
-            }
-        }
-    }
+    // MARK: - Old Grain System Notification Handlers (REMOVED)
+    // These methods have been removed as the old grain system is deprecated
 
     // MARK: - UI Setup
     
@@ -2709,8 +2199,7 @@ private var useMetalPreview: Bool = true
             // Non servono più insets per scroll indicators perché lo scrollView è limitato al riquadro
             self.scrollView.scrollIndicatorInsets = .zero
             
-            self.prepareGrainSession(scale: 1.0)
-            self.renderGrainPreview(alpha: self.grainIntensity)
+            // Old grain system calls removed
             
             print("🎯 ScrollView frame ottimizzato: \(optimizedImageFrame)")
             print("📐 ImageView frame ottimizzato: \(optimizedImageViewFrame)")
@@ -2903,16 +2392,7 @@ private var useMetalPreview: Bool = true
             }
         }
         
-        // NAVIGAZIONE GERARCHICA: Se siamo in modalità grana o blur, torna prima ai filtri
-        if isShowingGrainMode || isGrainIntensityBarVisible {
-            print("🔙 Uscita da modalità grana - ritorno ai filtri")
-            isShowingGrainMode = false
-            hideGrainIndicators() // Nasconde i pallini della grana
-            // Rimuove anche l'indicatore del tipo di grana se presente
-            if let grainTypeIndicator = view.viewWithTag(888) {
-                grainTypeIndicator.removeFromSuperview()
-            }
-            hideGrainIntensityBar(showFiltersBar: false) // Non mostrare qui la barra filtri
+        if false { // NAVIGAZIONE GERARCHICA: Old grain mode navigation removed
             // Update grain button appearance to neutral state
             updateGrainButtonAppearance()
             // Assicurati che la modalità corrente sia impostata su filtri
@@ -2967,8 +2447,8 @@ private var useMetalPreview: Bool = true
                                   shadows != 0.0 || 
                                   highlights != 0.0
         
-        // Controlla se ci sono modifiche della grana
-        let hasGrainChanges = selectedGrainType != .none || grainIntensity != 0.5
+        // Controlla se ci sono modifiche della grana (new system only)
+        let hasGrainChanges = filmGrainIntensity > 0.0
         
         // Controlla se ci sono modifiche del blur
         let hasBlurChanges = blurIntensity > 0.0
@@ -2979,7 +2459,7 @@ private var useMetalPreview: Bool = true
         print("   - Immagine già salvata: \(hasBeenSaved)")
         print("   - Filtri applicati: \(hasFilterChanges) (indice: \(selectedFilterIndex))")
         print("   - Regolazioni strumenti: \(hasToolAdjustments)")
-        print("   - Grana modificata: \(hasGrainChanges) (tipo: \(selectedGrainType), intensità: \(grainIntensity))")
+        print("   - Grana modificata: \(hasGrainChanges) (film grain intensità: \(filmGrainIntensity))")
         print("   - Blur modificato: \(hasBlurChanges) (intensità: \(blurIntensity))")
         print("   - Risultato finale: \(hasChanges)")
         
@@ -3038,8 +2518,8 @@ private var useMetalPreview: Bool = true
         if isImageResizedForEditing {
             print("🔧 SMART SAVE: Applicando modifiche all'immagine originale ad alta risoluzione...")
             print("   📷 Originale: \(originalImage.size)")
-            print("   🎞️ Grana attiva: \(selectedGrainType != .none ? selectedGrainType.displayName : "Nessuna")")
-            print("   🔆 Intensità grana: \(grainIntensity)")
+            print("   🎞️ Grana attiva: \("Grain System Removed")")
+            print("   🔆 Intensità grana: \(0.0)")
             print("   🎨 Filtro attivo: \(selectedFilterIndex)")
             
             // Applica tutte le modifiche all'immagine originale ad alta risoluzione
@@ -3049,12 +2529,12 @@ private var useMetalPreview: Bool = true
             print("📊 Immagine finale ottimizzata: \(imageToSave.size)")
         } else {
             print("💾 Salvataggio: verificando che l'immagine abbia tutte le modifiche...")
-            print("   🎞️ Grana attiva: \(selectedGrainType != .none ? selectedGrainType.displayName : "Nessuna")")
-            print("   🔆 Intensità grana: \(grainIntensity)")
+            print("   🎞️ Grana attiva: \("Grain System Removed")")
+            print("   🔆 Intensità grana: \(0.0)")
             print("   🎨 Filtro attivo: \(selectedFilterIndex)")
             
             // Se c'è grana ma l'immagine potrebbe non averla, riapplica tutto
-            if selectedGrainType != .none {
+            if false {
                 print("🔄 Riapplicando modifiche finali prima del salvataggio...")
                 refreshCurrentImage()
             }
@@ -3382,8 +2862,8 @@ private var useMetalPreview: Bool = true
                exposure != 0.0 || 
                shadows != 0.0 || 
                highlights != 0.0 ||
-               selectedGrainType != .none ||
-               grainIntensity != 0.5
+               false ||
+               0.0 != 0.5
     }
     
     private func showNoModificationsLabel() {
@@ -3469,7 +2949,6 @@ private var useMetalPreview: Bool = true
         
         filtersBarHostingController?.view.isHidden = true
         toolsBarHostingController?.view.isHidden = true
-        grainViewHostingController?.view.isHidden = true
         hideFiltersLoadingIndicator()
         
         for (index, button) in modeButtons.enumerated() {
@@ -3824,21 +3303,8 @@ private var useMetalPreview: Bool = true
                     
                     let finalCIImage: CIImage = filteredCIImage
                     
-                    // Applica grana se necessaria
-                    let finalWithGrain: CIImage
-                    if self.selectedGrainType != .none {
-                        finalWithGrain = FilmGrainManager.shared.applyGrainGPUOptimized(
-                            to: finalCIImage,
-                            type: self.selectedGrainType,
-                            globalIntensity: self.grainIntensity,
-                            sharedContext: self.ciContext
-                        ) ?? finalCIImage
-                    } else {
-                        finalWithGrain = finalCIImage
-                    }
-                    
                     // Render finale
-                    if let cgImage = self.ciContext.createCGImage(finalWithGrain, from: finalWithGrain.extent) {
+                    if let cgImage = self.ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
                         // PRESERVA L'ORIENTAMENTO ORIGINALE per evitare rotazioni indesiderate
                         let finalImage = UIImage(cgImage: cgImage, scale: self.originalImage.scale, orientation: self.originalImage.imageOrientation)
                         
@@ -4067,21 +3533,8 @@ private var useMetalPreview: Bool = true
                         autoreleasepool {
                             if let result = finalImage {
                                 self.filteredImage = result
-                                
-                                // Applica la grana se necessario
-                                var finalImageWithGrain = result
-                                if self.selectedGrainType != .none {
-                                    if let grainedImage = FilmGrainManager.shared.applyGrain(
-                                        to: result,
-                                        type: self.selectedGrainType,
-                                        globalIntensity: self.grainIntensity
-                                    ) {
-                                        finalImageWithGrain = grainedImage
-                                    }
-                                }
-                                
-                                self.currentImage = finalImageWithGrain
-                                self.imageView.image = finalImageWithGrain
+                                self.currentImage = result
+                                self.imageView.image = result
 
                                 self.imageView.frame = currentFrame
                                 if self.scrollView.zoomScale != self.minimumZoomScale {
@@ -4173,13 +3626,7 @@ private var useMetalPreview: Bool = true
         if self.filterFade != 0.0 {
             adjustments["filterFade"] = self.filterFade
         }
-        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-            adjustments["grainType"] = selectedGrainType.rawValue
-            adjustments["grainIntensity"] = grainIntensity
-            print("💾 Salvando grana tipo: \(selectedGrainType.rawValue) con intensità: \(grainIntensity)")
-        } else if selectedGrainType != .none {
-            print("ℹ️ Non salvo la grana perché intensità \(grainIntensity) <= soglia")
-        }
+
         if blurIntensity > 0.0 {
             adjustments["blurIntensity"] = blurIntensity
             print("💾 Salvando blur con intensità: \(blurIntensity)")
@@ -4216,9 +3663,8 @@ private var useMetalPreview: Bool = true
     func showToolsBar() {
         toolsBarHostingController?.view.isHidden = false
     }
-}
-
 // MARK: - Zoom & Chrome helpers
+}
 extension PhotoEditViewController {
     private var filtersBarHeight: CGFloat { 100 }
     private var filtersBarGap: CGFloat { 16 }
@@ -4536,7 +3982,7 @@ extension PhotoEditViewController {
             // IMPORTANTE: Nascondi TUTTI gli altri controlli prima di mostrare la grana
             
             // 1. Nascondi la vecchia barra dell'intensità grana se visibile
-            if isGrainIntensityBarVisible {
+            if false {
                 hideGrainIntensityBar(showFiltersBar: false)
             }
             
@@ -4710,7 +4156,7 @@ extension PhotoEditViewController {
             // IMPORTANTE: Nascondi TUTTI i controlli della grana prima di mostrare il blur
             
             // 1. Nascondi la vecchia barra dell'intensità grana se visibile
-            if isGrainIntensityBarVisible {
+            if false {
                 hideGrainIntensityBar(showFiltersBar: false)
             }
             
@@ -4720,11 +4166,7 @@ extension PhotoEditViewController {
                 print("✅ Controlli Film Grain nascosti dal blur")
             }
             
-            // 3. Disattiva la modalità grana (UI) ma mantieni la grana applicata
-            if isShowingGrainMode {
-                isShowingGrainMode = false
-                hideGrainIndicators()
-            }
+            // 3. Blur mode activated
             
             // 4. Nascondi esplicitamente la barra dei filtri per evitare sovrapposizioni
             filtersBarHostingController?.view.isHidden = true
@@ -4755,382 +4197,26 @@ extension PhotoEditViewController {
     }
     
     @objc private func grainIndicatorTapped(_ gesture: UITapGestureRecognizer) {
-        guard let tappedIndicator = gesture.view else { return }
-        let tappedIndex = tappedIndicator.tag
-        
-        // Verifica che l'indice sia valido
-        guard tappedIndex >= 0 && tappedIndex < FilmGrainType.allCases.count else { return }
-        
-        let newGrainType = FilmGrainType.allCases[tappedIndex]
-        
-        // Aggiorna il tipo di grana selezionato
-        selectedGrainType = newGrainType
-        
-        // Aggiorna visivamente gli indicatori
-        updateGrainIndicators()
-        
-        // Aggiorna l'aspetto del bottone grana
-        updateGrainButtonAppearance()
-        
-        // Applica l'effetto grana
-        setGrainType(newGrainType)
-        
-        // IMPORTANTE: Aggiorna l'immagine finale anche per rimuovere la grana quando si seleziona "none"
-        refreshCurrentImage()
-        
-        // Feedback aptico
-        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-        impactFeedback.impactOccurred()
-        
-        // Gestisci la barra dell'intensità solo se necessario
-        if newGrainType != .none {
-            // Mostra la barra dell'intensità solo se non è già visibile
-            if !isGrainIntensityBarVisible {
-                showGrainIntensityBar()
-            }
-        } else {
-            // Nascondi la barra dell'intensità solo se è attualmente visibile
-            if isGrainIntensityBarVisible {
-                hideGrainIntensityBar()
-            }
-            // Non mostrare automaticamente la barra dei filtri quando si seleziona "nessuna grana"
-        }
-        
-        print("🎯 Grana selezionata tramite tap: \(newGrainType.displayName)")
+        // Grain system deprecated
     }
     
     
     private func showGrainTypeIndicator() {
-        // Rimuove il precedente indicatore se presente
-        if let existingIndicator = view.viewWithTag(888) {
-            existingIndicator.removeFromSuperview()
-        }
-        
-        // Indicatore elegante in stile MOYA vintage
-        let indicator = UIView()
-        indicator.backgroundColor = MOYAColors.texture.withAlphaComponent(0.95)
-        indicator.layer.cornerRadius = 16
-        indicator.layer.borderWidth = 1.5
-        indicator.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.4).cgColor
-        
-        // Shadow elegante MOYA
-        indicator.layer.shadowColor = MOYAColors.uiElements.cgColor
-        indicator.layer.shadowOffset = CGSize(width: 0, height: 4)
-        indicator.layer.shadowRadius = 12
-        indicator.layer.shadowOpacity = 0.3
-        
-        indicator.tag = 888
-        
-        let iconImageView = UIImageView()
-        iconImageView.image = UIImage(systemName: selectedGrainType.iconName)
-        iconImageView.tintColor = MOYAColors.buttons
-        iconImageView.contentMode = .scaleAspectFit
-        
-        let titleLabel = UILabel()
-        titleLabel.text = selectedGrainType.displayName
-        titleLabel.textColor = MOYAColors.uiElements
-        titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold) // Font più definito per MOYA
-        titleLabel.textAlignment = .center
-        
-        let descriptionLabel = UILabel()
-        descriptionLabel.text = selectedGrainType.description
-        descriptionLabel.textColor = MOYAColors.uiElements.withAlphaComponent(0.8)
-        descriptionLabel.font = UIFont.systemFont(ofSize: 13, weight: .regular)
-        descriptionLabel.textAlignment = .center
-        descriptionLabel.numberOfLines = 2
-        
-        indicator.addSubview(iconImageView)
-        indicator.addSubview(titleLabel)
-        indicator.addSubview(descriptionLabel)
-        view.addSubview(indicator)
-        
-        // Layout
-        indicator.translatesAutoresizingMaskIntoConstraints = false
-        iconImageView.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        descriptionLabel.translatesAutoresizingMaskIntoConstraints = false
-        
-        NSLayoutConstraint.activate([
-            // Indicator
-            indicator.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            indicator.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            indicator.widthAnchor.constraint(equalToConstant: 280),
-            indicator.heightAnchor.constraint(equalToConstant: 120),
-            
-            // Icon
-            iconImageView.topAnchor.constraint(equalTo: indicator.topAnchor, constant: 16),
-            iconImageView.centerXAnchor.constraint(equalTo: indicator.centerXAnchor),
-            iconImageView.widthAnchor.constraint(equalToConstant: 24),
-            iconImageView.heightAnchor.constraint(equalToConstant: 24),
-            
-            // Title
-            titleLabel.topAnchor.constraint(equalTo: iconImageView.bottomAnchor, constant: 8),
-            titleLabel.leadingAnchor.constraint(equalTo: indicator.leadingAnchor, constant: 16),
-            titleLabel.trailingAnchor.constraint(equalTo: indicator.trailingAnchor, constant: -16),
-            
-            // Description
-            descriptionLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
-            descriptionLabel.leadingAnchor.constraint(equalTo: indicator.leadingAnchor, constant: 16),
-            descriptionLabel.trailingAnchor.constraint(equalTo: indicator.trailingAnchor, constant: -16),
-            descriptionLabel.bottomAnchor.constraint(lessThanOrEqualTo: indicator.bottomAnchor, constant: -16)
-        ])
-        
-        // Animazione di fade in
-        indicator.alpha = 0
-        indicator.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        
-        UIView.animate(withDuration: 0.3, animations: {
-            indicator.alpha = 1
-            indicator.transform = .identity
-        })
-        
-        // Auto-hide dopo 2 secondi
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            UIView.animate(withDuration: 0.3, animations: {
-                indicator.alpha = 0
-                indicator.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-            }) { _ in
-                indicator.removeFromSuperview()
-            }
-        }
+        // Grain system deprecated
     }
     
     // MARK: - Grain Indicators
     
     private func showGrainIndicators() {
-        hideGrainIndicators() // Rimuovi eventuali indicatori esistenti
-        
-        let container = UIView()
-        container.backgroundColor = UIColor.clear
-        view.addSubview(container)
-        grainIndicatorsContainer = container
-        
-        container.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Usa la posizione di riferimento calcolata in base al formato dell'immagine
-        let referenceBottom = calculateGrainElementsReferencePosition()
-        
-        // Posiziona gli indicatori sotto l'immagine con constraint appropriati
-        NSLayoutConstraint.activate([
-            container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            container.topAnchor.constraint(equalTo: view.topAnchor, constant: referenceBottom + 20),
-            container.heightAnchor.constraint(equalToConstant: 32),
-            container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
-        ])
-        
-        // Crea gli indicatori personalizzati per ogni tipo di grana
-        grainIndicators.removeAll()
-        for (index, grainType) in FilmGrainType.allCases.enumerated() {
-            let indicatorContainer = UIView()
-            indicatorContainer.backgroundColor = UIColor.clear
-            container.addSubview(indicatorContainer)
-            
-            let isSelected = grainType == selectedGrainType
-            
-            // Crea l'indicatore specifico per tipo in stile MOYA elegante
-            if grainType == .none {
-                // Indicatore speciale per "Nessuna grana" - cerchio barrato stile vintage MOYA
-                let circleView = UIView()
-                circleView.layer.cornerRadius = 12
-                circleView.layer.borderWidth = 2.5
-                circleView.backgroundColor = UIColor.clear
-                
-                // Linea diagonale elegante per indicare "disabilitato" in stile MOYA
-                let lineView = UIView()
-                lineView.backgroundColor = isSelected ? MOYAColors.buttons : MOYAColors.uiElements.withAlphaComponent(0.7)
-                lineView.layer.cornerRadius = 1
-                lineView.transform = CGAffineTransform(rotationAngle: .pi / 4)
-                
-                if isSelected {
-                    circleView.layer.borderColor = MOYAColors.buttons.cgColor
-                    circleView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.25)
-                    // Aggiungi subtle glow per selezione MOYA
-                    circleView.layer.shadowColor = MOYAColors.buttons.cgColor
-                    circleView.layer.shadowOffset = CGSize(width: 0, height: 0)
-                    circleView.layer.shadowRadius = 4
-                    circleView.layer.shadowOpacity = 0.4
-                } else {
-                    circleView.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.6).cgColor
-                    circleView.layer.shadowOpacity = 0
-                }
-                
-                indicatorContainer.addSubview(circleView)
-                indicatorContainer.addSubview(lineView)
-                
-                circleView.translatesAutoresizingMaskIntoConstraints = false
-                lineView.translatesAutoresizingMaskIntoConstraints = false
-                
-                NSLayoutConstraint.activate([
-                    circleView.widthAnchor.constraint(equalToConstant: 24),
-                    circleView.heightAnchor.constraint(equalToConstant: 24),
-                    circleView.centerXAnchor.constraint(equalTo: indicatorContainer.centerXAnchor),
-                    circleView.centerYAnchor.constraint(equalTo: indicatorContainer.centerYAnchor),
-                    
-                    lineView.widthAnchor.constraint(equalToConstant: 18),
-                    lineView.heightAnchor.constraint(equalToConstant: 2),
-                    lineView.centerXAnchor.constraint(equalTo: circleView.centerXAnchor),
-                    lineView.centerYAnchor.constraint(equalTo: circleView.centerYAnchor)
-                ])
-                
-            } else {
-                // Indicatori per i diversi tipi di grana - cerchi con pattern vintage MOYA
-                let baseCircle = UIView()
-                baseCircle.layer.cornerRadius = 12
-                baseCircle.layer.borderWidth = 2
-                
-                if isSelected {
-                    baseCircle.backgroundColor = MOYAColors.buttons
-                    baseCircle.layer.borderColor = MOYAColors.uiElements.cgColor
-                    // Aggiungi elegante glow effect per selezione MOYA
-                    baseCircle.layer.shadowColor = MOYAColors.buttons.cgColor
-                    baseCircle.layer.shadowOffset = CGSize(width: 0, height: 1)
-                    baseCircle.layer.shadowRadius = 6
-                    baseCircle.layer.shadowOpacity = 0.4
-                } else {
-                    baseCircle.backgroundColor = MOYAColors.texture
-                    baseCircle.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.5).cgColor
-                    baseCircle.layer.shadowOpacity = 0
-                }
-                
-                // Aggiungi pattern di punti vintage per simulare la grana MOYA
-                let dotCount = grainType == .ex1 || grainType == .og1 ? 3 : 5
-                for i in 0..<dotCount {
-                    let dot = UIView()
-                    dot.backgroundColor = isSelected ? MOYAColors.mainText.withAlphaComponent(0.9) : MOYAColors.uiElements.withAlphaComponent(0.6)
-                    dot.layer.cornerRadius = 1
-                    baseCircle.addSubview(dot)
-                    
-                    dot.translatesAutoresizingMaskIntoConstraints = false
-                    
-                    // Posiziona i punti in modo casuale ma coerente per effetto vintage
-                    let angle = Double(i) * (2.0 * Double.pi / Double(dotCount))
-                    let radius: CGFloat = grainType == .ex1 || grainType == .og1 ? 4 : 6
-                    let offsetX = cos(angle) * Double(radius)
-                    let offsetY = sin(angle) * Double(radius)
-                    
-                    NSLayoutConstraint.activate([
-                        dot.widthAnchor.constraint(equalToConstant: 2),
-                        dot.heightAnchor.constraint(equalToConstant: 2),
-                        dot.centerXAnchor.constraint(equalTo: baseCircle.centerXAnchor, constant: CGFloat(offsetX)),
-                        dot.centerYAnchor.constraint(equalTo: baseCircle.centerYAnchor, constant: CGFloat(offsetY))
-                    ])
-                }
-                
-                indicatorContainer.addSubview(baseCircle)
-                
-                baseCircle.translatesAutoresizingMaskIntoConstraints = false
-                NSLayoutConstraint.activate([
-                    baseCircle.widthAnchor.constraint(equalToConstant: 24),
-                    baseCircle.heightAnchor.constraint(equalToConstant: 24),
-                    baseCircle.centerXAnchor.constraint(equalTo: indicatorContainer.centerXAnchor),
-                    baseCircle.centerYAnchor.constraint(equalTo: indicatorContainer.centerYAnchor)
-                ])
-            }
-            
-            // Ombra elegante
-            indicatorContainer.layer.shadowColor = UIColor.black.cgColor
-            indicatorContainer.layer.shadowOffset = CGSize(width: 0, height: 2)
-            indicatorContainer.layer.shadowRadius = 4
-            indicatorContainer.layer.shadowOpacity = isSelected ? 0.3 : 0.15
-            
-            // Aggiungi gesture recognizer per il tap
-            let tapGesture = UITapGestureRecognizer(target: self, action: #selector(grainIndicatorTapped(_:)))
-            indicatorContainer.addGestureRecognizer(tapGesture)
-            indicatorContainer.isUserInteractionEnabled = true
-            indicatorContainer.tag = index // Usa il tag per identificare quale indicatore è stato tappato
-            
-            grainIndicators.append(indicatorContainer)
-            
-            indicatorContainer.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                indicatorContainer.widthAnchor.constraint(equalToConstant: 32),
-                indicatorContainer.heightAnchor.constraint(equalToConstant: 32),
-                indicatorContainer.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-                indicatorContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: CGFloat(index * 40))
-            ])
-        }
-        
-        // Animazione di fade in elegante
-        container.alpha = 0
-        container.transform = CGAffineTransform(translationX: 0, y: 15)
-        
-        UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.3, options: [.curveEaseOut], animations: {
-            container.alpha = 1
-            container.transform = .identity
-        })
+        // Grain system deprecated
     }
     
     private func hideGrainIndicators() {
-        guard let container = grainIndicatorsContainer else { return }
-        
-        UIView.animate(withDuration: 0.3, animations: {
-            container.alpha = 0
-        }) { _ in
-            container.removeFromSuperview()
-            self.grainIndicatorsContainer = nil
-            self.grainIndicators.removeAll()
-        }
+        // Grain system deprecated
     }
     
     private func updateGrainIndicators() {
-        for (index, indicatorContainer) in grainIndicators.enumerated() {
-            let grainType = FilmGrainType.allCases[index]
-            let isSelected = grainType == selectedGrainType
-            
-            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.4, options: [.curveEaseOut], animations: {
-                // Scala l'indicatore selezionato
-                if isSelected {
-                    indicatorContainer.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
-                    indicatorContainer.layer.shadowOpacity = 0.3
-                } else {
-                    indicatorContainer.transform = .identity
-                    indicatorContainer.layer.shadowOpacity = 0.15
-                }
-                
-                // Aggiorna i colori dei componenti interni in stile MOYA elegante
-                if grainType == .none {
-                    // Aggiorna l'indicatore "Nessuna grana" con colori MOYA
-                    if let circleView = indicatorContainer.subviews.first {
-                        if isSelected {
-                            circleView.layer.borderColor = MOYAColors.buttons.cgColor
-                            circleView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.25)
-                            // Aggiungi glow per selezione
-                            circleView.layer.shadowColor = MOYAColors.buttons.cgColor
-                            circleView.layer.shadowOpacity = 0.4
-                        } else {
-                            circleView.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.6).cgColor
-                            circleView.backgroundColor = UIColor.clear
-                            circleView.layer.shadowOpacity = 0
-                        }
-                    }
-                    
-                    // Aggiorna la linea diagonale con colori MOYA
-                    if indicatorContainer.subviews.count > 1, let lineView = indicatorContainer.subviews[1] as? UIView {
-                        lineView.backgroundColor = isSelected ? MOYAColors.buttons : MOYAColors.uiElements.withAlphaComponent(0.7)
-                    }
-                } else {
-                    // Aggiorna gli indicatori con pattern di grana vintage MOYA
-                    if let baseCircle = indicatorContainer.subviews.first {
-                        if isSelected {
-                            baseCircle.backgroundColor = MOYAColors.buttons
-                            baseCircle.layer.borderColor = MOYAColors.uiElements.cgColor
-                            // Aggiungi glow elegante per selezione MOYA
-                            baseCircle.layer.shadowColor = MOYAColors.buttons.cgColor
-                            baseCircle.layer.shadowOpacity = 0.4
-                        } else {
-                            baseCircle.backgroundColor = MOYAColors.texture
-                            baseCircle.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.5).cgColor
-                            baseCircle.layer.shadowOpacity = 0
-                        }
-                        
-                        // Aggiorna i punti della grana con colori MOYA eleganti
-                        for dotView in baseCircle.subviews {
-                            dotView.backgroundColor = isSelected ? MOYAColors.mainText.withAlphaComponent(0.9) : MOYAColors.uiElements.withAlphaComponent(0.6)
-                        }
-                    }
-                }
-            })
-        }
+        // Grain system deprecated
     }
     
     
@@ -5138,143 +4224,23 @@ extension PhotoEditViewController {
     
     /// Ricrea completamente la barra dell'intensità per forzare l'aggiornamento del binding
     private func recreateGrainIntensityBar() {
-        // Salva lo stato di visibilità corrente
-        let wasVisible = isGrainIntensityBarVisible
-        
-        // Rimuovi la barra esistente se presente
-        if let hostingController = grainIntensityBarHostingController {
-            hostingController.view.removeFromSuperview()
-            hostingController.removeFromParent()
-            grainIntensityBarHostingController = nil
-        }
-        
-        // Ricrea la barra con i valori aggiornati
-        setupGrainIntensityBar()
-        
-        // Ripristina la visibilità se era visibile prima
-        if wasVisible {
-            showGrainIntensityBar()
-        }
-        
-        print("🔄 Barra intensità grana ricreata con intensità: \(grainIntensity), visibile: \(wasVisible)")
+        // Grain system deprecated
     }
     
     private func setupGrainIntensityBar() {
-        guard grainIntensityBarHostingController == nil else { return }
-        
-        let intensityBarView = GrainIntensityBarView(
-            intensity: Binding(
-                get: { [weak self] in self?.grainIntensity ?? 0.5 },
-                set: { [weak self] newValue in self?.handleGrainIntensityBarChange(newValue) }
-            ),
-            isVisible: Binding(
-                get: { [weak self] in self?.isGrainIntensityBarVisible ?? false },
-                set: { _ in }
-            )
-        ) { [weak self] newIntensity in
-            self?.handleGrainIntensityBarChange(newIntensity)
-        }
-        
-        let hostingController = UIHostingController(rootView: intensityBarView)
-        grainIntensityBarHostingController = hostingController
-        
-        hostingController.view.backgroundColor = UIColor.clear
-        hostingController.view.isHidden = true
-        
-        addChild(hostingController)
-        view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
-        
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Usa la posizione di riferimento calcolata in base al formato dell'immagine
-        let referenceBottom = calculateGrainElementsReferencePosition()
-        
-        // Posiziona la barra sotto i pallini della grana (sotto la posizione di riferimento con più spazio)
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.topAnchor.constraint(equalTo: view.topAnchor, constant: referenceBottom + 120), // Spostata più in basso: spazio per i pallini (20) + gap aumentato (100)
-            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
-        ])
-        
-        print("✅ Barra intensità grana configurata sotto i pallini")
+        // Grain system deprecated
     }
     
     private func showGrainIntensityBar() {
-        setupGrainIntensityBar()
-        
-        guard let hostingController = grainIntensityBarHostingController else { return }
-        
-        // Transizione fluida e coordinata usando animazioni UIKit
-        // Prima nascondi la filters bar se presente
-        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
-                filtersBar.alpha = 0
-            } completion: { _ in
-                filtersBar.isHidden = true
-                filtersBar.alpha = 1 // Reset per uso futuro
-            }
-        }
-        
-        // Mostra la grain bar con fade in fluido
-        isGrainIntensityBarVisible = true
-        hostingController.view.isHidden = false
-        hostingController.view.alpha = 0
-        
-        // Assicurati che la grain intensity bar sia sopra tutto
-        view.bringSubviewToFront(hostingController.view)
-        
-        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
-            hostingController.view.alpha = 1
-        }
-        
-        print("📊 Barra intensità grana mostrata con transizione fluida UIKit")
+        // Grain system deprecated
     }
     
     private func hideGrainIntensityBar(showFiltersBar: Bool = false) {
-        guard let hostingController = grainIntensityBarHostingController else { return }
-        
-        isGrainIntensityBarVisible = false
-        
-        // Transizione fluida e coordinata usando animazioni UIKit
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
-            // Fade out immediato della grain bar
-            hostingController.view.alpha = 0
-        } completion: { _ in
-            // Nasconde completamente la grain bar
-            hostingController.view.isHidden = true
-            hostingController.view.alpha = 1 // Reset per uso futuro
-            
-            // Mostra la filters bar solo se richiesto esplicitamente
-            if showFiltersBar {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    self.filtersBarHostingController?.view.isHidden = false
-                    self.filtersBarHostingController?.view.alpha = 0
-                    
-                    if let barView = self.filtersBarHostingController?.view {
-                        self.view.bringSubviewToFront(barView)
-                    }
-                    
-                    // Fade in della filters bar
-                    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-                        self.filtersBarHostingController?.view.alpha = 1
-                    }
-                }
-            }
-        }
-        
-        print("📊 Barra intensità grana nascosta con transizione fluida UIKit")
+        // Grain system deprecated
     }
     
     private func handleGrainIntensityBarChange(_ newIntensity: CGFloat) {
-        grainIntensity = newIntensity
-        updateGrainIntensity(newIntensity)
-        
-        // Feedback aptico leggero per il cambio di intensità
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
+        // Grain system deprecated
     }
     
     // MARK: - Blur Intensity Bar
@@ -5949,4 +4915,3 @@ extension PhotoEditViewController {
         }
     }
     }
-

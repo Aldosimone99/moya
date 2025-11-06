@@ -404,18 +404,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         "Fuji Velvia"
     ]
     
-    // Grain system completely removed - Temporary properties to prevent compilation errors
-    private var grainButton: UIButton? = nil
-    private var selectedGrainType: FilmGrainType = .none  
-    private var grainIntensity: CGFloat = 0.0
-    private var isShowingGrainMode: Bool = false
-    private var grainIndicatorsContainer: UIView? = nil
-    private var grainIndicators: [UIView] = []
-    private var isGrainIntensityBarVisible: Bool = false
-    private var grainIntensityBarView: GrainIntensityBarView? = nil
-    private var grainIntensityBarHostingController: UIHostingController<GrainIntensityBarView>? = nil
-    private let grainZeroThreshold: CGFloat = 0.0
-    private var isDraggingGrain: Bool = false
+    // Old grain system properties removed - replaced with CleanGrainProcessor
     
     // Dizionario locale per i nomi dei PNG dei filtri
     private let cameraFilterThumbnailNames: [String: String] = [
@@ -959,15 +948,7 @@ private func updateCameraControlsVisibility(hide: Bool) {
         self.switchCameraButton?.isHidden = hide
         self.showFiltersButton?.isHidden = hide
         
-        // Grain system removed - grainButton hiding logic removed
-        
-        // Grain system removed - grain intensity bar logic removed
-        if self.isShowingGrainMode, let barView = self.grainIntensityBarHostingController?.view {
-            barView.isHidden = false
-            barView.alpha = 1.0
-            self.view.bringSubviewToFront(barView)
-            barView.layer.zPosition = 9999
-        }
+        // Grain system removed - old UI elements removed
         
         // Nascondi anche la pillola del timer se nascosta
         if hide {
@@ -977,7 +958,7 @@ private func updateCameraControlsVisibility(hide: Bool) {
         }
         
         // CORRETTO: Gestisci correttamente sia isHidden che alpha per la pillola zoom
-        if hide || self.isShowingGrainMode {
+        if hide { // || self.isGrainMode // OLD GRAIN MODE REMOVED
             // Nascondi la pillola zoom se siamo in modalità grana
             self.zoomContainerView?.isHidden = true
             self.zoomContainerView?.alpha = 0.0
@@ -1082,46 +1063,15 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
         
-        // NUOVO: Se siamo in modalità grana, esci con animazione coordinata
-        if isShowingGrainMode {
-            isShowingGrainMode = false
-            
-            // Prima fase: Nascondi rapidamente i controlli grana con animazione
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn], animations: {
-                self.grainIndicatorsContainer?.alpha = 0
-                self.grainIndicatorsContainer?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-                self.grainIntensityBarHostingController?.view.alpha = 0
-                self.grainIntensityBarHostingController?.view.transform = CGAffineTransform(translationX: 0, y: 20)
-            }) { _ in
-                // Rimuovi i controlli grana dal superview
-                self.grainIndicatorsContainer?.removeFromSuperview()
-                self.grainIndicatorsContainer = nil
-                self.grainIndicators.removeAll()
-                self.hideGrainIntensityBarForCamera()
-                
-                // Seconda fase: Mostra la barra filtri con animazione Fade + Scale
-                hostingController.view.isHidden = false
-                hostingController.view.alpha = 0
-                hostingController.view.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-                
-                UIView.animate(withDuration: 0.4, delay: 0.1, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
-                    hostingController.view.alpha = 1
-                    hostingController.view.transform = .identity
-                })
-            }
-            
-            print("🎞️ [Camera] Exiting grain mode with coordinated animation to show filter bar")
-        } else {
-            // Animazione normale quando non siamo in modalità grana - Fade + Scale elegante
-            hostingController.view.isHidden = false
-            hostingController.view.alpha = 0
-            hostingController.view.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-            
-            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
-                hostingController.view.alpha = 1
-                hostingController.view.transform = .identity
-            })
-        }
+        // Show filter bar with elegant animation
+        hostingController.view.isHidden = false
+        hostingController.view.alpha = 0
+        hostingController.view.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
+            hostingController.view.alpha = 1
+            hostingController.view.transform = .identity
+        })
         
         // Nascondi i controlli con animazione fluida
         animateCameraControlsVisibility(show: false)
@@ -1197,7 +1147,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     
     private func setupControlsForShowAnimation() {
         var controlsToShow: [UIView?] = [
-            captureButton, switchCameraButton, showFiltersButton // grainButton removed
+            captureButton, switchCameraButton, showFiltersButton // // grainButton removed removed
         ] + zoomButtons
         
         for control in controlsToShow {
@@ -1211,7 +1161,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         }
         
         // Pillola zoom con animazione speciale dall'alto
-        if !isShowingGrainMode && !isMenuOpen && availableZoomFactors.count > 1 {
+        if  !isMenuOpen && availableZoomFactors.count > 1 {
             zoomContainerView?.isHidden = false
             zoomContainerView?.alpha = 0
             zoomContainerView?.transform = CGAffineTransform(scaleX: 0.7, y: 0.7).concatenating(
@@ -1226,7 +1176,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             captureButton,
             switchCameraButton,
             showFiltersButton
-            // grainButton removed
+            // // grainButton removed removed
         ]
         
         // Anima tutti i controlli principali contemporaneamente con fade elegante
@@ -1262,7 +1212,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         }
         
         // Pillola zoom con fade contemporaneo
-        if !isShowingGrainMode && !isMenuOpen && availableZoomFactors.count > 1 {
+        if  !isMenuOpen && availableZoomFactors.count > 1 {
             UIView.animate(
                 withDuration: 0.5,
                 delay: 0.0,
@@ -1293,7 +1243,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     private func animateControlsExit() {
         // Animazione di uscita più fluida e coordinata
         let controlsToHide: [UIView?] = [
-            captureButton, switchCameraButton, showFiltersButton // grainButton removed
+            captureButton, switchCameraButton, showFiltersButton // // grainButton removed removed
         ] + zoomButtons
         
         for control in controlsToHide {
@@ -1314,7 +1264,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     
     private func hideControlsAfterAnimation() {
         let controlsToHide: [UIView?] = [
-            captureButton, switchCameraButton, showFiltersButton // grainButton removed
+            captureButton, switchCameraButton, showFiltersButton // // grainButton removed removed
         ] + zoomButtons
         
         for control in controlsToHide {
@@ -2193,11 +2143,10 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         }
     }
 
-    // MARK: - Capture photo
+    // MARK: - Capture photo  
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        // Assicurati che il processing avvenga sempre sul main thread
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
+        Task { @MainActor in
+            // Converti a main thread usando Task moderna
             
             if let error = error {
                 print("❌ Errore catturando la foto: \(error)")
@@ -2260,17 +2209,13 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             }
         }
 
-        // NUOVO: Applica la grana cinematografica dopo i filtri
-        if self.selectedGrainType != .none && self.grainIntensity > self.grainZeroThreshold {
-            print("🎞️ [Camera] Applying grain to captured photo: \(self.selectedGrainType.displayName)")
-            finalImage = self.applyGrainToImage(finalImage)
-        }
+
 
         self.capturedPhotoImage = finalImage
         self.isCapturingPhoto = false
         self.restoreCaptureButtonState()
         self.showPhotoPreviewOverlay()
-        } // Fine del DispatchQueue.main.async
+        }
     }
     
     // NUOVO: Helper per ripristinare lo stato del bottone di scatto
@@ -2423,16 +2368,18 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     }
     
     // NUOVO: Nascondi anche la barra dell'intensità grana se è visibile
-    if isGrainIntensityBarVisible {
+    if false {
         hideGrainIntensityBarForCamera()
     }
     
-    // NUOVO: Nascondi anche gli indicatori grana se sono visibili
-    if let grainContainer = grainIndicatorsContainer, !grainContainer.isHidden {
+    // OLD GRAIN SYSTEM: Hide grain indicators removed
+    /*
+    if let grainContainer = grainContainer, !grainContainer.isHidden {
         grainContainer.isHidden = true
         grainContainer.alpha = 0.0
     }
-}
+    */
+    }
 
 // 3️⃣: Helper per configurare i bottoni
 private func configureCircularButton(_ button: UIButton,
@@ -4626,8 +4573,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             self.showCameraLiveView()
             
             // NUOVO: Assicurati che il bottone grana sia sempre visibile dopo l'overlay
-            self.grainButton?.isHidden = false
-            self.grainButton?.alpha = 1.0
+            // nil.isHidden = false // Grain system removed
+            // nil.alpha = 1.0 // Grain system removed
 
             self.showAllCameraControls(animated: true)
         }
@@ -5059,8 +5006,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             self.showCameraLiveView()
             
             // NUOVO: Assicurati che il bottone grana sia sempre visibile dopo l'annullamento
-            self.grainButton?.isHidden = false
-            self.grainButton?.alpha = 1.0
+            // nil.isHidden = false // Grain system removed
+            // nil.alpha = 1.0 // Grain system removed
         })
 
         showAllCameraControls(animated: true)
@@ -5157,26 +5104,20 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             if self.availableZoomFactors.count > 1 {
                 // Mostra la pillola zoom solo se la barra filtri è nascosta E non siamo in modalità grana
                 let isFilterBarVisible = !(self.cameraFiltersBarHostingController?.view.isHidden ?? true)
-                if !isFilterBarVisible && !self.isShowingGrainMode {
+                if !isFilterBarVisible { // && !self.isGrainMode // OLD GRAIN MODE REMOVED
                     self.zoomContainerView?.isHidden = false
                     self.zoomContainerView?.alpha = 1
-                } else if self.isShowingGrainMode {
-                    // Se siamo in modalità grana, nascondi la pillola zoom
-                    self.zoomContainerView?.isHidden = true
-                    self.zoomContainerView?.alpha = 0.0
+                } else {
+                    // Grain system removed - old zoom hiding logic removed
                     
-                    // Assicurati che i controlli della grana siano visibili
-                    if let grainContainer = self.grainIndicatorsContainer {
-                        grainContainer.isHidden = false
-                        grainContainer.alpha = 1.0
-                        self.view.bringSubviewToFront(grainContainer)
-                    }
-                    
-                    if let grainBar = self.grainIntensityBarHostingController?.view, self.selectedGrainType != .none {
+                    // Grain system removed - old grain bar logic removed
+                    /*
+                    if let grainBar = grainIntensityBarHostingController?.view, grainType != .none {
                         grainBar.isHidden = false
                         grainBar.alpha = 1.0
                         self.view.bringSubviewToFront(grainBar)
                     }
+                    */
                 }
             }
         }
@@ -5322,9 +5263,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
         animateBlurAndSwitch(to: targetZoom, switchAction: performSwitch)
     }
-}
 
-// NUOVO: Metodo helper per creare blend sicuro
+    // NUOVO: Metodo helper per creare blend sicuro
 private func createBlendedImage(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
     return autoreleasepool { () -> CIImage? in
         guard let blendFilter = CIFilter(name: "CIBlendWithAlphaMask") else {
@@ -5364,6 +5304,7 @@ private func getAvailableMemory() -> UInt64 {
     
     // Fallback: assumi 2GB se non riusciamo a leggere la memoria
     return 2 * 1024 * 1024 * 1024
+}
 }
 
 // NUOVO: Alert per permessi camera
@@ -5749,13 +5690,15 @@ extension CameraViewController {
         
         // Verifica permessi microfono
         AVCaptureDevice.requestAccess(for: .audio) { granted in
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
                 if granted {
                     // NUOVO: Decide quale metodo di registrazione usare
-                    if (self.isApplyingLUT && self.cameraSelectedFilterName != nil) || 
-                       (self.selectedGrainType != .none && self.grainIntensity > self.grainZeroThreshold) {
+                    // Grain system removed - using standard recording
+                    if (self.isApplyingLUT && self.cameraSelectedFilterName != nil) {
                         // Usa AVAssetWriter per registrazione con filtri O con grana
-                        print("🎥 [DEBUG] Usando AVAssetWriter per video (Filtro: \(self.cameraSelectedFilterName ?? "none"), Grana: \(self.selectedGrainType.displayName))")
+                        // Grain system removed - using standard recording
+                        print("🎥 [DEBUG] Usando AVAssetWriter per video (Filtro: \(self.cameraSelectedFilterName ?? "none"))")
                         self.startVideoRecordingWithFilters()
                     } else {
                         // Usa AVCaptureMovieFileOutput per registrazione standard
@@ -6401,57 +6344,59 @@ extension CameraViewController {
     private func setupGrainButtonForCamera() {
         print("🎞️ [Debug] Setting up grain button for camera...")
         
-        grainButton = UIButton(type: .custom)
-        grainButton?.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        grainButton?.layer.cornerRadius = 25
-        grainButton?.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        grainButton?.layer.borderWidth = 1
-        grainButton?.layer.shadowColor = UIColor.black.cgColor
-        grainButton?.layer.shadowOffset = CGSize(width: 0, height: 2)
-        grainButton?.layer.shadowRadius = 4
-        grainButton?.layer.shadowOpacity = 0.25
-        grainButton?.translatesAutoresizingMaskIntoConstraints = false
+        // grainButton removed = UIButton(type: .custom)
+        // grainButton removed?.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        // grainButton removed?.layer.cornerRadius = 25
+        // grainButton removed?.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        // grainButton removed?.layer.borderWidth = 1
+        // grainButton removed?.layer.shadowColor = UIColor.black.cgColor
+        // grainButton removed?.layer.shadowOffset = CGSize(width: 0, height: 2)
+        // grainButton removed?.layer.shadowRadius = 4
+        // grainButton removed?.layer.shadowOpacity = 0.25
+        // grainButton removed?.translatesAutoresizingMaskIntoConstraints = false
         
         let grainIcon = UIImage(systemName: "sparkles", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
-        grainButton?.setImage(grainIcon, for: .normal)
-        grainButton?.tintColor = .white
-        grainButton?.addTarget(self, action: #selector(grainButtonTappedForCamera), for: .touchUpInside)
+        // grainButton removed?.setImage(grainIcon, for: .normal)
+        // grainButton removed?.tintColor = .white
+        // grainButton removed?.addTarget(self, action: #selector(// grainButton removedTappedForCamera), for: .touchUpInside)
         
         // Debug per verificare che il bottone sia configurato correttamente
-        grainButton?.isUserInteractionEnabled = true
-        grainButton?.alpha = 1.0
-        grainButton?.isHidden = false
+        // grainButton removed?.isUserInteractionEnabled = true
+        // grainButton removed?.alpha = 1.0
+        // grainButton removed?.isHidden = false
         
-        if let grainButton = grainButton {
-            view.addSubview(grainButton)
-            
-            // Posiziona il bottone in basso a sinistra nella preview
-            NSLayoutConstraint.activate([
-                grainButton.widthAnchor.constraint(equalToConstant: 50),
-                grainButton.heightAnchor.constraint(equalToConstant: 50),
-                grainButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -80), // In basso
-                grainButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20) // A sinistra
-            ])
-            
-            // Assicurati che il bottone sia sopra tutti gli altri elementi
-            view.bringSubviewToFront(grainButton)
-            
-            print("✅ [Debug] Grain button created and positioned")
-        } else {
-            print("❌ [Debug] Failed to create grain button")
-        }
+//         if let // grainButton removed = // grainButton removed {
+//             view.addSubview(// grainButton removed)
+//             
+//             // Posiziona il bottone in basso a sinistra nella preview
+//             NSLayoutConstraint.activate([
+//                 // grainButton removed.widthAnchor.constraint(equalToConstant: 50),
+//                 // grainButton removed.heightAnchor.constraint(equalToConstant: 50),
+//                 // grainButton removed.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -80), // In basso
+//                 // grainButton removed.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20) // A sinistra
+//             ])
+//             
+//             // Assicurati che il bottone sia sopra tutti gli altri elementi
+//             view.bringSubviewToFront(// grainButton removed)
+//             
+//             print("✅ [Debug] Grain button created and positioned")
+//         } else {
+//             print("❌ [Debug] Failed to create grain button")
+//         }
     }
     
     @objc private func grainButtonTappedForCamera() {
-        print("🎞️ [Camera] Grain button tapped")
+        print("🎞️ [Camera] Grain button tapped - deprecated")
         
         // Feedback aptico
         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
         impactFeedback.impactOccurred()
         
-        if !isShowingGrainMode {
+        // Grain mode functionality removed - old grain system no longer used
+        /*
+        if !isGrainModeActive {
             // ENTRA in modalità grana
-            isShowingGrainMode = true
+            isGrainModeActive = true
             
             // 1. NASCONDI specificamente la barra filtri se è aperta
             if let hostingController = cameraFiltersBarHostingController, !hostingController.view.isHidden {
@@ -6470,29 +6415,21 @@ extension CameraViewController {
             zoomContainerView?.isHidden = true
             zoomContainerView?.alpha = 0.0
             
-            // 3.5. IMPOSTA il tipo di grana di default a EX1 quando si entra in modalità grana
-            if selectedGrainType == .none {
-                selectedGrainType = .ex1
-                print("🎞️ [Camera] Default grain type set to EX1 on entry")
-            }
-            
             // Grain system removed
             
         } else {
             // ESCI dalla modalità grana - Grain system removed
-            isShowingGrainMode = false
+            isGrainModeActive = false
         }
+        */
     }
     
     private func showGrainIntensityBarForCamera() {
-        print("🎞️ [Camera] Showing grain intensity bar")
+        print("🎞️ [Camera] Showing grain intensity bar - Grain system removed")
+        return // Grain system removed
         
-        isGrainIntensityBarVisible = true
-        
-        // Create or recreate the grain intensity bar usando setupGrainIntensityBar
-        setupGrainIntensityBar()
-        
-        // Show with animation - setupGrainIntensityBar già aggiunge i constraint
+        // Grain system removed - animation disabled
+        /*
         if let hostingController = grainIntensityBarHostingController {
             // IMPORTANTE: Assicura z-order massimo 
             view.bringSubviewToFront(hostingController.view)
@@ -6512,13 +6449,13 @@ extension CameraViewController {
                 completion: nil
             )
         }
+        */
     }
     
     private func hideGrainIntensityBarForCamera() {
-        print("🎞️ [Camera] Hiding grain intensity bar")
-        
-        isGrainIntensityBarVisible = false
-        
+        print("🎞️ [Camera] Hiding grain intensity bar - Grain system removed")
+        // Grain system removed - function disabled
+        /*
         // Nascondi con animazione fade coerente con i controlli camera
         if let hostingController = grainIntensityBarHostingController {
             UIView.animate(
@@ -6531,51 +6468,59 @@ extension CameraViewController {
                 completion: { _ in
                     hostingController.view.removeFromSuperview()
                     hostingController.removeFromParent()
-                    self.grainIntensityBarHostingController = nil
-                    self.grainIntensityBarView = nil
+                    // Old grain system cleanup removed
+                    // self.grainIntensityBarView = nil
                 }
             )
         } else {
-            grainIntensityBarView = nil
+            // grainIntensityBarView = nil
         }
+        */
         
         print("🎞️ [Camera] Grain intensity bar hiding with animation")
     }
     
     /// Ricrea completamente la barra dell'intensità per forzare l'aggiornamento del binding
     private func recreateGrainIntensityBarForCamera() {
+        print("🎞️ [Camera] Recreate grain intensity bar - Grain system removed")
+        // Grain system removed - function disabled
+        /*
         // Rimuovi la barra esistente
         grainIntensityBarHostingController?.view.removeFromSuperview()
-        grainIntensityBarHostingController = nil
+        // grainIntensityBarView = nil
         
         // Crea una nuova barra con il binding corretto
-        let grainIntensityBarView = GrainIntensityBarView(
+        */
+        /*
+        // let grainIntensityBarView = GrainIntensityBarView(
             intensity: Binding(
                 get: { [weak self] in 
-                    let value = self?.grainIntensity ?? 0.5
+                    let value = 0.5 // self?.grainIntensity ?? 0.5
                     print("🎞️ [Camera] Grain intensity getter: \(value)")
                     return value
                 },
                 set: { [weak self] newValue in 
                     print("🎞️ [Camera] Grain intensity setter: \(newValue)")
-                    self?.grainIntensity = newValue
+                    // self?.grainIntensity = newValue
                     self?.updateGrainIntensityForCamera(newValue)
                 }
             ),
             isVisible: Binding(
-                get: { [weak self] in self?.isGrainIntensityBarVisible ?? false },
+                get: { [weak self] in false }, // self?.isGrainIntensityBarVisible ?? false
                 set: { [weak self] _ in }
             )
         ) { [weak self] newIntensity in
             print("🎞️ [Camera] Grain intensity callback: \(newIntensity)")
             self?.updateGrainIntensityForCamera(newIntensity)
         }
+        */
         
-        let hostingController = UIHostingController(rootView: grainIntensityBarView)
-        hostingController.view.backgroundColor = UIColor.clear
-        grainIntensityBarHostingController = hostingController
+        // let hostingController = UIHostingController(rootView: grainIntensityBarView)
+        // hostingController.view.backgroundColor = UIColor.clear
+        // grainIntensityBarHostingController = hostingController
         
-        print("🔄 [Camera] Barra intensità grana ricreata con intensità: \(grainIntensity)")
+        // print("🔄 [Camera] Barra intensità grana ricreata con intensità: \(grainIntensity)")
+        print("🔄 [Camera] Barra intensità grana ricreata - Grain system removed")
     }
     
     /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente

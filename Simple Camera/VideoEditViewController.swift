@@ -99,27 +99,7 @@ class VideoEditViewController: UIViewController {
 
     var filterFade: CGFloat = 0.0
     
-    // MARK: - Film Grain Live Preview (Metal/CI) for Video
-    private var grainSession: FilmGrainManager.GrainRenderSession?
-    private var previewGrainSession: FilmGrainManager.GrainRenderSession?
-    private var grainRenderInFlight = false
-    private var pendingGrainAlpha: CGFloat?
-    private var lastRenderedAlpha: CGFloat = -1
-    private var displayLink: CADisplayLink?
-    private var queuedAlpha: CGFloat?
-    private var isEditingGrain = false
-    private var mtkPreviewView: MTKView?
-    private var useMetalPreview: Bool = true
-    
-    // Proprietà per la grana cinematografica nel video
-    private var selectedGrainType: FilmGrainType = .none
-    private var grainIntensity: CGFloat = 0.5
-    // Soglia per considerare l'intensità grana come zero (evita artefatti di floating point)
-    private let grainZeroThreshold: CGFloat = 0.005
-    private var isShowingGrainMode = false
-    private var grainViewHostingController: UIHostingController<AnyView>?
-    private var isDraggingGrain = false // Traccia se stiamo trascinando per regolare la grana
-    private var isChangingGrainType = false // Traccia se stiamo cambiando tipo di grana per evitare race conditions
+    // Old grain system properties completely removed - use CleanGrainProcessor for video grain effects
     
     // MARK: - New Film Grain System (VSCO-style) for Video
     
@@ -212,11 +192,7 @@ class VideoEditViewController: UIViewController {
         // Cancel all operations
         cancelAllOperations()
         
-        // Cleanup grain sessions and display link
-        grainSession = nil
-        previewGrainSession = nil
-        displayLink?.invalidate()
-        displayLink = nil
+        // Old grain system cleanup removed
         
         // Cleanup film grain controls
         filmGrainControlsHostingController?.removeFromParent()
@@ -275,33 +251,39 @@ class VideoEditViewController: UIViewController {
         )
         
         // Add grain notification observers
+        // OLD GRAIN SYSTEM OBSERVERS REMOVED
+        /*
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(onGrainIntensityChanged),
+            selector: #selector(grainIntensityChanged),
             name: Notification.Name("MoyaGrainIntensityChanged"),
             object: nil
         )
         
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(onGrainTypeChanged),
+            selector: #selector(grainTypeChanged),
             name: Notification.Name("MoyaGrainTypeChanged"),
             object: nil
         )
         
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(onGrainEditingChanged),
+            selector: #selector(grainEditingChanged),
             name: Notification.Name("MoyaGrainEditingChanged"),
             object: nil
         )
+        */
         
+        // All old grain system observers removed
+        /*
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(onGrainDragChanged),
             name: Notification.Name("MoyaGrainDragChanged"),
             object: nil
         )
+        */
         
         print("🎯 Video edit interface ready")
     }
@@ -324,10 +306,8 @@ class VideoEditViewController: UIViewController {
             applyVideoFilter(at: selectedFilterIndex)
         }
         
-        // Apply grain if it was previously set
-        if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-            updateVideoCompositionWithGrain()
-        }
+        // Old grain system check removed - grain now handled by CleanGrainProcessor
+        updateVideoCompositionWithGrain()
         
         // Start video playbook immediately (UI will update automatically through binding)
         player?.play()
@@ -1037,32 +1017,7 @@ class VideoEditViewController: UIViewController {
     
     // MARK: - Video Grain Methods (Metal/CI)
     
-    private func setupMetalPreviewIfNeeded() {
-        #if canImport(MetalKit)
-        guard useMetalPreview, mtkPreviewView == nil else { return }
-        guard let device = MTLCreateSystemDefaultDevice() else { return }
-        
-        let v = MTKView(frame: videoPreviewView.bounds, device: device)
-        v.backgroundColor = UIColor.clear
-        v.isOpaque = false
-        v.framebufferOnly = false
-        v.autoResizeDrawable = true
-        v.enableSetNeedsDisplay = false
-        v.isPaused = false
-        v.preferredFramesPerSecond = 60
-        videoPreviewView.addSubview(v)
-        v.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            v.topAnchor.constraint(equalTo: videoPreviewView.topAnchor),
-            v.leadingAnchor.constraint(equalTo: videoPreviewView.leadingAnchor),
-            v.trailingAnchor.constraint(equalTo: videoPreviewView.trailingAnchor),
-            v.bottomAnchor.constraint(equalTo: videoPreviewView.bottomAnchor)
-        ])
-        v.isHidden = true
-        mtkPreviewView = v
-        print("🎥 MTKView setup for video grain preview")
-        #endif
-    }
+    // setupMetalPreviewIfNeeded method removed - old grain system deprecated
 
     private func previewScaleForCurrentImage() -> CGFloat {
         let maxDimension = max(videoPreviewView.bounds.width, videoPreviewView.bounds.height)
@@ -1070,217 +1025,32 @@ class VideoEditViewController: UIViewController {
     }
 
     // Prepara la sessione live della grana (full o preview in base alla scala)
-    private func prepareGrainSession(scale: CGFloat = 1.0, forceCreate: Bool = false) {
-        guard let currentFrame = getCurrentVideoFrame() else { 
-            print("🎞️ prepareGrainSession: nessun frame video disponibile")
-            return 
-        }
-        
-        if scale == 1.0 { FilmGrainManager.shared.clearGrainCaches() }
-        
-        // Se il tipo è none, pulisci sempre le sessioni
-        if selectedGrainType == .none {
-            print("🎞️ prepareGrainSession: tipo grana none, pulisco sessioni")
-            grainSession = nil
-            previewGrainSession = nil
-            return
-        }
-        
-        // Se l'intensità è praticamente zero e non è forzata la creazione, non creare sessioni
-        if grainIntensity <= grainZeroThreshold && !forceCreate {
-            print("🎞️ prepareGrainSession: intensità \(grainIntensity) <= threshold \(grainZeroThreshold), non creo sessioni")
-            grainSession = nil
-            previewGrainSession = nil
-            return
-        }
+    // prepareGrainSession and display link methods removed - old grain system deprecated
 
-        print("🎞️ prepareGrainSession: creo sessione per tipo \(selectedGrainType) con scala \(scale)")
-        if scale == 1.0 {
-            grainSession = FilmGrainManager.shared.makeSession(for: currentFrame, type: selectedGrainType)
-            print("🎞️ Sessione full-res creata: \(grainSession != nil)")
-        } else {
-            previewGrainSession = FilmGrainManager.shared.makeSession(for: currentFrame, type: selectedGrainType, scale: scale)
-            print("🎞️ Sessione preview creata: \(previewGrainSession != nil)")
-        }
-    }
+    // onDisplayLinkTick method removed - old grain system deprecated
 
-    private func startGrainDisplayLink() {
-        guard displayLink == nil else { return }
-        let dl = CADisplayLink(target: self, selector: #selector(onDisplayLinkTick))
-        dl.add(to: .main, forMode: .common)
-        displayLink = dl
-    }
+    // renderGrainPreview method removed - old grain system deprecated
 
-    private func stopGrainDisplayLink() {
-        displayLink?.invalidate()
-        displayLink = nil
-    }
-
-    @objc private func onDisplayLinkTick() {
-        guard let alpha = queuedAlpha else { return }
-        queuedAlpha = nil
-        renderGrainPreviewNow(alpha: alpha)
-    }
-
-    // Coalescing: accoda l'ultimo valore, render a 60Hz via DisplayLink
-    private func renderGrainPreview(alpha: CGFloat) {
-        let a = max(0, min(1, alpha))
-        print("🎞️ renderGrainPreview chiamato con alpha: \(a), lastRenderedAlpha: \(lastRenderedAlpha)")
-        
-        // Se l'alpha è praticamente identico al precedente, non renderizzare
-        if abs(a - lastRenderedAlpha) < 0.01 { 
-            print("🎞️ Alpha invariato, skipping render")
-            return 
-        }
-        
-        // Se non abbiamo sessioni e il tipo di grana è valido, creale
-        if selectedGrainType != .none && grainSession == nil && previewGrainSession == nil {
-            print("🎞️ Sessioni mancanti ma grana valida - ricreo sessioni")
-            let scale = isEditingGrain ? previewScaleForCurrentImage() : 1.0
-            prepareGrainSession(scale: scale, forceCreate: true)
-        }
-        
-        // Se siamo appena inizializzati e non abbiamo sessioni pronte, aspetta
-        if lastRenderedAlpha < 0 && (grainSession == nil && previewGrainSession == nil) {
-            print("🎞️ Sessioni non pronte, skipping render iniziale")
-            return
-        }
-        
-        queuedAlpha = a
-    }
-
-    private func renderGrainPreviewNow(alpha: CGFloat) {
-        let a = max(0, min(1, alpha))
-        print("🎞️ renderGrainPreviewNow: alpha=\(a), lastRendered=\(lastRenderedAlpha), isEditing=\(isEditingGrain)")
-        
-        if isEditingGrain, useMetalPreview, let v = mtkPreviewView, let session = (previewGrainSession ?? grainSession) {
-            // Render diretto su MTKView per massima fluidità
-            #if canImport(MetalKit)
-            session.renderToMTKView(alpha: a, mtkView: v)
-            lastRenderedAlpha = a
-            return
-            #endif
-        }
-        
-        // Per i video, applicheremo la grana direttamente nel VideoFilterCompositor
-        // Questo metodo serve principalmente per il preview durante l'editing dell'intensità
-        lastRenderedAlpha = a
-        
-        // Aggiorna la composizione del video con la nuova intensità di grana
-        updateVideoCompositionWithGrain()
-    }
+    // renderGrainPreviewNow method removed - old grain system deprecated
 
     // API da collegare alla UI (slider/segment)
-    func setGrainType(_ type: FilmGrainType) {
-        print("🎞️ setGrainType: cambio da \(selectedGrainType) a \(type)")
-        
-        // Flag per bloccare updateGrainIntensity durante il cambio tipo
-        isChangingGrainType = true
-        
-        selectedGrainType = type
-        
-        // CRUCIALE: Reset intensità a 0 quando si cambia tipo per eliminare flash
-        grainIntensity = 0.0
-        
-        // Save settings when grain type changes
-        saveVideoSettings()
-        
-        // SEMPRE: Pulisci tutte le sessioni e cache di grana prima di applicare il nuovo tipo
-        grainSession = nil
-        previewGrainSession = nil
-        lastRenderedAlpha = -1
-        
-        // CRUCIALE: Pulisci anche la cache del FilmGrainManager per evitare sovrapposizioni
-        FilmGrainManager.shared.clearGrainCaches()
-        
-        if type == .none {
-            // Rimuovi la grana dalla composizione video e nascondi la grain intensity bar
-            DispatchQueue.main.async { [weak self] in
-                // self?.hideGrainIntensityBarForVideo() // RIMOSSO: controlli grana
-                self?.updateVideoCompositionWithGrain()
-                self?.isChangingGrainType = false
-            }
-            print("🧹 Grana rimossa dal video - tutte le sessioni e cache pulite")
-        } else {
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                
-                // CRUCIALE: Mostra la grain intensity bar quando selezioniamo un tipo di grana
-                // self.showGrainIntensityBarForVideo() // RIMOSSO: controlli grana
-                
-                // Aggiorna la composizione video
-                self.updateVideoCompositionWithGrain()
-                
-                self.isChangingGrainType = false
-                print("🎞️ Cambio tipo grana video completato per: \(type.displayName) - intensità resettata a 0")
-            }
-        }
+    // Old grain system method removed - use CleanGrainProcessor for video grain effects
+    func setGrainType_deprecated() {
+        print("⚠️ setGrainType is deprecated - old grain system removed")
     }
 
-    func updateGrainIntensity(_ value: CGFloat) {
-        let oldIntensity = grainIntensity
-        grainIntensity = value
-        
-        print("🔄 updateGrainIntensity video: \(oldIntensity) → \(value), isChangingType: \(isChangingGrainType)")
-        
-        // Se stiamo cambiando tipo di grana, non fare nulla per evitare race conditions
-        if isChangingGrainType {
-            print("🚫 updateGrainIntensity bloccato durante cambio tipo grana")
-            return
-        }
-        
-        // 🔧 FIX: Debounce rapid intensity changes to prevent flickering
-        debounceTimer?.invalidate()
-        debounceTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: false) { [weak self] _ in
-            DispatchQueue.main.async {
-                // Aggiorna la composizione video con la nuova intensità
-                self?.updateVideoCompositionWithGrain()
-                
-                // Salva le impostazioni per rendere l'editing retroattivo
-                self?.saveVideoSettings()
-            }
-        }
+    // updateGrainIntensity method removed - old grain system deprecated
+    func updateGrainIntensity_deprecated(_ value: CGFloat) {
+        print("⚠️ updateGrainIntensity is deprecated - old grain system removed")
     }
 
-    // Notifiche dalla FiltersBar (intensità, tipo, stato editing)
-    @objc private func onGrainIntensityChanged(_ note: Notification) {
-        if let v = note.userInfo?["value"] as? CGFloat { updateGrainIntensity(v) }
-        else if let d = note.userInfo?["value"] as? Double { updateGrainIntensity(CGFloat(d)) }
-        else if let f = note.userInfo?["value"] as? Float { updateGrainIntensity(CGFloat(f)) }
-    }
-
-    @objc private func onGrainTypeChanged(_ note: Notification) {
-        if let t = note.userInfo?["type"] as? FilmGrainType { setGrainType(t) }
-        else if let raw = note.userInfo?["type"] as? String, let t = FilmGrainType(rawValue: raw) { setGrainType(t) }
-    }
-
-    @objc private func onGrainEditingChanged(_ note: Notification) {
-        setupMetalPreviewIfNeeded()
-        let editing = (note.userInfo?["isEditing"] as? Bool) ?? false
-        print("🎞️ onGrainEditingChanged: editing=\(editing), currentIntensity=\(grainIntensity)")
-        
-        isEditingGrain = editing
-        if editing {
-            mtkPreviewView?.isHidden = false
-            // Per video non nascondiamo il player, ma usiamo MTKView overlay
-            prepareGrainSession(scale: previewScaleForCurrentImage())
-            if grainIntensity > grainZeroThreshold && selectedGrainType != .none {
-                renderGrainPreview(alpha: grainIntensity)
-            }
-        } else {
-            mtkPreviewView?.isHidden = true
-            previewGrainSession = nil
-            if grainIntensity > grainZeroThreshold && selectedGrainType != .none {
-                print("🎞️ Uscendo da editing: aggiorno composizione video con intensità \(grainIntensity)")
-                updateVideoCompositionWithGrain()
-            }
-        }
-    }
+    // Old grain system notification methods removed
 
     @objc private func onGrainDragChanged(_ note: Notification) {
+        // OLD GRAIN SYSTEM - DEPRECATED
         let dragging = (note.userInfo?["isDragging"] as? Bool) ?? false
-        isDraggingGrain = dragging
-        print("🎞️ onGrainDragChanged video: isDragging=\(dragging)")
+        // isDraggingGrain = dragging
+        print("🎞️ onGrainDragChanged video: isDragging=\(dragging) - DEPRECATED")
         
         // Quando finiamo di trascinare, aggiorna la composizione video per qualità finale
         if !dragging {
@@ -1304,7 +1074,7 @@ class VideoEditViewController: UIViewController {
     
     // Aggiorna la composizione video per includere la grana
     private func updateVideoCompositionWithGrain() {
-        print("🎞️ updateVideoCompositionWithGrain: tipo=\(selectedGrainType), intensità=\(grainIntensity)")
+        print("🎞️ updateVideoCompositionWithGrain: using new film grain system")
         
         // 🔧 FIX: Prevent multiple simultaneous composition updates to avoid flickering
         guard !isApplyingFilter else {
@@ -1314,12 +1084,12 @@ class VideoEditViewController: UIViewController {
         
         isApplyingFilter = true
         
-        // Se abbiamo già un filtro applicato, riapplicalo con la grana
+        // Se abbiamo già un filtro applicato, riapplicalo con il nuovo sistema di grana
         if selectedFilterIndex > 0 {
             createVideoCompositionWithFilterOptimized(at: selectedFilterIndex)
-        } else if selectedGrainType != .none && grainIntensity > grainZeroThreshold {
-            // Applica solo la grana senza filtro
-            createVideoCompositionWithGrainOnly()
+        } else if filmGrainIntensity > 0.0 {
+            // Applica solo la grana con il nuovo sistema VSCO
+            createVideoCompositionWithNewGrainOnly()
         } else {
             // Rimuovi tutto
             removeVideoCompositionOptimized()
@@ -1331,14 +1101,14 @@ class VideoEditViewController: UIViewController {
         }
     }
     
-    // Crea una composizione video con solo la grana (senza filtro)
-    private func createVideoCompositionWithGrainOnly() {
-        guard selectedGrainType != .none && grainIntensity > grainZeroThreshold else {
+    // Crea una composizione video con solo il nuovo sistema di grana VSCO
+    private func createVideoCompositionWithNewGrainOnly() {
+        guard filmGrainIntensity > 0.0 else {
             removeVideoCompositionOptimized()
             return
         }
         
-        print("🎞️ [VideoEdit] Creating video composition with grain only: \(selectedGrainType.displayName) intensity: \(grainIntensity)")
+        print("🎞️ [VideoEdit] Creating video composition with new VSCO grain: intensity=\(filmGrainIntensity), size=\(filmGrainSize)")
         
         let videoComposition = AVMutableVideoComposition()
         
@@ -1400,9 +1170,9 @@ class VideoEditViewController: UIViewController {
                 shadows: shadows,
                 highlights: highlights,
                 temperature: temperature,
-                tint: tint,
-                grainType: selectedGrainType,
-                grainIntensity: grainIntensity
+                tint: tint
+                // grainType: selectedGrainType, // OLD GRAIN SYSTEM REMOVED
+                // grainIntensity: grainIntensity // OLD GRAIN SYSTEM REMOVED
             )
             
             videoComposition.instructions = [grainInstruction]
@@ -1509,11 +1279,13 @@ class VideoEditViewController: UIViewController {
             gamma = settings.gamma
             filterFade = settings.filterFade
             
-            // Load grain settings
-            if let grainType = FilmGrainType(rawValue: settings.grainType) {
+            // Load grain settings - OLD SYSTEM REMOVED
+            /*
+            if let grainType = String(rawValue: settings.grainType) {
                 selectedGrainType = grainType
                 grainIntensity = settings.grainIntensity
             }
+            */
             
             // Load film grain settings
             filmGrainIntensity = settings.filmGrainIntensity
@@ -1545,8 +1317,8 @@ class VideoEditViewController: UIViewController {
             tint: tint,
             gamma: gamma,
             filterFade: filterFade,
-            grainType: selectedGrainType.rawValue,
-            grainIntensity: grainIntensity,
+            grainType: "none", // OLD GRAIN SYSTEM - DEFAULT VALUE
+            grainIntensity: 0.0, // OLD GRAIN SYSTEM - DEFAULT VALUE
             filmGrainIntensity: filmGrainIntensity,
             filmGrainSize: filmGrainSize
         )
@@ -1556,7 +1328,7 @@ class VideoEditViewController: UIViewController {
             UserDefaults.standard.set(data, forKey: settingsKey)
             print("✅ Video settings saved for: \(videoIdentifier ?? "unknown")")
             print("   🎨 Saved filter index: \(selectedFilterIndex)")
-            print("   🌾 Saved grain: \(selectedGrainType.rawValue) intensity: \(grainIntensity)")
+            // print("   🌾 Saved grain: \(selectedGrainType.rawValue) intensity: \(grainIntensity)") // OLD GRAIN SYSTEM
             print("   🎞️ Saved film grain: intensity=\(filmGrainIntensity), size=\(filmGrainSize)")
         } catch {
             print("❌ Failed to save video settings: \(error)")
@@ -2422,9 +2194,9 @@ extension VideoEditViewController {
             shadows: shadows,
             highlights: highlights,
             temperature: temperature,
-            tint: tint,
-            grainType: selectedGrainType,
-            grainIntensity: grainIntensity
+            tint: tint
+            // grainType: selectedGrainType, // OLD GRAIN SYSTEM REMOVED
+            // grainIntensity: grainIntensity // OLD GRAIN SYSTEM REMOVED
         )
         
         videoComposition.instructions = [instruction]
@@ -2438,8 +2210,8 @@ extension VideoEditViewController {
     private func hasAnyVideoAdjustments() -> Bool {
         return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 ||
                exposure != 0.0 || shadows != 0.0 || highlights != 0.0 ||
-               temperature != 0.0 || tint != 0.0 ||
-               selectedGrainType != .none || grainIntensity > 0.0
+               temperature != 0.0 || tint != 0.0
+               // || selectedGrainType != .none || grainIntensity > 0.0 // OLD GRAIN SYSTEM REMOVED
     }
     
 
@@ -3012,8 +2784,8 @@ extension VideoEditViewController {
                 highlights: highlights,
                 temperature: temperature,
                 tint: tint,
-                grainType: selectedGrainType,
-                grainIntensity: grainIntensity,
+                // grainType: "none", // OLD GRAIN SYSTEM REMOVED
+                // grainIntensity: 0.0, // OLD GRAIN SYSTEM REMOVED
                 filmGrainIntensity: filmGrainIntensity,
                 filmGrainSize: filmGrainSize
             )
@@ -3310,8 +3082,8 @@ extension VideoEditViewController {
             highlights: highlights,
             temperature: temperature,
             tint: tint,
-            grainType: selectedGrainType,
-            grainIntensity: grainIntensity,
+            // grainType: selectedGrainType, // OLD GRAIN SYSTEM REMOVED
+            // grainIntensity: grainIntensity, // OLD GRAIN SYSTEM REMOVED
             filmGrainIntensity: filmGrainIntensity,
             filmGrainSize: filmGrainSize
         )
@@ -3397,9 +3169,9 @@ extension VideoEditViewController {
     private func updateGrainButtonAppearanceForVideo() {
         guard let grainButton = grainButton else { return }
         
-        let hasOldGrain = selectedGrainType != .none && grainIntensity > grainZeroThreshold
+        // let hasOldGrain = selectedGrainType != .none && grainIntensity > grainZeroThreshold // OLD GRAIN SYSTEM REMOVED
         let hasFilmGrain = filmGrainIntensity > 0.0
-        let hasAnyGrain = hasOldGrain || hasFilmGrain
+        let hasAnyGrain = hasFilmGrain // hasOldGrain || hasFilmGrain // OLD GRAIN SYSTEM REMOVED
         let isGrainModeActive = isFilmGrainControlsVisible
         
         // Colore del bottone - evidenziato quando in modalità grana o quando ha grana applicata
@@ -3423,7 +3195,7 @@ extension VideoEditViewController {
         
         grainButton.layer.cornerRadius = 22
         
-        print("🎞️ [VideoEdit] Updated grain button: hasOldGrain=\(hasOldGrain), hasFilmGrain=\(hasFilmGrain), isGrainModeActive=\(isGrainModeActive)")
+        print("🎞️ [VideoEdit] Updated grain button: hasFilmGrain=\(hasFilmGrain), isGrainModeActive=\(isGrainModeActive)") // hasOldGrain removed
     }
     
     // MARK: - Video Grain Indicators
@@ -3447,7 +3219,10 @@ extension VideoEditViewController {
             container.heightAnchor.constraint(equalToConstant: 32),
             container.widthAnchor.constraint(equalToConstant: CGFloat(FilmGrainType.allCases.count * 40))
         ])
+        */
         
+        // OLD GRAIN SYSTEM INDICATORS REMOVED
+        /*
         // Crea gli indicatori personalizzati per ogni tipo di grana
         grainIndicators.removeAll()
         for (index, grainType) in FilmGrainType.allCases.enumerated() {
@@ -3577,7 +3352,7 @@ extension VideoEditViewController {
             container.transform = .identity
         })
         
-        print("🎞️ [VideoEdit] ✅ Grain indicators shown with \(FilmGrainType.allCases.count) types")
+        print("🎞️ [VideoEdit] ✅ Grain indicators shown with \(String.allCases.count) types")
     }
     */
     
@@ -3604,6 +3379,8 @@ extension VideoEditViewController {
         guard let tappedIndicator = gesture.view else { return }
         let tappedIndex = tappedIndicator.tag
         
+        // OLD GRAIN SYSTEM REMOVED
+        /*
         // Verifica che l'indice sia valido
         guard tappedIndex >= 0 && tappedIndex < FilmGrainType.allCases.count else { return }
         
@@ -3613,22 +3390,15 @@ extension VideoEditViewController {
         
         // Cambio del tipo di grana (questo resetterà l'intensità a 0)
         setGrainType(newGrainType)
+        */
         
-        // Aggiorna gli indicatori per mostrare la nuova selezione
-        // showGrainIndicatorsForVideo() // RIMOSSO: controlli grana
-        
-        // Se non è "none", mostra la barra dell'intensità
-        if newGrainType != .none {
-            // showGrainIntensityBarForVideo() // RIMOSSO: controlli grana
-        } else {
-            // hideGrainIntensityBarForVideo() // RIMOSSO: controlli grana
-        }
-        
-        // Aggiorna l'aspetto del bottone
-        updateGrainButtonAppearanceForVideo()
+        print("🎞️ OLD GRAIN SYSTEM - This method is deprecated")
+        // All old grain functionality removed
     }
-    
-    // MARK: - Premium Support Methods
+}
+
+// MARK: - Premium Support Methods
+extension VideoEditViewController {
     
     // MARK: - Premium Support Methods (Using Global System)
     // Note: Premium unlock methods now use GlobalPremiumUnlockManager
