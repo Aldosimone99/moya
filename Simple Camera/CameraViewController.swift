@@ -408,7 +408,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // MARK: - NEW Film Grain VSCO System Properties
     
     /// Nuove proprietà per il sistema Film Grain VSCO con controlli Intensità e Dimensione
-    private var filmGrainIntensity: CGFloat = 0.3  // Valore default visibile per testing
+    private var filmGrainIntensity: CGFloat = 0.0  // Grana disattivata di default
     private var filmGrainSize: CGFloat = 1.0
     private var isFilmGrainControlsVisible = false
     private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
@@ -5492,6 +5492,10 @@ extension CameraViewController {
             onSizeChanged: { [weak self] newSize in
                 print("🎛️ BINDING: onSizeChanged chiamato con valore: \(newSize)")
                 self?.updateFilmGrainSize(newSize)
+            },
+            onClose: { [weak self] in
+                print("🎞️ Film Grain controls close button tapped")
+                self?.hideFilmGrainControls()
             }
         )
         
@@ -5503,11 +5507,11 @@ extension CameraViewController {
         view.addSubview(hostingController.view)
         self.filmGrainControlsHostingController = hostingController
         
-        // Posiziona i controlli nella parte inferiore dello schermo
+        // Posiziona i controlli nella parte inferiore dello schermo (più in basso)
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -40),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
             hostingController.view.heightAnchor.constraint(equalToConstant: 150)
         ])
     }

@@ -298,22 +298,118 @@ struct FilmGrainControlsViewWrapper: View {
     
     let onIntensityChanged: (CGFloat) -> Void
     let onSizeChanged: (CGFloat) -> Void
+    let onClose: (() -> Void)?
     
-    init(initialIntensity: CGFloat, initialSize: CGFloat, onIntensityChanged: @escaping (CGFloat) -> Void, onSizeChanged: @escaping (CGFloat) -> Void) {
+    init(initialIntensity: CGFloat, initialSize: CGFloat, onIntensityChanged: @escaping (CGFloat) -> Void, onSizeChanged: @escaping (CGFloat) -> Void, onClose: (() -> Void)? = nil) {
         self._intensity = State(initialValue: initialIntensity)
         self._grainSize = State(initialValue: initialSize)
         self.onIntensityChanged = onIntensityChanged
         self.onSizeChanged = onSizeChanged
+        self.onClose = onClose
     }
     
     var body: some View {
-        FilmGrainControlsView(
-            intensity: $intensity,
-            grainSize: $grainSize,
-            isVisible: $isVisible,
-            onIntensityChanged: onIntensityChanged,
-            onSizeChanged: onSizeChanged
-        )
+        ZStack(alignment: .topTrailing) {
+            // Controlli principali come sfondo
+            VStack(spacing: 0) {
+                // Spazio per il bottone di chiusura
+                if onClose != nil {
+                    Rectangle()
+                        .fill(Color.clear)
+                        .frame(height: 70)
+                }
+                
+                // Controlli principali
+                FilmGrainControlsView(
+                    intensity: $intensity,
+                    grainSize: $grainSize,
+                    isVisible: $isVisible,
+                    onIntensityChanged: onIntensityChanged,
+                    onSizeChanged: onSizeChanged
+                )
+            }
+            
+            // Bottone di chiusura in primo piano
+            if let onClose = onClose {
+                CloseButtonView(action: onClose)
+                    .frame(width: 40, height: 40) // Forza le dimensioni in SwiftUI
+                    .padding(.top, 35) // Sposta il bottone più in basso per allinearlo con l'area di touch
+                    .padding(.trailing, 20)
+                    .zIndex(1000) // Portalo in primo piano
+            }
+        }
+    }
+}
+
+/// Bottone di chiusura SwiftUI nativo per garantire touch affidabile
+struct CloseButtonView: View {
+    let action: () -> Void
+    @State private var isPressed = false
+    
+    var body: some View {
+        Button(action: {
+            // Feedback tattile
+            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+            impactFeedback.impactOccurred()
+            
+            action()
+        }) {
+            Image(systemName: "xmark")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(Color(MOYAColors.uiElements))
+                .frame(width: 40, height: 40)
+                .background(
+                    Circle()
+                        .fill(Color(MOYAColors.texture.withAlphaComponent(0.95)))
+                        .overlay(
+                            Circle()
+                                .stroke(Color(MOYAColors.uiElements.withAlphaComponent(0.4)), lineWidth: 1.5)
+                        )
+                        .shadow(
+                            color: Color(MOYAColors.uiElements.withAlphaComponent(0.25)),
+                            radius: 6,
+                            x: 0,
+                            y: 3
+                        )
+                )
+                .scaleEffect(isPressed ? 0.95 : 1.0)
+                .opacity(isPressed ? 0.6 : 1.0)
+        }
+        .frame(width: 40, height: 40) // Forza le dimensioni esterne
+        .buttonStyle(PlainButtonStyle()) // Rimuove lo stile di default
+        .onLongPressGesture(minimumDuration: 0, maximumDistance: .infinity, pressing: { pressing in
+            withAnimation(.easeInOut(duration: 0.1)) {
+                isPressed = pressing
+            }
+        }, perform: {})
+    }
+}
+
+/// Bottone con feedback tattile per SwiftUI
+struct TactileButton<Content: View>: View {
+    let action: () -> Void
+    let content: () -> Content
+    @State private var isPressed = false
+    
+    init(action: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content) {
+        self.action = action
+        self.content = content
+    }
+    
+    var body: some View {
+        content()
+            .scaleEffect(isPressed ? 0.95 : 1.0)
+            .animation(.easeInOut(duration: 0.1), value: isPressed)
+            .onTapGesture {
+                // Feedback tattile
+                let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+                impactFeedback.impactOccurred()
+                
+                action()
+            }
+            .onLongPressGesture(minimumDuration: 0, maximumDistance: .infinity, pressing: { pressing in
+                isPressed = pressing
+            }, perform: {})
     }
 }
 

@@ -4034,7 +4034,8 @@ extension PhotoEditViewController {
             },
             onSizeChanged: { [weak self] newSize in
                 self?.updateFilmGrainSize(newSize)
-            }
+            },
+            onClose: nil  // Nessun bottone di chiusura per il photo editor
         )
         
         let hostingController = UIHostingController(rootView: filmGrainControlsView)

@@ -2950,7 +2950,8 @@ extension VideoEditViewController {
             },
             onSizeChanged: { [weak self] newSize in
                 self?.updateFilmGrainSizeForVideo(newSize)
-            }
+            },
+            onClose: nil  // Nessun bottone di chiusura per il video editor
         )
         
         let hostingController = UIHostingController(rootView: filmGrainControlsView)
