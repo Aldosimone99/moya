@@ -1085,9 +1085,8 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             if let sb = switchCameraButton {
                 applyGlassEffect(to: sb, radius: sb.bounds.height / 2)
             }
-            if let zc = zoomContainerView {
-                applyGlassEffect(to: zc, radius: zc.bounds.height / 2)
-            }
+            // RIMOSSO: zoomContainerView per avere stesso stile trasparente degli altri bottoni
+            // (non più effetto glass/blur)
         }
     }
 
@@ -3432,20 +3431,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             return
         }
         
-        // NASCONDI pillola sui dispositivi con tasto Home (iPhone SE, 8, 7, 6s)
-        let screenHeightLocal = UIScreen.main.bounds.height
-        if screenHeightLocal <= 667 {
-            // Rimuovi eventuali bottoni esistenti
-            for button in zoomButtons {
-                button.removeFromSuperview()
-            }
-            zoomButtons.removeAll()
-            mainZoomButton?.removeFromSuperview()
-            mainZoomButton = nil
-            zoomContainerView?.removeFromSuperview()
-            zoomContainerView = nil
-            return
-        }
+        // RIMOSSO: La pillola ora appare su tutti i dispositivi e simulatori
+        // per una migliore esperienza utente e testing
         
         // OTTIMIZZAZIONE: Evita ricreazione se la pillola esiste già con le stesse dimensioni
         if let existingContainer = zoomContainerView,
@@ -3550,21 +3537,25 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                                          cornerRadius: containerHeight / 2).cgPath
             container.layer.addSublayer(dashBorder)
         } else {
-            // NUOVO: Trasparenza maggiore in modalità video per sovrapposizione elegante
-            let isVideoMode = currentCameraMode == .video
-            let backgroundAlpha: CGFloat = isVideoMode ? 0.15 : 0.25 // Più trasparente in video
-            let borderAlpha: CGFloat = isVideoMode ? 0.15 : 0.25
-            let shadowOpacity: Float = isVideoMode ? 0.15 : 0.25
+            // NUOVO: Leggero effetto blur per la pillola zoom
+            let blurEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+            let blurView = UIVisualEffectView(effect: blurEffect)
+            blurView.frame = CGRect(x: 0, y: 0, width: containerWidth, height: containerHeight)
+            blurView.layer.cornerRadius = containerHeight / 2
+            blurView.clipsToBounds = true
+            blurView.isUserInteractionEnabled = false
+            container.addSubview(blurView)
             
-            container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(backgroundAlpha)
+            // Mantieni un leggero sfondo scuro sopra il blur per consistenza
+            container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.15)
             container.layer.cornerRadius = containerHeight / 2
-            container.layer.borderColor = UIColor.white.withAlphaComponent(borderAlpha).cgColor
+            container.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
             container.layer.borderWidth = 1
-            // Ombra più leggera in modalità video per effetto floating
+            // Ombra uniforme come gli altri bottoni
             container.layer.shadowColor = UIColor.black.cgColor
-            container.layer.shadowOffset = CGSize(width: 0, height: isVideoMode ? 3 : 2)
-            container.layer.shadowRadius = isVideoMode ? 6 : 4
-            container.layer.shadowOpacity = shadowOpacity
+            container.layer.shadowOffset = CGSize(width: 0, height: 2)
+            container.layer.shadowRadius = 4
+            container.layer.shadowOpacity = 0.25
         }
         view.addSubview(container)
         zoomContainerView = container
