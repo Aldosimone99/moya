@@ -1,0 +1,4 @@
+module UserMessagingPlatformTarget {
+umbrella "/Users/aldosimone/Library/Developer/Xcode/DerivedData/Simple_Camera-arburuiivrkhahcyojkdhghjkrnw/SourcePackages/checkouts/swift-package-manager-google-user-messaging-platform/UserMessagingPlatformTarget/include"
+export *
+}

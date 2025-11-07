@@ -5448,8 +5448,8 @@ extension CameraViewController {
         grainButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         grainButton.layer.borderWidth = 1
         
-        // Icona per la grana cinematografica
-        let grainIcon = UIImage(systemName: "camera.filters", 
+        // Icona per la grana cinematografica - sparkles rappresenta meglio la grana del film
+        let grainIcon = UIImage(systemName: "sparkles", 
                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)) ??
                        UIImage(systemName: "circle.dotted", 
                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)) ??
@@ -5468,12 +5468,12 @@ extension CameraViewController {
         view.addSubview(grainButton)
         self.grainButton = grainButton
         
-        // Posiziona il bottone nella parte inferiore sinistra dello schermo
+        // Posiziona il bottone più a sinistra e poco più in basso rispetto al bottone dei filtri
         NSLayoutConstraint.activate([
             grainButton.widthAnchor.constraint(equalToConstant: buttonSize),
             grainButton.heightAnchor.constraint(equalToConstant: buttonSize),
-            grainButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            grainButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100)
+            grainButton.centerXAnchor.constraint(equalTo: showFiltersButton?.centerXAnchor ?? view.leadingAnchor, constant: -40),
+            grainButton.bottomAnchor.constraint(equalTo: showFiltersButton?.topAnchor ?? view.safeAreaLayoutGuide.bottomAnchor, constant: 0)
         ])
         
         // Inizializza l'aspetto del bottone
