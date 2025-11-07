@@ -913,6 +913,11 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
             hostingController.view.heightAnchor.constraint(equalToConstant: barHeightFilterBar)
         ])
         self.cameraFiltersBarHostingController = hostingController
+        
+        // MARK: - Film Grain Button Setup (moved here for immediate visibility)
+        setupFilmGrainButton()
+        setupFilmGrainControls()
+        
         // Se l'app è avviata in modalità filtri film, mostra subito la barra dei filtri
         if startWithFilmFilter {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -934,10 +939,6 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
             // NUOVO: Inizializza l'aspetto dei controlli modalità camera
             self.updateModeToggleAppearance()
             self.updateCaptureButtonForCurrentMode()
-            
-            // MARK: - NEW Film Grain Button Setup
-            self.setupFilmGrainButton()
-            self.setupFilmGrainControls()
         }
     }
 
@@ -980,12 +981,16 @@ private func updateCameraControlsVisibility(hide: Bool) {
             self.zoomContainerView?.isHidden = true
             self.zoomContainerView?.alpha = 0.0
             self.recordingTimePill?.isHidden = true
+            // MARK: - NEW Film Grain System Integration
+            self.grainButton?.isHidden = true
         } else {
             print("🎞️ [DEBUG] Showing camera controls")
             // Mostra i controlli solo se non siamo in modalità grana
             self.captureButton?.isHidden = false
             self.switchCameraButton?.isHidden = false
             self.showFiltersButton?.isHidden = false
+            // Mostra il bottone grana insieme agli altri controlli
+            self.grainButton?.isHidden = false
             
             // Per la pillola zoom, controlla anche lo stato della grana
             if !self.isMenuOpen && !self.isFilmGrainControlsVisible {
@@ -1002,10 +1007,7 @@ private func updateCameraControlsVisibility(hide: Bool) {
         
         print("🎞️ [DEBUG] After hiding - captureButton.isHidden: \(self.captureButton?.isHidden ?? true)")
         print("🎞️ [DEBUG] After hiding - zoomContainerView.isHidden: \(self.zoomContainerView?.isHidden ?? true)")
-        
-        // MARK: - NEW Film Grain System Integration
-        // Gestisci la visibilità del bottone grana cinematografica
-        self.grainButton?.isHidden = hide
+        print("🎞️ [DEBUG] After hiding - grainButton.isHidden: \(self.grainButton?.isHidden ?? true)")
     }
 }
 
@@ -1198,7 +1200,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         }
         
         var controlsToShow: [UIView?] = [
-            captureButton, switchCameraButton, showFiltersButton // // grainButton removed removed
+            captureButton, switchCameraButton, showFiltersButton, grainButton
         ] + zoomButtons
         
         for control in controlsToShow {
@@ -1226,8 +1228,8 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         let controlsToShow: [UIView?] = [
             captureButton,
             switchCameraButton,
-            showFiltersButton
-            // // grainButton removed removed
+            showFiltersButton,
+            grainButton
         ]
         
         // Anima tutti i controlli principali contemporaneamente con fade elegante
@@ -1294,7 +1296,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     private func animateControlsExit() {
         // Animazione di uscita più fluida e coordinata
         let controlsToHide: [UIView?] = [
-            captureButton, switchCameraButton, showFiltersButton // // grainButton removed removed
+            captureButton, switchCameraButton, showFiltersButton, grainButton
         ] + zoomButtons
         
         for control in controlsToHide {
@@ -1315,7 +1317,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     
     private func hideControlsAfterAnimation() {
         let controlsToHide: [UIView?] = [
-            captureButton, switchCameraButton, showFiltersButton // // grainButton removed removed
+            captureButton, switchCameraButton, showFiltersButton, grainButton
         ] + zoomButtons
         
         for control in controlsToHide {
