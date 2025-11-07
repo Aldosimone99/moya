@@ -46,8 +46,8 @@ public struct CleanGrainConfig {
     /// Intensità della grana (0.0 = invisibile, 1.0 = massima)
     public var intensity: CGFloat   // 0...1.0 (suggerito 0.35)
     
-    /// Dimensione della grana (0.1 = ultra fine, 0.42 = massima per questo progetto)
-    public var size: CGFloat        // 0.1...0.42 (1.0 default ma limitato)
+    /// Dimensione della grana (1.0 = grossa a sinistra, 0.25 = fine a destra)
+    public var size: CGFloat        // 0.25...1.0 (invertito per UX naturale)
     
     /// Bias verso le ombre (0 = uniforme, 0.35 tipico VSCO)
     public var shadowBias: CGFloat  // 0...1 (0.35 tipico VSCO)
@@ -68,7 +68,7 @@ public struct CleanGrainConfig {
                 shadowBias: CGFloat = 0.35,
                 blend: GrainBlendMode = .softLight) {
         self.intensity = max(0.0, min(1.0, intensity))  // Limitato a 1.0 massimo
-        self.size = max(0.1, min(0.42, size))           // Limitato a 0.42 massimo
+        self.size = max(0.25, min(1.0, size))           // Range invertito: 0.25...1.0
         self.shadowBias = max(0.0, min(1.0, shadowBias))
         self.blend = blend
     }
@@ -97,7 +97,7 @@ public final class CleanGrainProcessor {
         print("🎞️ [VSCO Clean] Applicando grana procedurale - intensity: \(config.intensity), size: \(config.size)")
         print("🔧 CleanGrainProcessor DETTAGLI:")
         print("   📊 Intensity RAW: \(config.intensity) (range: 0.0-1.0)")
-        print("   📏 Size RAW: \(config.size) (range: 0.1-0.42)")
+        print("   📏 Size RAW: \(config.size) (range: 0.25-1.0, sinistra=grossa)")
         print("   🌑 ShadowBias: \(config.shadowBias)")
         print("   🎨 Blend: \(config.blend)")
 
