@@ -4940,55 +4940,18 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         scrollView.layer.borderWidth = 2
         scrollView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
 
-        // MODIFICATO: Usa le stesse dimensioni della preview della camera (PIÙ GRANDI)
-        let screenWidthLocal = view.bounds.width
-        let screenHeightLocal = view.bounds.height
-        let safeAreaTop = view.safeAreaLayoutGuide.layoutFrame.minY
-        let isMax = self.isMaxDevice
+        // NUOVO: Usa la stessa logica di calculateCameraViewFrame per dimensioni MOLTO più grandi
+        let aspectRatio: CGFloat = currentResolutionIndex == 1 ? (9.0/16.0) : (3.0/4.0)
+        let cameraFrame = calculateCameraViewFrame(for: aspectRatio)
         
-        var previewWidth: CGFloat
-        var previewHeight: CGFloat
-        var previewYOffset: CGFloat
+        let previewWidth = cameraFrame.width
+        let previewHeight = cameraFrame.height
+        let previewY = cameraFrame.minY
         
-        // Usa la stessa logica dimensionale della preview della camera
-        if currentResolutionIndex == 1 { // 9:16 format
-            let maxWidth = isMax ? screenWidthLocal * 0.9 * 0.95 : screenWidthLocal * 0.9 * 0.95
-            let maxHeight = isMax ? screenHeightLocal * 0.58 : screenHeightLocal * 0.6
-            previewWidth = maxWidth
-            previewHeight = maxWidth / (9.0/16.0)
-            if previewHeight > maxHeight {
-                previewHeight = maxHeight
-                previewWidth = previewHeight * (9.0/16.0)
-            }
-            previewYOffset = isMax ? 80 : 70
-        } else { // 3:4 format (default)
-            previewWidth = screenWidthLocal * 0.9
-            previewHeight = previewWidth / (4.0/3.0) // aspect ratio della camera
-            previewYOffset = isMax ? 90 : 80
-        }
+        print("🎥 Preview video GRANDI dimensioni: \(Int(previewWidth))x\(Int(previewHeight)) (aspect: \(String(format: "%.2f", aspectRatio)))")
         
-        // Adattamenti per dispositivi piccoli (iPhone SE, 8, 7, 6s con bottone Home)
-        if screenHeightLocal <= 667 {
-            if currentResolutionIndex == 1 { // 9:16 su dispositivi con bottone Home
-                previewWidth *= 1.05
-                previewHeight *= 1.05
-                previewYOffset = 80
-            } else { // 3:4 su dispositivi con bottone Home
-                previewWidth *= 1.05
-                previewHeight *= 1.05
-                previewYOffset = 100
-            }
-        }
-        
-        let previewY = safeAreaTop + previewYOffset
-        
-        // Posiziona il ScrollView usando le dimensioni della camera preview
-        scrollView.frame = CGRect(
-            x: (screenWidthLocal - previewWidth) / 2,
-            y: previewY,
-            width: previewWidth,
-            height: previewHeight
-        )
+        // Posiziona il ScrollView usando le dimensioni ESATTE della camera preview
+        scrollView.frame = cameraFrame
 
         // ImageView che va dentro il ScrollView
         let imageView = UIImageView(frame: CGRect(x: 0, y: 0, width: previewWidth, height: previewHeight))
