@@ -404,7 +404,19 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         "Fuji Velvia"
     ]
     
-    // Old grain system properties removed - replaced with CleanGrainProcessor
+    // MARK: - NEW Film Grain VSCO System Properties
+    
+    /// Nuove proprietà per il sistema Film Grain VSCO con controlli Intensità e Dimensione
+    private var filmGrainIntensity: CGFloat = 0.3  // Valore default visibile per testing
+    private var filmGrainSize: CGFloat = 1.0
+    private var isFilmGrainControlsVisible = false
+    private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
+    
+    // Bottone per attivare/disattivare la grana
+    private var grainButton: UIButton!
+    
+    // Pillola unificata per grana e blur (se necessaria)
+    private var effectsPillContainer: UIView?
     
     // Dizionario locale per i nomi dei PNG dei filtri
     private let cameraFilterThumbnailNames: [String: String] = [
@@ -922,8 +934,9 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
             self.updateModeToggleAppearance()
             self.updateCaptureButtonForCurrentMode()
             
-            // NUOVO: Configura il bottone per la grana cinematografica
-            // Grain system removed - setupGrainButtonForCamera() and setupGrainNotificationObservers() removed
+            // MARK: - NEW Film Grain Button Setup
+            self.setupFilmGrainButton()
+            self.setupFilmGrainControls()
         }
     }
 
@@ -948,7 +961,9 @@ private func updateCameraControlsVisibility(hide: Bool) {
         self.switchCameraButton?.isHidden = hide
         self.showFiltersButton?.isHidden = hide
         
-        // Grain system removed - old UI elements removed
+        // MARK: - NEW Film Grain System Integration
+        // Gestisci la visibilità del bottone grana cinematografica
+        self.grainButton?.isHidden = hide
         
         // Nascondi anche la pillola del timer se nascosta
         if hide {
@@ -958,11 +973,11 @@ private func updateCameraControlsVisibility(hide: Bool) {
         }
         
         // CORRETTO: Gestisci correttamente sia isHidden che alpha per la pillola zoom
-        if hide { // || self.isGrainMode // OLD GRAIN MODE REMOVED
-            // Nascondi la pillola zoom se siamo in modalità grana
+        if hide { // || self.isFilmGrainControlsVisible // NEW: Hide when grain controls are visible
+            // Nascondi la pillola zoom se siamo in modalità grana o altri controlli
             self.zoomContainerView?.isHidden = true
             self.zoomContainerView?.alpha = 0.0
-        } else if !self.isMenuOpen {
+        } else if !self.isMenuOpen && !self.isFilmGrainControlsVisible {
             // Riabilita la pillola zoom solo se il menu non è aperto E non siamo in modalità grana
             self.zoomContainerView?.isHidden = false
             self.zoomContainerView?.alpha = 1.0
@@ -1062,6 +1077,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
+        
+        // MARK: - NEW Film Grain System Integration
+        // Nascondi i controlli grana se sono visibili
+        if isFilmGrainControlsVisible {
+            hideFilmGrainControls()
+        }
         
         // Show filter bar with elegant animation
         hostingController.view.isHidden = false
@@ -1970,12 +1991,17 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                 processedImage = applyFilter(named: filterName, to: processedImage)
             }
             
-            // Salva una copia senza grana per la registrazione video
+            // MARK: - NEW Film Grain System Integration
+            // Applica la grana cinematografica all'immagine processata
+            if filmGrainIntensity > 0.01 {
+                print("🎬 Applicando grana durante registrazione video...")
+                processedImage = applyFilmGrainToFrame(processedImage)
+            }
+            
+            // Salva una copia dell'immagine finale (con grana) per la registrazione video
             let imageForVideo = processedImage
             
-            // Grain system removed
-            
-            // NUOVO: Se stiamo registrando video, scrivi il frame processato SENZA grana (la grana verrà applicata in writeVideoFrame)
+            // Se stiamo registrando video, scrivi il frame con grana già applicata
             if isRecordingVideo && currentVideoURL != nil {
                 writeVideoFrame(processedImage: imageForVideo, originalSampleBuffer: sampleBuffer)
             }
@@ -2038,7 +2064,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             guard let self = self else { return }
             
             if assetWriterVideoInput.isReadyForMoreMediaData {
-                // Grain system removed - use image without grain processing
+                // L'immagine arriva già con grana applicata se necessaria
                 let finalProcessedImage = processedImage
                 
                 // Crea pixel buffer
@@ -2209,7 +2235,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
             }
         }
 
-
+        // MARK: - NEW Film Grain System Integration
+        // Applica la grana cinematografica alla foto finale se attiva
+        if self.filmGrainIntensity > 0.01 {
+            finalImage = self.applyFilmGrainToPhoto(finalImage)
+            print("🎞️ Grana cinematografica applicata alla foto salvata")
+        }
 
         self.capturedPhotoImage = finalImage
         self.isCapturingPhoto = false
@@ -2367,9 +2398,10 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         hideCameraFilterBar()
     }
     
-    // NUOVO: Nascondi anche la barra dell'intensità grana se è visibile
-    if false {
-        hideGrainIntensityBarForCamera()
+    // MARK: - NEW Film Grain System Integration
+    // Nascondi i controlli Film Grain se sono visibili
+    if isFilmGrainControlsVisible {
+        hideFilmGrainControls()
     }
     
     // OLD GRAIN SYSTEM: Hide grain indicators removed
@@ -5305,6 +5337,242 @@ private func getAvailableMemory() -> UInt64 {
     // Fallback: assumi 2GB se non riusciamo a leggere la memoria
     return 2 * 1024 * 1024 * 1024
 }
+}
+
+// MARK: - NEW Film Grain VSCO System
+
+extension CameraViewController {
+    
+    /// Configura il bottone per attivare/disattivare la grana cinematografica
+    func setupFilmGrainButton() {
+        let grainButton = UIButton(type: .system)
+        grainButton.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Usa lo stesso stile degli altri bottoni (come il blur)
+        let buttonSize: CGFloat = 50
+        grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        grainButton.layer.cornerRadius = buttonSize / 2
+        grainButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        grainButton.layer.borderWidth = 1
+        
+        // Icona per la grana cinematografica
+        let grainIcon = UIImage(systemName: "camera.filters", 
+                               withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)) ??
+                       UIImage(systemName: "circle.dotted", 
+                               withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)) ??
+                       UIImage()
+        grainButton.setImage(grainIcon, for: .normal)
+        grainButton.tintColor = .white
+        
+        // Ombra per visibilità
+        grainButton.layer.shadowColor = UIColor.black.cgColor
+        grainButton.layer.shadowOffset = CGSize(width: 0, height: 2)
+        grainButton.layer.shadowRadius = 4
+        grainButton.layer.shadowOpacity = 0.25
+        
+        grainButton.addTarget(self, action: #selector(filmGrainButtonTapped), for: .touchUpInside)
+        
+        view.addSubview(grainButton)
+        self.grainButton = grainButton
+        
+        // Posiziona il bottone nella parte inferiore sinistra dello schermo
+        NSLayoutConstraint.activate([
+            grainButton.widthAnchor.constraint(equalToConstant: buttonSize),
+            grainButton.heightAnchor.constraint(equalToConstant: buttonSize),
+            grainButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            grainButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100)
+        ])
+        
+        // Inizializza l'aspetto del bottone
+        updateFilmGrainButtonAppearance()
+    }
+    
+    /// Configura i controlli SwiftUI per intensità e dimensione della grana
+    func setupFilmGrainControls() {
+        let controlsView = FilmGrainControlsViewWrapper(
+            initialIntensity: filmGrainIntensity,
+            initialSize: filmGrainSize,
+            onIntensityChanged: { [weak self] newIntensity in
+                self?.updateFilmGrainIntensity(newIntensity)
+            },
+            onSizeChanged: { [weak self] newSize in
+                self?.updateFilmGrainSize(newSize)
+            }
+        )
+        
+        let hostingController = UIHostingController(rootView: controlsView)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.backgroundColor = UIColor.clear
+        hostingController.view.isHidden = true
+        
+        view.addSubview(hostingController.view)
+        self.filmGrainControlsHostingController = hostingController
+        
+        // Posiziona i controlli nella parte inferiore dello schermo
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -40),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 150)
+        ])
+    }
+    
+    /// Azione del bottone grana cinematografica
+    @objc func filmGrainButtonTapped() {
+        print("🎞️ Film Grain button tapped")
+        
+        // Trigger haptic feedback
+        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        impactFeedback.impactOccurred()
+        
+        if isFilmGrainControlsVisible {
+            hideFilmGrainControls()
+        } else {
+            showFilmGrainControls()
+        }
+    }
+    
+    /// Mostra i controlli Film Grain
+    private func showFilmGrainControls() {
+        guard let controlsView = filmGrainControlsHostingController?.view else { return }
+        
+        isFilmGrainControlsVisible = true
+        updateFilmGrainButtonAppearance()
+        
+        // Nascondi altri controlli che potrebbero essere in conflitto
+        hideCameraFilterBar()
+        
+        controlsView.isHidden = false
+        controlsView.alpha = 0
+        controlsView.transform = CGAffineTransform(translationX: 0, y: 50)
+        
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0, options: .curveEaseOut) {
+            controlsView.alpha = 1.0
+            controlsView.transform = .identity
+        }
+        
+        // Nascondi altri elementi UI
+        updateCameraControlsVisibility(hide: true)
+    }
+    
+    /// Nascondi i controlli Film Grain
+    private func hideFilmGrainControls() {
+        guard let controlsView = filmGrainControlsHostingController?.view else { return }
+        
+        isFilmGrainControlsVisible = false
+        updateFilmGrainButtonAppearance()
+        
+        UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseInOut) {
+            controlsView.alpha = 0
+            controlsView.transform = CGAffineTransform(translationX: 0, y: 50)
+        } completion: { _ in
+            controlsView.isHidden = true
+            controlsView.transform = .identity
+        }
+        
+        // Mostra altri elementi UI
+        updateCameraControlsVisibility(hide: false)
+    }
+    
+    /// Aggiorna l'intensità della grana cinematografica
+    private func updateFilmGrainIntensity(_ newIntensity: CGFloat) {
+        filmGrainIntensity = max(0.0, min(1.0, newIntensity))
+        print("🎞️ Film Grain intensity updated: \(filmGrainIntensity)")
+        updateFilmGrainButtonAppearance()
+    }
+    
+    /// Aggiorna la dimensione della grana cinematografica
+    private func updateFilmGrainSize(_ newSize: CGFloat) {
+        filmGrainSize = max(0.5, min(3.0, newSize))
+        print("🎞️ Film Grain size updated: \(filmGrainSize)")
+    }
+    
+    /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
+    private func updateFilmGrainButtonAppearance() {
+        guard let grainButton = grainButton else { return }
+        
+        let hasGrainEffect = filmGrainIntensity > 0.01
+        let isActive = isFilmGrainControlsVisible
+        
+        UIView.animate(withDuration: 0.2) {
+            if isActive {
+                // Stato attivo (controlli visibili)
+                grainButton.backgroundColor = MOYAColors.buttons
+                grainButton.tintColor = .black
+                grainButton.transform = CGAffineTransform(scaleX: 1.1, y: 1.1)
+            } else if hasGrainEffect {
+                // Ha effetto grana applicato
+                grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.5)
+                grainButton.tintColor = MOYAColors.buttons
+                grainButton.transform = .identity
+            } else {
+                // Stato normale
+                grainButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+                grainButton.tintColor = .white
+                grainButton.transform = .identity
+            }
+        }
+    }
+    
+    /// Applica la grana cinematografica al frame corrente
+    private func applyFilmGrainToFrame(_ ciImage: CIImage) -> CIImage {
+        guard filmGrainIntensity > 0.01 else { return ciImage }
+        
+        // DEBUG: Log per verificare l'applicazione della grana
+        print("🎬 Applicando grana al video - Intensità: \(filmGrainIntensity), Dimensione: \(filmGrainSize)")
+        
+        // Converti CIImage a UIImage per il processore
+        guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return ciImage }
+        let uiImage = UIImage(cgImage: cgImage)
+        
+        // Crea configurazione per la grana pulita VSCO (intensificata per video)
+        let videoGrainIntensity = min(filmGrainIntensity * 2.0, 1.0) // Raddoppia intensità per video
+        let grainConfig = CleanGrainConfig(
+            intensity: videoGrainIntensity,
+            size: filmGrainSize,
+            shadowBias: 0.25, // Ridotto per applicare grana anche nelle luci
+            blend: .overlay // Blend più forte per video compressi
+        )
+        
+        // Applica la grana usando CleanGrainProcessor
+        guard let grainedImage = CleanGrainProcessor.shared.apply(to: uiImage, config: grainConfig) else {
+            print("⚠️ Impossibile applicare grana cinematografica al frame")
+            return ciImage
+        }
+        
+        print("✅ Grana applicata con successo al frame video")
+        
+        // Converti di nuovo a CIImage
+        return CIImage(image: grainedImage) ?? ciImage
+    }
+    
+    /// Applica la grana cinematografica alla foto ad alta risoluzione
+    private func applyFilmGrainToPhoto(_ image: UIImage) -> UIImage {
+        guard filmGrainIntensity > 0.01 else { return image }
+        
+        // Per le foto ad alta risoluzione, usiamo lo stesso processo ma ottimizzato
+        let grainConfig = CleanGrainConfig(
+            intensity: filmGrainIntensity,
+            size: filmGrainSize,
+            shadowBias: 0.35, // Valore tipico VSCO per ombre
+            blend: .softLight // Blend mode morbido per effetto naturale
+        )
+        
+        // Applica la grana usando CleanGrainProcessor
+        guard let grainedImage = CleanGrainProcessor.shared.apply(to: image, config: grainConfig) else {
+            print("⚠️ Impossibile applicare grana cinematografica alla foto")
+            return image
+        }
+        
+        return grainedImage
+    }
+    
+    /// Metodo pubblico per nascondere i controlli grana da altri controller
+    func hideFilmGrainControlsIfVisible() {
+        if isFilmGrainControlsVisible {
+            hideFilmGrainControls()
+        }
+    }
 }
 
 // NUOVO: Alert per permessi camera
