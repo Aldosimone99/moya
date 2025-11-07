@@ -883,19 +883,28 @@ class PhotoEditViewController: UIViewController {
         if filmGrainIntensity > 0.0 {
             print("🎞️ Applicando Film Grain VSCO ad alta risoluzione - intensità: \(filmGrainIntensity), dimensione: \(filmGrainSize)")
             
-            // SEMPLIFICAZIONE: Usa gli stessi identici parametri della preview per massima fedeltà
+            // CALIBRAZIONE GRANA: Calcola il fattore di scala per compensare la differenza di risoluzione
+            let currentImageSize = getCleanBaseImageForEditing().size
+            let originalImageSize = originalImage.size
+            let scaleFactor = min(originalImageSize.width / currentImageSize.width, originalImageSize.height / currentImageSize.height)
+            
+            // Calibra la dimensione della grana per mantenere lo stesso effetto visivo
+            let calibratedGrainSize = filmGrainSize / scaleFactor
+            
+            print("📊 CALIBRAZIONE GRANA HR: scala=\(scaleFactor), size originale=\(filmGrainSize)→calibrata=\(calibratedGrainSize)")
+            
             let grainConfig = CleanGrainConfig(
                 intensity: filmGrainIntensity,
-                size: filmGrainSize,
+                size: calibratedGrainSize,
                 shadowBias: 0.35,
                 blend: .softLight
             )
             
-            print("📊 PARAMETRI IDENTICI: intensità=\(filmGrainIntensity), size=\(filmGrainSize)")
+            print("📊 PARAMETRI CALIBRATI: intensità=\(filmGrainIntensity), size=\(calibratedGrainSize)")
             
             if let grainedImage = CleanGrainProcessor.shared.apply(to: workingImage, config: grainConfig) {
                 workingImage = grainedImage
-                print("✅ Film Grain VSCO ad alta risoluzione applicato con parametri identici alla preview")
+                print("✅ Film Grain VSCO ad alta risoluzione applicato con parametri calibrati")
             } else {
                 print("⚠️ Errore nell'applicazione Film Grain VSCO ad alta risoluzione")
             }
@@ -1062,6 +1071,7 @@ class PhotoEditViewController: UIViewController {
         // 3b. Applica il nuovo sistema Film Grain VSCO (se presente)
         if filmGrainIntensity > 0.0 {
             print("🔍 DEBUG refreshCurrentImage: Applicando nuovo Film Grain VSCO")
+            print("📊 PREVIEW: usando size non calibrata=\(filmGrainSize) su immagine \(finalImage.size)")
             
             let grainConfig = CleanGrainConfig(
                 intensity: filmGrainIntensity,
