@@ -2300,6 +2300,7 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         let overlay = UIView(frame: view.bounds)
         overlay.backgroundColor = UIColor.black // CORRETTO: Completamente opaco
         overlay.alpha = 0
+        overlay.tag = 8888 // Tag per identificare l'overlay
         view.addSubview(overlay)
         photoPreviewOverlay = overlay
 
@@ -4722,7 +4723,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         previewLayer?.isHidden = false
     }
 
-    // NUOVO: Metodo per mostrare preview video con la stessa interfaccia delle foto
+    // NUOVO: Metodo per mostrare preview video con dimensioni maggiori come la camera preview
     private func showVideoPreviewOverlay(videoURL: URL, thumbnail: UIImage?) {
         guard let thumbnail = thumbnail else {
             print("❌ Errore: Nessuna thumbnail disponibile per il video")
@@ -4734,11 +4735,11 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // Salva l'URL del video e l'immagine per le azioni successive
         self.videoURL = videoURL
-        self.capturedPhotoImage = thumbnail // Usa la stessa proprietà delle foto
+        self.capturedPhotoImage = thumbnail
         self.isShowingVideoPreview = true
         
-        // IDENTICO ALLE FOTO: Usa lo stesso metodo per creare l'interfaccia
-        showPhotoPreviewOverlay()
+        // NUOVO: Usa dimensioni più grandi simili alla preview della camera
+        showVideoPreviewOverlayWithLargeSize(isVideo: true)
         
         // AGGIUNTA SPECIFICA VIDEO: Aggiungi icona play al centro per indicare che è un video
         guard let overlay = self.photoPreviewOverlay,
@@ -4768,12 +4769,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             playButton.heightAnchor.constraint(equalToConstant: 70)
         ])
         
-        // MODIFICA AZIONI BOTTONI: Sostituisci le azioni per gestire i video
-        self.savePhotoActionButton?.removeTarget(nil, action: nil, for: .allEvents)
-        self.savePhotoActionButton?.addTarget(self, action: #selector(saveVideoFromPreview), for: .touchUpInside)
-        
-        self.discardPhotoButton?.removeTarget(nil, action: nil, for: .allEvents)
-        self.discardPhotoButton?.addTarget(self, action: #selector(discardVideoFromPreview), for: .touchUpInside)
+        // NOTA: I bottoni hanno già i target corretti configurati in showVideoPreviewOverlayWithLargeSize(isVideo: true)
     }
     
     // NUOVO: Azione per riprodurre il video dalla preview
@@ -4912,8 +4908,186 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         // RIPRODUZIONE AUTOMATICA: Il video parte immediatamente
         player.play()
         
-        print("✅ Video in riproduzione automatica nella preview")
+        print("✅ Video in riproduzione automatica nella preview con dimensioni maggiori")
     }
+    
+    // NUOVO: Metodo specifico per mostrare la preview con dimensioni maggiori (foto o video)
+    private func showVideoPreviewOverlayWithLargeSize(isVideo: Bool = false) {
+        guard let capturedImage = capturedPhotoImage else { return }
+
+        // Nascondi completamente la camera live per evitare interferenze visive
+        hideCameraLiveView()
+
+        // Overlay sfondo - COMPLETAMENTE OPACO per nascondere la camera live
+        let overlay = UIView(frame: view.bounds)
+        overlay.backgroundColor = UIColor.black
+        overlay.alpha = 0
+        overlay.tag = 8888 // Tag per identificare l'overlay video
+        view.addSubview(overlay)
+        photoPreviewOverlay = overlay
+
+        // NUOVO: Usa UIScrollView per zoom naturale come nell'app Foto di iOS
+        let scrollView = UIScrollView()
+        scrollView.delegate = self
+        scrollView.minimumZoomScale = 1.0
+        scrollView.maximumZoomScale = 4.0
+        scrollView.zoomScale = 1.0
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.backgroundColor = UIColor.clear
+        scrollView.layer.cornerRadius = 20
+        scrollView.clipsToBounds = true
+        scrollView.layer.borderWidth = 2
+        scrollView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
+
+        // MODIFICATO: Usa le stesse dimensioni della preview della camera (PIÙ GRANDI)
+        let screenWidthLocal = view.bounds.width
+        let screenHeightLocal = view.bounds.height
+        let safeAreaTop = view.safeAreaLayoutGuide.layoutFrame.minY
+        let isMax = self.isMaxDevice
+        
+        var previewWidth: CGFloat
+        var previewHeight: CGFloat
+        var previewYOffset: CGFloat
+        
+        // Usa la stessa logica dimensionale della preview della camera
+        if currentResolutionIndex == 1 { // 9:16 format
+            let maxWidth = isMax ? screenWidthLocal * 0.9 * 0.95 : screenWidthLocal * 0.9 * 0.95
+            let maxHeight = isMax ? screenHeightLocal * 0.58 : screenHeightLocal * 0.6
+            previewWidth = maxWidth
+            previewHeight = maxWidth / (9.0/16.0)
+            if previewHeight > maxHeight {
+                previewHeight = maxHeight
+                previewWidth = previewHeight * (9.0/16.0)
+            }
+            previewYOffset = isMax ? 80 : 70
+        } else { // 3:4 format (default)
+            previewWidth = screenWidthLocal * 0.9
+            previewHeight = previewWidth / (4.0/3.0) // aspect ratio della camera
+            previewYOffset = isMax ? 90 : 80
+        }
+        
+        // Adattamenti per dispositivi piccoli (iPhone SE, 8, 7, 6s con bottone Home)
+        if screenHeightLocal <= 667 {
+            if currentResolutionIndex == 1 { // 9:16 su dispositivi con bottone Home
+                previewWidth *= 1.05
+                previewHeight *= 1.05
+                previewYOffset = 80
+            } else { // 3:4 su dispositivi con bottone Home
+                previewWidth *= 1.05
+                previewHeight *= 1.05
+                previewYOffset = 100
+            }
+        }
+        
+        let previewY = safeAreaTop + previewYOffset
+        
+        // Posiziona il ScrollView usando le dimensioni della camera preview
+        scrollView.frame = CGRect(
+            x: (screenWidthLocal - previewWidth) / 2,
+            y: previewY,
+            width: previewWidth,
+            height: previewHeight
+        )
+
+        // ImageView che va dentro il ScrollView
+        let imageView = UIImageView(frame: CGRect(x: 0, y: 0, width: previewWidth, height: previewHeight))
+        imageView.image = capturedImage
+        imageView.contentMode = .scaleAspectFill  // Usa scaleAspectFill come la camera preview
+        imageView.clipsToBounds = true
+        imageView.isUserInteractionEnabled = true
+        
+        // Aggiungi l'ImageView al ScrollView
+        scrollView.addSubview(imageView)
+        scrollView.contentSize = imageView.frame.size
+        
+        // Aggiungi il ScrollView all'overlay
+        overlay.addSubview(scrollView)
+        
+        // Salva i riferimenti
+        photoPreviewImageView = imageView
+        previewInitialCenter = scrollView.center
+        previewCurrentZoom = 1.0
+
+        // Aggiungi doppio tap al ScrollView per zoom automatico
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleScrollViewDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTap)
+
+        // --- Bottoni circolari ---
+        let buttonSize: CGFloat = 80
+        let buttonsY = view.bounds.height - 150
+        let spacing  = view.bounds.width * 0.25
+
+        // Scarta
+        let discardButton = UIButton(type: .system)
+        discardButton.frame = CGRect(
+            x: (view.bounds.width / 2) - spacing - (buttonSize / 2),
+            y: buttonsY,
+            width: buttonSize,
+            height: buttonSize
+        )
+        // NUOVO: Configura azioni in base al tipo di contenuto
+        let discardSelector = isVideo ? #selector(discardVideoFromPreview) : #selector(discardPhotoFromPreview)
+        configureCircularButton(discardButton,
+                            iconName: "xmark",
+                            selector: discardSelector)
+        discardButton.transform = CGAffineTransform(translationX: 0, y: 100)
+        overlay.addSubview(discardButton)
+        self.discardPhotoButton = discardButton
+
+        // Salva
+        let saveButton = UIButton(type: .system)
+        saveButton.frame = CGRect(
+            x: (view.bounds.width / 2) + spacing - (buttonSize / 2),
+            y: buttonsY,
+            width: buttonSize,
+            height: buttonSize
+        )
+        // NUOVO: Configura azioni in base al tipo di contenuto
+        let saveSelector = isVideo ? #selector(saveVideoFromPreview) : #selector(savePhotoFromPreview)
+        configureCircularButton(saveButton,
+                            iconName: "checkmark",
+                            selector: saveSelector)
+        saveButton.transform = CGAffineTransform(translationX: 0, y: 100)
+        overlay.addSubview(saveButton)
+        self.savePhotoActionButton = saveButton
+
+        // Animazione di entrata
+        UIView.animate(withDuration: 0.3,
+                       delay: 0,
+                       options: [.curveEaseOut],
+                       animations: {
+            overlay.alpha = 1
+            imageView.transform = .identity
+            saveButton.transform = .identity
+            discardButton.transform = .identity
+        }) { _ in
+            // allinea preview & bottoni all'orientamento attuale
+            self.deviceOrientationDidChange()
+        }
+
+        // Nascondi altri controlli
+        self.captureButton?.isHidden = true
+        self.switchCameraButton?.isHidden = true
+        self.backButton?.isHidden = true
+        self.menuButton?.isHidden = true
+        self.zoomContainerView?.isHidden = true
+        self.showFiltersButton?.isHidden = true
+        self.recordingTimePill?.isHidden = true
+        
+        // Nascondi anche la barra dei filtri se è visibile
+        if let filtersBarView = self.cameraFiltersBarHostingController?.view, !filtersBarView.isHidden {
+            hideCameraFilterBar()
+        }
+        
+        // Nascondi i controlli Film Grain se sono visibili
+        if isFilmGrainControlsVisible {
+            hideFilmGrainControls()
+        }
+    }
+
+
     
     // NUOVO: Funzione per chiudere il video player
     @objc private func closeVideoPlayer() {
@@ -6442,6 +6616,10 @@ extension CameraViewController {
                 // NUOVO: Disabilita il bottone cambio camera durante la registrazione
                 self.switchCameraButton?.isUserInteractionEnabled = false
                 self.switchCameraButton?.alpha = 0.3 // Sbiadisci visivamente
+                
+                // NUOVO: Disabilita anche il bottone grana durante la registrazione
+                self.grainButton?.isUserInteractionEnabled = false
+                self.grainButton?.alpha = 0.3 // Sbiadisci visivamente
             } else {
                 // Ripristina aspetto normale
                 button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
@@ -6455,6 +6633,10 @@ extension CameraViewController {
                 // NUOVO: Riabilita il bottone cambio camera
                 self.switchCameraButton?.isUserInteractionEnabled = true
                 self.switchCameraButton?.alpha = 1.0 // Ripristina opacità
+                
+                // NUOVO: Riabilita anche il bottone grana
+                self.grainButton?.isUserInteractionEnabled = true
+                self.grainButton?.alpha = 1.0 // Ripristina opacità
             }
         }
     }
