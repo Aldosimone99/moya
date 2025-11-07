@@ -98,12 +98,14 @@ public final class CleanGrainProcessor {
 
         // 🚀 MEMORY FIX: Use autoreleasepool to prevent memory buildup
         return autoreleasepool {
-            // DETERMINISTIC GRAIN: Genera sempre lo stesso pattern per consistenza
+            // 🚀 MEMORY FIX: Reduce noise generation size for large images to save memory
             let inputSize = input.extent
-            let grainSize = CGSize(width: max(inputSize.width, 2048), height: max(inputSize.height, 2048))
+            let maxNoiseSize: CGFloat = 1024 // Limit noise generation to 1024x1024 for memory efficiency
             
-            // 1) Genera rumore deterministico usando una funzione basata su coordinate
-            let baseNoise = generateDeterministicNoise(size: grainSize, grainConfig: config)
+            // 1) Rumore bianco [0,1] e controllo "Dimensione"
+            //    Riduciamo o aumentiamo la frequenza con una trasformazione.
+            //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
+            let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
             let freqScale = max(config.size, 0.01)
             let scaleT = CGAffineTransform(scaleX: 1.0/freqScale, y: 1.0/freqScale)
             var noise = baseNoise.transformed(by: scaleT)
@@ -193,29 +195,6 @@ public final class CleanGrainProcessor {
             print("✅ [VSCO Clean] Grana procedurale applicata con successo")
             return result
         }
-    }
-    
-    /// Genera rumore deterministico per garantire consistenza tra preview e salvataggio
-    private func generateDeterministicNoise(size: CGSize, grainConfig: CleanGrainConfig) -> CIImage {
-        // Usa CICheckerboardGenerator per generare un pattern base deterministico
-        let checkerboard = CIFilter(name: "CICheckerboardGenerator")!
-        checkerboard.setValue(CIVector(x: 0, y: 0), forKey: "inputCenter")
-        checkerboard.setValue(CIColor(red: 1, green: 1, blue: 1), forKey: "inputColor0")
-        checkerboard.setValue(CIColor(red: 0, green: 0, blue: 0), forKey: "inputColor1")
-        checkerboard.setValue(min(grainConfig.size * 8, 32), forKey: "inputWidth")
-        
-        let pattern = checkerboard.outputImage!
-        
-        // Applica trasformazioni per renderlo più simile a rumore
-        let noisePattern = pattern
-            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: grainConfig.size * 2])
-            .applyingFilter("CIColorControls", parameters: [
-                kCIInputSaturationKey: 0.0, // Monocromatico
-                kCIInputContrastKey: 1.5 + grainConfig.intensity
-            ])
-            .cropped(to: CGRect(origin: .zero, size: size))
-        
-        return noisePattern
     }
 }
 

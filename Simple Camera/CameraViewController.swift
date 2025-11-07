@@ -5476,14 +5476,14 @@ extension CameraViewController {
     
     /// Aggiorna l'intensità della grana cinematografica
     private func updateFilmGrainIntensity(_ newIntensity: CGFloat) {
-        filmGrainIntensity = max(0.0, min(1.0, newIntensity))
+        filmGrainIntensity = max(0.0, min(2.0, newIntensity))  // Aumentato da 1.0 a 2.0
         print("🎞️ Film Grain intensity updated: \(filmGrainIntensity)")
         updateFilmGrainButtonAppearance()
     }
     
     /// Aggiorna la dimensione della grana cinematografica
     private func updateFilmGrainSize(_ newSize: CGFloat) {
-        filmGrainSize = max(0.5, min(3.0, newSize))
+        filmGrainSize = max(0.1, min(5.0, newSize))  // Aumentato da 0.5...3.0 a 0.1...5.0
         print("🎞️ Film Grain size updated: \(filmGrainSize)")
     }
     
