@@ -554,6 +554,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         backButton.layer.shadowOpacity = 0.25
         view.addSubview(backButton)
         self.backButton = backButton
+        
+        // Applica effetto blur al bottone back
+        applyBlurEffect(to: backButton)
 
         // --- AGGIUNGI: Bottone menu con stile MOYA ---
         let menuButton = UIButton(type: .system)
@@ -573,6 +576,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         menuButton.layer.shadowOpacity = 0.25
         view.addSubview(menuButton)
         self.menuButton = menuButton
+        
+        // Applica effetto blur al bottone menu
+        applyBlurEffect(to: menuButton)
 
         // Constraints per allineamento perfetto dei bottoni superiori
         NSLayoutConstraint.activate([
@@ -600,9 +606,28 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         modeTogglePill.layer.shadowOffset = CGSize(width: 0, height: 2)
         modeTogglePill.layer.shadowRadius = 4
         modeTogglePill.layer.shadowOpacity = 0.25
-        modeTogglePill.clipsToBounds = true
+        modeTogglePill.clipsToBounds = false // Cambiato per permettere l'ombra
         view.addSubview(modeTogglePill)
         self.modeTogglePill = modeTogglePill
+        
+        // Applica effetto blur alla pillola mode toggle
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        blur.tag = 8888
+        blur.clipsToBounds = true
+        blur.layer.cornerRadius = 25
+        blur.isUserInteractionEnabled = false
+        blur.translatesAutoresizingMaskIntoConstraints = false
+        modeTogglePill.insertSubview(blur, at: 0)
+        
+        NSLayoutConstraint.activate([
+            blur.leadingAnchor.constraint(equalTo: modeTogglePill.leadingAnchor),
+            blur.trailingAnchor.constraint(equalTo: modeTogglePill.trailingAnchor),
+            blur.topAnchor.constraint(equalTo: modeTogglePill.topAnchor),
+            blur.bottomAnchor.constraint(equalTo: modeTogglePill.bottomAnchor)
+        ])
+        
+        // Riduci l'opacità del background per far emergere il blur
+        modeTogglePill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.15)
         
         // Bottone FOTO
         let photoModeButton = UIButton(type: .system)
@@ -669,6 +694,25 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         view.addSubview(recordingTimePill)
         self.recordingTimePill = recordingTimePill
         
+        // Applica effetto blur alla pillola recording time
+        let recordingBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        recordingBlur.tag = 8888
+        recordingBlur.clipsToBounds = true
+        recordingBlur.layer.cornerRadius = 16
+        recordingBlur.isUserInteractionEnabled = false
+        recordingBlur.translatesAutoresizingMaskIntoConstraints = false
+        recordingTimePill.insertSubview(recordingBlur, at: 0)
+        
+        NSLayoutConstraint.activate([
+            recordingBlur.leadingAnchor.constraint(equalTo: recordingTimePill.leadingAnchor),
+            recordingBlur.trailingAnchor.constraint(equalTo: recordingTimePill.trailingAnchor),
+            recordingBlur.topAnchor.constraint(equalTo: recordingTimePill.topAnchor),
+            recordingBlur.bottomAnchor.constraint(equalTo: recordingTimePill.bottomAnchor)
+        ])
+        
+        // Riduci l'opacità del background per far emergere il blur
+        recordingTimePill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.15)
+        
         let recordingTimeLabel = UILabel()
         recordingTimeLabel.translatesAutoresizingMaskIntoConstraints = false
         recordingTimeLabel.text = "00:00"
@@ -718,6 +762,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         showFiltersButton.layer.shadowOpacity = 0.25
         view.addSubview(showFiltersButton)
         self.showFiltersButton = showFiltersButton
+        
+        // Applica effetto blur al bottone filtri
+        applyBlurEffect(to: showFiltersButton, radius: sideButtonSize / 2)
 
     // Bottone per scattare foto: stile MOYA ripristinato
     // Usa dimensioni diverse per dispositivi non Max
@@ -733,6 +780,18 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     captureButton.layer.cornerRadius = buttonDiameter / 2
     captureButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
     captureButton.layer.borderWidth = 1
+    
+    // Applica effetto blur al bottone di scatto
+    let captureBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    captureBlur.tag = 8888
+    captureBlur.clipsToBounds = true
+    captureBlur.layer.cornerRadius = buttonDiameter / 2
+    captureBlur.isUserInteractionEnabled = false
+    captureBlur.frame = CGRect(x: 0, y: 0, width: buttonDiameter, height: buttonDiameter)
+    captureButton.insertSubview(captureBlur, at: 0)
+    
+    // Riduci l'opacità del background per far emergere il blur
+    captureButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.15)
     
     // ———  Inner yellow ring  ———
     let innerRing = CAShapeLayer()
@@ -825,6 +884,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         switchButton.addTarget(self, action: #selector(switchCameraAction), for: .touchUpInside)
         view.addSubview(switchButton)
         self.switchCameraButton = switchButton
+        
+        // Applica effetto blur al bottone switch camera
+        applyBlurEffect(to: switchButton, radius: sideButtonSize / 2)
 
         // Posiziona a destra del bottone di scatto con Auto Layout, stesso allineamento del bottone filtri
         NSLayoutConstraint.activate([
@@ -1035,6 +1097,44 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
         blur.topAnchor.constraint(equalTo: view.topAnchor),
         blur.bottomAnchor.constraint(equalTo: view.bottomAnchor)
     ])
+}
+
+// MARK: - Button Blur Effect Helper
+private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, material: UIBlurEffect.Style = .systemThinMaterial) {
+    // Rimuovi eventuali effetti blur precedenti
+    button.subviews
+        .filter { $0 is UIVisualEffectView && $0.tag == 8888 }
+        .forEach { $0.removeFromSuperview() }
+    
+    let blur = UIVisualEffectView(effect: UIBlurEffect(style: material))
+    blur.tag = 8888
+    blur.clipsToBounds = true
+    blur.layer.cornerRadius = radius ?? button.layer.cornerRadius
+    blur.isUserInteractionEnabled = false
+    blur.translatesAutoresizingMaskIntoConstraints = false
+    
+    // Inserisci il blur sempre come primo subview (dietro tutto il contenuto)
+    button.insertSubview(blur, at: 0)
+    
+    NSLayoutConstraint.activate([
+        blur.leadingAnchor.constraint(equalTo: button.leadingAnchor),
+        blur.trailingAnchor.constraint(equalTo: button.trailingAnchor),
+        blur.topAnchor.constraint(equalTo: button.topAnchor),
+        blur.bottomAnchor.constraint(equalTo: button.bottomAnchor)
+    ])
+    
+    // Mantieni il background con più opacità per preservare la visibilità delle icone
+    button.backgroundColor = button.backgroundColor?.withAlphaComponent(0.3)
+    
+    // Assicurati che l'icona del bottone sia visibile sopra il blur
+    if let imageView = button.imageView {
+        button.bringSubviewToFront(imageView)
+    }
+    
+    // Assicurati che il testo del bottone sia visibile sopra il blur
+    if let titleLabel = button.titleLabel {
+        button.bringSubviewToFront(titleLabel)
+    }
 }
 
     // Forza il device in portrait quando la camera appare
@@ -3625,6 +3725,9 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             button.layer.shadowRadius = 4
             button.layer.shadowOpacity = 0.25
             
+            // Applica effetto blur al bottone zoom
+            applyBlurEffect(to: button, radius: buttonSize / 2)
+            
             // NUOVO: Aggiungi due pallini al bottone 1x solo per la camera posteriore
             if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
                 addToggleDotsToButton(button: button, buttonSize: buttonSize)
@@ -5597,6 +5700,9 @@ extension CameraViewController {
         
         view.addSubview(grainButton)
         self.grainButton = grainButton
+        
+        // Applica effetto blur al bottone grain
+        applyBlurEffect(to: grainButton, radius: buttonSize / 2)
         
         // Posiziona il bottone più a sinistra e poco più in basso rispetto al bottone dei filtri
         NSLayoutConstraint.activate([
