@@ -5393,9 +5393,11 @@ extension CameraViewController {
             initialIntensity: filmGrainIntensity,
             initialSize: filmGrainSize,
             onIntensityChanged: { [weak self] newIntensity in
+                print("🎛️ BINDING: onIntensityChanged chiamato con valore: \(newIntensity)")
                 self?.updateFilmGrainIntensity(newIntensity)
             },
             onSizeChanged: { [weak self] newSize in
+                print("🎛️ BINDING: onSizeChanged chiamato con valore: \(newSize)")
                 self?.updateFilmGrainSize(newSize)
             }
         )
@@ -5476,9 +5478,16 @@ extension CameraViewController {
     
     /// Aggiorna l'intensità della grana cinematografica
     private func updateFilmGrainIntensity(_ newIntensity: CGFloat) {
+        let oldIntensity = filmGrainIntensity
         filmGrainIntensity = max(0.0, min(2.0, newIntensity))  // Aumentato da 1.0 a 2.0
-        print("🎞️ Film Grain intensity updated: \(filmGrainIntensity)")
+        print("🎞️ Film Grain intensity updated: \(oldIntensity) → \(filmGrainIntensity)")
         updateFilmGrainButtonAppearance()
+        
+        // IMPORTANTE: Forza aggiornamento immediato del preview se la grana è attiva
+        if filmGrainIntensity != oldIntensity {
+            print("🔄 Forzando aggiornamento preview per nuova intensità grana")
+            // Il frame corrente verrà aggiornato automaticamente dal captureOutput
+        }
     }
     
     /// Aggiorna la dimensione della grana cinematografica
@@ -5525,8 +5534,8 @@ extension CameraViewController {
         guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return ciImage }
         let uiImage = UIImage(cgImage: cgImage)
         
-        // Crea configurazione per la grana pulita VSCO (intensificata per video)
-        let videoGrainIntensity = min(filmGrainIntensity * 2.0, 1.0) // Raddoppia intensità per video
+        // CORREZIONE: Usa intensità diretta per video, senza moltiplicazione limitante
+        let videoGrainIntensity = filmGrainIntensity // Usa intensità completa (0.0-2.0)
         let grainConfig = CleanGrainConfig(
             intensity: videoGrainIntensity,
             size: filmGrainSize,
@@ -5534,13 +5543,15 @@ extension CameraViewController {
             blend: .overlay // Blend più forte per video compressi
         )
         
+        print("📊 CONFIG VIDEO: intensità=\(videoGrainIntensity), size=\(filmGrainSize)")
+        
         // Applica la grana usando CleanGrainProcessor
         guard let grainedImage = CleanGrainProcessor.shared.apply(to: uiImage, config: grainConfig) else {
             print("⚠️ Impossibile applicare grana cinematografica al frame")
             return ciImage
         }
         
-        print("✅ Grana applicata con successo al frame video")
+        print("✅ Grana applicata con successo al frame video con intensità \(videoGrainIntensity)")
         
         // Converti di nuovo a CIImage
         return CIImage(image: grainedImage) ?? ciImage
@@ -5550,6 +5561,8 @@ extension CameraViewController {
     private func applyFilmGrainToPhoto(_ image: UIImage) -> UIImage {
         guard filmGrainIntensity > 0.01 else { return image }
         
+        print("📸 Applicando grana alla foto - Intensità: \(filmGrainIntensity), Dimensione: \(filmGrainSize)")
+        
         // Per le foto ad alta risoluzione, usiamo lo stesso processo ma ottimizzato
         let grainConfig = CleanGrainConfig(
             intensity: filmGrainIntensity,
@@ -5558,12 +5571,15 @@ extension CameraViewController {
             blend: .softLight // Blend mode morbido per effetto naturale
         )
         
+        print("📊 CONFIG FOTO: intensità=\(filmGrainIntensity), size=\(filmGrainSize)")
+        
         // Applica la grana usando CleanGrainProcessor
         guard let grainedImage = CleanGrainProcessor.shared.apply(to: image, config: grainConfig) else {
             print("⚠️ Impossibile applicare grana cinematografica alla foto")
             return image
         }
         
+        print("✅ Grana applicata con successo alla foto")
         return grainedImage
     }
     

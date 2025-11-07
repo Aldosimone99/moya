@@ -145,7 +145,7 @@ struct FilmGrainControlsView: View {
             }
             
             // Slider MOYA style con colori vintage
-            Slider(value: $intensity, in: 0.0...2.0, step: 0.01) { editing in  // Aumentato da 1.0 a 2.0
+            Slider(value: $intensity, in: 0.0...1.0, step: 0.01) { editing in  // Limitato a 1.0 massimo
                 print("🎛️ [MOYA] Intensity slider changed: \(intensity), editing: \(editing)")
                 isDraggingIntensity = editing
                 onIntensityChanged(intensity) // Sempre chiamare per feedback in tempo reale
@@ -172,9 +172,9 @@ struct FilmGrainControlsView: View {
             
             // Slider MOYA style con colori vintage  
             Slider(value: Binding(
-                get: { 5.1 - grainSize },  // Adattato per nuovo range 0.1...5.0
-                set: { grainSize = 5.1 - $0 }
-            ), in: 0.1...5.0, step: 0.01) { editing in  // Aumentato da 0.5...2.0 a 0.1...5.0
+                get: { 0.52 - grainSize },  // Adattato per nuovo range 0.1...0.42
+                set: { grainSize = 0.52 - $0 }
+            ), in: 0.1...0.42, step: 0.01) { editing in  // Limitato a 0.1...0.42
                 print("🎛️ [MOYA] Size slider changed: \(grainSize), editing: \(editing)")
                 isDraggingSize = editing
                 onSizeChanged(grainSize) // Sempre chiamare per feedback in tempo reale

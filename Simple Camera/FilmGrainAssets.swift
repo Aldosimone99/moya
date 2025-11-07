@@ -44,10 +44,10 @@ public enum GrainBlendMode: String, CaseIterable {
 /// Configurazione per la grana pulita VSCO-style
 public struct CleanGrainConfig {
     /// Intensità della grana (0.0 = invisibile, 1.0 = massima)
-    public var intensity: CGFloat   // 0...1 (suggerito 0.35)
+    public var intensity: CGFloat   // 0...1.0 (suggerito 0.35)
     
-    /// Dimensione della grana (0.5 = fine, 3.0 = grossa)
-    public var size: CGFloat        // 0.5...3.0 (1.0 default)
+    /// Dimensione della grana (0.1 = ultra fine, 0.42 = massima per questo progetto)
+    public var size: CGFloat        // 0.1...0.42 (1.0 default ma limitato)
     
     /// Bias verso le ombre (0 = uniforme, 0.35 tipico VSCO)
     public var shadowBias: CGFloat  // 0...1 (0.35 tipico VSCO)
@@ -67,8 +67,8 @@ public struct CleanGrainConfig {
                 size: CGFloat = 1.0,
                 shadowBias: CGFloat = 0.35,
                 blend: GrainBlendMode = .softLight) {
-        self.intensity = max(0.0, min(1.0, intensity))
-        self.size = max(0.5, min(3.0, size))
+        self.intensity = max(0.0, min(1.0, intensity))  // Limitato a 1.0 massimo
+        self.size = max(0.1, min(0.42, size))           // Limitato a 0.42 massimo
         self.shadowBias = max(0.0, min(1.0, shadowBias))
         self.blend = blend
     }
@@ -95,6 +95,11 @@ public final class CleanGrainProcessor {
         guard let input = CIImage(image: image) else { return nil }
         
         print("🎞️ [VSCO Clean] Applicando grana procedurale - intensity: \(config.intensity), size: \(config.size)")
+        print("🔧 CleanGrainProcessor DETTAGLI:")
+        print("   📊 Intensity RAW: \(config.intensity) (range: 0.0-1.0)")
+        print("   📏 Size RAW: \(config.size) (range: 0.1-0.42)")
+        print("   🌑 ShadowBias: \(config.shadowBias)")
+        print("   🎨 Blend: \(config.blend)")
 
         // 🚀 MEMORY FIX: Use autoreleasepool to prevent memory buildup
         return autoreleasepool {
@@ -117,8 +122,13 @@ public final class CleanGrainProcessor {
 
         // 3) Correzione colore per grana neutra (niente tinta verde)
         //    Neutralizzazione cromatica + controllo ampiezza filmico
-        let amp: CGFloat = 0.55
+        //    🔥 CORREZIONE: L'ampiezza ora dipende dall'intensity!
+        let baseAmp: CGFloat = 0.8  // Aumentato da 0.55 per più contrasto
+        let amp = baseAmp * config.intensity  // Scala l'ampiezza con intensity (0.0-1.0)
         let bias = 0.5 - 0.5 * amp
+        
+        print("🎛️ Ampiezza grana calcolata: \(amp) (baseAmp: \(baseAmp), intensity: \(config.intensity))")
+        
         let mono = noise
             .applyingFilter("CIColorMonochrome", parameters: [
                 kCIInputColorKey: CIColor(red: 0.5, green: 0.5, blue: 0.5),
@@ -156,7 +166,7 @@ public final class CleanGrainProcessor {
             ])!.outputImage!
         }()
 
-                // 8) Applica mask e ritorna
+        // 8) Applica mask e ritorna
         let finalMask: CIImage = {
             guard config.shadowBias > 0.0001 else {
                 // Maschera bianca (applica ovunque)
@@ -178,16 +188,18 @@ public final class CleanGrainProcessor {
         }()
 
         // 7) Intensità utente (mix finale tra originale e blended)
-        //    intensity controlla quanto dell'immagine blended teniamo.
-        let mixed = CIFilter(name: "CIBlendWithAlphaMask", parameters: [
-            kCIInputImageKey: blended,
-            kCIInputBackgroundImageKey: input,
-            kCIInputMaskImageKey: finalMask.applyingFilter("CIColorMatrix", parameters: [
-                "inputRVector": CIVector(x: config.intensity, y: 0, z: 0, w: 0),
-                "inputGVector": CIVector(x: 0, y: config.intensity, z: 0, w: 0),
-                "inputBVector": CIVector(x: 0, y: 0, z: config.intensity, w: 0)
-            ])
-        ])!.outputImage!
+        let mixed: CIImage = {
+            // Intensità normale (0.0-1.0): usa sempre il metodo standard
+            return CIFilter(name: "CIBlendWithAlphaMask", parameters: [
+                kCIInputImageKey: blended,
+                kCIInputBackgroundImageKey: input,
+                kCIInputMaskImageKey: finalMask.applyingFilter("CIColorMatrix", parameters: [
+                    "inputRVector": CIVector(x: config.intensity, y: 0, z: 0, w: 0),
+                    "inputGVector": CIVector(x: 0, y: config.intensity, z: 0, w: 0),
+                    "inputBVector": CIVector(x: 0, y: 0, z: config.intensity, w: 0)
+                ])
+            ])!.outputImage!
+        }()
 
             guard let cg = context.createCGImage(mixed, from: input.extent) else { return nil }
             let result = UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
