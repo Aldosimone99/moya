@@ -119,7 +119,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     private var zoomPillCenterX: CGFloat? = nil
     // Funzione per calcolare la posizione Y della pillola zoom in modo coerente
     private func calculateZoomButtonsY(zoomButtonsHeight: CGFloat) -> CGFloat {
-        // Posiziona la pillola zoom sempre sopra il bottone di scatto
+        // FISSO: Mantieni sempre la stessa posizione sopra il bottone di scatto
+        // indipendentemente dalla modalità foto/video
         guard let captureButton = self.captureButton else {
             // Fallback se il bottone di scatto non esiste ancora - usa dimensioni schermo sicure
             let screenHeight = UIScreen.main.bounds.height
@@ -3107,10 +3108,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             if self.currentResolutionIndex == 1 && self.previousResolutionIndex != 1 {
                 self.currentResolutionIndex = self.previousResolutionIndex
                 
-                // MIGLIORATO: Applica il cambio risoluzione in modo fluido
+                // MIGLIORATO: Applica il cambio risoluzione in modo fluido e riposiziona la pillola
                 UIView.animate(withDuration: 0.2, animations: {
                     self.applyResolutionChange()
                 }) { _ in
+                    // NUOVO: Riposiziona la pillola zoom per la modalità foto
+                    self.updateZoomButtonsLayout(force: true)
+                    
                     // Rimuovi il blur dopo la transizione
                     UIView.animate(withDuration: 0.15) {
                         self.blurOverlayView.alpha = 0.0
@@ -3119,6 +3123,9 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 
                 print("📱 Crop ripristinato a \(self.availableResolutions[self.currentResolutionIndex]) per modalità foto")
             } else {
+                // NUOVO: Anche senza cambio crop, riposiziona la pillola per la modalità foto
+                self.updateZoomButtonsLayout(force: true)
+                
                 // Nessun cambio di crop necessario, rimuovi solo il blur
                 UIView.animate(withDuration: 0.15) {
                     self.blurOverlayView.alpha = 0.0
@@ -3148,10 +3155,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 self.previousResolutionIndex = self.currentResolutionIndex // Memorizza il crop precedente
                 self.currentResolutionIndex = 1 // 9:16 format
                 
-                // MIGLIORATO: Applica il cambio risoluzione in modo fluido
+                // MIGLIORATO: Applica il cambio risoluzione in modo fluido e riposiziona la pillola
                 UIView.animate(withDuration: 0.2, animations: {
                     self.applyResolutionChange()
                 }) { _ in
+                    // NUOVO: Riposiziona la pillola zoom per la modalità video
+                    self.updateZoomButtonsLayout(force: true)
+                    
                     // Rimuovi il blur dopo la transizione
                     UIView.animate(withDuration: 0.15) {
                         self.blurOverlayView.alpha = 0.0
@@ -3160,6 +3170,9 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 
                 print("📱 Crop automaticamente impostato su 9:16 per modalità video (precedente: \(self.availableResolutions[self.previousResolutionIndex]))")
             } else {
+                // NUOVO: Anche senza cambio crop, riposiziona la pillola per la modalità video
+                self.updateZoomButtonsLayout(force: true)
+                
                 // Nessun cambio di crop necessario, rimuovi solo il blur
                 UIView.animate(withDuration: 0.15) {
                     self.blurOverlayView.alpha = 0.0
@@ -3505,15 +3518,21 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                                          cornerRadius: containerHeight / 2).cgPath
             container.layer.addSublayer(dashBorder)
         } else {
-            container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // RIPRISTINATO: colore MOYA
+            // NUOVO: Trasparenza maggiore in modalità video per sovrapposizione elegante
+            let isVideoMode = currentCameraMode == .video
+            let backgroundAlpha: CGFloat = isVideoMode ? 0.15 : 0.25 // Più trasparente in video
+            let borderAlpha: CGFloat = isVideoMode ? 0.15 : 0.25
+            let shadowOpacity: Float = isVideoMode ? 0.15 : 0.25
+            
+            container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(backgroundAlpha)
             container.layer.cornerRadius = containerHeight / 2
-            container.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+            container.layer.borderColor = UIColor.white.withAlphaComponent(borderAlpha).cgColor
             container.layer.borderWidth = 1
-            // AGGIUNTO: Stessa ombra degli altri bottoni
+            // Ombra più leggera in modalità video per effetto floating
             container.layer.shadowColor = UIColor.black.cgColor
-            container.layer.shadowOffset = CGSize(width: 0, height: 2)
-            container.layer.shadowRadius = 4
-            container.layer.shadowOpacity = 0.25
+            container.layer.shadowOffset = CGSize(width: 0, height: isVideoMode ? 3 : 2)
+            container.layer.shadowRadius = isVideoMode ? 6 : 4
+            container.layer.shadowOpacity = shadowOpacity
         }
         view.addSubview(container)
         zoomContainerView = container
@@ -4210,52 +4229,91 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     
     // NUOVO: Funzione helper per calcolare le coordinate della cameraView
     private func calculateCameraViewFrame(for aspectRatio: CGFloat) -> CGRect {
-        let screenWidth = view.bounds.width * 0.9
+        let screenWidth = view.bounds.width
         let screenHeight = view.bounds.height
         let isMax = self.isMaxDevice
         let safeAreaTop = view.safeAreaLayoutGuide.layoutFrame.minY
+        let isVideoMode = currentCameraMode == .video
         
         var newWidth: CGFloat
         var newHeight: CGFloat
         var newY: CGFloat
         
         if aspectRatio < 0.7 {
-            // FORMATO 9:16 - Ridotto sui dispositivi Max per evitare sovrapposizioni con pillola
-            let maxWidth = isMax ? screenWidth * 0.95 : screenWidth * 0.95 // RIDOTTO sui Max
-            let maxHeight = isMax ? screenHeight * 0.58 : screenHeight * 0.6 // RIDOTTO sui Max
-            newWidth = maxWidth
-            newHeight = maxWidth / aspectRatio
-            if newHeight > maxHeight {
-                newHeight = maxHeight
-                newWidth = newHeight * aspectRatio
+            // FORMATO 9:16 - Dimensioni specifiche per modalità video vs foto
+            if isVideoMode {
+                // MODALITÀ VIDEO: Preview più grande che va fino alla pillola zoom
+                let maxWidth = screenWidth * 0.98 // Quasi a schermo intero
+                let maxHeight = screenHeight * 0.72 // Più alto, lascia spazio per pillola e controlli
+                newWidth = maxWidth
+                newHeight = maxWidth / aspectRatio
+                if newHeight > maxHeight {
+                    newHeight = maxHeight
+                    newWidth = newHeight * aspectRatio
+                }
+                // Posiziona più in alto per massimizzare la preview
+                newY = safeAreaTop + (isMax ? 40 : 35)
+            } else {
+                // MODALITÀ FOTO: Dimensioni originali ridotte
+                let maxWidth = isMax ? screenWidth * 0.9 : screenWidth * 0.9
+                let maxHeight = isMax ? screenHeight * 0.58 : screenHeight * 0.6
+                newWidth = maxWidth
+                newHeight = maxWidth / aspectRatio
+                if newHeight > maxHeight {
+                    newHeight = maxHeight
+                    newWidth = newHeight * aspectRatio
+                }
+                newY = safeAreaTop + (isMax ? 80 : 70)
             }
-            // SPOSTATA PIÙ IN BASSO per dispositivi moderni
-            newY = safeAreaTop + (isMax ? 80 : 70) // PIÙ IN BASSO
             
         } else {
-            // FORMATO 3:4 - Dimensioni normali
-            newWidth = screenWidth
-            newHeight = screenWidth / aspectRatio
-            let maxHeight = screenHeight * 0.55
-            if newHeight > maxHeight {
-                newHeight = maxHeight
-                newWidth = newHeight * aspectRatio
+            // FORMATO 3:4 - Adatta per modalità video
+            if isVideoMode {
+                // In modalità video con formato 3:4, mantieni dimensioni generose
+                newWidth = screenWidth * 0.95
+                newHeight = newWidth / aspectRatio
+                let maxHeight = screenHeight * 0.65
+                if newHeight > maxHeight {
+                    newHeight = maxHeight
+                    newWidth = newHeight * aspectRatio
+                }
+                newY = safeAreaTop + (isMax ? 50 : 45)
+            } else {
+                // MODALITÀ FOTO: Dimensioni normali
+                newWidth = screenWidth * 0.9
+                newHeight = newWidth / aspectRatio
+                let maxHeight = screenHeight * 0.55
+                if newHeight > maxHeight {
+                    newHeight = maxHeight
+                    newWidth = newHeight * aspectRatio
+                }
+                newY = safeAreaTop + (isMax ? 90 : 80)
             }
-            // SPOSTATA PIÙ IN BASSO (era 70)
-            newY = safeAreaTop + (isMax ? 90 : 80) // PIÙ IN BASSO
         }
         
         // Adattamenti per dispositivi piccoli
         let screenHeightLocal = UIScreen.main.bounds.height
         if screenHeightLocal <= 667 {
             if aspectRatio < 0.7 {
-                newWidth *= 1.05  // INGRANDITO (era 0.92)
-                newHeight *= 1.05  // INGRANDITO (era 0.92)
-                newY = safeAreaTop + 80  // SPOSTATO PIÙ IN BASSO (era 50)
+                if isVideoMode {
+                    newWidth *= 1.1  // Più grande in modalità video
+                    newHeight *= 1.1
+                    newY = safeAreaTop + 60  // Più in alto
+                } else {
+                    newWidth *= 1.05
+                    newHeight *= 1.05
+                    newY = safeAreaTop + 80
+                }
             } else {
-                newWidth *= 1.05  // INGRANDITO (era 0.92)
-                newHeight *= 1.05  // INGRANDITO (era 0.92)
-                newY = safeAreaTop + 100  // SPOSTATO ANCORA PIÙ IN BASSO (era 70)
+                if isVideoMode {
+                    newWidth *= 1.08
+                    newHeight *= 1.08
+                    newY = safeAreaTop + 80
+                } else {
+                    newWidth *= 1.05
+                    newHeight *= 1.05
+                    newY = safeAreaTop + 100
+                }
             }
         }
         
