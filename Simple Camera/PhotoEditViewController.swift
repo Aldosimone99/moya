@@ -881,30 +881,12 @@ class PhotoEditViewController: UIViewController {
         
         // 3b. Applica il nuovo Film Grain VSCO (se presente) sopra tutto
         if filmGrainIntensity > 0.0 {
-            print("🎞️ Applicando Film Grain VSCO ad alta risoluzione - intensità: \(filmGrainIntensity), dimensione: \(filmGrainSize)")
+            print("🎞️ Applicando Film Grain VSCO ad alta risoluzione")
             
-            // CALIBRAZIONE GRANA: Calcola il fattore di scala per compensare la differenza di risoluzione
-            let currentImageSize = getCleanBaseImageForEditing().size
-            let originalImageSize = originalImage.size
-            let scaleFactor = min(originalImageSize.width / currentImageSize.width, originalImageSize.height / currentImageSize.height)
-            
-            // Calibra la dimensione della grana per mantenere lo stesso effetto visivo
-            let calibratedGrainSize = filmGrainSize / scaleFactor
-            
-            print("📊 CALIBRAZIONE GRANA HR: scala=\(scaleFactor), size originale=\(filmGrainSize)→calibrata=\(calibratedGrainSize)")
-            
-            let grainConfig = CleanGrainConfig(
-                intensity: filmGrainIntensity,
-                size: calibratedGrainSize,
-                shadowBias: 0.35,
-                blend: .softLight
-            )
-            
-            print("📊 PARAMETRI CALIBRATI: intensità=\(filmGrainIntensity), size=\(calibratedGrainSize)")
-            
-            if let grainedImage = CleanGrainProcessor.shared.apply(to: workingImage, config: grainConfig) {
+            // USA IL METODO CONSISTENTE per garantire risultati identici
+            if let grainedImage = applyConsistentGrain(to: workingImage, intensity: filmGrainIntensity, size: filmGrainSize) {
                 workingImage = grainedImage
-                print("✅ Film Grain VSCO ad alta risoluzione applicato con parametri calibrati")
+                print("✅ Film Grain VSCO ad alta risoluzione applicato con metodo consistente")
             } else {
                 print("⚠️ Errore nell'applicazione Film Grain VSCO ad alta risoluzione")
             }
@@ -943,6 +925,25 @@ class PhotoEditViewController: UIViewController {
         
         print("🎯 applyAllModificationsToOriginalImage completato - risoluzione finale: \(workingImage.size)")
         return workingImage
+    }
+    
+    // MARK: - Consistent Grain Application
+    
+    /// Applica la grana in modo consistente usando gli stessi parametri assoluti
+    private func applyConsistentGrain(to image: UIImage, intensity: CGFloat, size: CGFloat) -> UIImage? {
+        guard intensity > 0.0 else { return image }
+        
+        // Usa sempre gli stessi parametri per garantire consistenza
+        let grainConfig = CleanGrainConfig(
+            intensity: intensity,
+            size: size,
+            shadowBias: 0.35,
+            blend: .softLight
+        )
+        
+        print("🎯 CONSISTENT GRAIN: applicando con intensità=\(intensity), size=\(size) su \(image.size)")
+        
+        return CleanGrainProcessor.shared.apply(to: image, config: grainConfig)
     }
     
     /// Restituisce l'immagine base pulita appropriata per l'editing (originale o ridimensionata)
@@ -1070,18 +1071,12 @@ class PhotoEditViewController: UIViewController {
         
         // 3b. Applica il nuovo sistema Film Grain VSCO (se presente)
         if filmGrainIntensity > 0.0 {
-            print("🔍 DEBUG refreshCurrentImage: Applicando nuovo Film Grain VSCO")
-            print("📊 PREVIEW: usando size non calibrata=\(filmGrainSize) su immagine \(finalImage.size)")
+            print("🔍 DEBUG refreshCurrentImage: Applicando nuovo Film Grain VSCO nel preview")
             
-            let grainConfig = CleanGrainConfig(
-                intensity: filmGrainIntensity,
-                size: filmGrainSize,
-                shadowBias: 0.35,
-                blend: .softLight
-            )
-            if let grainedImage = CleanGrainProcessor.shared.apply(to: finalImage, config: grainConfig) {
+            // USA IL METODO CONSISTENTE per garantire risultati identici al salvataggio
+            if let grainedImage = applyConsistentGrain(to: finalImage, intensity: filmGrainIntensity, size: filmGrainSize) {
                 finalImage = grainedImage
-                print("✅ Film Grain VSCO applicato: intensità=\(filmGrainIntensity), size=\(filmGrainSize)")
+                print("✅ Film Grain VSCO applicato nel preview con metodo consistente")
             } else {
                 print("❌ Errore applicazione Film Grain VSCO nella preview")
             }
