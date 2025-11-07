@@ -186,9 +186,9 @@ struct FilmGrainView: View {
                 }
                 
                 Slider(value: Binding(
-                    get: { 2.5 - grainSize },
-                    set: { grainSize = 2.5 - $0 }
-                ), in: 0.5...2.0, step: 0.01) {
+                    get: { 1.13 - grainSize },
+                    set: { grainSize = 1.13 - $0 }
+                ), in: 0.38...0.75, step: 0.01) {
                     Text("Dimensione")
                 } minimumValueLabel: {
                     Text("Grossa")

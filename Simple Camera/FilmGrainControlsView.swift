@@ -172,9 +172,9 @@ struct FilmGrainControlsView: View {
             
             // Slider MOYA style con colori vintage - DIREZIONE INVERTITA
             Slider(value: Binding(
-                get: { 1.25 - grainSize },  // Inverte: sinistra=grossa(1.0), destra=fine(0.25)
-                set: { grainSize = 1.25 - $0 }
-            ), in: 0.25...1.0, step: 0.01) { editing in  // Range 0.25...1.0 invertito
+                get: { 1.13 - grainSize },  // Inverte: sinistra=grossa(0.75), destra=fine(0.38)
+                set: { grainSize = 1.13 - $0 }
+            ), in: 0.38...0.75, step: 0.01) { editing in  // Range 0.38...0.75 invertito
                 print("🎛️ [MOYA] Size slider changed: \(grainSize), editing: \(editing)")
                 isDraggingSize = editing
                 onSizeChanged(grainSize) // Sempre chiamare per feedback in tempo reale
@@ -280,7 +280,7 @@ struct FilmGrainControlsView_Previews: PreviewProvider {
             Color.black.ignoresSafeArea()
             FilmGrainControlsView(
                 intensity: .constant(0.35),
-                grainSize: .constant(1.2),
+                grainSize: .constant(0.55),
                 isVisible: .constant(true),
                 onIntensityChanged: { _ in },
                 onSizeChanged: { _ in }

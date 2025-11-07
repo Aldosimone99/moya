@@ -46,8 +46,8 @@ public struct CleanGrainConfig {
     /// Intensità della grana (0.0 = invisibile, 1.0 = massima)
     public var intensity: CGFloat   // 0...1.0 (suggerito 0.35)
     
-    /// Dimensione della grana (1.0 = grossa a sinistra, 0.25 = fine a destra)
-    public var size: CGFloat        // 0.25...1.0 (invertito per UX naturale)
+    /// Dimensione della grana (0.75 = grossa a sinistra, 0.38 = fine a destra)
+    public var size: CGFloat        // 0.38...0.75 (invertito per UX naturale)
     
     /// Bias verso le ombre (0 = uniforme, 0.35 tipico VSCO)
     public var shadowBias: CGFloat  // 0...1 (0.35 tipico VSCO)
@@ -68,16 +68,16 @@ public struct CleanGrainConfig {
                 shadowBias: CGFloat = 0.35,
                 blend: GrainBlendMode = .softLight) {
         self.intensity = max(0.0, min(1.0, intensity))  // Limitato a 1.0 massimo
-        self.size = max(0.25, min(1.0, size))           // Range invertito: 0.25...1.0
+        self.size = max(0.38, min(0.75, size))          // Range invertito: 0.38...0.75
         self.shadowBias = max(0.0, min(1.0, shadowBias))
         self.blend = blend
     }
     
     // Preset VSCO-style
-    public static let subtleFine: CleanGrainConfig = .init(intensity: 0.25, size: 0.8, shadowBias: 0.25, blend: .softLight)
-    public static let mediumSoft: CleanGrainConfig = .init(intensity: 0.35, size: 1.2, shadowBias: 0.35, blend: .softLight)
-    public static let strongOverlay: CleanGrainConfig = .init(intensity: 0.45, size: 1.8, shadowBias: 0.45, blend: .overlay)
-    public static let maxGrain: CleanGrainConfig = .init(intensity: 0.6, size: 2.0, shadowBias: 0.5, blend: .overlay)
+    public static let subtleFine: CleanGrainConfig = .init(intensity: 0.25, size: 0.38, shadowBias: 0.25, blend: .softLight)
+    public static let mediumSoft: CleanGrainConfig = .init(intensity: 0.35, size: 0.5, shadowBias: 0.35, blend: .softLight)
+    public static let strongOverlay: CleanGrainConfig = .init(intensity: 0.45, size: 0.65, shadowBias: 0.45, blend: .overlay)
+    public static let maxGrain: CleanGrainConfig = .init(intensity: 0.6, size: 0.75, shadowBias: 0.5, blend: .overlay)
 }
 
 /// Processore per la grana pulita VSCO-style

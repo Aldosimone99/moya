@@ -5854,7 +5854,7 @@ extension CameraViewController {
     
     /// Aggiorna la dimensione della grana cinematografica
     private func updateFilmGrainSize(_ newSize: CGFloat) {
-        filmGrainSize = max(0.1, min(5.0, newSize))  // Aumentato da 0.5...3.0 a 0.1...5.0
+        filmGrainSize = max(0.1, min(2.0, newSize))  // Ridotto da 0.1...5.0 a 0.1...2.0
         print("🎞️ Film Grain size updated: \(filmGrainSize)")
     }
     
