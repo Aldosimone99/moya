@@ -955,40 +955,57 @@ func handleCameraFilterSelected(_ index: Int, _ filterName: String?) {
 
 // Helper per mostrare/nascondere i controlli della camera quando la barra filtri è aperta/chiusa
 private func updateCameraControlsVisibility(hide: Bool) {
+    print("🎞️ [DEBUG] updateCameraControlsVisibility called with hide: \(hide)")
+    print("🎞️ [DEBUG] isFilmGrainControlsVisible: \(isFilmGrainControlsVisible)")
+    
+    // IMPORTANTE: Se i controlli film grain sono visibili e stiamo tentando di mostrare i controlli, ignora
+    if !hide && isFilmGrainControlsVisible {
+        print("🎞️ [DEBUG] IGNORING show controls - film grain controls are visible")
+        return
+    }
+    
     // CORRETTO: Verifica che gli elementi esistano prima di accedervi
     DispatchQueue.main.async { [weak self] in
         guard let self = self else { return }
-        self.captureButton?.isHidden = hide
-        self.switchCameraButton?.isHidden = hide
-        self.showFiltersButton?.isHidden = hide
+        
+        print("🎞️ [DEBUG] Before hiding - captureButton.isHidden: \(self.captureButton?.isHidden ?? true)")
+        print("🎞️ [DEBUG] Before hiding - zoomContainerView.isHidden: \(self.zoomContainerView?.isHidden ?? true)")
+        
+        // NUOVO: Nascondi SEMPRE il bottone di scatto e la pillola delle fotocamere quando hide = true
+        if hide {
+            print("🎞️ [DEBUG] Hiding all camera controls")
+            self.captureButton?.isHidden = true
+            self.switchCameraButton?.isHidden = true
+            self.showFiltersButton?.isHidden = true
+            self.zoomContainerView?.isHidden = true
+            self.zoomContainerView?.alpha = 0.0
+            self.recordingTimePill?.isHidden = true
+        } else {
+            print("🎞️ [DEBUG] Showing camera controls")
+            // Mostra i controlli solo se non siamo in modalità grana
+            self.captureButton?.isHidden = false
+            self.switchCameraButton?.isHidden = false
+            self.showFiltersButton?.isHidden = false
+            
+            // Per la pillola zoom, controlla anche lo stato della grana
+            if !self.isMenuOpen && !self.isFilmGrainControlsVisible {
+                self.zoomContainerView?.isHidden = false
+                self.zoomContainerView?.alpha = 1.0
+                self.zoomContainerView?.transform = .identity  // Reset del transform
+            }
+            
+            // Per il timer, mostra solo se siamo in modalità video e stiamo registrando
+            if self.currentCameraMode == .video && self.isRecordingVideo {
+                self.recordingTimePill?.isHidden = false
+            }
+        }
+        
+        print("🎞️ [DEBUG] After hiding - captureButton.isHidden: \(self.captureButton?.isHidden ?? true)")
+        print("🎞️ [DEBUG] After hiding - zoomContainerView.isHidden: \(self.zoomContainerView?.isHidden ?? true)")
         
         // MARK: - NEW Film Grain System Integration
         // Gestisci la visibilità del bottone grana cinematografica
         self.grainButton?.isHidden = hide
-        
-        // Nascondi anche la pillola del timer se nascosta
-        if hide {
-            self.recordingTimePill?.isHidden = true
-        } else if self.currentCameraMode == .video && self.isRecordingVideo {
-            self.recordingTimePill?.isHidden = false
-        }
-        
-        // CORRETTO: Gestisci correttamente sia isHidden che alpha per la pillola zoom
-        if hide { // || self.isFilmGrainControlsVisible // NEW: Hide when grain controls are visible
-            // Nascondi la pillola zoom se siamo in modalità grana o altri controlli
-            self.zoomContainerView?.isHidden = true
-            self.zoomContainerView?.alpha = 0.0
-        } else if !self.isMenuOpen && !self.isFilmGrainControlsVisible {
-            // Riabilita la pillola zoom solo se il menu non è aperto E non siamo in modalità grana
-            self.zoomContainerView?.isHidden = false
-            self.zoomContainerView?.alpha = 1.0
-            self.zoomContainerView?.transform = .identity  // Reset del transform
-            
-            // Verifica lo stato del container zoom
-            if let container = self.zoomContainerView {
-                // Container ripristinato correttamente
-            }
-        }
     }
 }
 
@@ -1145,6 +1162,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     
     // NUOVO: Metodo per animare la ricomparsa dei controlli camera
     private func animateCameraControlsVisibility(show: Bool) {
+        // IMPORTANTE: Se i controlli film grain sono visibili e stiamo tentando di mostrare i controlli, ignora
+        if show && isFilmGrainControlsVisible {
+            print("🎞️ [DEBUG] IGNORING animateCameraControlsVisibility(show: true) - film grain controls are visible")
+            return
+        }
+        
         let duration: TimeInterval = show ? 0.35 : 0.2
         let delay: TimeInterval = show ? 0.1 : 0
         let options: UIView.AnimationOptions = show ? [.curveEaseOut] : [.curveEaseIn]
@@ -1168,6 +1191,12 @@ private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
     }
     
     private func setupControlsForShowAnimation() {
+        // IMPORTANTE: Se i controlli film grain sono visibili, non configurare nessun controllo
+        if isFilmGrainControlsVisible {
+            print("🎞️ [DEBUG] IGNORING setupControlsForShowAnimation - film grain controls are visible")
+            return
+        }
+        
         var controlsToShow: [UIView?] = [
             captureButton, switchCameraButton, showFiltersButton // // grainButton removed removed
         ] + zoomButtons
@@ -5177,6 +5206,12 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
 
     private func showAllCameraControls(animated: Bool) {
+        // IMPORTANTE: Se i controlli film grain sono visibili, NON mostrar i controlli camera
+        if isFilmGrainControlsVisible {
+            print("🎞️ [DEBUG] showAllCameraControls called but film grain controls are visible - ignoring")
+            return
+        }
+        
         let viewsToShow: [UIView?] = [
             backButton, menuButton, captureButton, showFiltersButton, switchCameraButton
         ] + zoomButtons
@@ -5494,13 +5529,43 @@ extension CameraViewController {
     
     /// Mostra i controlli Film Grain
     private func showFilmGrainControls() {
-        guard let controlsView = filmGrainControlsHostingController?.view else { return }
+        guard let controlsView = filmGrainControlsHostingController?.view else { 
+            print("❌ [DEBUG] Film grain controls view is nil")
+            return 
+        }
         
+        print("🎞️ [DEBUG] Showing film grain controls - START")
         isFilmGrainControlsVisible = true
         updateFilmGrainButtonAppearance()
         
+        // Controlla che i controlli esistano prima di tentare di nasconderli
+        print("🎞️ [DEBUG] Control states BEFORE hiding:")
+        print("  captureButton exists: \(captureButton != nil)")
+        print("  switchCameraButton exists: \(switchCameraButton != nil)")
+        print("  zoomContainerView exists: \(zoomContainerView != nil)")
+        
+        if let captureBtn = captureButton {
+            print("  captureButton isHidden: \(captureBtn.isHidden)")
+        }
+        if let zoomView = zoomContainerView {
+            print("  zoomContainerView isHidden: \(zoomView.isHidden)")
+        }
+        
         // Nascondi altri controlli che potrebbero essere in conflitto
         hideCameraFilterBar()
+        
+        // PRIMO: Nascondi immediatamente i controlli prima dell'animazione
+        print("🎞️ [DEBUG] Calling updateCameraControlsVisibility(hide: true)")
+        updateCameraControlsVisibility(hide: true)
+        
+        // Controlla che i controlli siano effettivamente nascosti
+        print("🎞️ [DEBUG] Control states AFTER hiding:")
+        if let captureBtn = captureButton {
+            print("  captureButton isHidden: \(captureBtn.isHidden)")
+        }
+        if let zoomView = zoomContainerView {
+            print("  zoomContainerView isHidden: \(zoomView.isHidden)")
+        }
         
         controlsView.isHidden = false
         controlsView.alpha = 0
@@ -5511,8 +5576,7 @@ extension CameraViewController {
             controlsView.transform = .identity
         }
         
-        // Nascondi altri elementi UI
-        updateCameraControlsVisibility(hide: true)
+        print("🎞️ [DEBUG] Showing film grain controls - END")
     }
     
     /// Nascondi i controlli Film Grain
