@@ -130,12 +130,12 @@ public final class CleanGrainProcessor {
 
         // 3) Correzione colore per grana neutra e qualità preservata
         //    Neutralizzazione cromatica + controllo ampiezza filmico ottimizzato
-        //    🔥 QUALITÀ: Ampiezza calibrata per preservare dettagli foto ad alta risoluzione
-        let baseAmp: CGFloat = 0.65  // Ridotto da 0.8 per preservare dettagli fini delle foto
+        //    🔥 INTENSITÀ MAGGIORE: Aumentata baseAmp per mantenere intensità visibile
+        let baseAmp: CGFloat = 0.95  // AUMENTATO da 0.65 per intensità più forte
         let amp = baseAmp * config.intensity  // Scala l'ampiezza con intensity (0.0-1.0)
         let bias = 0.5 - 0.5 * amp
         
-        print("🎛️ Ampiezza grana QUALITÀ: \(amp) (baseAmp: \(baseAmp), intensity: \(config.intensity))")
+        print("🎛️ Ampiezza grana POTENZIATA: \(amp) (baseAmp: \(baseAmp), intensity: \(config.intensity))")
         
         let mono = noise
             .applyingFilter("CIColorMonochrome", parameters: [
@@ -154,11 +154,11 @@ public final class CleanGrainProcessor {
             .applyingFilter("CIAffineTile", parameters: [kCIInputTransformKey: CGAffineTransform.identity])
             .cropped(to: input.extent)
         
-        // 5) Film-like softness per grana grossa (ridotto per preservare dettagli)
+        // 5) Film-like softness per grana grossa - RIDOTTO per preservare intensità
         let softened: CIImage = {
-            if config.size > 1.8 { // Soglia più alta per applicare blur
+            if config.size > 2.5 { // Soglia molto più alta per applicare blur
                 return tiled.applyingFilter("CIGaussianBlur", parameters: [
-                    kCIInputRadiusKey: 0.15 // Ridotto da 0.25 per preservare dettagli foto
+                    kCIInputRadiusKey: 0.08 // RIDOTTO ulteriormente per preservare intensità grana
                 ])
             } else {
                 return tiled

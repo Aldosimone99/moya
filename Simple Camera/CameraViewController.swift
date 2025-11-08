@@ -351,7 +351,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     private var previousResolutionIndex: Int = 0
     
     // NUOVO: Gestione megapixel
-    var currentMegapixelIndex: Int = 0
+    var currentMegapixelIndex: Int = 1 // FIXED: 24MP come default (indice 1)
     let availableMegapixels = ["12MP", "24MP", "48MP"]
     
     // NUOVO: Gestione risoluzione video (rimosso 4K, aggiunto 60fps)
@@ -2383,17 +2383,31 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             }
         }
 
-        // MARK: - NEW Film Grain System Integration
-        // Applica la grana cinematografica alla foto finale se attiva
+        // OPTIMIZED: Processing in background per ridurre ritardo dell'UI
         if self.filmGrainIntensity > 0.01 {
-            finalImage = self.applyFilmGrainToPhoto(finalImage)
-            print("🎞️ Grana cinematografica applicata alla foto salvata")
+            // Mostra subito il preview senza grana per responsività
+            self.capturedPhotoImage = finalImage
+            self.isCapturingPhoto = false
+            self.restoreCaptureButtonState()
+            self.showPhotoPreviewOverlay()
+            
+            // Applica la grana in background
+            DispatchQueue.global(qos: .userInitiated).async {
+                let grainedImage = self.applyFilmGrainToPhoto(finalImage)
+                DispatchQueue.main.async {
+                    // Aggiorna l'immagine con la grana
+                    self.capturedPhotoImage = grainedImage
+                    self.photoPreviewImageView?.image = grainedImage
+                    print("🎞️ Grana cinematografica applicata (background)")
+                }
+            }
+        } else {
+            // Nessuna grana - mostra immediatamente
+            self.capturedPhotoImage = finalImage
+            self.isCapturingPhoto = false
+            self.restoreCaptureButtonState()
+            self.showPhotoPreviewOverlay()
         }
-
-        self.capturedPhotoImage = finalImage
-        self.isCapturingPhoto = false
-        self.restoreCaptureButtonState()
-        self.showPhotoPreviewOverlay()
         }
     }
     
@@ -2436,35 +2450,63 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         scrollView.layer.borderWidth = 2
         scrollView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
 
-        // Calcola le dimensioni del contenitore scroll view
-        let maxWidth  = view.bounds.width  * 0.9
-        let maxHeight = view.bounds.height * 0.6
-        let aspectImg = capturedImage.size.width / capturedImage.size.height
+        // NUOVO: Se siamo in formato 9:16, usa le stesse dimensioni della camera preview (come nei video)
+        let is916Format = currentResolutionIndex == 1
+        
+        let scrollViewFrame: CGRect
+        let targetSize: (w: CGFloat, h: CGFloat)
+        
+        if is916Format {
+            // Usa la stessa logica di calculateCameraViewFrame per dimensioni identiche alla camera preview
+            let aspectRatio: CGFloat = 9.0/16.0
+            let cameraFrame = calculateCameraViewFrame(for: aspectRatio)
+            scrollViewFrame = cameraFrame
+            targetSize = (cameraFrame.width, cameraFrame.height)
+            
+            print("📸 Preview foto formato 9:16 - Dimensioni camera: \(Int(targetSize.w))x\(Int(targetSize.h))")
+        } else {
+            // Usa il layout tradizionale per altri formati
+            let maxWidth  = view.bounds.width  * 0.9
+            let maxHeight = view.bounds.height * 0.6
+            let aspectImg = capturedImage.size.width / capturedImage.size.height
 
-        let targetSize: (w: CGFloat, h: CGFloat) = {
-            if aspectImg > maxWidth / maxHeight {          // troppo larga
-                let w = maxWidth
-                return (w, w / aspectImg)
-            } else {                                      // troppo alta
-                let h = maxHeight
-                return (h * aspectImg, h)
-            }
-        }()
+            let calculatedSize: (w: CGFloat, h: CGFloat) = {
+                if aspectImg > maxWidth / maxHeight {          // troppo larga
+                    let w = maxWidth
+                    return (w, w / aspectImg)
+                } else {                                      // troppo alta
+                    let h = maxHeight
+                    return (h * aspectImg, h)
+                }
+            }()
+
+            // Posiziona il ScrollView con layout tradizionale
+            let isMax = self.isMaxDevice
+            let previewYOffset: CGFloat = isMax ? -60 : -50
+            scrollViewFrame = CGRect(
+                x: (view.bounds.width  - calculatedSize.w) / 2,
+                y: (view.bounds.height - calculatedSize.h) / 2 + previewYOffset,
+                width:  calculatedSize.w,
+                height: calculatedSize.h
+            )
+            targetSize = calculatedSize
+        }
 
         // Posiziona il ScrollView
-        let isMax = self.isMaxDevice
-        let previewYOffset: CGFloat = isMax ? -60 : -50
-        scrollView.frame = CGRect(
-            x: (view.bounds.width  - targetSize.w) / 2,
-            y: (view.bounds.height - targetSize.h) / 2 + previewYOffset,
-            width:  targetSize.w,
-            height: targetSize.h
-        )
+        scrollView.frame = scrollViewFrame
 
         // ImageView che va dentro il ScrollView
         let imageView = UIImageView(frame: CGRect(x: 0, y: 0, width: targetSize.w, height: targetSize.h))
         imageView.image = capturedImage
-        imageView.contentMode = .scaleAspectFit
+        
+        // NUOVO: Usa scaleAspectFill per formato 9:16 (come camera preview), scaleAspectFit per altri
+        if is916Format {
+            imageView.contentMode = .scaleAspectFill  // Usa scaleAspectFill come la camera preview
+            imageView.clipsToBounds = true
+        } else {
+            imageView.contentMode = .scaleAspectFit   // Layout tradizionale
+        }
+        
         imageView.isUserInteractionEnabled = true
         
         // Aggiungi l'ImageView al ScrollView
@@ -3711,11 +3753,11 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             let button = UIButton(type: .system)
             button.frame = CGRect(x: currentX + (selectedButtonSize - buttonSize) / 2, y: buttonY, width: buttonSize, height: buttonSize)
             
-            // Stile circolare - UNIFICATO: Stesso colore di base per tutti i bottoni
-            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+            // STILE CIRCOLARE - DIFFERENZIATO: Colore diverso per bottone selezionato
+            button.backgroundColor = isSelected ? MOYAColors.buttons.withAlphaComponent(0.4) : MOYAColors.uiElements.withAlphaComponent(0.25)
             button.layer.cornerRadius = buttonSize / 2
-            button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-            button.layer.borderWidth = 1
+            button.layer.borderColor = (isSelected ? MOYAColors.buttons.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.25)).cgColor
+            button.layer.borderWidth = isSelected ? 2 : 1
             
             // Gestione del titolo
             var title: String
@@ -3735,6 +3777,9 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
             button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
             button.titleLabel?.textAlignment = .center
+            
+            // DEBUG: Stampa dettagli per ogni bottone creato
+            print("📸 DEBUG CREATE: Bottone \(zoom)x creato - isSelected: \(isSelected), colore: \(isSelected ? "GIALLO" : "BIANCO"), currentZoomIndex: \(currentZoomIndex), zoom corrente: \(availableZoomFactors[currentZoomIndex])x")
             
             // Aggiungi ombra per migliorare la visibilità
             button.layer.shadowColor = UIColor.black.cgColor
@@ -3866,11 +3911,22 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 button.frame = CGRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
                 button.layer.cornerRadius = buttonSize / 2
                 button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
+                // CORRETTO: Aggiorna i colori anche nell'animazione per effetto immediato
+                button.setTitleColor(isSelected ? MOYAColors.buttons : .white, for: .normal)
+                button.backgroundColor = isSelected ? MOYAColors.buttons.withAlphaComponent(0.4) : MOYAColors.uiElements.withAlphaComponent(0.25)
+                button.layer.borderColor = (isSelected ? MOYAColors.buttons.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.25)).cgColor
+                button.layer.borderWidth = isSelected ? 2 : 1
             })
             
-            // Aggiorna stile - UNIFICATO: Stesso colore di base per tutti i bottoni
-            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-            button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
+            // CORRETTO: Aggiorna stile IMMEDIATAMENTE senza aspettare l'animazione
+            button.backgroundColor = isSelected ? MOYAColors.buttons.withAlphaComponent(0.4) : MOYAColors.uiElements.withAlphaComponent(0.25)
+            button.setTitleColor(isSelected ? MOYAColors.buttons : .white, for: .normal)
+            button.layer.borderColor = (isSelected ? MOYAColors.buttons.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.25)).cgColor
+            button.layer.borderWidth = isSelected ? 2 : 1
+            
+            // FORZA l'aggiornamento dell'interfaccia
+            button.setNeedsLayout()
+            button.layoutIfNeeded()
             
             // Aggiorna il titolo e aggiungi pallini solo per la camera posteriore
             if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
@@ -3884,7 +3940,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 button.setTitle("\(zoom.clean)×", for: .normal)
             }
             
-            print("📸 DEBUG: Aggiornato bottone \(zoom)x - selezionato: \(isSelected), frame: \(button.frame)")
+            print("📸 DEBUG: Aggiornato bottone \(zoom)x - selezionato: \(isSelected), colore: \(isSelected ? "GIALLO" : "BIANCO"), frame: \(button.frame)")
         }
     }
 
@@ -4382,15 +4438,17 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let isMax = self.isMaxDevice
         let safeAreaTop = view.safeAreaLayoutGuide.layoutFrame.minY
         let isVideoMode = currentCameraMode == .video
+        // NUOVO: Tratta il formato 9:16 in modalità foto come se fosse in modalità video
+        let shouldUseVideoLayout = isVideoMode || (currentCameraMode == .photo && aspectRatio < 0.7)
         
         var newWidth: CGFloat
         var newHeight: CGFloat
         var newY: CGFloat
         
         if aspectRatio < 0.7 {
-            // FORMATO 9:16 - Dimensioni specifiche per modalità video vs foto
-            if isVideoMode {
-                // MODALITÀ VIDEO: Preview più grande che va fino alla pillola zoom
+            // FORMATO 9:16 - Usa layout video sia per modalità video che per foto 9:16
+            if shouldUseVideoLayout {
+                // LAYOUT VIDEO/9:16 FOTO: Preview più grande che va fino alla pillola zoom
                 let maxWidth = screenWidth * 0.98 // Quasi a schermo intero
                 let maxHeight = screenHeight * 0.72 // Più alto, lascia spazio per pillola e controlli
                 newWidth = maxWidth
@@ -4401,8 +4459,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 }
                 // Posiziona più in alto per massimizzare la preview
                 newY = safeAreaTop + (isMax ? 40 : 35)
+                
+                print("📱 Layout video applicato per formato 9:16 - Modalità: \(currentCameraMode == .video ? "Video" : "Foto 9:16")")
             } else {
-                // MODALITÀ FOTO: Dimensioni originali ridotte
+                // MODALITÀ FOTO (non dovrebbe mai arrivare qui con aspectRatio < 0.7)
                 let maxWidth = isMax ? screenWidth * 0.9 : screenWidth * 0.9
                 let maxHeight = isMax ? screenHeight * 0.58 : screenHeight * 0.6
                 newWidth = maxWidth
@@ -4415,8 +4475,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             }
             
         } else {
-            // FORMATO 3:4 - Adatta per modalità video
-            if isVideoMode {
+            // FORMATO 3:4 - Layout standard basato sulla modalità
+            if shouldUseVideoLayout {
                 // In modalità video con formato 3:4, mantieni dimensioni generose
                 newWidth = screenWidth * 0.95
                 newHeight = newWidth / aspectRatio
@@ -4443,8 +4503,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let screenHeightLocal = UIScreen.main.bounds.height
         if screenHeightLocal <= 667 {
             if aspectRatio < 0.7 {
-                if isVideoMode {
-                    newWidth *= 1.1  // Più grande in modalità video
+                if shouldUseVideoLayout {
+                    newWidth *= 1.1  // Più grande in layout video/9:16 foto
                     newHeight *= 1.1
                     newY = safeAreaTop + 60  // Più in alto
                 } else {
@@ -4453,7 +4513,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     newY = safeAreaTop + 80
                 }
             } else {
-                if isVideoMode {
+                if shouldUseVideoLayout {
                     newWidth *= 1.08
                     newHeight *= 1.08
                     newY = safeAreaTop + 80
@@ -4621,44 +4681,19 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         // Modalità foto - logica esistente
         let currentTime = Date()
         
-        // NUOVO: Doppio controllo - flag booleano + controllo temporale
+        // OPTIMIZED: Controllo semplificato per ridurre ritardo
         guard !isCapturingPhoto else {
-            print("⚠️ Scatto già in corso, ignoro richiesta multipla")
+            print("⚠️ Scatto già in corso")
             return
         }
         
-        // NUOVO: Controllo intervallo minimo tra scatti
-        let timeSinceLastCapture = currentTime.timeIntervalSince(lastCaptureTime)
-        guard timeSinceLastCapture >= minimumCaptureInterval else {
-            print("⚠️ Scatto troppo veloce, attendi \(String(format: "%.1f", minimumCaptureInterval - timeSinceLastCapture))s")
-            
-            // Feedback haptico e visivo per indicare che lo scatto è stato ignorato
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
-            
-            // Animazione breve del bottone per indicare il blocco
-            UIView.animate(withDuration: 0.1, animations: {
-                self.captureButton?.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
-                self.captureButton?.alpha = 0.5
-            }) { _ in
-                UIView.animate(withDuration: 0.1) {
-                    self.captureButton?.transform = .identity
-                    self.captureButton?.alpha = 1.0
-                }
-            }
-            
-            return
-        }
-        
-        // NUOVO: Imposta immediatamente il flag e il timestamp
+        // OPTIMIZED: Feedback visivo immediato e leggero
         isCapturingPhoto = true
         lastCaptureTime = currentTime
         
-        // NUOVO: Feedback visivo immediato - disabilita il bottone di scatto
-        DispatchQueue.main.async {
-            self.captureButton?.isUserInteractionEnabled = false
-            self.captureButton?.alpha = 0.6
-        }
+        // Feedback haptico istantaneo (non bloccante)
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
         
         let settings = AVCapturePhotoSettings()
         settings.flashMode = currentFlashMode
@@ -4680,18 +4715,73 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 return
             }
             
-            // SEMPRE usa la dimensione massima per qualità ottimale
-            let maxSupportedDimensions = supportedDimensions.max { $0.width * $0.height < $1.width * $1.height }!
+            // FIXED: Usa la stessa logica migliorata per la selezione delle dimensioni
+            print("🎯 DEBUG CATTURA: Target richiesto \(selectedMegapixel)")
+            print("📱 Dimensioni supportate dal dispositivo:")
+            for (i, dim) in supportedDimensions.enumerated() {
+                let mp = Double(dim.width * dim.height) / 1_000_000
+                print("   [\(i)] \(dim.width)x\(dim.height) = \(String(format: "%.1f", mp))MP")
+            }
             
-            // Usa sempre la massima risoluzione disponibile indipendentemente dall'impostazione
-            let targetDimensions = maxSupportedDimensions
+            // FIXED: Usa la stessa logica di updatePhotoOutputForCurrentMegapixelSetting
+            let targetDimensions: CMVideoDimensions
             
-            // Imposta sempre la massima dimensione disponibile
+            switch selectedMegapixel {
+            case "12MP":
+                // Per 12MP, cerca la dimensione più piccola che sia >= 10MP
+                targetDimensions = supportedDimensions.filter { dim in
+                    let mp = Double(dim.width * dim.height) / 1_000_000
+                    return mp >= 10.0
+                }.min { dim1, dim2 in
+                    let mp1 = Double(dim1.width * dim1.height) / 1_000_000
+                    let mp2 = Double(dim2.width * dim2.height) / 1_000_000
+                    return mp1 < mp2
+                } ?? supportedDimensions.first!
+                
+            case "24MP":
+                // Per 24MP, cerca la dimensione tra 20-30MP, preferendo quella più vicina a 24
+                let candidates = supportedDimensions.filter { dim in
+                    let mp = Double(dim.width * dim.height) / 1_000_000
+                    return mp >= 20.0 && mp <= 30.0
+                }
+                
+                if !candidates.isEmpty {
+                    targetDimensions = candidates.min { dim1, dim2 in
+                        let mp1 = Double(dim1.width * dim1.height) / 1_000_000
+                        let mp2 = Double(dim2.width * dim2.height) / 1_000_000
+                        let diff1 = abs(mp1 - 24.0)
+                        let diff2 = abs(mp2 - 24.0)
+                        return diff1 < diff2
+                    }!
+                } else {
+                    // Fallback: se non ci sono dimensioni nel range 20-30MP, prendi quella intermedia
+                    let sortedByMP = supportedDimensions.sorted { dim1, dim2 in
+                        let mp1 = Double(dim1.width * dim1.height) / 1_000_000
+                        let mp2 = Double(dim2.width * dim2.height) / 1_000_000
+                        return mp1 < mp2
+                    }
+                    let middleIndex = sortedByMP.count > 1 ? 1 : 0
+                    targetDimensions = sortedByMP[middleIndex]
+                }
+                
+            case "48MP":
+                // Per 48MP, usa la dimensione massima
+                targetDimensions = supportedDimensions.max { dim1, dim2 in
+                    let mp1 = Double(dim1.width * dim1.height) / 1_000_000
+                    let mp2 = Double(dim2.width * dim2.height) / 1_000_000
+                    return mp1 < mp2
+                }!
+                
+            default:
+                targetDimensions = supportedDimensions.first!
+            }
+            
+            // Imposta le dimensioni scelte dall'utente
             settings.maxPhotoDimensions = targetDimensions
             
-            let maxMP = Double(targetDimensions.width * targetDimensions.height) / 1_000_000
-            print("📷 ✅ SCATTO MASSIMA QUALITÀ: \(targetDimensions.width)x\(targetDimensions.height) (\(String(format: "%.1f", maxMP))MP)")
-            print("🎯 Impostazione utente: \(selectedMegapixel)")
+            let actualMP = Double(targetDimensions.width * targetDimensions.height) / 1_000_000
+            print("📷 ✅ SCATTO \(selectedMegapixel): \(targetDimensions.width)x\(targetDimensions.height) (\(String(format: "%.1f", actualMP))MP)")
+            print("🎯 Impostazione richiesta: \(selectedMegapixel), Effettivo: \(String(format: "%.1f", actualMP))MP")
         } else {
             // Per iOS 15-, abilita sempre alta risoluzione se disponibile
             if photoOutput.isHighResolutionCaptureEnabled {
@@ -4716,34 +4806,11 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             }
         }
         
-        // Controllo di sicurezza finale: verifica compatibilità dimensioni
-        if #available(iOS 16.0, *) {
-            let photoOutputMaxDimensions = photoOutput.maxPhotoDimensions
-            let settingsMaxDimensions = settings.maxPhotoDimensions
-            
-            if settingsMaxDimensions.width * settingsMaxDimensions.height > photoOutputMaxDimensions.width * photoOutputMaxDimensions.height {
-                print("⚠️ SAFETY CHECK: Settings dimensions (\(settingsMaxDimensions.width)x\(settingsMaxDimensions.height)) > PhotoOutput dimensions (\(photoOutputMaxDimensions.width)x\(photoOutputMaxDimensions.height)), correcting...")
-                settings.maxPhotoDimensions = photoOutputMaxDimensions
-            }
-        }
+        // OPTIMIZED: Scatto immediato senza controlli pesanti
+        print("📷 🚀 SCATTO RAPIDO \(selectedMegapixel)")
         
-        // Scatta la foto alla massima qualità
-        print("📷 🚀 SCATTANDO alla MASSIMA QUALITÀ disponibile (impostazione: \(selectedMegapixel))")
-        
-        // Debug finale della configurazione
-        debugCurrentPhotoConfiguration()
-        
+        // Scatta immediatamente
         photoOutput.capturePhoto(with: settings, delegate: self)
-        
-        // NUOVO: Timeout di sicurezza per ripristinare il flag se il delegate non viene chiamato entro 10 secondi
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in
-            if self?.isCapturingPhoto == true {
-                print("⚠️ Timeout cattura foto - ripristino flag e timestamp")
-                self?.isCapturingPhoto = false
-                self?.lastCaptureTime = Date.distantPast // Reset timestamp per permettere scatti immediati
-                self?.restoreCaptureButtonState()
-            }
-        }
     }
 
     // MARK: - Menu Button Appearance
@@ -5884,23 +5951,22 @@ extension CameraViewController {
     private func applyFilmGrainToFrame(_ ciImage: CIImage) -> CIImage {
         guard filmGrainIntensity > 0.01 else { return ciImage }
         
-        // Per i frame video live, ottimizziamo per performance mantenendo qualità visiva
+        // FIXED: Usa la stessa intensità del live preview per coerenza con la foto
         print("🎬 Applicando grana LIVE al frame - Intensità: \(filmGrainIntensity), Dimensione: \(filmGrainSize)")
         
         // Converti CIImage a UIImage per il processore
         guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return ciImage }
         let uiImage = UIImage(cgImage: cgImage)
         
-        // Configurazione bilanciata per live preview
-        let videoGrainIntensity = filmGrainIntensity * 0.9 // Leggera riduzione per smoother live
+        // FIXED: Usa gli stessi parametri identici della foto per coerenza visiva
         let grainConfig = CleanGrainConfig(
-            intensity: videoGrainIntensity,
+            intensity: filmGrainIntensity, // RIMOSSA riduzione - usa intensità piena
             size: filmGrainSize,
-            shadowBias: 0.3, // Valore bilanciato per live preview
-            blend: .softLight // Blend più naturale per live
+            shadowBias: 0.35, // STESSO valore della foto per coerenza
+            blend: .softLight // STESSO blend mode della foto
         )
         
-        print("📊 CONFIG LIVE: intensità=\(videoGrainIntensity), size=\(filmGrainSize)")
+        print("📊 CONFIG LIVE: intensità=\(filmGrainIntensity), size=\(filmGrainSize), shadowBias=0.35")
         
         // Applica la grana usando CleanGrainProcessor
         guard let grainedImage = CleanGrainProcessor.shared.apply(to: uiImage, config: grainConfig) else {
@@ -5908,7 +5974,7 @@ extension CameraViewController {
             return ciImage
         }
         
-        print("✅ Grana LIVE applicata con intensità \(videoGrainIntensity)")
+        print("✅ Grana LIVE applicata con intensità PIENA \(filmGrainIntensity)")
         
         // Converti di nuovo a CIImage mantenendo proprietà originali
         return CIImage(image: grainedImage) ?? ciImage
@@ -5936,6 +6002,8 @@ extension CameraViewController {
             shadowBias: 0.35, // Valore tipico VSCO per ombre naturali
             blend: .softLight // Blend mode morbido per effetto professionale
         )
+        
+        print("📊 CONFIG FOTO: intensità=\(filmGrainIntensity), size=\(filmGrainSize), shadowBias=0.35, blend=softLight")
         
         // Applica la grana usando CleanGrainProcessor ottimizzato
         guard let grainedImage = CleanGrainProcessor.shared.apply(to: image, config: grainConfig) else {
@@ -7212,8 +7280,68 @@ extension CameraViewController {
         
         let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
         
-        // SEMPRE usa la dimensione massima supportata per qualità ottimale
-        let maxSupportedDimensions = supportedDimensions.max { $0.width * $0.height < $1.width * $1.height }!
+        // DEBUG: Mostra tutte le dimensioni supportate
+        print("🔍 === DEBUG DIMENSIONI SUPPORTATE ===")
+        print("📱 Dispositivo: \(currentDevice.deviceType.rawValue)")
+        print("🎯 Impostazione richiesta: \(selectedMegapixel)")
+        print("📐 Dimensioni supportate:")
+        for (i, dim) in supportedDimensions.enumerated() {
+            let mp = Double(dim.width * dim.height) / 1_000_000
+            print("   [\(i)] \(dim.width)x\(dim.height) = \(String(format: "%.1f", mp))MP")
+        }
+        
+        // FIXED: Logica più robusta per la selezione delle dimensioni
+        let targetDimensions: CMVideoDimensions
+        
+        switch selectedMegapixel {
+        case "12MP":
+            // Per 12MP, cerca la dimensione più piccola che sia >= 10MP
+            targetDimensions = supportedDimensions.filter { dim in
+                let mp = Double(dim.width * dim.height) / 1_000_000
+                return mp >= 10.0
+            }.min { dim1, dim2 in
+                let mp1 = Double(dim1.width * dim1.height) / 1_000_000
+                let mp2 = Double(dim2.width * dim2.height) / 1_000_000
+                return mp1 < mp2
+            } ?? supportedDimensions.first!
+            
+        case "24MP":
+            // Per 24MP, cerca la dimensione tra 20-30MP, preferendo quella più vicina a 24
+            let candidates = supportedDimensions.filter { dim in
+                let mp = Double(dim.width * dim.height) / 1_000_000
+                return mp >= 20.0 && mp <= 30.0
+            }
+            
+            if !candidates.isEmpty {
+                targetDimensions = candidates.min { dim1, dim2 in
+                    let mp1 = Double(dim1.width * dim1.height) / 1_000_000
+                    let mp2 = Double(dim2.width * dim2.height) / 1_000_000
+                    let diff1 = abs(mp1 - 24.0)
+                    let diff2 = abs(mp2 - 24.0)
+                    return diff1 < diff2
+                }!
+            } else {
+                // Fallback: se non ci sono dimensioni nel range 20-30MP, prendi quella intermedia
+                let sortedByMP = supportedDimensions.sorted { dim1, dim2 in
+                    let mp1 = Double(dim1.width * dim1.height) / 1_000_000
+                    let mp2 = Double(dim2.width * dim2.height) / 1_000_000
+                    return mp1 < mp2
+                }
+                let middleIndex = sortedByMP.count > 1 ? 1 : 0
+                targetDimensions = sortedByMP[middleIndex]
+            }
+            
+        case "48MP":
+            // Per 48MP, usa la dimensione massima
+            targetDimensions = supportedDimensions.max { dim1, dim2 in
+                let mp1 = Double(dim1.width * dim1.height) / 1_000_000
+                let mp2 = Double(dim2.width * dim2.height) / 1_000_000
+                return mp1 < mp2
+            }!
+            
+        default:
+            targetDimensions = supportedDimensions.first!
+        }
         
         // Aggiorna il photoOutput in modo thread-safe
         DispatchQueue.main.async { [weak self] in
@@ -7221,17 +7349,17 @@ extension CameraViewController {
             
             self.captureSession.beginConfiguration()
             
-            // IMPORTANTE: Imposta SEMPRE la dimensione massima per qualità ottimale
-            self.photoOutput.maxPhotoDimensions = maxSupportedDimensions
+            // FIXED: Usa la dimensione scelta dall'utente
+            self.photoOutput.maxPhotoDimensions = targetDimensions
             
             // Configura per la qualità massima
             self.photoOutput.maxPhotoQualityPrioritization = .quality
             
             self.captureSession.commitConfiguration()
             
-            let maxMP = Double(maxSupportedDimensions.width * maxSupportedDimensions.height) / 1_000_000
-            print("📷 ✅ PhotoOutput configurato per MASSIMA QUALITÀ: \(maxSupportedDimensions.width)x\(maxSupportedDimensions.height) (\(String(format: "%.1f", maxMP))MP)")
-            print("🎯 Impostazione utente: \(selectedMegapixel) (foto salvate alla massima risoluzione disponibile)")
+            let actualMP = Double(targetDimensions.width * targetDimensions.height) / 1_000_000
+            print("📷 ✅ PhotoOutput configurato per \(selectedMegapixel): \(targetDimensions.width)x\(targetDimensions.height) (\(String(format: "%.1f", actualMP))MP)")
+            print("🎯 Impostazione richiesta: \(selectedMegapixel), Configurato: \(String(format: "%.1f", actualMP))MP")
         }
     }
     
