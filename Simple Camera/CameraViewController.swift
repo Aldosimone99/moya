@@ -3751,7 +3751,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             let buttonY = containerPadding + (containerHeight - containerPadding * 2 - buttonSize) / 2
 
             let button = UIButton(type: .system)
-            button.frame = CGRect(x: currentX + (selectedButtonSize - buttonSize) / 2, y: buttonY, width: buttonSize, height: buttonSize)
+            let buttonX = currentX + (selectedButtonSize - buttonSize) / 2
+            button.frame = CGRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
             
             // STILE CIRCOLARE - DIFFERENZIATO: Colore diverso per bottone selezionato
             button.backgroundColor = isSelected ? MOYAColors.buttons.withAlphaComponent(0.4) : MOYAColors.uiElements.withAlphaComponent(0.25)
@@ -3843,7 +3844,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // Primo pallino (rappresenta 1x) - tag 999
         let dot1 = UIView(frame: CGRect(x: startX, y: dotY, width: dotSize, height: dotSize))
-        dot1.backgroundColor = currentZoom == 1.0 ? UIColor.systemYellow : baseColor.withAlphaComponent(0.4)
+        dot1.backgroundColor = currentZoom == 1.0 ? MOYAColors.buttons : baseColor.withAlphaComponent(0.4)
         dot1.layer.cornerRadius = dotSize / 2
         dot1.tag = 999
         dot1.isUserInteractionEnabled = false
@@ -3851,7 +3852,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // Secondo pallino (rappresenta 35mm/1.5x) - tag 998
         let dot2 = UIView(frame: CGRect(x: startX + dotSize + dotSpacing, y: dotY, width: dotSize, height: dotSize))
-        dot2.backgroundColor = currentZoom == 1.5 ? UIColor.systemYellow : baseColor.withAlphaComponent(0.4)
+        dot2.backgroundColor = currentZoom == 1.5 ? MOYAColors.buttons : baseColor.withAlphaComponent(0.4)
         dot2.layer.cornerRadius = dotSize / 2
         dot2.tag = 998
         dot2.isUserInteractionEnabled = false
@@ -3919,6 +3920,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             })
             
             // CORRETTO: Aggiorna stile IMMEDIATAMENTE senza aspettare l'animazione
+            button.frame = CGRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
+            button.layer.cornerRadius = buttonSize / 2
             button.backgroundColor = isSelected ? MOYAColors.buttons.withAlphaComponent(0.4) : MOYAColors.uiElements.withAlphaComponent(0.25)
             button.setTitleColor(isSelected ? MOYAColors.buttons : .white, for: .normal)
             button.layer.borderColor = (isSelected ? MOYAColors.buttons.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.25)).cgColor
@@ -3933,7 +3936,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 let title = currentZoom == 1.5 ? "35mm" : "1×"
                 button.setTitle(title, for: .normal)
                 
-                // CORRETTO: Aggiungi pallini SOLO al bottone 1x della camera posteriore
+                // CORRETTO: Aggiungi pallini SOLO al bottone 1x della camera posteriore con dimensione corretta
                 addToggleDotsToButton(button: button, buttonSize: buttonSize)
             } else {
                 // Per la camera frontale o altri bottoni, usa il titolo normale
