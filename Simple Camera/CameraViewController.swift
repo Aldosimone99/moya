@@ -207,7 +207,16 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     var cameraView: UIImageView?
     
-    var ciContext = CIContext()
+    // CIContext ottimizzato per la massima qualità delle foto
+    lazy var ciContext: CIContext = {
+        let options: [CIContextOption: Any] = [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+            .cacheIntermediates: false, // Disabilita cache per evitare artefatti di qualità
+            .useSoftwareRenderer: false // Usa hardware rendering per performance migliori
+        ]
+        return CIContext(options: options)
+    }()
     
     var isApplyingLUT = false  // 🔥 Stato: filtro attivo o no?
     
@@ -1883,6 +1892,10 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
                         }
                     } else {
                         print("✅ Camera avviata velocemente")
+                        // NUOVO: Configura le dimensioni del photoOutput per l'impostazione megapixel iniziale
+                        DispatchQueue.main.async { [weak self] in
+                            self?.updatePhotoOutputForCurrentMegapixelSetting()
+                        }
                     }
                 }
             }
@@ -1961,6 +1974,11 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
                 
                 // NUOVO: Aggiorna le dimensioni massime supportate per la nuova fotocamera
                 updatePhotoOutputMaxDimensions(for: newDevice)
+                
+                // NUOVO: Riapplica l'impostazione megapixel corrente per la nuova camera
+                DispatchQueue.main.async { [weak self] in
+                    self?.updatePhotoOutputForCurrentMegapixelSetting()
+                }
             } else {
                 print("❌ Impossibile aggiungere nuovo input video")
             }
@@ -1987,13 +2005,12 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             }
             
             if let maxDimensions = supportedDimensions.max(by: { $0.width * $0.height < $1.width * $1.height }) {
-                // Verifica che le dimensioni siano valide
-                if maxDimensions.width > 0 && maxDimensions.height > 0 {
-                    photoOutput.maxPhotoDimensions = maxDimensions
-                    print("✅ Aggiornate dimensioni foto massime per \(device.deviceType.rawValue): \(maxDimensions.width)x\(maxDimensions.height)")
-                } else {
-                    print("⚠️ Dimensioni non valide per \(device.deviceType.rawValue): \(maxDimensions.width)x\(maxDimensions.height)")
-                }
+                // Configura sempre per la massima qualità possibile
+                photoOutput.maxPhotoDimensions = maxDimensions
+                photoOutput.maxPhotoQualityPrioritization = .quality
+                
+                let maxMP = Double(maxDimensions.width * maxDimensions.height) / 1_000_000
+                print("✅ Camera configurata per QUALITÀ MASSIMA: \(maxDimensions.width)x\(maxDimensions.height) (\(String(format: "%.1f", maxMP))MP)")
             } else {
                 print("⚠️ Nessuna dimensione massima trovata per \(device.deviceType.rawValue)")
             }
@@ -4156,6 +4173,9 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         
+        // NUOVO: Aggiorna le dimensioni del photoOutput per la nuova impostazione
+        updatePhotoOutputForCurrentMegapixelSetting()
+        
         // Mostra feedback per megapixel selezionato
         showMegapixelFeedback()
     }
@@ -4224,9 +4244,11 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
     
     private func showMegapixelFeedback() {
-        // Crea un piccolo label temporaneo per mostrare i megapixel attuali
+        // Crea un piccolo label temporaneo per mostrare solo l'impostazione selezionata
         let feedbackLabel = UILabel()
-        feedbackLabel.text = availableMegapixels[currentMegapixelIndex]
+        
+        let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
+        feedbackLabel.text = selectedMegapixel
         feedbackLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
         feedbackLabel.textColor = .white
         feedbackLabel.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
@@ -4645,8 +4667,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
         
         if #available(iOS 16.0, *) {
-            // Per iOS 16+, usa maxPhotoDimensions appropriate per il setting selezionato
-            guard let currentDevice = backCamera else {
+            // SEMPRE usa la massima risoluzione disponibile per qualità ottimale
+            guard let currentDevice = (isFrontCamera ? availableCameras.first(where: { $0.position == .front }) : backCamera) else {
                 print("❌ Nessun dispositivo camera disponibile")
                 return
             }
@@ -4658,55 +4680,23 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 return
             }
             
-            // Trova la dimensione massima supportata
+            // SEMPRE usa la dimensione massima per qualità ottimale
             let maxSupportedDimensions = supportedDimensions.max { $0.width * $0.height < $1.width * $1.height }!
             
-            var targetDimensions = maxSupportedDimensions
+            // Usa sempre la massima risoluzione disponibile indipendentemente dall'impostazione
+            let targetDimensions = maxSupportedDimensions
             
-            // Scala le dimensioni in base alla selezione megapixel solo se necessario
-            switch selectedMegapixel {
-            case "12MP":
-                // Cerca la dimensione più vicina a 12MP tra quelle supportate
-                let target12MP = 12_000_000.0
-                if let closest12MP = supportedDimensions.min(by: { abs(Double($0.width * $0.height) - target12MP) < abs(Double($1.width * $1.height) - target12MP) }),
-                   Double(closest12MP.width * closest12MP.height) <= target12MP * 1.5 { // Tolleranza del 50%
-                    targetDimensions = closest12MP
-                }
-                
-            case "24MP":
-                // Cerca la dimensione più vicina a 24MP tra quelle supportate
-                let target24MP = 24_000_000.0
-                if let closest24MP = supportedDimensions.min(by: { abs(Double($0.width * $0.height) - target24MP) < abs(Double($1.width * $1.height) - target24MP) }),
-                   Double(closest24MP.width * closest24MP.height) <= target24MP * 1.5 { // Tolleranza del 50%
-                    targetDimensions = closest24MP
-                }
-                
-            case "48MP":
-                // Usa sempre la dimensione massima supportata per 48MP
-                targetDimensions = maxSupportedDimensions
-                
-            default:
-                targetDimensions = maxSupportedDimensions
-            }
+            // Imposta sempre la massima dimensione disponibile
+            settings.maxPhotoDimensions = targetDimensions
             
-            // Verifica che le dimensioni target siano supportate dal photoOutput
-            let photoOutputMaxDimensions = photoOutput.maxPhotoDimensions
-            let canUseTargetDimensions = supportedDimensions.contains(where: { $0.width == targetDimensions.width && $0.height == targetDimensions.height }) &&
-                                       (targetDimensions.width * targetDimensions.height <= photoOutputMaxDimensions.width * photoOutputMaxDimensions.height)
-            
-            if canUseTargetDimensions {
-                settings.maxPhotoDimensions = targetDimensions
-                print("📷 DEBUG: Configurazione \(selectedMegapixel) - Dimensioni: \(targetDimensions.width)x\(targetDimensions.height) (\(String(format: "%.1f", Double(targetDimensions.width * targetDimensions.height) / 1_000_000))MP)")
-            } else {
-                // Usa le dimensioni massime del photoOutput come fallback sicuro
-                settings.maxPhotoDimensions = photoOutputMaxDimensions
-                print("⚠️ Dimensioni \(targetDimensions.width)x\(targetDimensions.height) non compatibili con photoOutput (\(photoOutputMaxDimensions.width)x\(photoOutputMaxDimensions.height)), uso dimensioni photoOutput")
-            }
+            let maxMP = Double(targetDimensions.width * targetDimensions.height) / 1_000_000
+            print("📷 ✅ SCATTO MASSIMA QUALITÀ: \(targetDimensions.width)x\(targetDimensions.height) (\(String(format: "%.1f", maxMP))MP)")
+            print("🎯 Impostazione utente: \(selectedMegapixel)")
         } else {
-            // Per iOS 15-, abilita alta risoluzione solo per 48MP
-            if selectedMegapixel == "48MP" && photoOutput.isHighResolutionCaptureEnabled {
+            // Per iOS 15-, abilita sempre alta risoluzione se disponibile
+            if photoOutput.isHighResolutionCaptureEnabled {
                 settings.isHighResolutionPhotoEnabled = true
-                print("📷 DEBUG: Alta risoluzione abilitata per \(selectedMegapixel) (iOS 15-)")
+                print("📷 ✅ Alta risoluzione abilitata (iOS 15-)")
             }
         }
         
@@ -4737,7 +4727,12 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             }
         }
         
-        print("📷 DEBUG: Configurazione scatto \(selectedMegapixel)")
+        // Scatta la foto alla massima qualità
+        print("📷 🚀 SCATTANDO alla MASSIMA QUALITÀ disponibile (impostazione: \(selectedMegapixel))")
+        
+        // Debug finale della configurazione
+        debugCurrentPhotoConfiguration()
+        
         photoOutput.capturePhoto(with: settings, delegate: self)
         
         // NUOVO: Timeout di sicurezza per ripristinare il flag se il delegate non viene chiamato entro 10 secondi
@@ -5885,37 +5880,37 @@ extension CameraViewController {
         }
     }
     
-    /// Applica la grana cinematografica al frame corrente
+    /// Applica la grana cinematografica al frame corrente (live preview)
     private func applyFilmGrainToFrame(_ ciImage: CIImage) -> CIImage {
         guard filmGrainIntensity > 0.01 else { return ciImage }
         
-        // DEBUG: Log per verificare l'applicazione della grana
-        print("🎬 Applicando grana al video - Intensità: \(filmGrainIntensity), Dimensione: \(filmGrainSize)")
+        // Per i frame video live, ottimizziamo per performance mantenendo qualità visiva
+        print("🎬 Applicando grana LIVE al frame - Intensità: \(filmGrainIntensity), Dimensione: \(filmGrainSize)")
         
         // Converti CIImage a UIImage per il processore
         guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return ciImage }
         let uiImage = UIImage(cgImage: cgImage)
         
-        // CORREZIONE: Usa intensità diretta per video, senza moltiplicazione limitante
-        let videoGrainIntensity = filmGrainIntensity // Usa intensità completa (0.0-2.0)
+        // Configurazione bilanciata per live preview
+        let videoGrainIntensity = filmGrainIntensity * 0.9 // Leggera riduzione per smoother live
         let grainConfig = CleanGrainConfig(
             intensity: videoGrainIntensity,
             size: filmGrainSize,
-            shadowBias: 0.25, // Ridotto per applicare grana anche nelle luci
-            blend: .overlay // Blend più forte per video compressi
+            shadowBias: 0.3, // Valore bilanciato per live preview
+            blend: .softLight // Blend più naturale per live
         )
         
-        print("📊 CONFIG VIDEO: intensità=\(videoGrainIntensity), size=\(filmGrainSize)")
+        print("📊 CONFIG LIVE: intensità=\(videoGrainIntensity), size=\(filmGrainSize)")
         
         // Applica la grana usando CleanGrainProcessor
         guard let grainedImage = CleanGrainProcessor.shared.apply(to: uiImage, config: grainConfig) else {
-            print("⚠️ Impossibile applicare grana cinematografica al frame")
+            print("⚠️ Fallback frame live senza grana")
             return ciImage
         }
         
-        print("✅ Grana applicata con successo al frame video con intensità \(videoGrainIntensity)")
+        print("✅ Grana LIVE applicata con intensità \(videoGrainIntensity)")
         
-        // Converti di nuovo a CIImage
+        // Converti di nuovo a CIImage mantenendo proprietà originali
         return CIImage(image: grainedImage) ?? ciImage
     }
     
@@ -5923,25 +5918,38 @@ extension CameraViewController {
     private func applyFilmGrainToPhoto(_ image: UIImage) -> UIImage {
         guard filmGrainIntensity > 0.01 else { return image }
         
-        print("📸 Applicando grana alla foto - Intensità: \(filmGrainIntensity), Dimensione: \(filmGrainSize)")
+        let originalSize = image.size
+        let originalScale = image.scale
+        let realPixelSize = CGSize(width: originalSize.width * originalScale, height: originalSize.height * originalScale)
         
-        // Per le foto ad alta risoluzione, usiamo lo stesso processo ma ottimizzato
+        print("📸 Applicando grana ALTA QUALITÀ alla foto")
+        print("   🖼️ Dimensioni logiche: \(originalSize)")
+        print("   📱 Scala dispositivo: \(originalScale)x")
+        print("   🔍 Pixel reali: \(realPixelSize)")
+        print("   🎞️ Intensità grana: \(filmGrainIntensity)")
+        print("   📏 Dimensione grana: \(filmGrainSize)")
+        
+        // Configurazione ottimizzata per foto ad alta risoluzione
         let grainConfig = CleanGrainConfig(
             intensity: filmGrainIntensity,
             size: filmGrainSize,
-            shadowBias: 0.35, // Valore tipico VSCO per ombre
-            blend: .softLight // Blend mode morbido per effetto naturale
+            shadowBias: 0.35, // Valore tipico VSCO per ombre naturali
+            blend: .softLight // Blend mode morbido per effetto professionale
         )
         
-        print("📊 CONFIG FOTO: intensità=\(filmGrainIntensity), size=\(filmGrainSize)")
-        
-        // Applica la grana usando CleanGrainProcessor
+        // Applica la grana usando CleanGrainProcessor ottimizzato
         guard let grainedImage = CleanGrainProcessor.shared.apply(to: image, config: grainConfig) else {
-            print("⚠️ Impossibile applicare grana cinematografica alla foto")
+            print("⚠️ Fallback: impossibile applicare grana cinematografica")
             return image
         }
         
-        print("✅ Grana applicata con successo alla foto")
+        // Verifica che la qualità sia stata preservata
+        let finalSize = grainedImage.size
+        let finalScale = grainedImage.scale
+        print("✅ Grana applicata - Qualità preservata:")
+        print("   📐 Dimensioni finali: \(finalSize) (scala: \(finalScale)x)")
+        print("   🎯 Pixel finali: \(CGSize(width: finalSize.width * finalScale, height: finalSize.height * finalScale))")
+        
         return grainedImage
     }
     
@@ -7187,6 +7195,63 @@ extension CameraViewController {
     
     private func applyGrainToImage(_ image: UIImage) -> UIImage {
         return image
+    }
+    
+    /// NUOVO: Configura il photoOutput per la massima risoluzione possibile
+    private func updatePhotoOutputForCurrentMegapixelSetting() {
+        guard #available(iOS 16.0, *), let currentDevice = (isFrontCamera ? availableCameras.first(where: { $0.position == .front }) : backCamera) else {
+            print("⚠️ Impossibile aggiornare photoOutput: dispositivo non disponibile")
+            return
+        }
+        
+        let supportedDimensions = currentDevice.activeFormat.supportedMaxPhotoDimensions
+        guard !supportedDimensions.isEmpty else {
+            print("⚠️ Nessuna dimensione supportata per aggiornamento megapixel")
+            return
+        }
+        
+        let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
+        
+        // SEMPRE usa la dimensione massima supportata per qualità ottimale
+        let maxSupportedDimensions = supportedDimensions.max { $0.width * $0.height < $1.width * $1.height }!
+        
+        // Aggiorna il photoOutput in modo thread-safe
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            
+            self.captureSession.beginConfiguration()
+            
+            // IMPORTANTE: Imposta SEMPRE la dimensione massima per qualità ottimale
+            self.photoOutput.maxPhotoDimensions = maxSupportedDimensions
+            
+            // Configura per la qualità massima
+            self.photoOutput.maxPhotoQualityPrioritization = .quality
+            
+            self.captureSession.commitConfiguration()
+            
+            let maxMP = Double(maxSupportedDimensions.width * maxSupportedDimensions.height) / 1_000_000
+            print("📷 ✅ PhotoOutput configurato per MASSIMA QUALITÀ: \(maxSupportedDimensions.width)x\(maxSupportedDimensions.height) (\(String(format: "%.1f", maxMP))MP)")
+            print("🎯 Impostazione utente: \(selectedMegapixel) (foto salvate alla massima risoluzione disponibile)")
+        }
+    }
+    
+    /// Debug della configurazione foto corrente
+    private func debugCurrentPhotoConfiguration() {
+        guard #available(iOS 16.0, *) else { return }
+        
+        let maxDimensions = photoOutput.maxPhotoDimensions
+        let maxMP = Double(maxDimensions.width * maxDimensions.height) / 1_000_000
+        let currentDevice = isFrontCamera ? availableCameras.first(where: { $0.position == .front }) : backCamera
+        let deviceName = currentDevice?.deviceType.rawValue ?? "Unknown"
+        
+        print("🔍 === DEBUG CONFIGURAZIONE FOTO ===")
+        print("📱 Dispositivo: \(deviceName)")
+        print("📐 PhotoOutput Max: \(maxDimensions.width)x\(maxDimensions.height)")
+        print("🔢 Megapixel Max: \(String(format: "%.1f", maxMP))MP")
+        print("🎯 Impostazione: \(availableMegapixels[currentMegapixelIndex])")
+        print("🏆 Qualità: \(photoOutput.maxPhotoQualityPrioritization.rawValue)")
+        print("📷 Session Preset: \(captureSession.sessionPreset.rawValue)")
+        print("=====================================")
     }
 }
 

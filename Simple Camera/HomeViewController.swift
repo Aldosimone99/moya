@@ -346,22 +346,22 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             let fileURL = documentsDirectory.appendingPathComponent(fileName)
             self.imagePath = fileName
             
-            // 🔧 FIX: Permetti di saltare la compressione per evitare la linea verde
+            // 🔧 MAXIMUM QUALITY: Salva sempre con la massima qualità possibile
             if skipCompression {
-                // Salva l'immagine originale senza compressione
-                if let data = image.jpegData(compressionQuality: 0.95) {
+                // Salva l'immagine originale con qualità massima (quasi lossless)
+                if let data = image.jpegData(compressionQuality: 0.98) {
                     try? data.write(to: fileURL)
-                    print("💾 Immagine salvata SENZA compressione: \(fileName)")
+                    print("💾 Immagine salvata con qualità MASSIMA: \(fileName), dimensioni: \(image.size)")
                 }
             } else {
-                // 🚀 VSCO-style: Compressione intelligente multi-livello
-                let optimizedImage = Self.vscoStyleCompression(image: image)
-                let adaptiveQuality = Self.getAdaptiveCompressionQuality()
+                // Anche con "compressione", mantieni la risoluzione originale e usa qualità alta
+                let optimizedImage = Self.vscoStyleCompression(image: image) // Ora non ridimensiona più
+                let adaptiveQuality = Self.getAdaptiveCompressionQuality() // Ora restituisce sempre 0.95
                 
-                // Salva l'immagine ottimizzata con qualità adattiva
+                // Salva l'immagine con qualità molto alta
                 if let data = optimizedImage.jpegData(compressionQuality: adaptiveQuality) {
                     try? data.write(to: fileURL)
-                    print("💾 Immagine salvata con compressione: \(fileName), qualità: \(adaptiveQuality), dimensioni: \(optimizedImage.size)")
+                    print("💾 Immagine salvata con qualità ALTA: \(fileName), qualità: \(adaptiveQuality), dimensioni: \(optimizedImage.size)")
                 }
             }
         }
@@ -437,52 +437,19 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             return UIImage(contentsOfFile: fileURL.path)
         }
         
-        // 🚀 VSCO-style: Metodo di compressione intelligente
+        // 🚀 MAXIMUM QUALITY: Mantieni sempre la risoluzione originale per foto ad alta qualità
         static func vscoStyleCompression(image: UIImage) -> UIImage {
-            let maxDimension: CGFloat = 2048 // VSCO tipicamente non supera 2K per risparmiare spazio
-            let currentMax = max(image.size.width, image.size.height)
-            
-            if currentMax <= maxDimension {
-                return image // Non serve ridimensionare
-            }
-            
-            let scale = maxDimension / currentMax
-            let newSize = CGSize(
-                width: round(image.size.width * scale),
-                height: round(image.size.height * scale)
-            )
-            
-            // 🔧 FIX: Usa un renderer con configurazione esplicita per evitare linee verdi
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1.0 // Forza scale 1.0 per evitare problemi
-            format.opaque = true // Elimina il canale alpha che potrebbe causare problemi
-            
-            let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
-            return renderer.image { context in
-                // 🔧 FIX: Pulisci il contesto prima di disegnare
-                context.cgContext.setFillColor(UIColor.white.cgColor)
-                context.cgContext.fill(CGRect(origin: .zero, size: newSize))
-                
-                // Disegna l'immagine con le dimensioni esatte
-                image.draw(in: CGRect(origin: .zero, size: newSize))
-            }
+            // FIXED: Non ridimensionare mai le immagini, mantieni sempre la risoluzione originale
+            // Questo preserva la qualità massima per foto 12MP, 24MP, 48MP
+            print("📐 vscoStyleCompression: Mantenendo risoluzione originale \(image.size)")
+            return image
         }
         
-        // 🚀 VSCO-style: Qualità adattiva basata sullo spazio disponibile
+        // 🚀 MAXIMUM QUALITY: Usa sempre la massima qualità JPEG possibile
         static func getAdaptiveCompressionQuality() -> CGFloat {
-            if let freespace = getAvailableSpace() {
-                let freeGB = Double(freespace) / (1024 * 1024 * 1024)
-                
-                if freeGB > 5.0 {
-                    return 0.85 // Qualità alta se c'è molto spazio (ridotto da 0.95)
-                } else if freeGB > 1.0 {
-                    return 0.75 // Qualità media
-                } else {
-                    return 0.65 // Qualità ridotta se poco spazio
-                }
-            }
-            
-            return 0.75 // Default ottimizzato
+            // FIXED: Usa sempre qualità molto alta per preservare la risoluzione
+            // 0.95 mantiene quasi tutta la qualità originale con compressione minima
+            return 0.95
         }
         
         // Helper per ottenere lo spazio libero disponibile
@@ -2924,8 +2891,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Implementazione del metodo del delegato CameraViewControllerDelegate
     func didCaptureImage(_ image: UIImage) {
-        // Crea un nuovo ImageItem con l'immagine scattata
-        let imageItem = ImageItem(image: image)
+        // FIXED: Crea un nuovo ImageItem SENZA compressione per preservare la qualità massima
+        let imageItem = ImageItem(image: image, skipCompression: true)
         
         // Aggiungi la nuova immagine all'INIZIO dell'array (in alto nella collection)
         selectedImages.insert(imageItem, at: 0)

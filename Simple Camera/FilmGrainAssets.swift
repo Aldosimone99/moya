@@ -84,9 +84,13 @@ public struct CleanGrainConfig {
 public final class CleanGrainProcessor {
     public static let shared = CleanGrainProcessor()
 
+    // CIContext ottimizzato per la massima qualità delle foto con grana
     private let context = CIContext(options: [
-        .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-        .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+        .workingColorSpace: CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+        .outputColorSpace: CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+        .cacheIntermediates: false, // Evita artefatti di compressione
+        .useSoftwareRenderer: false, // Hardware rendering per qualità superiore
+        .workingFormat: CIFormat.RGBAh // Formato high-precision per dettagli migliori
     ])
 
     private init() {}
@@ -101,11 +105,15 @@ public final class CleanGrainProcessor {
         print("   🌑 ShadowBias: \(config.shadowBias)")
         print("   🎨 Blend: \(config.blend)")
 
-        // 🚀 MEMORY FIX: Use autoreleasepool to prevent memory buildup
+        // 🚀 MEMORY & QUALITY FIX: Use autoreleasepool and preserve image scale
         return autoreleasepool {
-            // 🚀 MEMORY FIX: Reduce noise generation size for large images to save memory
+            // Preserve original image properties for maximum quality
+            let originalScale = image.scale
+            let originalOrientation = image.imageOrientation
             let inputSize = input.extent
-            let maxNoiseSize: CGFloat = 1024 // Limit noise generation to 1024x1024 for memory efficiency
+            
+            // Per foto ad alta risoluzione, mantieni dettagli fini della grana
+            let maxNoiseSize: CGFloat = max(2048, max(inputSize.width, inputSize.height)) // Aumentato per qualità superiore
             
             // 1) Rumore bianco [0,1] e controllo "Dimensione"
             //    Riduciamo o aumentiamo la frequenza con una trasformazione.
@@ -120,14 +128,14 @@ public final class CleanGrainProcessor {
         let blurRadius = max(0.0, (config.size - 1.0) * 0.6) + 0.15
         noise = noise.applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blurRadius])
 
-        // 3) Correzione colore per grana neutra (niente tinta verde)
-        //    Neutralizzazione cromatica + controllo ampiezza filmico
-        //    🔥 CORREZIONE: L'ampiezza ora dipende dall'intensity!
-        let baseAmp: CGFloat = 0.8  // Aumentato da 0.55 per più contrasto
+        // 3) Correzione colore per grana neutra e qualità preservata
+        //    Neutralizzazione cromatica + controllo ampiezza filmico ottimizzato
+        //    🔥 QUALITÀ: Ampiezza calibrata per preservare dettagli foto ad alta risoluzione
+        let baseAmp: CGFloat = 0.65  // Ridotto da 0.8 per preservare dettagli fini delle foto
         let amp = baseAmp * config.intensity  // Scala l'ampiezza con intensity (0.0-1.0)
         let bias = 0.5 - 0.5 * amp
         
-        print("🎛️ Ampiezza grana calcolata: \(amp) (baseAmp: \(baseAmp), intensity: \(config.intensity))")
+        print("🎛️ Ampiezza grana QUALITÀ: \(amp) (baseAmp: \(baseAmp), intensity: \(config.intensity))")
         
         let mono = noise
             .applyingFilter("CIColorMonochrome", parameters: [
@@ -146,11 +154,11 @@ public final class CleanGrainProcessor {
             .applyingFilter("CIAffineTile", parameters: [kCIInputTransformKey: CGAffineTransform.identity])
             .cropped(to: input.extent)
         
-        // 5) Film-like softness per grana grossa (opzionale)
+        // 5) Film-like softness per grana grossa (ridotto per preservare dettagli)
         let softened: CIImage = {
-            if config.size > 1.5 {
+            if config.size > 1.8 { // Soglia più alta per applicare blur
                 return tiled.applyingFilter("CIGaussianBlur", parameters: [
-                    kCIInputRadiusKey: 0.25
+                    kCIInputRadiusKey: 0.15 // Ridotto da 0.25 per preservare dettagli foto
                 ])
             } else {
                 return tiled
@@ -201,10 +209,16 @@ public final class CleanGrainProcessor {
             ])!.outputImage!
         }()
 
-            guard let cg = context.createCGImage(mixed, from: input.extent) else { return nil }
-            let result = UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+            // Render con massima qualità preservando proprietà originali
+            guard let cg = context.createCGImage(mixed, from: input.extent) else { 
+                print("❌ [VSCO Clean] Fallback all'immagine originale - render fallito")
+                return image 
+            }
             
-            print("✅ [VSCO Clean] Grana procedurale applicata con successo")
+            // Preserva scala e orientamento originali per qualità massima
+            let result = UIImage(cgImage: cg, scale: originalScale, orientation: originalOrientation)
+            
+            print("✅ [VSCO Clean] Grana procedurale applicata - Qualità preservata (scale: \(originalScale))")
             return result
         }
     }
