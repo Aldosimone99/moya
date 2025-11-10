@@ -350,9 +350,10 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // NUOVO: Memorizza il crop precedente per ripristinarlo quando si esce dalla modalità video
     private var previousResolutionIndex: Int = 0
     
-    // NUOVO: Gestione megapixel
-    var currentMegapixelIndex: Int = 1 // FIXED: 24MP come default (indice 1)
-    let availableMegapixels = ["12MP", "24MP", "48MP"]
+    // NUOVO: Gestione megapixel dinamica
+    var currentMegapixelIndex: Int = 0 // Default al primo disponibile
+    var availableMegapixels: [String] = ["12MP"] // Verrà popolato dinamicamente
+    private let baseMegapixelOptions = ["12MP", "48MP"]
     
     // NUOVO: Gestione risoluzione video (rimosso 4K, aggiunto 60fps)
     var currentVideoResolutionIndex: Int = 1 // Default 1080p
@@ -1892,8 +1893,9 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
                         }
                     } else {
                         print("✅ Camera avviata velocemente")
-                        // NUOVO: Configura le dimensioni del photoOutput per l'impostazione megapixel iniziale
+                        // NUOVO: Rileva le capacità del dispositivo e configura i megapixel
                         DispatchQueue.main.async { [weak self] in
+                            self?.detectAndConfigureDeviceCapabilities()
                             self?.updatePhotoOutputForCurrentMegapixelSetting()
                         }
                     }
@@ -1975,8 +1977,9 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
                 // NUOVO: Aggiorna le dimensioni massime supportate per la nuova fotocamera
                 updatePhotoOutputMaxDimensions(for: newDevice)
                 
-                // NUOVO: Riapplica l'impostazione megapixel corrente per la nuova camera
+                // NUOVO: Rileva le capacità della nuova camera e riapplica le impostazioni
                 DispatchQueue.main.async { [weak self] in
+                    self?.detectAndConfigureDeviceCapabilities()
                     self?.updatePhotoOutputForCurrentMegapixelSetting()
                 }
             } else {
@@ -2018,6 +2021,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     }
     
     // NUOVO: Crea preview fittizia per il simulatore
+    /// NUOVO: Crea una preview per il simulatore con informazioni sul dispositivo
     private func createSimulatorPreview() {
         // Rimuovi la preview precedente se presente
         cameraView?.removeFromSuperview()
@@ -2028,12 +2032,30 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         simulatorImageView.contentMode = .scaleAspectFill
         simulatorImageView.clipsToBounds = true
         
-        // Aggiungi testo di placeholder
+        // Aggiungi testo di placeholder con informazioni dispositivo
+        let deviceName = UIDevice.current.name
+        let screenSize = UIScreen.main.bounds
         let placeholderLabel = UILabel()
-        placeholderLabel.text = "📷 SIMULATOR\nCAMERA PREVIEW"
+        
+        // Mostra informazioni del dispositivo simulato
+        let placeholderText = """
+        📷 SIMULATORE
+        \(deviceName)
+        
+        🎯 Megapixel disponibili:
+        \(availableMegapixels.joined(separator: ", "))
+        
+        📱 Risoluzione schermo:
+        \(Int(screenSize.width)) x \(Int(screenSize.height))
+        
+        ✅ Opzioni semplificate:
+        12MP + 48MP (24MP rimosso)
+        """
+        
+        placeholderLabel.text = placeholderText
         placeholderLabel.textAlignment = .center
         placeholderLabel.numberOfLines = 0
-        placeholderLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        placeholderLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
         placeholderLabel.textColor = UIColor.systemGray
         placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
         simulatorImageView.addSubview(placeholderLabel)
@@ -7283,15 +7305,30 @@ extension CameraViewController {
         
         let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
         
-        // DEBUG: Mostra tutte le dimensioni supportate
+        // DEBUG: Mostra tutte le dimensioni supportate con identificazione dispositivo
         print("🔍 === DEBUG DIMENSIONI SUPPORTATE ===")
         print("📱 Dispositivo: \(currentDevice.deviceType.rawValue)")
+        print("📱 Modello: \(UIDevice.current.name)")
+        print("📱 Risoluzione schermo: \(UIScreen.main.bounds.size)")
         print("🎯 Impostazione richiesta: \(selectedMegapixel)")
         print("📐 Dimensioni supportate:")
         for (i, dim) in supportedDimensions.enumerated() {
             let mp = Double(dim.width * dim.height) / 1_000_000
             print("   [\(i)] \(dim.width)x\(dim.height) = \(String(format: "%.1f", mp))MP")
         }
+        
+        // NUOVO: Rilevamento dispositivo specifico per iPhone 15 Pro Max
+        let isModernProDevice = supportedDimensions.contains { dim in
+            let mp = Double(dim.width * dim.height) / 1_000_000
+            return mp >= 24.0
+        }
+        print("📱 Dispositivo moderno Pro (24MP+): \(isModernProDevice)")
+        
+        // NUOVO: Mostra il formato attivo della camera
+        print("📷 Formato attivo camera: \(currentDevice.activeFormat)")
+        print("📷 Zoom massimo supportato: \(currentDevice.activeFormat.videoMaxZoomFactor)")
+        print("🔍 === FINE DEBUG ===")
+        print("")
         
         // FIXED: Logica più robusta per la selezione delle dimensioni
         let targetDimensions: CMVideoDimensions
@@ -7308,31 +7345,7 @@ extension CameraViewController {
                 return mp1 < mp2
             } ?? supportedDimensions.first!
             
-        case "24MP":
-            // Per 24MP, cerca la dimensione tra 20-30MP, preferendo quella più vicina a 24
-            let candidates = supportedDimensions.filter { dim in
-                let mp = Double(dim.width * dim.height) / 1_000_000
-                return mp >= 20.0 && mp <= 30.0
-            }
-            
-            if !candidates.isEmpty {
-                targetDimensions = candidates.min { dim1, dim2 in
-                    let mp1 = Double(dim1.width * dim1.height) / 1_000_000
-                    let mp2 = Double(dim2.width * dim2.height) / 1_000_000
-                    let diff1 = abs(mp1 - 24.0)
-                    let diff2 = abs(mp2 - 24.0)
-                    return diff1 < diff2
-                }!
-            } else {
-                // Fallback: se non ci sono dimensioni nel range 20-30MP, prendi quella intermedia
-                let sortedByMP = supportedDimensions.sorted { dim1, dim2 in
-                    let mp1 = Double(dim1.width * dim1.height) / 1_000_000
-                    let mp2 = Double(dim2.width * dim2.height) / 1_000_000
-                    return mp1 < mp2
-                }
-                let middleIndex = sortedByMP.count > 1 ? 1 : 0
-                targetDimensions = sortedByMP[middleIndex]
-            }
+
             
         case "48MP":
             // Per 48MP, usa la dimensione massima
@@ -7366,6 +7379,45 @@ extension CameraViewController {
         }
     }
     
+    /// NUOVO: Rileva le capacità megapixel del dispositivo e aggiorna le opzioni disponibili
+    private func detectAndConfigureDeviceCapabilities() {
+        guard #available(iOS 16.0, *), 
+              let currentDevice = (isFrontCamera ? availableCameras.first(where: { $0.position == .front }) : backCamera) else {
+            // Fallback per dispositivi più vecchi
+            availableMegapixels = ["12MP"]
+            currentMegapixelIndex = 0
+            print("📱 Dispositivo legacy: solo 12MP disponibili")
+            return
+        }
+        
+        let supportedDimensions = currentDevice.activeFormat.supportedMaxPhotoDimensions
+        var detectedOptions: [String] = []
+        
+        // Analizza le dimensioni supportate per determinare i megapixel disponibili
+        let maxMP = supportedDimensions.map { dim in
+            Double(dim.width * dim.height) / 1_000_000
+        }.max() ?? 0.0
+        
+        print("📱 Risoluzione massima rilevata: \(String(format: "%.1f", maxMP))MP")
+        
+        // Aggiungi 12MP (sempre disponibile)
+        detectedOptions.append("12MP")
+        
+        // Verifica se supporta 48MP (per iPhone 14 Pro Max e successivi)
+        if maxMP >= 48.0 {
+            detectedOptions.append("48MP")
+        }
+        
+        // Aggiorna le opzioni disponibili
+        availableMegapixels = detectedOptions
+        
+        // Imposta il default su 12MP
+        currentMegapixelIndex = 0
+        
+        print("📱 Opzioni megapixel rilevate: \(detectedOptions)")
+        print("📱 Impostazione default: \(availableMegapixels[currentMegapixelIndex])")
+    }
+
     /// Debug della configurazione foto corrente
     private func debugCurrentPhotoConfiguration() {
         guard #available(iOS 16.0, *) else { return }
