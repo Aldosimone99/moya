@@ -1146,21 +1146,19 @@ class VideoEditViewController: UIViewController {
             // Use final render size to maintain video quality and proper 4K display
             videoComposition.renderSize = renderSize
             
-            // 🚀 PERFORMANCE OPTIMIZATION: Use lower frame rate for grain to reduce processing
+            // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate ma con timescale corretto
+            // Per evitare arrotondamenti, usa un timescale alto (600 o 1000)
             let originalFrameRate = track.nominalFrameRate
+            let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
             
-            // For grain processing, use a more reasonable frame rate to avoid excessive computation
-            let optimizedFrameRate: Float
-            if filmGrainIntensity > 0.0 {
-                // Lower frame rate for grain processing to improve performance
-                optimizedFrameRate = min(30.0, originalFrameRate > 0 ? originalFrameRate : 30.0)
-                print("🎞️ [VideoEdit] 🚀 GRAIN OPTIMIZATION: Using reduced frame rate: \(optimizedFrameRate) FPS (original: \(originalFrameRate) FPS)")
-            } else {
-                optimizedFrameRate = originalFrameRate > 0 ? originalFrameRate : 60.0
-                print("🎞️ [VideoEdit] Using original frame rate: \(optimizedFrameRate) FPS")
-            }
+            // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
+            // 600 è lo standard usato da iOS per video NTSC
+            let timescale: CMTimeScale = 600
+            let frameDurationValue = Int64(Double(timescale) / Double(fps))
+            videoComposition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
             
-            videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(optimizedFrameRate))
+            print("🎞️ [VideoEdit] Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
+            print("🎞️ [VideoEdit] Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
             
             // Create custom video composition instruction with only grain parameters
             let grainInstruction = VideoFilterInstruction(
@@ -2185,7 +2183,20 @@ extension VideoEditViewController {
         
         // Use original render size to maintain proper aspect ratio and avoid zoom
         videoComposition.renderSize = renderSize
-        videoComposition.frameDuration = CMTime(value: 1, timescale: 60) // 60 FPS for high quality export
+        
+        // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate con timescale corretto
+        // Per evitare arrotondamenti, usa un timescale alto (600 o 1000) durante l'esportazione
+        let originalFrameRate = track.nominalFrameRate
+        let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
+        
+        // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
+        // 600 è lo standard usato da iOS per video NTSC
+        let timescale: CMTimeScale = 600
+        let frameDurationValue = Int64(Double(timescale) / Double(fps))
+        videoComposition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
+        
+        print("🎬 Export - Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
+        print("🎬 Export - Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
         
         // Create custom video composition instruction with filter parameters
         let instruction = VideoFilterInstruction(
@@ -2668,8 +2679,20 @@ extension VideoEditViewController {
             
             // Use original render size with high quality frame rate
             videoComposition.renderSize = renderSize
-            // Use 30 FPS for smooth video preview and playback
-            videoComposition.frameDuration = CMTime(value: 1, timescale: 30) // 30 FPS for smooth preview
+            
+            // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate con timescale corretto
+            // Per evitare arrotondamenti, usa un timescale alto (600 o 1000) per il preview
+            let originalFrameRate = track.nominalFrameRate
+            let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
+            
+            // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
+            // 600 è lo standard usato da iOS per video NTSC
+            let timescale: CMTimeScale = 600
+            let frameDurationValue = Int64(Double(timescale) / Double(fps))
+            videoComposition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
+            
+            NSLog("🎬 [VideoEdit] Preview - Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
+            NSLog("🎬 [VideoEdit] Preview - Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
             
             // Create custom video composition instruction with filter parameters
             let filterInstruction = VideoFilterInstruction(
@@ -2764,22 +2787,19 @@ extension VideoEditViewController {
             // Use final render size to maintain video quality and proper 4K display
             videoComposition.renderSize = renderSize
             
-            // 🚀 PERFORMANCE OPTIMIZATION: Use optimal frame rate based on effects applied
+            // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate ma con timescale corretto
+            // Per evitare arrotondamenti, usa un timescale alto (600 o 1000)
             let originalFrameRate = track.nominalFrameRate
+            let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
             
-            // Optimize frame rate based on applied effects to balance quality and performance
-            let optimizedFrameRate: Float
-            if filmGrainIntensity > 0.0 {
-                // Lower frame rate for grain processing to improve performance significantly
-                optimizedFrameRate = min(30.0, originalFrameRate > 0 ? originalFrameRate : 30.0)
-                print("🎬 [VideoEdit] 🚀 GRAIN OPTIMIZATION: Using reduced frame rate: \(optimizedFrameRate) FPS (original: \(originalFrameRate) FPS)")
-            } else {
-                // Use full frame rate for filter-only processing
-                optimizedFrameRate = originalFrameRate > 0 ? originalFrameRate : 60.0
-                print("🎬 [VideoEdit] Using original frame rate: \(optimizedFrameRate) FPS")
-            }
+            // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
+            // 600 è lo standard usato da iOS per video NTSC
+            let timescale: CMTimeScale = 600
+            let frameDurationValue = Int64(Double(timescale) / Double(fps))
+            videoComposition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
             
-            videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(optimizedFrameRate))
+            print("🎬 [VideoEdit] Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
+            print("🎬 [VideoEdit] Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
             
             // Create custom video composition instruction with filter parameters
             let filterInstruction = VideoFilterInstruction(
@@ -3078,17 +3098,27 @@ extension VideoEditViewController {
         
         let composition = AVMutableVideoComposition()
         
-        // 🚀 PERFORMANCE OPTIMIZATION: Use optimized frame rate for grain processing
-        composition.frameDuration = CMTime(value: 1, timescale: 24) // Lower frame rate for better performance
-        composition.renderSize = CGSize(width: 1080, height: 1920) // Default per video verticali
-        
-        print("🎞️ [FilmGrain] 🚀 Using optimized 24 FPS for film grain processing")
-        
-        // Get video track per determinare le dimensioni reali
+        // Get video track per determinare le dimensioni reali e frame rate
         guard let videoTrack = currentVideoAsset.tracks(withMediaType: .video).first else {
             print("❌ Nessun track video trovato")
             return
         }
+        
+        // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate con timescale corretto
+        // Per evitare arrotondamenti, usa un timescale alto (600 o 1000) anche con film grain
+        let originalFrameRate = videoTrack.nominalFrameRate
+        let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
+        
+        // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
+        // 600 è lo standard usato da iOS per video NTSC
+        let timescale: CMTimeScale = 600
+        let frameDurationValue = Int64(Double(timescale) / Double(fps))
+        composition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
+        
+        print("🎞️ [FilmGrain] Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
+        print("🎞️ [FilmGrain] Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
+        
+        composition.renderSize = CGSize(width: 1080, height: 1920) // Default per video verticali
         
         let trackSize = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
         let actualSize = CGSize(width: abs(trackSize.width), height: abs(trackSize.height))
