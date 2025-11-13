@@ -676,28 +676,37 @@ class GalleryViewController: UIViewController,
         // Verifica che sia effettivamente un video con durata significativa
         guard asset.mediaType == .video else { return false }
         
-        // Controllo durata: deve essere maggiore di 0.1 secondi
-        // Le foto (incluse Live Photos) di solito hanno durata 0 o molto piccola
-        guard asset.duration > 0.1 else { 
-            print("🚫 Asset ignorato: durata troppo breve (\(asset.duration)s) - potrebbe essere una foto classificata erroneamente")
+        // CONTROLLO PRIMARIO: esclude Live Photos che potrebbero essere classificate come video
+        // Le Live Photos hanno sempre il flag photoLive attivo
+        if asset.mediaSubtypes.contains(.photoLive) {
+            print("🚫 Asset ignorato: è una Live Photo (non un video)")
+            return false
+        }
+        
+        // CONTROLLO DURATA: i video veri hanno durata > 1 secondo
+        // Le foto, incluse quelle classificate erroneamente, hanno durata molto breve o zero
+        // Alziamo la soglia a 1 secondo per maggiore sicurezza
+        guard asset.duration >= 1.0 else { 
+            print("🚫 Asset ignorato: durata \(String(format: "%.2f", asset.duration))s troppo breve - probabilmente una foto")
             return false 
         }
         
-        // Verifica che non sia una Live Photo
-        // Le Live Photos hanno mediaType .image normalmente, ma in alcuni casi 
-        // possono essere classificate come .video con durata molto breve
-        if (asset.mediaSubtypes.contains(.photoLive)) {
-            print("🚫 Asset ignorato: è una Live Photo classificata erroneamente come video")
+        // CONTROLLO RISOLUZIONE: verifica dimensioni minime per video validi
+        // Video reali hanno risoluzioni ragionevoli (almeno 480p)
+        guard asset.pixelWidth >= 480 && asset.pixelHeight >= 270 else {
+            print("🚫 Asset ignorato: risoluzione \(asset.pixelWidth)x\(asset.pixelHeight) troppo bassa - potrebbe essere una foto o thumbnail")
             return false
         }
         
-        // Controllo finale: verifica dimensioni minime per video validi
-        guard asset.pixelWidth >= 100 && asset.pixelHeight >= 100 else {
-            print("🚫 Asset ignorato: risoluzione troppo bassa (\(asset.pixelWidth)x\(asset.pixelHeight)) - potrebbe essere un'immagine corrotta")
+        // CONTROLLO BURST/SEQUENZE: le foto burst possono avere mediaType video
+        if asset.mediaSubtypes.contains(.photoPanorama) || 
+           asset.mediaSubtypes.contains(.photoHDR) ||
+           asset.burstIdentifier != nil {
+            print("🚫 Asset ignorato: è una foto speciale (burst/panorama/HDR) classificata come video")
             return false
         }
         
-        print("✅ Video valido confermato: durata=\(String(format: "%.1f", asset.duration))s, risoluzione=\(asset.pixelWidth)x\(asset.pixelHeight)")
+        print("✅ Video valido: durata=\(String(format: "%.1f", asset.duration))s, \(asset.pixelWidth)x\(asset.pixelHeight)")
         return true
     }
     
