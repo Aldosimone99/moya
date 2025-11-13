@@ -84,26 +84,19 @@ class KodakGoldFilter {
     
     // Apply the KodakGold filter using CUBE file
     func applyKodakGold(to image: UIImage) -> UIImage? {
+        guard let ciImage = CIImage(image: image) else {
+            print("❌ Cannot apply KodakGold filter, invalid input image")
+            return nil
+        }
+        
+        guard let filter = loadCUBEFilter() else {
+            print("❌ Impossibile caricare il filtro KodakGold200")
+            return nil
+        }
+        
+        print("🎬 Applying KodakGold filter from CUBE file...")
+        
         return autoreleasepool { () -> UIImage? in
-            
-            guard let filter = loadCUBEFilter() else {
-                print("❌ Impossibile caricare il filtro KodakGold200")
-                return nil
-            }
-            
-            // CORRETTO: Gestisci sia UIImage normali che quelle create da CIImage con protezione memoria
-            let ciImage: CIImage
-            if let existingCIImage = image.ciImage {
-                // L'immagine ha già un CIImage (tipico per immagini elaborate)
-                ciImage = existingCIImage
-            } else if let cgImage = image.cgImage {
-                // L'immagine ha un CGImage (tipico per immagini da file o fotocamera)
-                ciImage = CIImage(cgImage: cgImage)
-            } else {
-                print("❌ UIImage non ha né cgImage né ciImage disponibili")
-                return nil
-            }
-            
             filter.setValue(ciImage, forKey: kCIInputImageKey)
             
             guard let outputImage = filter.outputImage else {
@@ -111,17 +104,103 @@ class KodakGoldFilter {
                 return nil
             }
             
-            // CORRETTO: Usa autoreleasepool per il context CIContext
-            return autoreleasepool { () -> UIImage? in
-                let context = CIContext()
-                guard let resultCGImage = context.createCGImage(outputImage, from: outputImage.extent) else {
-                    print("❌ Impossibile creare CGImage dal risultato del filtro")
-                    return nil
-                }
-                
-                let resultImage = UIImage(cgImage: resultCGImage, scale: image.scale, orientation: image.imageOrientation)
-                return resultImage
+            guard !outputImage.extent.isEmpty,
+                  outputImage.extent.width > 0,
+                  outputImage.extent.height > 0 else {
+                print("❌ Invalid output image extent")
+                return nil
             }
+            
+            // Applica grana leggera dopo il LUT (Gold ha grana più fine)
+            let withGrain = applyGrainToCIImage(outputImage, amount: 0.12)
+            
+            return renderFinalImage(from: withGrain, with: image)
+        }
+    }
+    
+    // AGGIUNTO: funzione per aggiungere grana
+    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
+        guard let noiseFilter = CIFilter(name: "CIRandomGenerator"),
+              let noiseImage = noiseFilter.outputImage else {
+            return image
+        }
+        
+        let noiseScale = 1.2
+        let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
+        let croppedNoise = scaledNoise.cropped(to: image.extent)
+        
+        guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
+            return image
+        }
+        grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
+        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
+        grayNoiseFilter.setValue(1.1, forKey: kCIInputContrastKey)
+        grayNoiseFilter.setValue(-0.02, forKey: kCIInputBrightnessKey)
+        
+        guard let grayNoise = grayNoiseFilter.outputImage else {
+            return image
+        }
+        
+        let grainAmount = max(0.0, min(0.5, CGFloat(amount)))
+        
+        guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
+            return image
+        }
+        alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
+        alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
+        
+        guard let alphaGrain = alphaFilter.outputImage else {
+            return image
+        }
+        
+        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
+            return image
+        }
+        blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
+        blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
+        
+        return blendFilter.outputImage ?? image
+    }
+    
+    private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
+        let renderingOptions: [CIContextOption: Any] = [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true,
+            .cacheIntermediates: false,
+            .allowLowPower: false
+        ]
+        
+        let targetRect = ciImage.extent
+        
+        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
+            print("✅ KodakGold filter successfully applied (hardware rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        
+        print("⚠️ Hardware rendering failed, trying software renderer...")
+        var softwareOptions = renderingOptions
+        softwareOptions[.useSoftwareRenderer] = true
+        
+        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
+            print("✅ KodakGold filter successfully applied (software rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        
+        print("❌ Both hardware and software rendering failed")
+        return nil
+    }
+    
+    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
+        let context = CIContext(options: options)
+        do {
+            return context.createCGImage(ciImage, from: rect)
+        } catch {
+            print("⚠️ Error creating CGImage: \(error)")
+            return nil
         }
     }
     
@@ -181,66 +260,6 @@ class KodakGoldFilter {
             print("❌ KodakGold: CUBE file data count mismatch - expected \(expectedDataPoints*4), got \(rgbData.count)")
             return nil
         }
-    }
-    
-    // Apply grain and other adjustments on top of the CUBE filter
-    func enhanceWithGrain(image: UIImage, amount: Float) -> UIImage? {
-        guard let ciImage = CIImage(image: image) else { return nil }
-        
-        // Create a Core Image context
-        let context = CIContext()
-        
-        // Apply grain effect
-        let noisyImage = applyGrain(to: ciImage, amount: Double(amount))
-        
-        // Create the final image
-        if let cgImage = context.createCGImage(noisyImage, from: noisyImage.extent) {
-            return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-        }
-        return nil
-    }
-    
-    private func applyGrain(to image: CIImage, amount: Double) -> CIImage {
-        // Skip if no grain needed
-        if amount <= 0 {
-            return image
-        }
-        
-        // Create random noise
-        let noise = CIFilter(name: "CIRandomGenerator")!.outputImage!
-        
-        // Scale the grain appropriately
-        let scale = CGFloat(2.5) // Fixed grain size for film look
-        let transform = CGAffineTransform(scaleX: scale, y: scale)
-        let scaledNoise = noise.transformed(by: transform)
-        
-        // Convert to monochrome noise for film-like grain
-        let monochromeFilter = CIFilter(name: "CIColorControls")!
-        monochromeFilter.setValue(scaledNoise, forKey: kCIInputImageKey)
-        monochromeFilter.setValue(0.0, forKey: kCIInputSaturationKey) // Remove color
-        monochromeFilter.setValue(1.3, forKey: kCIInputContrastKey) // Boost contrast
-        
-        guard let monochrome = monochromeFilter.outputImage else { return image }
-        
-        // Adjust grain opacity based on amount (0.0-1.0)
-        let grainAmount = min(max(amount, 0), 1) * 0.2 // Max 20% opacity for natural look
-        
-        // Apply alpha to grain
-        let alphaFilter = CIFilter(name: "CIColorMatrix")!
-        alphaFilter.setValue(monochrome, forKey: kCIInputImageKey)
-        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: CGFloat(grainAmount)), forKey: "inputAVector")
-        
-        guard let grainWithAlpha = alphaFilter.outputImage else { return image }
-        
-        // Crop to match original image size
-        let croppedGrain = grainWithAlpha.cropped(to: image.extent)
-        
-        // Blend grain with original image using soft light for film-like effect
-        let blendFilter = CIFilter(name: "CISoftLightBlendMode")!
-        blendFilter.setValue(croppedGrain, forKey: kCIInputImageKey)
-        blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
-        
-        return blendFilter.outputImage ?? image
     }
 }
 

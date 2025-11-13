@@ -57,12 +57,11 @@ class KodakPortra800Filter {
                 return
             }
             
-            let safeDimension = min(dimension, 32)
-            filter.setValue(safeDimension, forKey: "inputCubeDimension")
+            filter.setValue(dimension, forKey: "inputCubeDimension")
             filter.setValue(cubeData, forKey: "inputCubeData")
             colorCube = filter
             
-            print("✅ KodakPortra800.cube file loaded successfully with dimension \(safeDimension)")
+            print("✅ KodakPortra800.cube file loaded successfully with dimension \(dimension)")
             isCUBEFileAvailable = true
         } catch {
             print("❌ Error loading KodakPortra800.cube file: \(error)")
@@ -135,139 +134,114 @@ class KodakPortra800Filter {
     }
     
     func applyKodakPortra800(to image: UIImage) -> UIImage? {
+        guard let ciImage = CIImage(image: image) else {
+            print("❌ Cannot apply KodakPortra800 filter, invalid input image")
+            return nil
+        }
+        
+        if !isCUBEFileAvailable {
+            print("⚠️ CUBE file not available, using fallback filter")
+            return applyPortraFallbackFilter(to: ciImage, originalImage: image)
+        }
+        
+        print("🎬 Applying KodakPortra800 filter from CUBE file...")
+        
         return autoreleasepool { () -> UIImage? in
-            guard let cgImage = image.cgImage else {
-                print("❌ Cannot apply KodakPortra800 filter, invalid cgImage in input image")
-                return nil
+            guard let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data else {
+                print("❌ Cannot get cube data from cached filter")
+                return applyPortraFallbackFilter(to: ciImage, originalImage: image)
             }
-            // Applica orientamento corretto come Gold/Portra400
-            let ciImage = CIImage(cgImage: cgImage).oriented(forExifOrientation: Int32(image.imageOrientation.rawValue))
-
-            let processImage = ciImage
-
-            if !isCUBEFileAvailable {
-                print("⚠️ CUBE file not available, using fallback filter")
-                return applyPortraFallbackFilter(to: processImage, originalImage: image)
+            
+            guard let dimension = colorCube?.value(forKey: "inputCubeDimension") as? Int else {
+                print("❌ Cannot get cube dimension from cached filter")
+                return applyPortraFallbackFilter(to: ciImage, originalImage: image)
             }
-
-            print("📸 Applying KodakPortra800 filter from CUBE file...")
-
-            let safeDimension = 16
-            if let result = applyPortraWithCubeDimension(safeDimension, to: processImage, originalImage: image) {
-                return result
+            
+            print("📊 Using CUBE dimension: \(dimension), data size: \(cubeData.count) bytes")
+            
+            // Verifica che i dati siano della dimensione corretta
+            let expectedSize = dimension * dimension * dimension * 4 * MemoryLayout<Float>.size
+            if cubeData.count != expectedSize {
+                print("⚠️ CUBE data size mismatch: expected \(expectedSize), got \(cubeData.count)")
+                return applyPortraFallbackFilter(to: ciImage, originalImage: image)
             }
-
-            print("⚠️ CUBE filter failed, using fallback portra simulation...")
-            if let result = applyPortraFallbackFilter(to: processImage, originalImage: image) {
-                print("✅ Fallback KodakPortra800 filter applied successfully")
-                return result
+            
+            // Crea un nuovo filtro per ogni applicazione (evita problemi di stato)
+            guard let filter = CIFilter(name: "CIColorCube") else {
+                print("❌ Cannot create CIColorCube filter")
+                return applyPortraFallbackFilter(to: ciImage, originalImage: image)
             }
-
-            print("❌ All attempts to apply KodakPortra800 filter failed")
-            return nil
+            
+            filter.setValue(dimension, forKey: "inputCubeDimension")
+            filter.setValue(cubeData, forKey: "inputCubeData")
+            filter.setValue(ciImage, forKey: kCIInputImageKey)
+            
+            guard let outputImage = filter.outputImage else {
+                print("❌ Filter failed to produce output")
+                return applyPortraFallbackFilter(to: ciImage, originalImage: image)
+            }
+            
+            guard !outputImage.extent.isEmpty,
+                  outputImage.extent.width > 0,
+                  outputImage.extent.height > 0 else {
+                print("❌ Invalid output image extent")
+                return applyPortraFallbackFilter(to: ciImage, originalImage: image)
+            }
+            
+            print("✅ CUBE filter applied successfully, adding grain...")
+            
+            // Applica grana più visibile dopo il LUT (Portra 800 = ISO alto = più grana)
+            let withGrain = applyGrainToCIImage(outputImage, amount: 0.22)
+            
+            return renderFinalImage(from: withGrain, with: image)
         }
     }
     
-    private func applyPortraWithCubeDimension(_ dimension: Int, to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
-        guard let cubeData = colorCube?.value(forKey: "inputCubeData") as? Data else {
-            print("❌ Failed to get cube data")
-            return nil
+    // AGGIUNTO: funzione per aggiungere grana
+    private func applyGrainToCIImage(_ image: CIImage, amount: Float) -> CIImage {
+        guard let noiseFilter = CIFilter(name: "CIRandomGenerator"),
+              let noiseImage = noiseFilter.outputImage else {
+            return image
         }
         
-        print("🔄 Trying KodakPortra800 filter with cube dimension: \(dimension)...")
+        let noiseScale = 1.2
+        let scaledNoise = noiseImage.transformed(by: CGAffineTransform(scaleX: noiseScale, y: noiseScale))
+        let croppedNoise = scaledNoise.cropped(to: image.extent)
         
-        guard let filter = CIFilter(name: "CIColorCube") else { 
-            return nil
+        guard let grayNoiseFilter = CIFilter(name: "CIColorControls") else {
+            return image
+        }
+        grayNoiseFilter.setValue(croppedNoise, forKey: kCIInputImageKey)
+        grayNoiseFilter.setValue(0.0, forKey: kCIInputSaturationKey)
+        grayNoiseFilter.setValue(1.1, forKey: kCIInputContrastKey)
+        grayNoiseFilter.setValue(-0.02, forKey: kCIInputBrightnessKey)
+        
+        guard let grayNoise = grayNoiseFilter.outputImage else {
+            return image
         }
         
-        filter.setValue(dimension, forKey: "inputCubeDimension") 
-        filter.setValue(cubeData, forKey: "inputCubeData")
-        filter.setValue(ciImage, forKey: kCIInputImageKey)
+        let grainAmount = max(0.0, min(0.5, CGFloat(amount)))
         
-        guard let outputCIImage = filter.outputImage else {
-            print("❌ Failed with dimension \(dimension) - no output image produced")
-            return nil
+        guard let alphaFilter = CIFilter(name: "CIColorMatrix") else {
+            return image
+        }
+        alphaFilter.setValue(grayNoise, forKey: kCIInputImageKey)
+        alphaFilter.setValue(CIVector(x: 1, y: 0, z: 0, w: 0), forKey: "inputRVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 1, z: 0, w: 0), forKey: "inputGVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 1, w: 0), forKey: "inputBVector")
+        alphaFilter.setValue(CIVector(x: 0, y: 0, z: 0, w: grainAmount), forKey: "inputAVector")
+        
+        guard let alphaGrain = alphaFilter.outputImage else {
+            return image
         }
         
-        if isImageAllWhiteOrBlack(outputCIImage) {
-            print("⚠️ Output appears to be all white/black with dimension \(dimension), trying next dimension...")
-            return nil
+        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
+            return image
         }
+        blendFilter.setValue(alphaGrain, forKey: kCIInputImageKey)
+        blendFilter.setValue(image, forKey: kCIInputBackgroundImageKey)
         
-        let adjustedImage = adjustPortraColors(outputCIImage)
-        
-        return renderFinalImage(from: adjustedImage, with: originalImage)
-    }
-    
-    private func isImageAllWhiteOrBlack(_ image: CIImage) -> Bool {
-        let ciContext = CIContext(options: nil)
-        
-        // Crea una versione ridotta dell'immagine per il test
-        let sampleSize = CGSize(width: 10, height: 10)
-        let scaleX = sampleSize.width / image.extent.width
-        let scaleY = sampleSize.height / image.extent.height
-        let scaledImage = image.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
-        
-        guard let cgImage = ciContext.createCGImage(scaledImage, from: scaledImage.extent) else {
-            return false
-        }
-        
-        // Crea bitmap context per analizzare i pixel
-        guard let dataProvider = cgImage.dataProvider,
-              let pixelData = dataProvider.data,
-              let data = CFDataGetBytePtr(pixelData) else {
-            return false
-        }
-        
-        let bytesPerPixel = cgImage.bitsPerPixel / 8
-        var totalWhitePixels = 0
-        var totalDarkPixels = 0
-        let pixelCount = Int(sampleSize.width * sampleSize.height)
-        
-        // Verifica se l'immagine è prevalentemente bianca o nera
-        for y in 0..<Int(sampleSize.height) {
-            for x in 0..<Int(sampleSize.width) {
-                let pixelInfo = ((Int(sampleSize.width) * y) + x) * bytesPerPixel
-                
-                // For RGBA pixelData
-                let r = data[pixelInfo]
-                let g = data[pixelInfo + 1]
-                let b = data[pixelInfo + 2]
-                
-                // Considera bianco se tutti i canali sono molto luminosi
-                if r > 230 && g > 230 && b > 230 {
-                    totalWhitePixels += 1
-                }
-                
-                // Considera nero se tutti i canali sono molto scuri
-                if r < 25 && g < 25 && b < 25 {
-                    totalDarkPixels += 1
-                }
-            }
-        }
-        
-        // Se più dell'85% dei pixel è bianco o nero, l'immagine è probabilmente invalida
-        let whitePercentage = Double(totalWhitePixels) / Double(pixelCount)
-        let blackPercentage = Double(totalDarkPixels) / Double(pixelCount)
-        
-        return whitePercentage > 0.85 || blackPercentage > 0.85
-    }
-    
-    private func adjustPortraColors(_ image: CIImage) -> CIImage {
-        var processedImage = image
-        
-        // 1. Regola il contrasto per evitare immagini eccessivamente contrastate
-        let contrastFilter = CIFilter(name: "CIColorControls")!
-        contrastFilter.setValue(processedImage, forKey: kCIInputImageKey)
-        contrastFilter.setValue(0.92, forKey: kCIInputContrastKey) // Riduzione del contrasto
-        contrastFilter.setValue(0.02, forKey: kCIInputBrightnessKey) // Leggero aumento luminosità
-        contrastFilter.setValue(1.05, forKey: kCIInputSaturationKey) // Leggero aumento saturazione
-        
-        if let output = contrastFilter.outputImage {
-            processedImage = output
-        }
-        
-        return processedImage
+        return blendFilter.outputImage ?? image
     }
     
     private func applyPortraFallbackFilter(to ciImage: CIImage, originalImage: UIImage) -> UIImage? {
@@ -318,20 +292,41 @@ class KodakPortra800Filter {
     }
     
     private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
-        let context = CIContext(options: nil)
+        let renderingOptions: [CIContextOption: Any] = [
+            .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            .highQualityDownsample: true,
+            .cacheIntermediates: false,
+            .allowLowPower: false
+        ]
         
-        // Target extent basato sull'immagine originale (pixel size)
-        let targetExtent = CGRect(origin: .zero, size: CGSize(width: originalImage.size.width * originalImage.scale,
-                                                              height: originalImage.size.height * originalImage.scale))
+        let targetRect = ciImage.extent
         
-        // Allinea orientamento originale
-        let finalImage = ciImage
-            .cropped(to: ciImage.extent) // sicurezza: evita eventuali artefatti fuori extent
-            .oriented(forExifOrientation: Int32(originalImage.imageOrientation.rawValue))
+        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
+            print("✅ KodakPortra800 filter successfully applied (hardware rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
         
-        guard let cgImage = context.createCGImage(finalImage, from: finalImage.extent) else { return nil }
+        print("⚠️ Hardware rendering failed, trying software renderer...")
+        var softwareOptions = renderingOptions
+        softwareOptions[.useSoftwareRenderer] = true
         
-        // CORREZIONE: preserva orientamento e scala come KodakGold/Portra400
-        return UIImage(cgImage: cgImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
+            print("✅ KodakPortra800 filter successfully applied (software rendering)")
+            return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
+        }
+        
+        print("❌ Both hardware and software rendering failed")
+        return nil
+    }
+    
+    private func createCGImage(from ciImage: CIImage, with options: [CIContextOption: Any], rect: CGRect) -> CGImage? {
+        let context = CIContext(options: options)
+        do {
+            return context.createCGImage(ciImage, from: rect)
+        } catch {
+            print("⚠️ Error creating CGImage: \(error)")
+            return nil
+        }
     }
 }
