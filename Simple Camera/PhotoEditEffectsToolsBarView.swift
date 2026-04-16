@@ -5,6 +5,7 @@ struct PhotoEditEffectsToolsBarView: View {
         case grain
         case blur
         case exposure
+        case highlights
 
         var title: String {
             switch self {
@@ -14,6 +15,8 @@ struct PhotoEditEffectsToolsBarView: View {
                 return "Blur".loc
             case .exposure:
                 return "Esposizione".loc
+            case .highlights:
+                return "Alte luci".loc
             }
         }
 
@@ -25,6 +28,8 @@ struct PhotoEditEffectsToolsBarView: View {
                 return "camera.filters"
             case .exposure:
                 return "camera.aperture"
+            case .highlights:
+                return "sun.max.fill"
             }
         }
     }
@@ -32,6 +37,7 @@ struct PhotoEditEffectsToolsBarView: View {
     let grainActive: Bool
     let blurActive: Bool
     let exposureActive: Bool
+    let highlightsActive: Bool
     let onToolSelected: (Tool) -> Void
 
     var body: some View {
@@ -40,6 +46,7 @@ struct PhotoEditEffectsToolsBarView: View {
                 toolButton(.grain, isActive: grainActive)
                 toolButton(.blur, isActive: blurActive)
                 toolButton(.exposure, isActive: exposureActive)
+                toolButton(.highlights, isActive: highlightsActive)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
@@ -82,4 +89,3 @@ struct PhotoEditEffectsToolsBarView: View {
         .buttonStyle(.plain)
     }
 }
-

@@ -98,6 +98,8 @@ class PhotoEditViewController: UIViewController {
     private var isFilterAIIntensityBarVisible = false
     private var exposureIntensityBarHostingController: UIHostingController<ExposureIntensityBarView>?
     private var isExposureIntensityBarVisible = false
+    private var highlightsIntensityBarHostingController: UIHostingController<HighlightsIntensityBarView>?
+    private var isHighlightsIntensityBarVisible = false
     private var isEffectsToolsBarVisible = false
     
     // Pillola unificata per grana e blur
@@ -1856,9 +1858,11 @@ class PhotoEditViewController: UIViewController {
             isFilmGrainControlsVisible ||
             isBlurIntensityBarVisible ||
             isExposureIntensityBarVisible ||
+            isHighlightsIntensityBarVisible ||
             filmGrainIntensity > 0.0 ||
             blurIntensity > 0.0 ||
-            exposure != 0.0
+            exposure != 0.0 ||
+            highlights != 0.0
 
         if isButtonActive {
             let selectionOverlay = UIView()
@@ -3070,7 +3074,8 @@ class PhotoEditViewController: UIViewController {
         PhotoEditEffectsToolsBarView(
             grainActive: isFilmGrainControlsVisible || filmGrainIntensity > 0.0,
             blurActive: isBlurIntensityBarVisible || blurIntensity > 0.0,
-            exposureActive: isExposureIntensityBarVisible || exposure != 0.0
+            exposureActive: isExposureIntensityBarVisible || exposure != 0.0,
+            highlightsActive: isHighlightsIntensityBarVisible || highlights != 0.0
         ) { [weak self] tool in
             self?.handleEffectsToolSelection(tool)
         }
@@ -3169,7 +3174,21 @@ class PhotoEditViewController: UIViewController {
             if isBlurIntensityBarVisible {
                 hideBlurIntensityBar(showFiltersBar: false)
             }
+            if isHighlightsIntensityBarVisible {
+                hideHighlightsIntensityBar(showFiltersBar: false)
+            }
             showExposureIntensityBar()
+        case .highlights:
+            if isFilmGrainControlsVisible {
+                hideFilmGrainControls(showFiltersBar: false)
+            }
+            if isBlurIntensityBarVisible {
+                hideBlurIntensityBar(showFiltersBar: false)
+            }
+            if isExposureIntensityBarVisible {
+                hideExposureIntensityBar(showFiltersBar: false)
+            }
+            showHighlightsIntensityBar()
         }
     }
 
@@ -3593,7 +3612,7 @@ class PhotoEditViewController: UIViewController {
         adjustmentTimer?.invalidate()
         
         // Debounce per evitare troppi aggiornamenti
-        let debounce: TimeInterval = isDraggingAdjustmentSlider ? 0.05 : 0.1
+        let debounce: TimeInterval = isDraggingAdjustmentSlider ? 0.02 : 0.08
         adjustmentTimer = Timer.scheduledTimer(withTimeInterval: debounce, repeats: false) { [weak self] _ in
             guard let self = self else { return }
             self.refreshCurrentImage()
@@ -4135,22 +4154,6 @@ extension PhotoEditViewController {
     }
 
     @objc private func filterAIButtonTapped() {
-        if isBlurIntensityBarVisible {
-            hideBlurIntensityBar(showFiltersBar: false)
-        }
-
-        if isFilmGrainControlsVisible {
-            hideFilmGrainControls(showFiltersBar: false)
-        }
-
-        if isExposureIntensityBarVisible {
-            hideExposureIntensityBar(showFiltersBar: false)
-        }
-
-        if isEffectsToolsBarVisible {
-            hideEffectsToolsBar(showFiltersBar: false)
-        }
-
         if isFilterAIIntensityBarVisible {
             hideFilterAIIntensityBar(showFiltersBar: true)
         }
@@ -4185,6 +4188,10 @@ extension PhotoEditViewController {
 
         if isExposureIntensityBarVisible {
             hideExposureIntensityBar(showFiltersBar: false)
+        }
+
+        if isHighlightsIntensityBarVisible {
+            hideHighlightsIntensityBar(showFiltersBar: false)
         }
 
         if isEffectsToolsBarVisible {
@@ -4222,6 +4229,10 @@ extension PhotoEditViewController {
 
             if isExposureIntensityBarVisible {
                 hideExposureIntensityBar(showFiltersBar: false)
+            }
+
+            if isHighlightsIntensityBarVisible {
+                hideHighlightsIntensityBar(showFiltersBar: false)
             }
 
             if isFilterAIIntensityBarVisible {
@@ -4412,6 +4423,10 @@ extension PhotoEditViewController {
                 hideExposureIntensityBar(showFiltersBar: false)
             }
 
+            if isHighlightsIntensityBarVisible {
+                hideHighlightsIntensityBar(showFiltersBar: false)
+            }
+
             if isFilterAIIntensityBarVisible {
                 hideFilterAIIntensityBar(showFiltersBar: false)
             }
@@ -4511,6 +4526,8 @@ extension PhotoEditViewController {
             isVisible: .constant(true)
         ) { [weak self] newIntensity in
             self?.handleBlurIntensityBarChange(newIntensity)
+        } onEditingChanged: { [weak self] isEditing in
+            self?.handleRealtimeAdjustmentEditingChanged(isEditing)
         }
         
         let hostingController = UIHostingController(rootView: blurBarView)
@@ -4615,13 +4632,9 @@ extension PhotoEditViewController {
     
     private func handleBlurIntensityBarChange(_ newIntensity: CGFloat) {
         blurIntensity = newIntensity
-        applyBlurEffect()
+        applyAdjustments()
         updateBlurButtonAppearance()
-        
-        // Feedback aptico leggero per il cambio di intensità
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
+
         print("🌫️ Blur intensity aggiornata: \(newIntensity)")
     }
 
@@ -4636,6 +4649,8 @@ extension PhotoEditViewController {
             isVisible: .constant(true)
         ) { [weak self] newValue in
             self?.handleExposureIntensityBarChange(newValue)
+        } onEditingChanged: { [weak self] isEditing in
+            self?.handleRealtimeAdjustmentEditingChanged(isEditing)
         }
 
         let hostingController = UIHostingController(rootView: exposureBarView)
@@ -4715,9 +4730,112 @@ extension PhotoEditViewController {
         exposure = newValue
         applyAdjustments()
         updateEffectsToolsButtonAppearance()
+    }
 
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
+    private func setupHighlightsIntensityBar() {
+        guard highlightsIntensityBarHostingController == nil else { return }
+
+        let highlightsBarView = HighlightsIntensityBarView(
+            intensity: Binding(
+                get: { [weak self] in self?.highlights ?? 0.0 },
+                set: { [weak self] newValue in self?.highlights = newValue }
+            ),
+            isVisible: .constant(true)
+        ) { [weak self] newValue in
+            self?.handleHighlightsIntensityBarChange(newValue)
+        } onEditingChanged: { [weak self] isEditing in
+            self?.handleRealtimeAdjustmentEditingChanged(isEditing)
+        }
+
+        let hostingController = UIHostingController(rootView: highlightsBarView)
+        hostingController.view.backgroundColor = UIColor.clear
+
+        highlightsIntensityBarHostingController = hostingController
+
+        view.addSubview(hostingController.view)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true
+
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 0),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+        ])
+    }
+
+    private func showHighlightsIntensityBar() {
+        setupHighlightsIntensityBar()
+
+        guard let hostingController = highlightsIntensityBarHostingController else { return }
+
+        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+                filtersBar.alpha = 0
+            } completion: { _ in
+                filtersBar.isHidden = true
+                filtersBar.alpha = 1
+            }
+        }
+
+        isHighlightsIntensityBarVisible = true
+        hostingController.view.isHidden = false
+        hostingController.view.alpha = 0
+        view.bringSubviewToFront(hostingController.view)
+
+        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
+            hostingController.view.alpha = 1
+        }
+
+        updateEffectsToolsButtonAppearance()
+    }
+
+    private func hideHighlightsIntensityBar(showFiltersBar: Bool = true) {
+        guard let hostingController = highlightsIntensityBarHostingController else {
+            if showFiltersBar {
+                filtersBarHostingController?.view.isHidden = false
+            }
+            isHighlightsIntensityBarVisible = false
+            updateEffectsToolsButtonAppearance()
+            return
+        }
+
+        isHighlightsIntensityBarVisible = false
+
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+            hostingController.view.alpha = 0
+        } completion: { _ in
+            hostingController.view.isHidden = true
+            hostingController.view.alpha = 1
+
+            if showFiltersBar {
+                self.filtersBarHostingController?.view.isHidden = false
+                self.filtersBarHostingController?.view.alpha = 0
+                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+                    self.filtersBarHostingController?.view.alpha = 1
+                }
+            }
+        }
+
+        updateEffectsToolsButtonAppearance()
+    }
+
+    private func handleHighlightsIntensityBarChange(_ newValue: CGFloat) {
+        highlights = newValue
+        applyAdjustments()
+        updateEffectsToolsButtonAppearance()
+    }
+
+    private func handleRealtimeAdjustmentEditingChanged(_ isEditing: Bool) {
+        let wasDragging = isDraggingAdjustmentSlider
+        isDraggingAdjustmentSlider = isEditing
+
+        if isEditing {
+            prepareLowResImageForAdjustment()
+        } else if wasDragging {
+            adjustmentTimer?.invalidate()
+            applyAdjustments()
+        }
     }
 }
 

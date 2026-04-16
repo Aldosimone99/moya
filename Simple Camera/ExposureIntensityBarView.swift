@@ -10,6 +10,7 @@ struct ExposureIntensityBarView: View {
     @Binding var isVisible: Bool
 
     let onIntensityChanged: (CGFloat) -> Void
+    let onEditingChanged: ((Bool) -> Void)?
 
     @State private var isDragging = false
 
@@ -58,15 +59,25 @@ struct ExposureIntensityBarView: View {
                     .monospacedDigit()
             }
 
-            Slider(value: $intensity, in: -1.0...1.0, step: 0.01) { editing in
+            Slider(value: liveIntensityBinding, in: -1.0...1.0, step: 0.01) { editing in
                 isDragging = editing
-                onIntensityChanged(intensity)
+                onEditingChanged?(editing)
                 if !editing {
                     triggerHapticFeedback(.light)
                 }
             }
             .accentColor(Color(MOYAColors.buttons))
         }
+    }
+
+    private var liveIntensityBinding: Binding<CGFloat> {
+        Binding(
+            get: { intensity },
+            set: { newValue in
+                intensity = newValue
+                onIntensityChanged(newValue)
+            }
+        )
     }
 
     private func formatValue(_ value: CGFloat) -> String {
@@ -96,4 +107,3 @@ struct ExposureIntensityBarView: View {
         case light, selection, success
     }
 }
-

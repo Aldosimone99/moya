@@ -10,6 +10,7 @@ struct BlurIntensityBarView: View {
     @Binding var isVisible: Bool
     
     let onIntensityChanged: (CGFloat) -> Void
+    let onEditingChanged: ((Bool) -> Void)?
     
     @State private var isDragging = false
     
@@ -61,16 +62,25 @@ struct BlurIntensityBarView: View {
             }
             
             // Slider MOYA style con colori vintage
-            Slider(value: $intensity, in: 0.0...1.0, step: 0.01) { editing in
-                print("🎛️ [MOYA] Blur slider changed: \(intensity), editing: \(editing)")
+            Slider(value: liveIntensityBinding, in: 0.0...1.0, step: 0.01) { editing in
                 isDragging = editing
-                onIntensityChanged(intensity) // Sempre chiamare per feedback in tempo reale
+                onEditingChanged?(editing)
                 if !editing {
                     triggerHapticFeedback(.light)
                 }
             }
             .accentColor(Color(MOYAColors.buttons))
         }
+    }
+
+    private var liveIntensityBinding: Binding<CGFloat> {
+        Binding(
+            get: { intensity },
+            set: { newValue in
+                intensity = newValue
+                onIntensityChanged(newValue)
+            }
+        )
     }
     
     private func triggerHapticFeedback(_ type: HapticType) {
@@ -113,7 +123,7 @@ struct BlurIntensityBarView_Previews: PreviewProvider {
                     isVisible: $isVisible
                 ) { newIntensity in
                     print("Blur intensity changed to: \(newIntensity)")
-                }
+                } onEditingChanged: { _ in }
                 .padding(.bottom, 50)
             }
         }
