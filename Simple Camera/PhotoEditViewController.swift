@@ -16,11 +16,14 @@ class PhotoEditViewController: UIViewController {
     private var imageView: UIImageView!
     private var applyButton: UIButton!
     private var cancelButton: UIButton!
+    private var smartVintageButton: UIButton!
+    private var effectsToolsButton: UIButton!
     private var grainButton: UIButton!
     private var modeButtons: [UIButton] = []
     private var editModeSegmentedControl: UISegmentedControl!
     private var filtersBarHostingController: UIHostingController<AnyView>?
     private var toolsBarHostingController: UIHostingController<AnyView>?
+    private var effectsToolsBarHostingController: UIHostingController<AnyView>?
     
     // MARK: - Old Grain System (DEPRECATED) - Removed
     
@@ -91,6 +94,11 @@ class PhotoEditViewController: UIViewController {
     private var isShowingBlurMode = false
     private var blurIntensityBarHostingController: UIHostingController<BlurIntensityBarView>?
     private var isBlurIntensityBarVisible = false
+    private var filterAIIntensityBarHostingController: UIHostingController<FilterAIIntensityBarView>?
+    private var isFilterAIIntensityBarVisible = false
+    private var exposureIntensityBarHostingController: UIHostingController<ExposureIntensityBarView>?
+    private var isExposureIntensityBarVisible = false
+    private var isEffectsToolsBarVisible = false
     
     // Pillola unificata per grana e blur
     private var effectsPillContainer: UIView!
@@ -165,6 +173,12 @@ class PhotoEditViewController: UIViewController {
     // Proprietà per il ridimensionamento intelligente
     private var isImageResizedForEditing = false
     private var editingScale: CGFloat = 1.0
+
+    // Smart vintage look basato su analisi on-device
+    private var smartVintageEnabled = false
+    private var filterAIIntensity: CGFloat = 0.0
+    private var smartVintageLook = SmartVintageLook.neutral
+    private var hasLoadedSmartVintageLook = false
     
     // Constraint di bottom dell'imageView
     private var imageViewBottomConstraint: NSLayoutConstraint!
@@ -655,17 +669,55 @@ class PhotoEditViewController: UIViewController {
                 self.filmGrainSize = savedFilmGrainSize
                 print("🎞️ Film Grain VSCO dimensione caricata: \(savedFilmGrainSize)")
             }
+
+            let savedFilterAIEnabled = (adjustments["filterAIEnabled"] as? Bool) ?? (adjustments["smartVintageEnabled"] as? Bool)
+
+            if let savedFilterAIEnabled {
+                self.smartVintageEnabled = savedFilterAIEnabled
+                self.filterAIIntensity = savedFilterAIEnabled ? 1.0 : 0.0
+                if savedFilterAIEnabled {
+                    self.smartVintageLook = SmartVintageLook(
+                        brightness: (adjustments["filterAIBrightness"] as? CGFloat) ?? (adjustments["smartVintageBrightness"] as? CGFloat) ?? 0.0,
+                        contrast: (adjustments["filterAIContrast"] as? CGFloat) ?? (adjustments["smartVintageContrast"] as? CGFloat) ?? 1.0,
+                        saturation: (adjustments["filterAISaturation"] as? CGFloat) ?? (adjustments["smartVintageSaturation"] as? CGFloat) ?? 1.0,
+                        exposure: (adjustments["filterAIExposure"] as? CGFloat) ?? (adjustments["smartVintageExposure"] as? CGFloat) ?? 0.0,
+                        shadows: (adjustments["filterAIShadows"] as? CGFloat) ?? (adjustments["smartVintageShadows"] as? CGFloat) ?? 0.0,
+                        fade: (adjustments["filterAIFade"] as? CGFloat) ?? (adjustments["smartVintageFade"] as? CGFloat) ?? 0.0,
+                        blackLift: (adjustments["filterAIBlackLift"] as? CGFloat) ?? (adjustments["smartVintageBlackLift"] as? CGFloat) ?? 0.0,
+                        coolTint: (adjustments["filterAICoolTint"] as? CGFloat) ?? (adjustments["smartVintageCoolTint"] as? CGFloat) ?? 0.0,
+                        vignetteIntensity: (adjustments["filterAIVignette"] as? CGFloat) ?? (adjustments["smartVintageVignette"] as? CGFloat) ?? 0.0,
+                        blurIntensity: (adjustments["filterAIBlur"] as? CGFloat) ?? (adjustments["smartVintageBlur"] as? CGFloat) ?? 0.0,
+                        filmGrainIntensity: (adjustments["filterAIFilmGrainIntensity"] as? CGFloat) ?? (adjustments["smartVintageFilmGrainIntensity"] as? CGFloat) ?? 0.0,
+                        filmGrainSize: (adjustments["filterAIFilmGrainSize"] as? CGFloat) ?? (adjustments["smartVintageFilmGrainSize"] as? CGFloat) ?? 1.0
+                    )
+                    self.hasLoadedSmartVintageLook = false
+                } else {
+                    self.clearSmartVintageLook()
+                }
+            } else {
+                self.smartVintageEnabled = false
+                self.filterAIIntensity = 0.0
+                self.clearSmartVintageLook()
+            }
             
-            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.blurIntensity > 0.0 || self.filmGrainIntensity > 0.0 {
+            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.blurIntensity > 0.0 || self.filmGrainIntensity > 0.0 || self.isFilterAIActive {
                 hasModifications = true
                 print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast), blur: \(self.blurIntensity), filmGrain: \(self.filmGrainIntensity)")
             }
         } else {
             print("ℹ️ Nessuna regolazione salvata")
+            if filterIndex > 0 {
+                self.smartVintageEnabled = false
+                self.filterAIIntensity = 0.0
+                self.clearSmartVintageLook()
+            }
         }
-        
+
         // 5. APPLICA IMMEDIATAMENTE LE MODIFICHE SE PRESENTI
         if hasModifications {
+            if self.isFilterAIActive && !self.hasLoadedSmartVintageLook {
+                self.filterAI(forceReanalysis: true)
+            }
             print("🔄 APPLICAZIONE modifiche immediate...")
             applyAllModifications()
             
@@ -687,114 +739,26 @@ class PhotoEditViewController: UIViewController {
     /// Applica tutte le modifiche caricate (filtro + regolazioni + grana) sull'immagine appropriata per l'editing
     private func applyAllModifications() {
         print("🔄 applyAllModifications: ricomponendo immagine con tutte le modifiche")
+
+        if isFilterAIActive && !hasLoadedSmartVintageLook {
+            filterAI(forceReanalysis: true)
+        }
         
         // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
         let cleanBaseImage = getCleanBaseImageForEditing()
         print("🧹 Usando immagine pulita per applyAllModifications: \(cleanBaseImage.size)")
         
-        var workingImage = cleanBaseImage
-        
-        // 1. Applica il filtro (se presente) sull'immagine pulita
-        if selectedFilterIndex > 0, let filterName = filterManager.filterName(at: selectedFilterIndex) {
-            print("🎨 Applicando filtro: \(filterName)")
-            
-            // Applica sempre sull'immagine pulita
-            if let filteredImage = filterManager.applyFilter(named: filterName, to: cleanBaseImage) {
-                workingImage = filteredImage
-                self.filteredImage = filteredImage
-                print("✅ Filtro applicato")
-            }
+        var workingImage = applyFilterAIPreFilterAdjustments(to: cleanBaseImage)
+
+        if let filterName = currentSelectedFilterName() {
+            print("🎨 Applicando filtro dopo regolazioni AI: \(filterName)")
+            workingImage = applySelectedFilterIfNeeded(to: workingImage)
+            print("✅ Filtro applicato con blend: \(effectiveFilterBlendIntensity(for: filterName))")
+        } else {
+            self.filteredImage = nil
         }
         
-        // 2. Applica le regolazioni (se presenti) sopra il filtro
-        let hasAdjustments = brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || 
-                           exposure != 0.0 || shadows != 0.0 || highlights != 0.0
-        
-        if hasAdjustments {
-            print("🔧 Applicando regolazioni")
-            if let ciImage = CIImage(image: workingImage) {
-                var adjustedImage = ciImage
-                
-                // Color controls
-                if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
-                    let colorControlsFilter = CIFilter(name: "CIColorControls")
-                    colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-                    colorControlsFilter?.setValue(brightness, forKey: kCIInputBrightnessKey)
-                    colorControlsFilter?.setValue(contrast, forKey: kCIInputContrastKey)
-                    colorControlsFilter?.setValue(saturation, forKey: kCIInputSaturationKey)
-                    if let output = colorControlsFilter?.outputImage {
-                        adjustedImage = output
-                    }
-                }
-                
-                // Exposure
-                if exposure != 0.0 {
-                    let exposureFilter = CIFilter(name: "CIExposureAdjust")
-                    exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-                    exposureFilter?.setValue(exposure, forKey: kCIInputEVKey)
-                    if let output = exposureFilter?.outputImage {
-                        adjustedImage = output
-                    }
-                }
-                
-                // Highlights e Shadows
-                if shadows != 0.0 || highlights != 0.0 {
-                    if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
-                        highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
-                        highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
-                        highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
-                        if let output = highlightShadowFilter.outputImage {
-                            adjustedImage = output
-                        }
-                    }
-                }
-                
-                // Converti risultato in UIImage
-                if let cgImage = ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
-                    workingImage = UIImage(cgImage: cgImage, scale: workingImage.scale, orientation: workingImage.imageOrientation)
-                    print("✅ Regolazioni applicate")
-                }
-            }
-        }
-        
-    // 3. Old grain system removed
-        
-        // 3b. Applica il nuovo Film Grain VSCO (se presente) sopra tutto
-        if filmGrainIntensity > 0.0 {
-            print("🎞️ Applicando Film Grain VSCO - intensità: \(filmGrainIntensity), dimensione: \(filmGrainSize)")
-            let grainConfig = CleanGrainConfig(
-                intensity: filmGrainIntensity,
-                size: filmGrainSize,
-                shadowBias: 0.35,
-                blend: .softLight
-            )
-            if let grainedImage = CleanGrainProcessor.shared.apply(to: workingImage, config: grainConfig) {
-                workingImage = grainedImage
-                print("✅ Film Grain VSCO applicato")
-            } else {
-                print("⚠️ Errore nell'applicazione Film Grain VSCO")
-            }
-        }
-        
-        // 4. Applica il blur vintage (se presente) sopra tutto
-        if blurIntensity > 0.0 {
-            print("🌫️ Applicando blur vintage con intensità: \(blurIntensity)")
-            if let ciImage = CIImage(image: workingImage) {
-                if let blurFilter = CIFilter(name: "CIGaussianBlur") {
-                    let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur
-                    blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
-                    blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
-                    
-                    if let blurredCIImage = blurFilter.outputImage {
-                        let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
-                        if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
-                            workingImage = UIImage(cgImage: cgImage, scale: workingImage.scale, orientation: workingImage.imageOrientation)
-                            print("✅ Blur vintage applicato")
-                        }
-                    }
-                }
-            }
-        }
+        workingImage = applyCurrentToneAndVintageEffects(to: workingImage, highResolution: false)
         
         // 5. Aggiorna l'immagine corrente
         self.currentImage = workingImage
@@ -813,133 +777,23 @@ class PhotoEditViewController: UIViewController {
     /// Applica tutte le modifiche all'immagine originale ad alta risoluzione (per il salvataggio finale)
     private func applyAllModificationsToOriginalImage() -> UIImage {
         print("🔧 applyAllModificationsToOriginalImage: processing high-res version...")
+
+        if isFilterAIActive && !hasLoadedSmartVintageLook {
+            filterAI(forceReanalysis: true)
+        }
         
         // Inizia sempre dall'immagine originale ad alta risoluzione
-        var workingImage = originalImage
-        
-        // 1. Applica il filtro (se presente)
-        if selectedFilterIndex > 0, let filterName = filterManager.filterName(at: selectedFilterIndex) {
-            print("🎨 Applicando filtro ad alta risoluzione: \(filterName)")
-            if let filteredImage = filterManager.applyFilter(named: filterName, to: workingImage) {
-                workingImage = filteredImage
-                print("✅ Filtro ad alta risoluzione applicato")
-            }
+        var workingImage = applyFilterAIPreFilterAdjustments(to: originalImage)
+
+        if let filterName = currentSelectedFilterName() {
+            print("🎨 Applicando filtro ad alta risoluzione dopo regolazioni AI: \(filterName)")
+            workingImage = applySelectedFilterIfNeeded(to: workingImage)
+            print("✅ Filtro ad alta risoluzione applicato con blend: \(effectiveFilterBlendIntensity(for: filterName))")
+        } else {
+            self.filteredImage = nil
         }
         
-        // 2. Applica le regolazioni (se presenti) sopra il filtro
-        let hasAdjustments = brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || 
-                           exposure != 0.0 || shadows != 0.0 || highlights != 0.0
-        
-        if hasAdjustments {
-            print("🔧 Applicando regolazioni ad alta risoluzione")
-            if let ciImage = CIImage(image: workingImage) {
-                var adjustedImage = ciImage
-                
-                // Color controls
-                if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
-                    let colorControlsFilter = CIFilter(name: "CIColorControls")
-                    colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-                    colorControlsFilter?.setValue(brightness, forKey: kCIInputBrightnessKey)
-                    colorControlsFilter?.setValue(contrast, forKey: kCIInputContrastKey)
-                    colorControlsFilter?.setValue(saturation, forKey: kCIInputSaturationKey)
-                    if let output = colorControlsFilter?.outputImage {
-                        adjustedImage = output
-                    }
-                }
-                
-                // Exposure
-                if exposure != 0.0 {
-                    let exposureFilter = CIFilter(name: "CIExposureAdjust")
-                    exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-                    exposureFilter?.setValue(exposure, forKey: kCIInputEVKey)
-                    if let output = exposureFilter?.outputImage {
-                        adjustedImage = output
-                    }
-                }
-                
-                // Highlights e Shadows
-                if shadows != 0.0 || highlights != 0.0 {
-                    if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
-                        highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
-                        highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
-                        highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
-                        if let output = highlightShadowFilter.outputImage {
-                            adjustedImage = output
-                        }
-                    }
-                }
-                
-                // Converti risultato in UIImage
-                if let cgImage = ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
-                    workingImage = UIImage(cgImage: cgImage, scale: workingImage.scale, orientation: workingImage.imageOrientation)
-                    print("✅ Regolazioni ad alta risoluzione applicate")
-                }
-            }
-        }
-        
-        // 3. Old grain system removed
-        
-        // 3b. Applica il nuovo Film Grain VSCO (se presente) sopra tutto
-        if filmGrainIntensity > 0.0 {
-            print("🎞️ Applicando Film Grain VSCO ad alta risoluzione - intensità: \(filmGrainIntensity), dimensione: \(filmGrainSize)")
-            
-            // CALIBRAZIONE GRANA: Calcola il fattore di scala per compensare la differenza di risoluzione
-            let currentImageSize = getCleanBaseImageForEditing().size
-            let originalImageSize = originalImage.size
-            let scaleFactor = min(originalImageSize.width / currentImageSize.width, originalImageSize.height / currentImageSize.height)
-            
-            // Calibra la dimensione della grana per mantenere lo stesso effetto visivo
-            let calibratedGrainSize = filmGrainSize / scaleFactor
-            
-            print("📊 CALIBRAZIONE GRANA HR: scala=\(scaleFactor), size originale=\(filmGrainSize)→calibrata=\(calibratedGrainSize)")
-            
-            let grainConfig = CleanGrainConfig(
-                intensity: filmGrainIntensity,
-                size: calibratedGrainSize,
-                shadowBias: 0.35,
-                blend: .softLight
-            )
-            
-            print("📊 PARAMETRI CALIBRATI: intensità=\(filmGrainIntensity), size=\(calibratedGrainSize)")
-            
-            if let grainedImage = CleanGrainProcessor.shared.apply(to: workingImage, config: grainConfig) {
-                workingImage = grainedImage
-                print("✅ Film Grain VSCO ad alta risoluzione applicato con parametri calibrati")
-            } else {
-                print("⚠️ Errore nell'applicazione Film Grain VSCO ad alta risoluzione")
-            }
-        }
-        
-        // 4. Applica il blur vintage (se presente) sopra tutto
-        if blurIntensity > 0.0 {
-            print("🌫️ Applicando blur ad alta risoluzione con intensità: \(blurIntensity)")
-            
-            // CALIBRAZIONE BLUR: Calcola il fattore di scala per compensare la differenza di risoluzione
-            let currentImageSize = getCleanBaseImageForEditing().size
-            let originalImageSize = originalImage.size
-            let scaleFactor = min(originalImageSize.width / currentImageSize.width, originalImageSize.height / currentImageSize.height)
-            
-            // Il raggio del blur deve scalare con la risoluzione per mantenere lo stesso effetto visivo
-            let baseBlurRadius = blurIntensity * 15.0 // Raggio base per la preview
-            let scaledBlurRadius = baseBlurRadius * scaleFactor // Scala proporzionalmente alla risoluzione
-            
-            print("📊 CALIBRAZIONE BLUR HR: scala=\(scaleFactor), intensità=\(blurIntensity), raggio base=\(baseBlurRadius)→\(scaledBlurRadius)")
-            
-            if let ciImage = CIImage(image: workingImage) {
-                if let blurFilter = CIFilter(name: "CIGaussianBlur") {
-                    blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
-                    blurFilter.setValue(scaledBlurRadius, forKey: kCIInputRadiusKey)
-                    
-                    if let blurredCIImage = blurFilter.outputImage {
-                        let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
-                        if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
-                            workingImage = UIImage(cgImage: cgImage, scale: workingImage.scale, orientation: workingImage.imageOrientation)
-                            print("✅ Blur vintage ad alta risoluzione applicato con raggio calibrato \(scaledBlurRadius)")
-                        }
-                    }
-                }
-            }
-        }
+        workingImage = applyCurrentToneAndVintageEffects(to: workingImage, highResolution: true)
         
         print("🎯 applyAllModificationsToOriginalImage completato - risoluzione finale: \(workingImage.size)")
         return workingImage
@@ -984,131 +838,407 @@ class PhotoEditViewController: UIViewController {
     }
     
     /// Ricompone l'immagine finale combinando filtro, regolazioni e grana senza sovrapposizioni
+    private func clamp(_ value: CGFloat, min lower: CGFloat, max upper: CGFloat) -> CGFloat {
+        Swift.max(lower, Swift.min(upper, value))
+    }
+
+    private var isFilterAIActive: Bool {
+        smartVintageEnabled
+    }
+
+    private func clearSmartVintageLook() {
+        smartVintageLook = .neutral
+        hasLoadedSmartVintageLook = false
+    }
+
+    private func currentSelectedFilterName() -> String? {
+        guard selectedFilterIndex > 0 else {
+            return nil
+        }
+
+        return filterManager.filterName(at: selectedFilterIndex)
+    }
+
+    private func filterAI(forceReanalysis: Bool = false) {
+        guard isFilterAIActive else {
+            clearSmartVintageLook()
+            updateSmartVintageButtonAppearance()
+            return
+        }
+
+        guard forceReanalysis || !hasLoadedSmartVintageLook else {
+            updateSmartVintageButtonAppearance()
+            return
+        }
+
+        let sourceImage = getCleanBaseImageForEditing()
+        smartVintageLook = SmartVintageEngine.shared.recommendLook(for: sourceImage, filterName: nil)
+        hasLoadedSmartVintageLook = true
+
+        print("✨ filterAI ricalcolato su immagine base")
+        print("   exposure: \(smartVintageLook.exposure)")
+        print("   contrast: \(smartVintageLook.contrast)")
+        print("   saturation: \(smartVintageLook.saturation)")
+        print("   fade: \(smartVintageLook.fade)")
+        print("   blackLift: \(smartVintageLook.blackLift)")
+        print("   coolTint: \(smartVintageLook.coolTint)")
+        print("   vignette: \(smartVintageLook.vignetteIntensity)")
+        print("   grain: \(smartVintageLook.filmGrainIntensity)")
+        print("   blur: \(smartVintageLook.blurIntensity)")
+
+        updateSmartVintageButtonAppearance()
+    }
+
+    private func effectiveFilterBlendIntensity(for filterName: String) -> CGFloat {
+        _ = filterName
+        return 1.0
+    }
+
+    private func applySelectedFilterIfNeeded(to image: UIImage) -> UIImage {
+        guard let filterName = currentSelectedFilterName() else {
+            filteredImage = nil
+            return image
+        }
+
+        let blendIntensity = effectiveFilterBlendIntensity(for: filterName)
+        let filteredImage: UIImage?
+
+        if blendIntensity >= 0.999 {
+            filteredImage = filterManager.applyFilter(named: filterName, to: image)
+        } else {
+            filteredImage = filterManager.applyFilterWithIntensity(
+                named: filterName,
+                to: image,
+                intensity: blendIntensity
+            )
+        }
+
+        if let filteredImage {
+            self.filteredImage = filteredImage
+            return filteredImage
+        }
+
+        self.filteredImage = nil
+        return image
+    }
+
+    private func resolvedFilterAILook() -> SmartVintageLook {
+        guard isFilterAIActive else {
+            return .neutral
+        }
+
+        return smartVintageLook
+    }
+
+    private func imageScaleFactorForHighResolutionOutput() -> CGFloat {
+        let previewSize = getCleanBaseImageForEditing().size
+        guard previewSize.width > 0,
+              previewSize.height > 0 else {
+            return 1.0
+        }
+
+        let widthScale = originalImage.size.width / previewSize.width
+        let heightScale = originalImage.size.height / previewSize.height
+        return max(1.0, min(widthScale, heightScale))
+    }
+
+    private func applyFilterAIPreFilterAdjustments(to baseImage: UIImage) -> UIImage {
+        let smartLook = resolvedFilterAILook()
+        let effectiveBrightness = clamp(brightness + smartLook.brightness, min: -0.3, max: 0.3)
+        let effectiveContrast = clamp(contrast * smartLook.contrast, min: 0.7, max: 1.6)
+        let effectiveSaturation = clamp(saturation, min: 0.0, max: 2.0)
+        let effectiveExposure = clamp(exposure + smartLook.exposure, min: -1.5, max: 1.5)
+        let effectiveShadows = clamp(shadows + smartLook.shadows, min: 0.0, max: 1.0)
+        let effectiveHighlights = clamp(highlights, min: 0.0, max: 1.0)
+
+        var workingImage = applyToneAdjustments(
+            to: baseImage,
+            brightness: effectiveBrightness,
+            contrast: effectiveContrast,
+            saturation: effectiveSaturation,
+            exposure: effectiveExposure,
+            shadows: effectiveShadows,
+            highlights: effectiveHighlights
+        )
+
+        return workingImage
+    }
+
+    private func applyCurrentToneAndVintageEffects(to baseImage: UIImage, highResolution: Bool) -> UIImage {
+        let smartLook = resolvedFilterAILook()
+        let smoothAreaProtection = clamp(smartLook.smoothAreaProtection, min: 0.0, max: 1.0)
+        let effectiveFade = clamp(
+            filterFade + (smartLook.fade * (1.0 - (0.40 * smoothAreaProtection))),
+            min: 0.0,
+            max: 1.0
+        )
+        let effectiveBlackLift = clamp(
+            smartLook.blackLift * (1.0 - (0.34 * smoothAreaProtection)),
+            min: 0.0,
+            max: 1.0
+        )
+        let effectiveVignetteIntensity = clamp(
+            smartLook.vignetteIntensity * (1.0 - (0.20 * smoothAreaProtection)),
+            min: 0.0,
+            max: 1.0
+        )
+        let effectiveBlurIntensity = clamp(blurIntensity + smartLook.blurIntensity, min: 0.0, max: 1.0)
+        let manualGrainIntensity = clamp(filmGrainIntensity, min: 0.0, max: 1.0)
+        let aiGrainIntensity: CGFloat = 0.0
+        let manualGrainSize = clamp(filmGrainSize, min: 0.4, max: 2.0)
+
+        var workingImage = baseImage
+
+        if effectiveBlackLift > 0.0 {
+            workingImage = applyVintageLiftCurve(to: workingImage, intensity: effectiveBlackLift) ?? workingImage
+        }
+
+        if effectiveFade > 0.0 {
+            workingImage = applyVintageFadeEffect(to: workingImage, intensity: effectiveFade) ?? workingImage
+        }
+
+        if effectiveBlurIntensity > 0.0 {
+            let blurScaleFactor = highResolution ? imageScaleFactorForHighResolutionOutput() : 1.0
+            workingImage = applyVintageBlurEffect(
+                to: workingImage,
+                intensity: effectiveBlurIntensity,
+                scaleFactor: blurScaleFactor
+            ) ?? workingImage
+        }
+
+        if effectiveVignetteIntensity > 0.0 {
+            workingImage = applyVintageVignetteEffect(to: workingImage, intensity: effectiveVignetteIntensity) ?? workingImage
+        }
+
+        if manualGrainIntensity > 0.0 {
+            let grainScaleFactor = highResolution ? imageScaleFactorForHighResolutionOutput() : 1.0
+            let grainConfig = CleanGrainConfig(
+                intensity: manualGrainIntensity,
+                size: manualGrainSize / grainScaleFactor,
+                shadowBias: 0.38,
+                blend: .softLight
+            )
+
+            if let grainedImage = CleanGrainProcessor.shared.apply(to: workingImage, config: grainConfig) {
+                workingImage = grainedImage
+            }
+        }
+
+        return workingImage
+    }
+
+    private func applyToneAdjustments(
+        to image: UIImage,
+        brightness: CGFloat,
+        contrast: CGFloat,
+        saturation: CGFloat,
+        exposure: CGFloat,
+        shadows: CGFloat,
+        highlights: CGFloat
+    ) -> UIImage {
+        let hasAdjustments = brightness != 0.0 ||
+            contrast != 1.0 ||
+            saturation != 1.0 ||
+            exposure != 0.0 ||
+            shadows != 0.0 ||
+            highlights != 0.0
+
+        guard hasAdjustments, let ciImage = CIImage(image: image) else {
+            return image
+        }
+
+        var processedImage = ciImage
+
+        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
+            if let colorFilter = CIFilter(name: "CIColorControls") {
+                colorFilter.setValue(processedImage, forKey: kCIInputImageKey)
+                colorFilter.setValue(brightness, forKey: kCIInputBrightnessKey)
+                colorFilter.setValue(contrast, forKey: kCIInputContrastKey)
+                colorFilter.setValue(saturation, forKey: kCIInputSaturationKey)
+                if let output = colorFilter.outputImage {
+                    processedImage = output
+                }
+            }
+        }
+
+        if exposure != 0.0 {
+            if let exposureFilter = CIFilter(name: "CIExposureAdjust") {
+                exposureFilter.setValue(processedImage, forKey: kCIInputImageKey)
+                exposureFilter.setValue(exposure, forKey: kCIInputEVKey)
+                if let output = exposureFilter.outputImage {
+                    processedImage = output
+                }
+            }
+        }
+
+        if shadows != 0.0 || highlights != 0.0 {
+            if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
+                highlightShadowFilter.setValue(processedImage, forKey: kCIInputImageKey)
+                highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
+                highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
+                if let output = highlightShadowFilter.outputImage {
+                    processedImage = output
+                }
+            }
+        }
+
+        guard let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) else {
+            return image
+        }
+
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    private func applyVintageFadeEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
+        guard let ciImage = CIImage(image: image) else {
+            return image
+        }
+
+        let fade = clamp(intensity, min: 0.0, max: 1.0) * 0.22
+        let colorFilter = CIFilter.colorMatrix()
+        colorFilter.inputImage = ciImage
+        colorFilter.rVector = CIVector(x: 1.0 + fade * 0.08, y: fade * 0.015, z: 0.0, w: 0.0)
+        colorFilter.gVector = CIVector(x: fade * 0.01, y: 1.0, z: fade * 0.012, w: 0.0)
+        colorFilter.bVector = CIVector(x: 0.0, y: fade * 0.02, z: 1.0 - fade * 0.08, w: 0.0)
+        colorFilter.biasVector = CIVector(x: fade * 0.06, y: fade * 0.04, z: fade * 0.02, w: 0.0)
+
+        guard let outputImage = colorFilter.outputImage,
+              let cgImage = ciContext.createCGImage(outputImage, from: outputImage.extent) else {
+            return image
+        }
+
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    private func applyVintageLiftCurve(to image: UIImage, intensity: CGFloat) -> UIImage? {
+        guard let ciImage = CIImage(image: image),
+              let toneCurve = CIFilter(name: "CIToneCurve") else {
+            return image
+        }
+
+        let lift = clamp(intensity, min: 0.0, max: 1.0)
+        toneCurve.setValue(ciImage, forKey: kCIInputImageKey)
+        toneCurve.setValue(CIVector(x: 0.0, y: 0.018 + (0.11 * lift)), forKey: "inputPoint0")
+        toneCurve.setValue(CIVector(x: 0.22, y: 0.19 + (0.08 * lift)), forKey: "inputPoint1")
+        toneCurve.setValue(CIVector(x: 0.5, y: 0.49 - (0.03 * lift)), forKey: "inputPoint2")
+        toneCurve.setValue(CIVector(x: 0.76, y: 0.77 - (0.05 * lift)), forKey: "inputPoint3")
+        toneCurve.setValue(CIVector(x: 1.0, y: 0.98 - (0.08 * lift)), forKey: "inputPoint4")
+
+        guard let outputImage = toneCurve.outputImage,
+              let cgImage = ciContext.createCGImage(outputImage, from: outputImage.extent) else {
+            return image
+        }
+
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    private func applyVintageColorCast(to image: UIImage, coolTint: CGFloat) -> UIImage? {
+        guard let ciImage = CIImage(image: image),
+              let colorFilter = CIFilter(name: "CIColorMatrix") else {
+            return image
+        }
+
+        let coolAmount = clamp(coolTint, min: -1.0, max: 1.0)
+        let coolComponent = max(0.0, coolAmount)
+        let warmComponent = max(0.0, -coolAmount)
+
+        colorFilter.setValue(ciImage, forKey: kCIInputImageKey)
+        colorFilter.setValue(
+            CIVector(x: 1.0 - (0.18 * coolComponent) + (0.10 * warmComponent), y: 0.0, z: 0.0, w: 0.0),
+            forKey: "inputRVector"
+        )
+        colorFilter.setValue(
+            CIVector(x: 0.0, y: 1.0 - (0.04 * coolComponent) + (0.03 * warmComponent), z: 0.0, w: 0.0),
+            forKey: "inputGVector"
+        )
+        colorFilter.setValue(
+            CIVector(x: 0.0, y: 0.0, z: 1.0 + (0.22 * coolComponent) - (0.10 * warmComponent), w: 0.0),
+            forKey: "inputBVector"
+        )
+        colorFilter.setValue(
+            CIVector(
+                x: (-0.020 * coolComponent) + (0.015 * warmComponent),
+                y: (-0.004 * coolComponent) + (0.004 * warmComponent),
+                z: (0.028 * coolComponent) - (0.012 * warmComponent),
+                w: 0.0
+            ),
+            forKey: "inputBiasVector"
+        )
+
+        guard let outputImage = colorFilter.outputImage,
+              let cgImage = ciContext.createCGImage(outputImage, from: outputImage.extent) else {
+            return image
+        }
+
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    private func applyVintageVignetteEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
+        guard let ciImage = CIImage(image: image),
+              let vignetteFilter = CIFilter(name: "CIVignette") else {
+            return image
+        }
+
+        let vignette = clamp(intensity, min: 0.0, max: 1.0)
+        let minSide = min(ciImage.extent.width, ciImage.extent.height)
+
+        vignetteFilter.setValue(ciImage, forKey: kCIInputImageKey)
+        vignetteFilter.setValue(vignette * 1.45, forKey: kCIInputIntensityKey)
+        vignetteFilter.setValue(minSide * (0.74 + ((1.0 - vignette) * 0.12)), forKey: kCIInputRadiusKey)
+
+        guard let outputImage = vignetteFilter.outputImage,
+              let cgImage = ciContext.createCGImage(outputImage, from: outputImage.extent) else {
+            return image
+        }
+
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    private func applyVintageBlurEffect(to image: UIImage, intensity: CGFloat, scaleFactor: CGFloat = 1.0) -> UIImage? {
+        guard let ciImage = CIImage(image: image),
+              let blurFilter = CIFilter(name: "CIGaussianBlur") else {
+            return image
+        }
+
+        let blurRadius = intensity * 15.0 * scaleFactor
+        blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
+        blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
+
+        guard let blurredCIImage = blurFilter.outputImage else {
+            return image
+        }
+
+        let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
+        guard let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) else {
+            return image
+        }
+
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+    }
+
     private func refreshCurrentImage() {
         print("🔄 refreshCurrentImage: ricomponendo immagine finale")
+
+        if isFilterAIActive && !hasLoadedSmartVintageLook {
+            filterAI(forceReanalysis: true)
+        }
         
         // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
         let cleanBaseImage = getCleanBaseImageForEditing()
         print("🧹 Usando immagine pulita: \(cleanBaseImage.size)")
         
-        // Inizia sempre dall'immagine pulita
-        var baseImage = cleanBaseImage
-        
-        // 1. Applica il filtro (se presente) sull'immagine pulita
-        if selectedFilterIndex > 0 {
-            if let filterName = filterManager.filterName(at: selectedFilterIndex) {
-                print("🎨 Applicando filtro '\(filterName)' sull'immagine pulita")
-                if let filtered = filterManager.applyFilter(named: filterName, to: cleanBaseImage) {
-                    baseImage = filtered
-                    self.filteredImage = filtered
-                    print("✅ Filtro '\(filterName)' applicato correttamente")
-                } else {
-                    print("⚠️ Errore nell'applicazione del filtro '\(filterName)'")
-                }
-            }
+        var baseImage = applyFilterAIPreFilterAdjustments(to: cleanBaseImage)
+
+        if let filterName = currentSelectedFilterName() {
+            print("🎨 Applicando filtro '\(filterName)' dopo regolazioni AI")
+            baseImage = applySelectedFilterIfNeeded(to: baseImage)
+            print("✅ Filtro '\(filterName)' applicato correttamente")
         } else {
             self.filteredImage = nil
-            print("🧹 Nessun filtro da applicare - immagine pulita")
+            print("🧹 Nessun filtro da applicare - immagine con sole regolazioni AI/manuali")
         }
         
-        // 2. Applica le regolazioni (se presenti) sopra il filtro
-        var adjustedImage = baseImage
-        let hasAdjustments = brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0
-        
-        if hasAdjustments {
-            if let ciImage = CIImage(image: baseImage) {
-                var processedImage = ciImage
-                
-                // Controlli colore (brightness, contrast, saturation)
-                if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
-                    if let colorFilter = CIFilter(name: "CIColorControls") {
-                        colorFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                        colorFilter.setValue(brightness, forKey: kCIInputBrightnessKey)
-                        colorFilter.setValue(contrast, forKey: kCIInputContrastKey)
-                        colorFilter.setValue(saturation, forKey: kCIInputSaturationKey)
-                        if let output = colorFilter.outputImage {
-                            processedImage = output
-                        }
-                    }
-                }
-                
-                // Esposizione
-                if exposure != 0.0 {
-                    if let exposureFilter = CIFilter(name: "CIExposureAdjust") {
-                        exposureFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                        exposureFilter.setValue(exposure, forKey: kCIInputEVKey)
-                        if let output = exposureFilter.outputImage {
-                            processedImage = output
-                        }
-                    }
-                }
-                
-                // Luci e ombre
-                if shadows != 0.0 || highlights != 0.0 {
-                    if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
-                        highlightShadowFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                        highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
-                        highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
-                        if let output = highlightShadowFilter.outputImage {
-                            processedImage = output
-                        }
-                    }
-                }
-                
-                // Converti di nuovo in UIImage
-                if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) {
-                    adjustedImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
-                    print("✅ Regolazioni applicate")
-                }
-            }
-        }
-        
-        // 3. Applica gli effetti grain (vecchio + nuovo sistema VSCO)
-        var finalImage = adjustedImage
-        
-        // 3a. Old grain system removed
-        
-        // 3b. Applica il nuovo sistema Film Grain VSCO (se presente)
-        if filmGrainIntensity > 0.0 {
-            print("🔍 DEBUG refreshCurrentImage: Applicando nuovo Film Grain VSCO")
-            print("📊 PREVIEW: usando size non calibrata=\(filmGrainSize) su immagine \(finalImage.size)")
-            
-            let grainConfig = CleanGrainConfig(
-                intensity: filmGrainIntensity,
-                size: filmGrainSize,
-                shadowBias: 0.35,
-                blend: .softLight
-            )
-            if let grainedImage = CleanGrainProcessor.shared.apply(to: finalImage, config: grainConfig) {
-                finalImage = grainedImage
-                print("✅ Film Grain VSCO applicato: intensità=\(filmGrainIntensity), size=\(filmGrainSize)")
-            } else {
-                print("❌ Errore applicazione Film Grain VSCO nella preview")
-            }
-        }
-        
-        // 4. Applica il blur vintage (se presente) sopra tutto
-        if blurIntensity > 0.0 {
-            print("🌫️ Applicando blur vintage con intensità: \(blurIntensity)")
-            if let ciImage = CIImage(image: finalImage) {
-                // Usa CIGaussianBlur per un effetto di sfocatura morbida
-                if let blurFilter = CIFilter(name: "CIGaussianBlur") {
-                    let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur per un effetto vintage
-                    blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
-                    blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
-                    
-                    if let blurredCIImage = blurFilter.outputImage {
-                        // Mantieni la dimensione originale per evitare crop
-                        let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
-                        
-                        if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
-                            finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
-                            print("✅ Blur vintage applicato con raggio \(blurRadius)")
-                        }
-                    }
-                }
-            }
-        }
+        let finalImage = applyCurrentToneAndVintageEffects(to: baseImage, highResolution: false)
         
         // 5. Aggiorna l'immagine corrente
         self.currentImage = finalImage
@@ -1120,6 +1250,10 @@ class PhotoEditViewController: UIViewController {
     /// CRASH FIX: Versione thread-safe di refreshCurrentImage per iPhone 13
     private func refreshCurrentImageSafely() {
         print("🔄 refreshCurrentImageSafely: ricomponendo immagine finale in background")
+
+        if isFilterAIActive && !hasLoadedSmartVintageLook {
+            filterAI(forceReanalysis: true)
+        }
         
         // Verifica che non siamo nel main thread
         guard !Thread.isMainThread else {
@@ -1134,135 +1268,30 @@ class PhotoEditViewController: UIViewController {
         let cleanBaseImage = getCleanBaseImageForEditing()
         print("🧹 Usando immagine pulita: \(cleanBaseImage.size)")
         
-        // Inizia sempre dall'immagine pulita
-        var baseImage = cleanBaseImage
-        
-        // 1. Applica il filtro (se presente) sull'immagine pulita
-        if selectedFilterIndex > 0 {
-            if let filterName = filterManager.filterName(at: selectedFilterIndex) {
-                print("🎨 Applicando filtro '\(filterName)' sull'immagine pulita (thread-safe)")
-                
-                // CRASH FIX: Wrappa in autoreleasepool e try-catch per gestione memoria e errori iPhone 13
-                autoreleasepool {
-                    do {
-                        if let filtered = filterManager.applyFilter(named: filterName, to: cleanBaseImage) {
-                            baseImage = filtered
-                            
-                            // Aggiorna filteredImage in modo thread-safe
-                            DispatchQueue.main.async { [weak self] in
-                                self?.filteredImage = filtered
-                            }
-                            
-                            print("✅ Filtro '\(filterName)' applicato correttamente (thread-safe)")
-                        } else {
-                            print("⚠️ Errore nell'applicazione del filtro '\(filterName)' (thread-safe)")
-                        }
-                    } catch {
-                        print("❌ CRASH FIX: Errore catturato durante applicazione filtro '\(filterName)': \(error.localizedDescription)")
-                        // Continua con l'immagine base in caso di errore
-                    }
+        var baseImage = applyFilterAIPreFilterAdjustments(to: cleanBaseImage)
+
+        if let filterName = currentSelectedFilterName() {
+            print("🎨 Applicando filtro '\(filterName)' dopo regolazioni AI (thread-safe)")
+
+            autoreleasepool {
+                baseImage = applySelectedFilterIfNeeded(to: baseImage)
+
+                DispatchQueue.main.async { [weak self] in
+                    self?.filteredImage = baseImage
                 }
+
+                print("✅ Filtro '\(filterName)' applicato correttamente (thread-safe)")
             }
         } else {
             // Aggiorna filteredImage in modo thread-safe
             DispatchQueue.main.async { [weak self] in
                 self?.filteredImage = nil
             }
-            print("🧹 Nessun filtro da applicare - immagine pulita (thread-safe)")
+            print("🧹 Nessun filtro da applicare - immagine con sole regolazioni AI/manuali (thread-safe)")
         }
         
-        // 2. Applica le regolazioni (se presenti) sopra il filtro
-        var adjustedImage = baseImage
-        let hasAdjustments = brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0
-        
-        if hasAdjustments {
-            // CRASH FIX: Protezione aggiuntiva per regolazioni (iPhone 13)
-            autoreleasepool {
-                do {
-                    if let ciImage = CIImage(image: baseImage) {
-                        var processedImage = ciImage
-                    
-                    // Controlli colore (brightness, contrast, saturation)
-                    if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
-                        if let colorFilter = CIFilter(name: "CIColorControls") {
-                            colorFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                            colorFilter.setValue(brightness, forKey: kCIInputBrightnessKey)
-                            colorFilter.setValue(contrast, forKey: kCIInputContrastKey)
-                            colorFilter.setValue(saturation, forKey: kCIInputSaturationKey)
-                            if let output = colorFilter.outputImage {
-                                processedImage = output
-                            }
-                        }
-                    }
-                    
-                    // Esposizione
-                    if exposure != 0.0 {
-                        if let exposureFilter = CIFilter(name: "CIExposureAdjust") {
-                            exposureFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                            exposureFilter.setValue(exposure, forKey: kCIInputEVKey)
-                            if let output = exposureFilter.outputImage {
-                                processedImage = output
-                            }
-                        }
-                    }
-                    
-                    // Luci e ombre
-                    if shadows != 0.0 || highlights != 0.0 {
-                        if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
-                            highlightShadowFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                            highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
-                            highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
-                            if let output = highlightShadowFilter.outputImage {
-                                processedImage = output
-                            }
-                        }
-                    }
-                    
-                    // Converti di nuovo in UIImage
-                    if let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) {
-                        adjustedImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
-                        print("✅ Regolazioni applicate (thread-safe)")
-                    }
-                    } // Fine if let ciImage
-                } catch {
-                    print("❌ CRASH FIX: Errore durante applicazione regolazioni: \(error.localizedDescription)")
-                    // Continua con l'immagine base in caso di errore
-                }
-            } // Fine autoreleasepool
-        }
-        
-        // 3. Old grain system removed
-        var finalImage = adjustedImage
-        
-        // 4. Applica il blur vintage (se presente) sopra tutto
-        if blurIntensity > 0.0 {
-            // CRASH FIX: Protezione per applicazione blur (iPhone 13)
-            autoreleasepool {
-                do {
-                    print("🌫️ Applicando blur vintage con intensità: \(blurIntensity) (thread-safe)")
-                    if let ciImage = CIImage(image: finalImage) {
-                        // Usa CIGaussianBlur per un effetto di sfocatura morbida
-                        if let blurFilter = CIFilter(name: "CIGaussianBlur") {
-                            let blurRadius = blurIntensity * 15.0 // Massimo 15 punti di blur per un effetto vintage
-                            blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
-                            blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
-                            
-                            if let blurredCIImage = blurFilter.outputImage {
-                                // Mantieni la dimensione originale per evitare crop
-                                let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
-                                
-                                if let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) {
-                                    finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
-                                    print("✅ Blur vintage applicato con raggio \(blurRadius) (thread-safe)")
-                                }
-                            }
-                        }
-                    }
-                } catch {
-                    print("❌ CRASH FIX: Errore durante applicazione blur: \(error.localizedDescription)")
-                    // Continua con l'immagine precedente in caso di errore
-                }
-            }
+        let finalImage = autoreleasepool { () -> UIImage in
+            applyCurrentToneAndVintageEffects(to: baseImage, highResolution: false)
         }
         
         // 5. Aggiorna l'immagine corrente nel main thread
@@ -1407,71 +1436,53 @@ class PhotoEditViewController: UIViewController {
                 self.filterFade = savedFade
                 print("🌫️ Fade caricato: \(savedFade)")
             }
+
+            let savedFilterAIEnabled = (adjustments["filterAIEnabled"] as? Bool) ?? (adjustments["smartVintageEnabled"] as? Bool)
+
+            if let savedFilterAIEnabled {
+                self.smartVintageEnabled = savedFilterAIEnabled
+                self.filterAIIntensity = savedFilterAIEnabled ? 1.0 : 0.0
+                if savedFilterAIEnabled {
+                    self.smartVintageLook = SmartVintageLook(
+                        brightness: (adjustments["filterAIBrightness"] as? CGFloat) ?? (adjustments["smartVintageBrightness"] as? CGFloat) ?? 0.0,
+                        contrast: (adjustments["filterAIContrast"] as? CGFloat) ?? (adjustments["smartVintageContrast"] as? CGFloat) ?? 1.0,
+                        saturation: (adjustments["filterAISaturation"] as? CGFloat) ?? (adjustments["smartVintageSaturation"] as? CGFloat) ?? 1.0,
+                        exposure: (adjustments["filterAIExposure"] as? CGFloat) ?? (adjustments["smartVintageExposure"] as? CGFloat) ?? 0.0,
+                        shadows: (adjustments["filterAIShadows"] as? CGFloat) ?? (adjustments["smartVintageShadows"] as? CGFloat) ?? 0.0,
+                        fade: (adjustments["filterAIFade"] as? CGFloat) ?? (adjustments["smartVintageFade"] as? CGFloat) ?? 0.0,
+                        blackLift: (adjustments["filterAIBlackLift"] as? CGFloat) ?? (adjustments["smartVintageBlackLift"] as? CGFloat) ?? 0.0,
+                        coolTint: (adjustments["filterAICoolTint"] as? CGFloat) ?? (adjustments["smartVintageCoolTint"] as? CGFloat) ?? 0.0,
+                        vignetteIntensity: (adjustments["filterAIVignette"] as? CGFloat) ?? (adjustments["smartVintageVignette"] as? CGFloat) ?? 0.0,
+                        blurIntensity: (adjustments["filterAIBlur"] as? CGFloat) ?? (adjustments["smartVintageBlur"] as? CGFloat) ?? 0.0,
+                        filmGrainIntensity: (adjustments["filterAIFilmGrainIntensity"] as? CGFloat) ?? (adjustments["smartVintageFilmGrainIntensity"] as? CGFloat) ?? 0.0,
+                        filmGrainSize: (adjustments["filterAIFilmGrainSize"] as? CGFloat) ?? (adjustments["smartVintageFilmGrainSize"] as? CGFloat) ?? 1.0
+                    )
+                    self.hasLoadedSmartVintageLook = false
+                } else {
+                    self.clearSmartVintageLook()
+                }
+            } else {
+                self.smartVintageEnabled = false
+                self.filterAIIntensity = 0.0
+                self.clearSmartVintageLook()
+            }
             
             // Old grain loading removed
 
             hasAdjustments = true
+        } else if hasFilter {
+            self.smartVintageEnabled = false
+            self.filterAIIntensity = 0.0
+            self.clearSmartVintageLook()
         }
 
         // Applica subito filtri e regolazioni se presenti (sincrono, prima della UI)
         if hasFilter || hasAdjustments {
-            if hasFilter, let filterName = self.filterManager.filterName(at: self.selectedFilterIndex) {
-                // Applica filtro al 100% direttamente
-                if let filtered = self.filterManager.applyFilter(
-                    named: filterName,
-                    to: self.originalImage
-                ) {
-                    self.filteredImage = filtered
-                    self.currentImage = filtered
-                } else {
-                    self.filteredImage = nil
-                    self.currentImage = self.originalImage
-                }
-            } else {
-                self.filteredImage = nil
-                self.currentImage = self.originalImage
+            if self.isFilterAIActive && !self.hasLoadedSmartVintageLook {
+                self.filterAI(forceReanalysis: true)
             }
 
-            // Se ci sono regolazioni, applicale sopra il filtro (sincrono)
-            if hasAdjustments {
-                // Applica regolazioni direttamente su currentImage
-                let baseImage = self.filteredImage ?? self.originalImage
-                if let ciImage = CIImage(image: baseImage) {
-                    var adjustedImage = ciImage
-                    if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 {
-                        let colorControlsFilter = CIFilter(name: "CIColorControls")
-                        colorControlsFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-                        colorControlsFilter?.setValue(self.brightness, forKey: kCIInputBrightnessKey)
-                        colorControlsFilter?.setValue(self.contrast, forKey: kCIInputContrastKey)
-                        colorControlsFilter?.setValue(self.saturation, forKey: kCIInputSaturationKey)
-                        if let output = colorControlsFilter?.outputImage {
-                            adjustedImage = output
-                        }
-                    }
-                    if self.exposure != 0.0 {
-                        let exposureFilter = CIFilter(name: "CIExposureAdjust")
-                        exposureFilter?.setValue(adjustedImage, forKey: kCIInputImageKey)
-                        exposureFilter?.setValue(self.exposure, forKey: kCIInputEVKey)
-                        if let output = exposureFilter?.outputImage {
-                            adjustedImage = output
-                        }
-                    }
-                    if self.shadows != 0.0 || self.highlights != 0.0 {
-                        if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
-                            highlightShadowFilter.setValue(adjustedImage, forKey: kCIInputImageKey)
-                            highlightShadowFilter.setValue(self.shadows, forKey: "inputShadowAmount")
-                            highlightShadowFilter.setValue(self.highlights, forKey: "inputHighlightAmount")
-                            if let output = highlightShadowFilter.outputImage {
-                                adjustedImage = output
-                            }
-                        }
-                    }
-                    if let cgImage = self.ciContext.createCGImage(adjustedImage, from: adjustedImage.extent) {
-                        let finalImage = UIImage(cgImage: cgImage, scale: baseImage.scale, orientation: baseImage.imageOrientation)
-                        self.currentImage = finalImage
-                    }
-                }
-            }
+            self.applyAllModifications()
         } else {
             // Nessun filtro/regolazione: mostra originale
             self.currentImage = self.originalImage
@@ -1538,6 +1549,9 @@ class PhotoEditViewController: UIViewController {
             isShowingBlurMode = false
             updateBlurButtonAppearance()
         }
+
+        updateSmartVintageButtonAppearance()
+        updateGrainButtonAppearance()
         
         // 4. Se necessario, aggiorna altri elementi dell'interfaccia
         // (per future estensioni)
@@ -1573,6 +1587,9 @@ class PhotoEditViewController: UIViewController {
         filterGrain = 0.0
         filterFade = 0.0
         blurIntensity = 0.0
+        filterAIIntensity = 0.0
+        smartVintageEnabled = false
+        clearSmartVintageLook()
         // Old grain system reset removed
         
         // Reset immagini - usa l'immagine base pulita appropriata
@@ -1616,6 +1633,7 @@ class PhotoEditViewController: UIViewController {
         refreshFiltersBarUI()
         
         // Aggiorna l'aspetto dei bottoni
+        updateSmartVintageButtonAppearance()
         updateGrainButtonAppearance()
         updateBlurButtonAppearance()
         
@@ -1637,7 +1655,8 @@ class PhotoEditViewController: UIViewController {
         return selectedFilterIndex > 0 || 
                hasAnyAdjustments() || 
                blurIntensity > 0.0 ||
-               filmGrainIntensity > 0.0
+               filmGrainIntensity > 0.0 ||
+               isFilterAIActive
     }
     
     /// Mostra feedback visivo per il reset dei parametri (come VSCO)
@@ -1691,10 +1710,17 @@ class PhotoEditViewController: UIViewController {
         if selectedFilterIndex > 0 {
             let oldFilterName = filterManager.filterName(at: selectedFilterIndex) ?? "Unknown"
             selectedFilterIndex = 0
+            hasLoadedSmartVintageLook = false
+            if isFilterAIActive {
+                filterAI(forceReanalysis: true)
+            } else {
+                clearSmartVintageLook()
+            }
             
             // IMPORTANT: Ricomponi l'immagine senza filtri per evitare sovrapposizioni
             refreshCurrentImage()
             refreshFiltersBarUI()
+            updateSmartVintageButtonAppearance()
             
             showResetFeedback(for: "Filtro \(oldFilterName)")
             print("🧹 Filtro '\(oldFilterName)' rimosso - immagine ricomposta senza filtri")
@@ -1703,7 +1729,15 @@ class PhotoEditViewController: UIViewController {
     
     /// Reset solo degli strumenti (brightness, contrast, etc.)
     func resetToolsAdjustments() {
-        let hadAdjustments = hasAnyAdjustments()
+        let hadAdjustments = brightness != 0.0 ||
+            contrast != 1.0 ||
+            saturation != 1.0 ||
+            exposure != 0.0 ||
+            shadows != 0.0 ||
+            highlights != 0.0 ||
+            temperature != 0.0 ||
+            tint != 0.0 ||
+            gamma != 1.0
         
         if hadAdjustments {
             brightness = 0.0
@@ -1767,108 +1801,92 @@ class PhotoEditViewController: UIViewController {
     
     /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
     private func updateGrainButtonAppearance() {
-        guard let grainButton = grainButton else { 
-            print("⚠️ Bottone grana non ancora disponibile")
-            return 
-        }
-        
-        print("🔍 DEBUG updateGrainButtonAppearance:")
-        print("   isFilmGrainControlsVisible: \(isFilmGrainControlsVisible)")
-        print("   filmGrainIntensity: \(filmGrainIntensity)")
-        print("   filmGrainSize: \(filmGrainSize)")
-        
-        // Rimuovi eventuali overlay esistenti
-        effectsPillContainer?.subviews.filter { $0.tag == 999 }.forEach { $0.removeFromSuperview() }
-        
-        // Controlla se il nuovo sistema Film Grain è attivo
-        let isGrainActive = isFilmGrainControlsVisible || filmGrainIntensity > 0.0
-        
-        if isGrainActive {
-            print("   ✅ Creando overlay grana - controlli attivi")
-            // Crea overlay di selezione per il nuovo sistema con colori MOYA eleganti
-            let selectionOverlay = UIView()
-            selectionOverlay.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.3) // Rosa polvere/arancio dorato MOYA
-            selectionOverlay.tag = 999 // Tag per identificarlo
-            selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
-            selectionOverlay.isUserInteractionEnabled = false // IMPORTANTE: Non bloccare i tocchi
-            
-            // Inserisci l'overlay SOTTO il bottone invece che sopra
-            effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
-            
-            // Posiziona l'overlay esattamente sul pulsante grana
-            NSLayoutConstraint.activate([
-                selectionOverlay.leadingAnchor.constraint(equalTo: effectsPillContainer!.leadingAnchor),
-                selectionOverlay.topAnchor.constraint(equalTo: effectsPillContainer!.topAnchor),
-                selectionOverlay.bottomAnchor.constraint(equalTo: effectsPillContainer!.bottomAnchor),
-                selectionOverlay.trailingAnchor.constraint(equalTo: grainButton.trailingAnchor)
-            ])
-            
-            // L'overlay sarà automaticamente clippato dalla forma arrotondata del container
-        } else {
-            print("   🔄 Nessun overlay grana - stato neutro")
-        }
-        
-        // Reset del pulsante
-        grainButton.backgroundColor = UIColor.clear
-        grainButton.layer.borderWidth = 0
-        grainButton.layer.cornerRadius = 0
-        grainButton.layer.maskedCorners = []
+        updateEffectsToolsButtonAppearance()
     }
     
     /// Aggiorna l'aspetto del bottone blur per riflettere lo stato corrente
     private func updateBlurButtonAppearance() {
-        guard let blurButton = blurButton else { 
-            print("⚠️ Bottone blur non ancora disponibile")
-            return 
+        updateEffectsToolsButtonAppearance()
+    }
+
+    private func updateSmartVintageButtonAppearance() {
+        guard let smartVintageButton = smartVintageButton else {
+            return
         }
-        
-        print("🔍 DEBUG updateBlurButtonAppearance:")
-        print("   isShowingBlurMode: \(isShowingBlurMode)")
-        print("   blurIntensity: \(blurIntensity)")
-        
-        // Rimuovi eventuali overlay esistenti per blur
-        effectsPillContainer?.subviews.filter { $0.tag == 998 }.forEach { $0.removeFromSuperview() }
-        
-        // Usa la stessa logica della grana: attivo se modalità UI attiva OPPURE intensità > 0
-        let isBlurActive = isShowingBlurMode || blurIntensity > 0.0
-        
-        if isBlurActive {
-            print("   ✅ Creando overlay blur - controlli attivi o intensità > 0")
-            // Crea overlay di selezione per il lato destro della pillola con colori MOYA eleganti
+
+        effectsPillContainer?.subviews.filter { $0.tag == 997 }.forEach { $0.removeFromSuperview() }
+
+        let isButtonActive = isFilterAIActive
+
+        if isButtonActive {
             let selectionOverlay = UIView()
-            selectionOverlay.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.3) // Rosa polvere/arancio dorato MOYA
-            selectionOverlay.tag = 998 // Tag diverso per blur
+            selectionOverlay.backgroundColor = MOYAColors.buttons.withAlphaComponent(currentSelectedFilterName() == nil ? 0.24 : 0.34)
+            selectionOverlay.tag = 997
             selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
-            selectionOverlay.isUserInteractionEnabled = false // IMPORTANTE: Non bloccare i tocchi
-            
-            // Inserisci l'overlay SOTTO il bottone invece che sopra
+            selectionOverlay.isUserInteractionEnabled = false
+
             effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
-            
-            // Posiziona l'overlay esattamente sul pulsante blur
+
             NSLayoutConstraint.activate([
-                selectionOverlay.leadingAnchor.constraint(equalTo: blurButton.leadingAnchor),
+                selectionOverlay.leadingAnchor.constraint(equalTo: smartVintageButton.leadingAnchor),
                 selectionOverlay.topAnchor.constraint(equalTo: effectsPillContainer!.topAnchor),
                 selectionOverlay.bottomAnchor.constraint(equalTo: effectsPillContainer!.bottomAnchor),
-                selectionOverlay.trailingAnchor.constraint(equalTo: effectsPillContainer!.trailingAnchor)
+                selectionOverlay.trailingAnchor.constraint(equalTo: smartVintageButton.trailingAnchor)
             ])
-            
-            // L'overlay sarà automaticamente clippato dalla forma arrotondata del container
-        } else {
-            print("   🔄 Nessun overlay blur - modalità: \(isShowingBlurMode), intensità: \(blurIntensity)")
         }
-        
-        // Reset del pulsante
-        blurButton.backgroundColor = UIColor.clear
-        blurButton.layer.borderWidth = 0
-        blurButton.layer.cornerRadius = 0
-        blurButton.layer.maskedCorners = []
+
+        smartVintageButton.backgroundColor = .clear
+        smartVintageButton.layer.borderWidth = 0
+        smartVintageButton.layer.cornerRadius = 0
+        smartVintageButton.layer.maskedCorners = []
+    }
+
+    private func updateEffectsToolsButtonAppearance() {
+        guard let effectsToolsButton = effectsToolsButton else {
+            return
+        }
+
+        if isEffectsToolsBarVisible {
+            effectsToolsBarHostingController?.rootView = AnyView(createEffectsToolsBarView())
+        }
+
+        effectsPillContainer?.subviews.filter { $0.tag == 996 }.forEach { $0.removeFromSuperview() }
+
+        let isButtonActive = isEffectsToolsBarVisible ||
+            isFilmGrainControlsVisible ||
+            isBlurIntensityBarVisible ||
+            isExposureIntensityBarVisible ||
+            filmGrainIntensity > 0.0 ||
+            blurIntensity > 0.0 ||
+            exposure != 0.0
+
+        if isButtonActive {
+            let selectionOverlay = UIView()
+            selectionOverlay.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.30)
+            selectionOverlay.tag = 996
+            selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
+            selectionOverlay.isUserInteractionEnabled = false
+
+            effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
+
+            NSLayoutConstraint.activate([
+                selectionOverlay.leadingAnchor.constraint(equalTo: effectsToolsButton.leadingAnchor),
+                selectionOverlay.topAnchor.constraint(equalTo: effectsPillContainer!.topAnchor),
+                selectionOverlay.bottomAnchor.constraint(equalTo: effectsPillContainer!.bottomAnchor),
+                selectionOverlay.trailingAnchor.constraint(equalTo: effectsToolsButton.trailingAnchor)
+            ])
+        }
+
+        effectsToolsButton.backgroundColor = .clear
+        effectsToolsButton.layer.borderWidth = 0
+        effectsToolsButton.layer.cornerRadius = 0
+        effectsToolsButton.layer.maskedCorners = []
     }
     
-    /// Configura la pillola unificata contenente i bottoni grana e blur
+    /// Configura la pillola unificata contenente Smart Vintage e strumenti
     private func setupEffectsPill() {
-        // Container principale della pillola
         effectsPillContainer = UIView()
-        effectsPillContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // Stesso colore degli altri bottoni
+        effectsPillContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         effectsPillContainer.layer.cornerRadius = 25
         effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         effectsPillContainer.layer.borderWidth = 1
@@ -1880,83 +1898,62 @@ class PhotoEditViewController: UIViewController {
         effectsPillContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(effectsPillContainer)
         
-        // Bottone grana
-        grainButton = UIButton(type: .system)
-        grainButton.setImage(UIImage(systemName: "sparkles")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
-        grainButton.setTitle("Grana".loc, for: .normal)
-        grainButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
-        grainButton.tintColor = .white
-        grainButton.setTitleColor(.white, for: .normal)
-        grainButton.backgroundColor = UIColor.clear
-        
-        // Layout bottone grana
-        grainButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
-        grainButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
-        grainButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        
-        grainButton.addTarget(self, action: #selector(grainButtonTapped), for: .touchUpInside)
-        grainButton.translatesAutoresizingMaskIntoConstraints = false
-        
-        // DEBUG: Controlla che il target sia collegato correttamente
-        print("🔍 DEBUG: Grain button target collegato a grainButtonTapped")
-        
-        effectsPillContainer.addSubview(grainButton)
-        
-        // Separatore
-        let separatorView = UIView()
-        separatorView.backgroundColor = UIColor.white.withAlphaComponent(0.3)
-        separatorView.translatesAutoresizingMaskIntoConstraints = false
-        effectsPillContainer.addSubview(separatorView)
-        
-        // Bottone blur
-        blurButton = UIButton(type: .system)
-        blurButton.setImage(UIImage(systemName: "camera.filters")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
-        blurButton.setTitle("Blur".loc, for: .normal)
-        blurButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
-        blurButton.tintColor = .white
-        blurButton.setTitleColor(.white, for: .normal)
-        blurButton.backgroundColor = UIColor.clear
-        
-        // Layout bottone blur
-        blurButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
-        blurButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
-        blurButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        
-        blurButton.addTarget(self, action: #selector(blurButtonTapped), for: .touchUpInside)
-        blurButton.translatesAutoresizingMaskIntoConstraints = false
-        
-        // DEBUG: Controlla che il target sia collegato correttamente
-        print("🔍 DEBUG: Blur button MOYA target collegato a blurButtonTapped")
-        
-        effectsPillContainer.addSubview(blurButton)
-        
-        // Constraints interni alla pillola
+        smartVintageButton = UIButton(type: .system)
+        smartVintageButton.setImage(
+            UIImage(systemName: "wand.and.stars")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)),
+            for: .normal
+        )
+        smartVintageButton.setTitle("AI", for: .normal)
+        smartVintageButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
+        smartVintageButton.tintColor = .white
+        smartVintageButton.setTitleColor(.white, for: .normal)
+        smartVintageButton.backgroundColor = .clear
+        smartVintageButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        smartVintageButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
+        smartVintageButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        smartVintageButton.addTarget(self, action: #selector(filterAIButtonTapped), for: .touchUpInside)
+        smartVintageButton.translatesAutoresizingMaskIntoConstraints = false
+        effectsPillContainer.addSubview(smartVintageButton)
+
+        let firstSeparatorView = UIView()
+        firstSeparatorView.backgroundColor = UIColor.white.withAlphaComponent(0.3)
+        firstSeparatorView.translatesAutoresizingMaskIntoConstraints = false
+        effectsPillContainer.addSubview(firstSeparatorView)
+
+        effectsToolsButton = UIButton(type: .system)
+        effectsToolsButton.setImage(UIImage(systemName: "slider.horizontal.3")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        effectsToolsButton.setTitle("Strumenti".loc, for: .normal)
+        effectsToolsButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        effectsToolsButton.tintColor = .white
+        effectsToolsButton.setTitleColor(.white, for: .normal)
+        effectsToolsButton.backgroundColor = UIColor.clear
+        effectsToolsButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        effectsToolsButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
+        effectsToolsButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        effectsToolsButton.addTarget(self, action: #selector(effectsToolsButtonTapped), for: .touchUpInside)
+        effectsToolsButton.translatesAutoresizingMaskIntoConstraints = false
+        effectsPillContainer.addSubview(effectsToolsButton)
+
         NSLayoutConstraint.activate([
-            // Bottone grana a sinistra
-            grainButton.leadingAnchor.constraint(equalTo: effectsPillContainer.leadingAnchor),
-            grainButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
-            grainButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor),
-            
-            // Separatore
-            separatorView.leadingAnchor.constraint(equalTo: grainButton.trailingAnchor),
-            separatorView.centerYAnchor.constraint(equalTo: effectsPillContainer.centerYAnchor),
-            separatorView.widthAnchor.constraint(equalToConstant: 1),
-            separatorView.heightAnchor.constraint(equalToConstant: 24),
-            
-            // Bottone blur a destra
-            blurButton.leadingAnchor.constraint(equalTo: separatorView.trailingAnchor),
-            blurButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
-            blurButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor),
-            blurButton.trailingAnchor.constraint(equalTo: effectsPillContainer.trailingAnchor)
+            smartVintageButton.leadingAnchor.constraint(equalTo: effectsPillContainer.leadingAnchor),
+            smartVintageButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
+            smartVintageButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor),
+
+            firstSeparatorView.leadingAnchor.constraint(equalTo: smartVintageButton.trailingAnchor),
+            firstSeparatorView.centerYAnchor.constraint(equalTo: effectsPillContainer.centerYAnchor),
+            firstSeparatorView.widthAnchor.constraint(equalToConstant: 1),
+            firstSeparatorView.heightAnchor.constraint(equalToConstant: 24),
+
+            effectsToolsButton.leadingAnchor.constraint(equalTo: firstSeparatorView.trailingAnchor),
+            effectsToolsButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
+            effectsToolsButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor),
+            effectsToolsButton.trailingAnchor.constraint(equalTo: effectsPillContainer.trailingAnchor)
         ])
         
-        // Assicurati che i bottoni inizino in stato neutro
         DispatchQueue.main.async { [weak self] in
-            // IMPORTANTE: Forza lo stato iniziale neutro per entrambi i bottoni
-            // isShowingGrainMode removed - old grain system deprecated
+            self?.updateSmartVintageButtonAppearance()
+            self?.updateEffectsToolsButtonAppearance()
             self?.isShowingBlurMode = false
-            // updateGrainButtonAppearance removed - old grain system deprecated
-            self?.updateBlurButtonAppearance()
             print("🔧 Bottoni effects pill inizializzati in stato neutro")
         }
     }
@@ -2455,15 +2452,17 @@ class PhotoEditViewController: UIViewController {
                                   saturation != 1.0 || 
                                   exposure != 0.0 || 
                                   shadows != 0.0 || 
-                                  highlights != 0.0
+                                  highlights != 0.0 ||
+                                  filterFade != 0.0
         
         // Controlla se ci sono modifiche della grana (new system only)
         let hasGrainChanges = filmGrainIntensity > 0.0
         
         // Controlla se ci sono modifiche del blur
         let hasBlurChanges = blurIntensity > 0.0
-        
-        let hasChanges = hasFilterChanges || hasToolAdjustments || hasGrainChanges || hasBlurChanges
+        let hasFilterAIChanges = isFilterAIActive
+
+        let hasChanges = hasFilterChanges || hasToolAdjustments || hasGrainChanges || hasBlurChanges || hasFilterAIChanges
         
         print("🔍 Controllo modifiche non salvate:")
         print("   - Immagine già salvata: \(hasBeenSaved)")
@@ -2471,6 +2470,7 @@ class PhotoEditViewController: UIViewController {
         print("   - Regolazioni strumenti: \(hasToolAdjustments)")
         print("   - Grana modificata: \(hasGrainChanges) (film grain intensità: \(filmGrainIntensity))")
         print("   - Blur modificato: \(hasBlurChanges) (intensità: \(blurIntensity))")
+        print("   - FilterAI attiva: \(hasFilterAIChanges) (intensità: \(filterAIIntensity))")
         print("   - Risultato finale: \(hasChanges)")
         
         return hasChanges
@@ -2872,8 +2872,10 @@ class PhotoEditViewController: UIViewController {
                exposure != 0.0 || 
                shadows != 0.0 || 
                highlights != 0.0 ||
-               false ||
-               0.0 != 0.5
+               filterFade != 0.0 ||
+               blurIntensity > 0.0 ||
+               filmGrainIntensity > 0.0 ||
+               isFilterAIActive
     }
     
     private func showNoModificationsLabel() {
@@ -3062,6 +3064,113 @@ class PhotoEditViewController: UIViewController {
         print("✅ PhotoEditFiltersBarView creata e configurata")
         print("📐 Frame atteso: bottom=-75, height=100")
         print("🎯 Filtro attualmente selezionato: \(selectedFilterIndex)")
+    }
+
+    private func createEffectsToolsBarView() -> PhotoEditEffectsToolsBarView {
+        PhotoEditEffectsToolsBarView(
+            grainActive: isFilmGrainControlsVisible || filmGrainIntensity > 0.0,
+            blurActive: isBlurIntensityBarVisible || blurIntensity > 0.0,
+            exposureActive: isExposureIntensityBarVisible || exposure != 0.0
+        ) { [weak self] tool in
+            self?.handleEffectsToolSelection(tool)
+        }
+    }
+
+    private func setupEffectsToolsBar() {
+        if let effectsToolsBarHostingController {
+            effectsToolsBarHostingController.view.removeFromSuperview()
+            effectsToolsBarHostingController.removeFromParent()
+            self.effectsToolsBarHostingController = nil
+        }
+
+        let hostingController = UIHostingController(rootView: AnyView(createEffectsToolsBarView()))
+        hostingController.view.backgroundColor = UIColor.clear
+        hostingController.view.isHidden = true
+
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+        ])
+
+        effectsToolsBarHostingController = hostingController
+    }
+
+    private func showEffectsToolsBar() {
+        if effectsToolsBarHostingController == nil {
+            setupEffectsToolsBar()
+        } else {
+            effectsToolsBarHostingController?.rootView = AnyView(createEffectsToolsBarView())
+        }
+
+        guard let barView = effectsToolsBarHostingController?.view else { return }
+
+        filtersBarHostingController?.view.isHidden = true
+        toolsBarHostingController?.view.isHidden = true
+        isEffectsToolsBarVisible = true
+        barView.isHidden = false
+        barView.alpha = 0
+        view.bringSubviewToFront(barView)
+
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+            barView.alpha = 1
+        }
+
+        updateEffectsToolsButtonAppearance()
+    }
+
+    private func hideEffectsToolsBar(showFiltersBar: Bool = true) {
+        guard let barView = effectsToolsBarHostingController?.view else {
+            isEffectsToolsBarVisible = false
+            updateEffectsToolsButtonAppearance()
+            if showFiltersBar {
+                filtersBarHostingController?.view.isHidden = false
+            }
+            return
+        }
+
+        isEffectsToolsBarVisible = false
+
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+            barView.alpha = 0
+        } completion: { _ in
+            barView.isHidden = true
+            barView.alpha = 1
+
+            if showFiltersBar {
+                self.filtersBarHostingController?.view.isHidden = false
+                if let filtersBar = self.filtersBarHostingController?.view {
+                    self.view.bringSubviewToFront(filtersBar)
+                }
+            }
+        }
+
+        updateEffectsToolsButtonAppearance()
+    }
+
+    private func handleEffectsToolSelection(_ tool: PhotoEditEffectsToolsBarView.Tool) {
+        hideEffectsToolsBar(showFiltersBar: false)
+
+        switch tool {
+        case .grain:
+            grainButtonTapped()
+        case .blur:
+            blurButtonTapped()
+        case .exposure:
+            if isFilmGrainControlsVisible {
+                hideFilmGrainControls(showFiltersBar: false)
+            }
+            if isBlurIntensityBarVisible {
+                hideBlurIntensityBar(showFiltersBar: false)
+            }
+            showExposureIntensityBar()
+        }
     }
 
     private func setupToolsBar() {
@@ -3357,6 +3466,7 @@ class PhotoEditViewController: UIViewController {
         
         // Aggiorna l'indice del filtro selezionato
         selectedFilterIndex = index
+        filterAI(forceReanalysis: true)
         
         // Ricomponi l'immagine finale con tutti gli effetti
         refreshCurrentImage()
@@ -3422,6 +3532,7 @@ class PhotoEditViewController: UIViewController {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.selectedFilterIndex = index
+            self.filterAI(forceReanalysis: true)
             
             // Usa refreshCurrentImage per mantenere tutti gli effetti (inclusa la grana)
             self.refreshCurrentImage()
@@ -3451,143 +3562,28 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func applyFilter(at index: Int) {
-        // Cancella l'operazione di filtro precedente
-        currentFilterOperation?.cancel()
-        
-        // Genera un nuovo ID per questa operazione
-        let operationID = UUID()
-        currentFilterOperationID = operationID
-        
-        guard !isCurrentlyProcessing else {
-            print("⚠️ Filter application already in progress, skipping")
+        guard index >= 0 && index < filters.count else {
+            print("❌ Indice filtro non valido: \(index)")
             return
         }
-        
-        guard let _ = originalImage.cgImage else {
-            print("❌ " + "Immagine originale non valida, impossibile applicare filtro".loc)
-            return
-        }
-        
+
         if scrollView.zoomScale != minimumZoomScale {
             scrollView.setZoomScale(minimumZoomScale, animated: false)
             scrollView.contentOffset = .zero
-            print("🔄 Zoom resetato prima dell'applicazione filtro")
         }
-        
+
         isCurrentlyProcessing = true
-        
         selectedFilterIndex = index
-        // selectionFeedback.prepare() -- removed feedback prepare
-        
-        let filters = self.filters
-        
-        guard index < filters.count else {
-            print("❌ " + "Indice filtro non valido: ".loc + "\(index)")
-            isCurrentlyProcessing = false
-            return
+
+        if isFilterAIActive {
+            filterAI(forceReanalysis: true)
         }
-        
+
+        refreshCurrentImage()
+        isCurrentlyProcessing = false
+
         let filterName = filters[index]
-        print("🔍 Applicazione filtro: \(filterName) (indice \(index)) al 100%")
-        
-        let currentFrame = imageView.frame
-        print("📐 Frame salvato prima del filtro: \(currentFrame)")
-        
-        if filterName == "Normale" {
-            print("🔄 Ripristino immagine originale senza filtri")
-            
-            self.filteredImage = nil
-            self.currentImage = self.originalImage
-            self.imageView.image = self.originalImage
-            
-            self.imageView.frame = currentFrame
-            print("✅ Frame ripristinato dopo filtro normale: \(self.imageView.frame)")
-            
-            // selectionFeedback.selectionChanged() -- removed feedback here
-            isCurrentlyProcessing = false
-            
-            // Timer per filtro rimosso (sistema stati rimosso)
-            print("📸 Filtro rimosso")
-            
-            if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    self.applyAdjustments()
-                }
-            }
-        } else {
-            // Dichiarazione della variabile workItem
-            var workItem: DispatchWorkItem!
-            
-            // Crea una nuova operazione cancellabile per il filtro
-            workItem = DispatchWorkItem { [weak self] in
-                guard let self = self else { return }
-                
-                // Verifica se l'operazione è stata cancellata
-                if Task.isCancelled { 
-                    DispatchQueue.main.async {
-                        self.isCurrentlyProcessing = false
-                    }
-                    return 
-                }
-                
-                let finalImage = self.filterManager.applyFilter(
-                    named: filterName, 
-                    to: self.originalImage
-                )
-                
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    
-                    // Verifica finale usando l'ID per evitare aggiornamenti da operazioni cancellate
-                    if self.currentFilterOperationID == operationID && !workItem.isCancelled {
-                        autoreleasepool {
-                            if let result = finalImage {
-                                self.filteredImage = result
-                                self.currentImage = result
-                                self.imageView.image = result
-
-                                self.imageView.frame = currentFrame
-                                if self.scrollView.zoomScale != self.minimumZoomScale {
-                                    self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
-                                    self.scrollView.contentOffset = .zero
-                                }
-                                print("✅ Filtro \(filterName) applicato - frame ripristinato: \(self.imageView.frame)")
-
-                                // Timer per filtro applicato (sistema stati rimosso)
-                                print("📸 Filtro \(filterName) applicato")
-
-                                if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 {
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                        self.applyAdjustments()
-                                    }
-                                }
-                                // self.notificationFeedback.notificationOccurred(.success) -- removed feedback here
-                            } else {
-                                self.currentImage = self.originalImage
-                                self.imageView.image = self.originalImage
-                                self.filteredImage = nil
-
-                                self.imageView.frame = currentFrame
-                                if self.scrollView.zoomScale != self.minimumZoomScale {
-                                    self.scrollView.setZoomScale(self.minimumZoomScale, animated: false)
-                                    self.scrollView.contentOffset = .zero
-                                }
-                                self.showToast(message: String(format: "Filtro %@ non disponibile".loc, filterName))
-                                // self.notificationFeedback.notificationOccurred(.error) -- removed feedback here
-                                print("⚠️ Filtro fallito - frame ripristinato e zoom resetato: \(self.imageView.frame)")
-                            }
-                        }
-                    }
-                    self.isCurrentlyProcessing = false
-                }
-            }
-            
-            // Salva il riferimento all'operazione corrente
-            currentFilterOperation = workItem
-            
-            // Esegui l'operazione sulla queue dedicata
-            filterProcessingQueue.async(execute: workItem)
-        }
+        print("✅ Filtro applicato con pipeline AI -> filtro -> finitura: \(filterName)")
     }
 
     private func applyAdjustments() {
@@ -3650,6 +3646,52 @@ class PhotoEditViewController: UIViewController {
         if filmGrainSize != 1.0 {
             adjustments["filmGrainSize"] = filmGrainSize
             print("💾 Salvando Film Grain VSCO dimensione: \(filmGrainSize)")
+        }
+
+        let hasOtherEdits = selectedFilterIndex > 0 ||
+            brightness != 0.0 ||
+            contrast != 1.0 ||
+            saturation != 1.0 ||
+            exposure != 0.0 ||
+            shadows != 0.0 ||
+            highlights != 0.0 ||
+            filterGrain != 0.0 ||
+            filterFade != 0.0 ||
+            blurIntensity > 0.0 ||
+            filmGrainIntensity > 0.0 ||
+            filmGrainSize != 1.0
+
+        if isFilterAIActive || hasOtherEdits {
+            adjustments["filterAIEnabled"] = smartVintageEnabled
+            adjustments["filterAIIntensity"] = filterAIIntensity
+            adjustments["smartVintageEnabled"] = smartVintageEnabled
+        }
+
+        if isFilterAIActive && hasLoadedSmartVintageLook {
+            adjustments["filterAIBrightness"] = smartVintageLook.brightness
+            adjustments["filterAIContrast"] = smartVintageLook.contrast
+            adjustments["filterAISaturation"] = smartVintageLook.saturation
+            adjustments["filterAIExposure"] = smartVintageLook.exposure
+            adjustments["filterAIShadows"] = smartVintageLook.shadows
+            adjustments["filterAIFade"] = smartVintageLook.fade
+            adjustments["filterAIBlackLift"] = smartVintageLook.blackLift
+            adjustments["filterAICoolTint"] = smartVintageLook.coolTint
+            adjustments["filterAIVignette"] = smartVintageLook.vignetteIntensity
+            adjustments["filterAIBlur"] = smartVintageLook.blurIntensity
+            adjustments["filterAIFilmGrainIntensity"] = smartVintageLook.filmGrainIntensity
+            adjustments["filterAIFilmGrainSize"] = smartVintageLook.filmGrainSize
+            adjustments["smartVintageBrightness"] = smartVintageLook.brightness
+            adjustments["smartVintageContrast"] = smartVintageLook.contrast
+            adjustments["smartVintageSaturation"] = smartVintageLook.saturation
+            adjustments["smartVintageExposure"] = smartVintageLook.exposure
+            adjustments["smartVintageShadows"] = smartVintageLook.shadows
+            adjustments["smartVintageFade"] = smartVintageLook.fade
+            adjustments["smartVintageBlackLift"] = smartVintageLook.blackLift
+            adjustments["smartVintageCoolTint"] = smartVintageLook.coolTint
+            adjustments["smartVintageVignette"] = smartVintageLook.vignetteIntensity
+            adjustments["smartVintageBlur"] = smartVintageLook.blurIntensity
+            adjustments["smartVintageFilmGrainIntensity"] = smartVintageLook.filmGrainIntensity
+            adjustments["smartVintageFilmGrainSize"] = smartVintageLook.filmGrainSize
         }
         
         let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil
@@ -3977,6 +4019,183 @@ extension PhotoEditViewController {
         }
     }
     
+    private func setupFilterAIIntensityBar() {
+        guard filterAIIntensityBarHostingController == nil else { return }
+
+        let filterAIBarView = FilterAIIntensityBarView(
+            intensity: Binding(
+                get: { [weak self] in self?.filterAIIntensity ?? 0.0 },
+                set: { [weak self] newValue in self?.filterAIIntensity = newValue }
+            ),
+            isVisible: .constant(true)
+        ) { [weak self] newIntensity in
+            self?.handleFilterAIIntensityBarChange(newIntensity)
+        }
+
+        let hostingController = UIHostingController(rootView: filterAIBarView)
+        hostingController.view.backgroundColor = .clear
+
+        filterAIIntensityBarHostingController = hostingController
+
+        view.addSubview(hostingController.view)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true
+
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 0),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+        ])
+    }
+
+    private func showFilterAIIntensityBar() {
+        setupFilterAIIntensityBar()
+
+        guard let hostingController = filterAIIntensityBarHostingController else { return }
+
+        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+                filtersBar.alpha = 0
+            } completion: { _ in
+                filtersBar.isHidden = true
+                filtersBar.alpha = 1
+            }
+        }
+
+        isFilterAIIntensityBarVisible = true
+        hostingController.view.isHidden = false
+        hostingController.view.alpha = 0
+        view.bringSubviewToFront(hostingController.view)
+
+        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
+            hostingController.view.alpha = 1
+        }
+
+        updateSmartVintageButtonAppearance()
+    }
+
+    private func hideFilterAIIntensityBar(showFiltersBar: Bool = true) {
+        guard let hostingController = filterAIIntensityBarHostingController else {
+            if showFiltersBar {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.filtersBarHostingController?.view.isHidden = false
+                    if let barView = self.filtersBarHostingController?.view {
+                        self.view.bringSubviewToFront(barView)
+                    }
+                }
+            }
+            isFilterAIIntensityBarVisible = false
+            updateSmartVintageButtonAppearance()
+            return
+        }
+
+        isFilterAIIntensityBarVisible = false
+
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+            hostingController.view.alpha = 0
+        } completion: { _ in
+            hostingController.view.isHidden = true
+            hostingController.view.alpha = 1
+
+            if showFiltersBar {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.filtersBarHostingController?.view.isHidden = false
+                    self.filtersBarHostingController?.view.alpha = 0
+
+                    if let barView = self.filtersBarHostingController?.view {
+                        self.view.bringSubviewToFront(barView)
+                    }
+
+                    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+                        self.filtersBarHostingController?.view.alpha = 1
+                    }
+                }
+            }
+        }
+
+        updateSmartVintageButtonAppearance()
+    }
+
+    private func handleFilterAIIntensityBarChange(_ newIntensity: CGFloat) {
+        filterAIIntensity = newIntensity > 0.5 ? 1.0 : 0.0
+        smartVintageEnabled = filterAIIntensity > 0.0
+        hasLoadedSmartVintageLook = false
+
+        if smartVintageEnabled {
+            filterAI(forceReanalysis: true)
+        } else {
+            clearSmartVintageLook()
+        }
+
+        refreshCurrentImage()
+        updateSmartVintageButtonAppearance()
+    }
+
+    @objc private func filterAIButtonTapped() {
+        if isBlurIntensityBarVisible {
+            hideBlurIntensityBar(showFiltersBar: false)
+        }
+
+        if isFilmGrainControlsVisible {
+            hideFilmGrainControls(showFiltersBar: false)
+        }
+
+        if isExposureIntensityBarVisible {
+            hideExposureIntensityBar(showFiltersBar: false)
+        }
+
+        if isEffectsToolsBarVisible {
+            hideEffectsToolsBar(showFiltersBar: false)
+        }
+
+        if isFilterAIIntensityBarVisible {
+            hideFilterAIIntensityBar(showFiltersBar: true)
+        }
+
+        smartVintageEnabled.toggle()
+        filterAIIntensity = smartVintageEnabled ? 1.0 : 0.0
+        hasLoadedSmartVintageLook = false
+
+        if smartVintageEnabled {
+            filterAI(forceReanalysis: true)
+        } else {
+            clearSmartVintageLook()
+        }
+
+        refreshCurrentImage()
+        updateSmartVintageButtonAppearance()
+        saveCurrentEdits()
+    }
+
+    @objc private func effectsToolsButtonTapped() {
+        if isFilterAIIntensityBarVisible {
+            hideFilterAIIntensityBar(showFiltersBar: false)
+        }
+
+        if isFilmGrainControlsVisible {
+            hideFilmGrainControls(showFiltersBar: false)
+        }
+
+        if isBlurIntensityBarVisible {
+            hideBlurIntensityBar(showFiltersBar: false)
+        }
+
+        if isExposureIntensityBarVisible {
+            hideExposureIntensityBar(showFiltersBar: false)
+        }
+
+        if isEffectsToolsBarVisible {
+            hideEffectsToolsBar(showFiltersBar: true)
+        } else {
+            showEffectsToolsBar()
+        }
+
+        saveCurrentEdits()
+    }
+
     // MARK: - Grain Management
     
     @objc private func grainButtonTapped() {
@@ -3999,6 +4218,18 @@ extension PhotoEditViewController {
             // 2. Nascondi la barra del blur se visibile (PRIORITÀ MASSIMA)
             if isBlurIntensityBarVisible {
                 hideBlurIntensityBar(showFiltersBar: false)
+            }
+
+            if isExposureIntensityBarVisible {
+                hideExposureIntensityBar(showFiltersBar: false)
+            }
+
+            if isFilterAIIntensityBarVisible {
+                hideFilterAIIntensityBar(showFiltersBar: false)
+            }
+
+            if isEffectsToolsBarVisible {
+                hideEffectsToolsBar(showFiltersBar: false)
             }
             
             // 3. Disattiva la modalità blur UI (ma mantieni l'effetto applicato)
@@ -4175,6 +4406,18 @@ extension PhotoEditViewController {
             if isFilmGrainControlsVisible {
                 hideFilmGrainControls(showFiltersBar: false)
                 print("✅ Controlli Film Grain nascosti dal blur")
+            }
+
+            if isExposureIntensityBarVisible {
+                hideExposureIntensityBar(showFiltersBar: false)
+            }
+
+            if isFilterAIIntensityBarVisible {
+                hideFilterAIIntensityBar(showFiltersBar: false)
+            }
+
+            if isEffectsToolsBarVisible {
+                hideEffectsToolsBar(showFiltersBar: false)
             }
             
             // 3. Blur mode activated
@@ -4380,6 +4623,101 @@ extension PhotoEditViewController {
         generator.impactOccurred()
         
         print("🌫️ Blur intensity aggiornata: \(newIntensity)")
+    }
+
+    private func setupExposureIntensityBar() {
+        guard exposureIntensityBarHostingController == nil else { return }
+
+        let exposureBarView = ExposureIntensityBarView(
+            intensity: Binding(
+                get: { [weak self] in self?.exposure ?? 0.0 },
+                set: { [weak self] newValue in self?.exposure = newValue }
+            ),
+            isVisible: .constant(true)
+        ) { [weak self] newValue in
+            self?.handleExposureIntensityBarChange(newValue)
+        }
+
+        let hostingController = UIHostingController(rootView: exposureBarView)
+        hostingController.view.backgroundColor = UIColor.clear
+
+        exposureIntensityBarHostingController = hostingController
+
+        view.addSubview(hostingController.view)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true
+
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 0),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+        ])
+    }
+
+    private func showExposureIntensityBar() {
+        setupExposureIntensityBar()
+
+        guard let hostingController = exposureIntensityBarHostingController else { return }
+
+        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+                filtersBar.alpha = 0
+            } completion: { _ in
+                filtersBar.isHidden = true
+                filtersBar.alpha = 1
+            }
+        }
+
+        isExposureIntensityBarVisible = true
+        hostingController.view.isHidden = false
+        hostingController.view.alpha = 0
+        view.bringSubviewToFront(hostingController.view)
+
+        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
+            hostingController.view.alpha = 1
+        }
+
+        updateEffectsToolsButtonAppearance()
+    }
+
+    private func hideExposureIntensityBar(showFiltersBar: Bool = true) {
+        guard let hostingController = exposureIntensityBarHostingController else {
+            if showFiltersBar {
+                filtersBarHostingController?.view.isHidden = false
+            }
+            isExposureIntensityBarVisible = false
+            updateEffectsToolsButtonAppearance()
+            return
+        }
+
+        isExposureIntensityBarVisible = false
+
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+            hostingController.view.alpha = 0
+        } completion: { _ in
+            hostingController.view.isHidden = true
+            hostingController.view.alpha = 1
+
+            if showFiltersBar {
+                self.filtersBarHostingController?.view.isHidden = false
+                self.filtersBarHostingController?.view.alpha = 0
+                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+                    self.filtersBarHostingController?.view.alpha = 1
+                }
+            }
+        }
+
+        updateEffectsToolsButtonAppearance()
+    }
+
+    private func handleExposureIntensityBarChange(_ newValue: CGFloat) {
+        exposure = newValue
+        applyAdjustments()
+        updateEffectsToolsButtonAppearance()
+
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
     }
 }
 
