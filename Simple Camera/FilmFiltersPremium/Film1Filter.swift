@@ -282,6 +282,7 @@ class Film1Filter {
     }
     
     private func renderFinalImage(from ciImage: CIImage, with originalImage: UIImage) -> UIImage? {
+        let tunedImage = FilmPremiumToneMapper.normalizeBrightness(of: ciImage)
         let renderingOptions: [CIContextOption: Any] = [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -289,15 +290,15 @@ class Film1Filter {
             .cacheIntermediates: false,
             .allowLowPower: false
         ]
-        let targetRect = ciImage.extent
-        if let outputCGImage = createCGImage(from: ciImage, with: renderingOptions, rect: targetRect) {
+        let targetRect = tunedImage.extent
+        if let outputCGImage = createCGImage(from: tunedImage, with: renderingOptions, rect: targetRect) {
             print("✅ Film 1 filter successfully applied (hardware rendering)")
             return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
         }
         print("⚠️ Hardware rendering failed, trying software renderer...")
         var softwareOptions = renderingOptions
         softwareOptions[.useSoftwareRenderer] = true
-        if let outputCGImage = createCGImage(from: ciImage, with: softwareOptions, rect: targetRect) {
+        if let outputCGImage = createCGImage(from: tunedImage, with: softwareOptions, rect: targetRect) {
             print("✅ Film 1 filter successfully applied (software rendering)")
             return UIImage(cgImage: outputCGImage, scale: originalImage.scale, orientation: originalImage.imageOrientation)
         }
