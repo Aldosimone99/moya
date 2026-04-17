@@ -138,29 +138,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
 
     // NUOVO: Funzione per calcolare la larghezza ottimale della pillola in base al numero di telecamere
     private func calculateOptimalPillWidth(for height: CGFloat) -> CGFloat {
-        // Simula la stessa logica di createMainZoomButton per determinare i displayZooms
-        var availableZooms: [CGFloat] = []
-        
-        if !isFrontCamera {
-            if isVirtualBackCamera {
-                availableZooms = [0.5, 1.0, 1.5, 5.0] // Aggiungi 1.5x per 35mm
-            } else {
-                let cameraTypes = availableCameras.map { $0.deviceType }
-                if cameraTypes.contains(.builtInUltraWideCamera) { availableZooms.append(0.5) }
-                availableZooms.append(1.0)
-                // Aggiungi 1.5x se la camera wide supporta questo zoom
-                if let device = backCamera, device.activeFormat.videoMaxZoomFactor >= 1.5 {
-                    availableZooms.append(1.5)
-                }
-                if cameraTypes.contains(.builtInTelephotoCamera) { availableZooms.append(5.0) }
-            }
-        } else {
-            // Mostra la pillola anche per la camera frontale, solo con 1.0x e 1.5x
-            availableZooms = [1.0, 1.5]
-        }
-
-        // CORRETTO: Stesso calcolo di displayZooms come in createMainZoomButton
-        let displayZooms = isFrontCamera ? availableZooms : availableZooms.filter { $0 != 1.5 }
+        let availableZooms = computedAvailableZoomLevels()
+        let displayZooms = displayZoomLevels(from: availableZooms)
         let buttonsCount = displayZooms.count
         
         // Calcola dimensioni dei bottoni (stessa logica di createMainZoomButton)
@@ -178,6 +157,137 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         let finalWidth = minRequiredWidth
         
         return finalWidth
+    }
+
+    private func primaryWideCamera() -> AVCaptureDevice? {
+        availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) ?? backCamera
+    }
+
+    private func telephotoCamera() -> AVCaptureDevice? {
+        availableCameras.first(where: { $0.deviceType == .builtInTelephotoCamera })
+    }
+
+    private func computedTelephotoNativeEquivalent() -> CGFloat? {
+        guard !isFrontCamera, telephotoCamera() != nil else { return nil }
+
+        let telephotoMaxZoom = availableCameras
+            .filter { $0.deviceType == .builtInTelephotoCamera }
+            .map(\.activeFormat.videoMaxZoomFactor)
+            .max() ?? 0
+
+        if telephotoMaxZoom >= 4.5 {
+            return 5.0
+        }
+
+        if telephotoMaxZoom >= 2.8 {
+            return 3.0
+        }
+
+        if telephotoMaxZoom >= 1.8 {
+            return 2.0
+        }
+
+        return nil
+    }
+
+    private func computedTeleToggleZooms() -> [CGFloat] {
+        guard let teleNativeZoom = computedTelephotoNativeEquivalent() else { return [] }
+
+        var zooms: [CGFloat] = []
+
+        switch teleNativeZoom {
+        case 5.0:
+            zooms = [2.0, 4.0, 5.0, 8.0]
+        case 3.0:
+            zooms = [2.0, 3.0, 5.0]
+        default:
+            zooms = [2.0, 4.0]
+        }
+
+        let maxSupportedZoom = max(
+            primaryWideCamera()?.activeFormat.videoMaxZoomFactor ?? 1.0,
+            telephotoCamera()?.activeFormat.videoMaxZoomFactor ?? 1.0
+        )
+
+        zooms = zooms.filter { $0 <= max(maxSupportedZoom, teleNativeZoom) }
+
+        if !zooms.contains(teleNativeZoom) {
+            zooms.append(teleNativeZoom)
+        }
+
+        return Array(Set(zooms)).sorted()
+    }
+
+    private func computedAvailableZoomLevels() -> [CGFloat] {
+        if availableCameras.isEmpty, !availableZoomFactors.isEmpty {
+            return Array(Set(availableZoomFactors)).sorted()
+        }
+
+        var zooms: [CGFloat] = []
+
+        if isFrontCamera {
+            zooms = [1.0]
+            if let device = backCamera, device.activeFormat.videoMaxZoomFactor >= 1.5 {
+                zooms.append(1.5)
+            }
+            return Array(Set(zooms)).sorted()
+        }
+
+        let cameraTypes = availableCameras.map(\.deviceType)
+
+        if cameraTypes.contains(.builtInUltraWideCamera) {
+            zooms.append(0.5)
+        }
+
+        if cameraTypes.contains(.builtInWideAngleCamera) || isVirtualBackCamera || !availableCameras.isEmpty {
+            zooms.append(1.0)
+        }
+
+        if let wideCamera = primaryWideCamera(), wideCamera.activeFormat.videoMaxZoomFactor >= 1.5 {
+            zooms.append(1.5)
+        }
+
+        zooms.append(contentsOf: computedTeleToggleZooms())
+
+        return Array(Set(zooms)).sorted()
+    }
+
+    private func teleToggleAnchorZoom(in availableZooms: [CGFloat]? = nil) -> CGFloat? {
+        let zooms = availableZooms ?? availableZoomFactors
+        let teleToggleZooms = computedTeleToggleZooms().filter { zooms.contains($0) }
+        return teleToggleZooms.first
+    }
+
+    private func displayZoomLevels(from availableZooms: [CGFloat]) -> [CGFloat] {
+        guard !isFrontCamera else { return availableZooms }
+
+        let teleAnchor = teleToggleAnchorZoom(in: availableZooms)
+
+        return availableZooms.filter { zoom in
+            if zoom == 1.5 {
+                return false
+            }
+
+            if computedTeleToggleZooms().contains(zoom), let teleAnchor {
+                return zoom == teleAnchor
+            }
+
+            return true
+        }
+    }
+
+    private func isTeleToggleZoom(_ zoom: CGFloat, in availableZooms: [CGFloat]? = nil) -> Bool {
+        guard let teleAnchor = teleToggleAnchorZoom(in: availableZooms) else { return false }
+        return abs(zoom - teleAnchor) < 0.001
+    }
+
+    private func currentTeleToggleLabel() -> String {
+        guard availableZoomFactors.indices.contains(currentZoomIndex) else { return "2×" }
+        return "\(availableZoomFactors[currentZoomIndex].clean)×"
+    }
+
+    private func isUsingTelephotoLens() -> Bool {
+        backCamera?.deviceType == .builtInTelephotoCamera
     }
     // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
     private var isMaxDevice: Bool {
@@ -204,6 +314,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var photoOutput: AVCapturePhotoOutput!
     
     var previewLayer: AVCaptureVideoPreviewLayer!
+    private let cameraConfigurationQueue = DispatchQueue(label: "simplecamera.camera.configuration", qos: .userInitiated)
     
     var cameraView: UIImageView?
     
@@ -328,6 +439,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var zoomContainerView: UIView?
     var zoomSwitchButton: UIButton? // Questo verrà rimosso, mantenuto per compatibilità
     var mainZoomButton: UIButton? // Nuovo bottone principale per il cambio telecamere
+    private var isAnimatingCameraControls = false
 
     var isFrontCamera = false // Flag per tenere traccia della fotocamera attuale
 
@@ -962,7 +1074,8 @@ let cameraFiltersBarView = FiltersBarView(
 
 let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarView))
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.backgroundColor = UIColor.black // NERO OLED per eliminare linee bianche
+        hostingController.view.backgroundColor = .clear
+        hostingController.view.isOpaque = false
         hostingController.view.isHidden = true
         view.addSubview(hostingController.view)
         
@@ -971,16 +1084,15 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         var barHeightFilterBar: CGFloat
         var filterBarBottom: CGFloat
         if screenHeightLocal <= 667 {
-            barHeightFilterBar = 180 // Aumentato per contenere la SwiftUI view
-            filterBarBottom = 50   // Positivo per spostarla più in basso
+            barHeightFilterBar = 228
+            filterBarBottom = -6
         } else {
-            barHeightFilterBar = isMaxDevice ? 250 : 200 // Aumentato per tutti i dispositivi
-            filterBarBottom = isMaxDevice ? 40 : 30 // Positivo per spostarla più in basso
+            barHeightFilterBar = isMaxDevice ? 278 : 248
+            filterBarBottom = isMaxDevice ? -10 : -8
         }
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            // Sposta la barra filtri più in alto nei non Max
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: filterBarBottom),
             hostingController.view.heightAnchor.constraint(equalToConstant: barHeightFilterBar)
         ])
@@ -1236,18 +1348,9 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             //     collectionView.scrollToItem(at: indexPath, at: .centeredHorizontally, animated: true)
             // }
         }
-        
-        // Aggiorna aspetto del bottone filtri
-        if let button = showFiltersButton {
-            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.45) // RIPRISTINATO: colore MOYA
-            button.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.5).cgColor
-            button.tintColor = .systemYellow
-        }
+        updateFilterButtonAppearance(isFilterBarVisible: true)
         
         // Nascondi completamente la pillola zoom quando la barra filtri è visibile
-        for zoomButton in zoomButtons {
-            zoomButton.isHidden = true
-        }
         zoomContainerView?.isHidden = true
         zoomContainerView?.alpha = 0.0
     }
@@ -1265,10 +1368,23 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         }) { _ in
             hostingController.view.isHidden = true
             hostingController.view.transform = .identity
+            self.updateFilterButtonAppearance(isFilterBarVisible: false)
+            self.zoomButtons.forEach { $0.isHidden = false }
             
             // Ripristina i controlli normali della camera con animazione fluida coordinata
             self.animateCameraControlsVisibility(show: true)
         }
+    }
+
+    private func updateFilterButtonAppearance(isFilterBarVisible: Bool) {
+        guard let button = showFiltersButton else { return }
+
+        button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(isFilterBarVisible ? 0.45 : 0.25)
+        button.layer.borderColor = (isFilterBarVisible
+            ? UIColor.systemYellow.withAlphaComponent(0.5)
+            : UIColor.white.withAlphaComponent(0.25)
+        ).cgColor
+        button.tintColor = isFilterBarVisible ? .systemYellow : .white
     }
     
     // NUOVO: Metodo per animare la ricomparsa dei controlli camera
@@ -1278,6 +1394,11 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             print("🎞️ [DEBUG] IGNORING animateCameraControlsVisibility(show: true) - film grain controls are visible")
             return
         }
+
+        if isAnimatingCameraControls {
+            return
+        }
+        isAnimatingCameraControls = true
         
         let duration: TimeInterval = show ? 0.35 : 0.2
         let delay: TimeInterval = show ? 0.1 : 0
@@ -1298,6 +1419,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             if !show {
                 self.hideControlsAfterAnimation()
             }
+            self.isAnimatingCameraControls = false
         }
     }
     
@@ -1308,9 +1430,9 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             return
         }
         
-        var controlsToShow: [UIView?] = [
+        let controlsToShow: [UIView?] = [
             captureButton, switchCameraButton, showFiltersButton, grainButton
-        ] + zoomButtons
+        ]
         
         for control in controlsToShow {
             guard let control = control else { continue }
@@ -1324,6 +1446,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         
         // Pillola zoom con animazione speciale dall'alto
         if  !isMenuOpen && availableZoomFactors.count > 1 {
+            zoomButtons.forEach { $0.isHidden = false }
             zoomContainerView?.isHidden = false
             zoomContainerView?.alpha = 0
             zoomContainerView?.transform = CGAffineTransform(scaleX: 0.7, y: 0.7).concatenating(
@@ -1354,20 +1477,6 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
                 animations: {
                     control.alpha = 1.0
                     control.transform = .identity
-                },
-                completion: nil
-            )
-        }
-        
-        // Anima tutti i pulsanti zoom contemporaneamente
-        for zoomButton in zoomButtons {
-            UIView.animate(
-                withDuration: 0.5,
-                delay: 0.0,
-                options: [.curveEaseOut, .allowUserInteraction],
-                animations: {
-                    zoomButton.alpha = 1.0
-                    zoomButton.transform = .identity
                 },
                 completion: nil
             )
@@ -1406,7 +1515,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         // Animazione di uscita più fluida e coordinata
         let controlsToHide: [UIView?] = [
             captureButton, switchCameraButton, showFiltersButton, grainButton
-        ] + zoomButtons
+        ]
         
         for control in controlsToHide {
             control?.alpha = 0
@@ -1427,7 +1536,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     private func hideControlsAfterAnimation() {
         let controlsToHide: [UIView?] = [
             captureButton, switchCameraButton, showFiltersButton, grainButton
-        ] + zoomButtons
+        ]
         
         for control in controlsToHide {
             control?.isHidden = true
@@ -1667,83 +1776,9 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         self.backCamera = backCamera
 
         // --- Determina i fattori di zoom disponibili basati sulle lenti fisiche ---
-        availableZoomFactors = []
-        if isFrontCamera {
-            // La fotocamera frontale ha generalmente solo 1x
-            availableZoomFactors = [1.0]
-            currentZoomIndex = 0
-        } else {
-            // Per la fotocamera posteriore
-            var hasUltraWide = false
-            var hasWide = false
-            var hasTelephoto = false
-            var telephotoMaxZoom: CGFloat = 0.0
-            var dualWide = false
-            var dualCamera = false
-            var tripleCamera = false
-            for camera in availableCameras {
-                switch camera.deviceType {
-                case .builtInTripleCamera:
-                    tripleCamera = true
-                case .builtInDualWideCamera:
-                    dualWide = true
-                case .builtInDualCamera:
-                    dualCamera = true
-                case .builtInUltraWideCamera:
-                    hasUltraWide = true
-                case .builtInWideAngleCamera:
-                    hasWide = true
-                case .builtInTelephotoCamera:
-                    hasTelephoto = true
-                    telephotoMaxZoom = max(telephotoMaxZoom, camera.activeFormat.videoMaxZoomFactor)
-                default:
-                    break
-                }
-            }
-            // Triple camera: 0.5x, 1x, 5x
-            if tripleCamera {
-                availableZoomFactors = [0.5, 1.0, 5.0]
-                print("📱 Triple camera: pillola 0.5x, 1x, 5x")
-            }
-            // Dual wide camera: 0.5x, 1x
-            else if dualWide {
-                availableZoomFactors = [0.5, 1.0]
-                print("📱 Dual wide camera: pillola 0.5x, 1x")
-            }
-            // Dual camera: 1x, 2x (o 1x, 5x se la tele è 5x)
-            else if dualCamera {
-                if telephotoMaxZoom >= 4.5 {
-                    availableZoomFactors = [1.0, 5.0]
-                    print("📱 Dual camera: pillola 1x, 5x")
-                } else {
-                    availableZoomFactors = [1.0, 2.0]
-                    print("📱 Dual camera: pillola 1x, 2x")
-                }
-            }
-            // Solo wide + telephoto: 1x, 2x/5x
-            else if hasWide && hasTelephoto {
-                if telephotoMaxZoom >= 4.5 {
-                    availableZoomFactors = [1.0, 5.0]
-                    print("📱 Wide + telephoto: pillola 1x, 5x")
-                } else {
-                    availableZoomFactors = [1.0, 2.0]
-                    print("📱 Wide + telephoto: pillola 1x, 2x")
-                }
-            }
-            // Solo wide: 1x
-            else if hasWide {
-                availableZoomFactors = [1.0]
-                print("📱 Solo wide: pillola 1x")
-            }
-            // UltraWide + Wide: 0.5x, 1x
-            else if hasUltraWide && hasWide {
-                availableZoomFactors = [0.5, 1.0]
-                print("📱 UltraWide + Wide: pillola 0.5x, 1x")
-            }
-            // DEBUG
-            print("📱 Fattori zoom finali: \(availableZoomFactors)")
-            currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
-        }
+        availableZoomFactors = computedAvailableZoomLevels()
+        currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
+        print("📱 Fattori zoom finali: \(availableZoomFactors)")
         
         // Aggiorna il testo del bottone zoom
         if let zoomButton = zoomSwitchButton {
@@ -2164,7 +2199,6 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             // MARK: - NEW Film Grain System Integration
             // Applica la grana cinematografica all'immagine processata
             if filmGrainIntensity > 0.01 {
-                print("🎬 Applicando grana durante registrazione video...")
                 processedImage = applyFilmGrainToFrame(processedImage)
             }
             
@@ -2175,14 +2209,13 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             if isRecordingVideo && currentVideoURL != nil {
                 writeVideoFrame(processedImage: imageForVideo, originalSampleBuffer: sampleBuffer)
             }
-            
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                
-                autoreleasepool {
-                    if let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent) {
-                        self.cameraView?.image = UIImage(cgImage: cgImage)
-                    }
+
+            autoreleasepool {
+                guard let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent) else { return }
+                let frameImage = UIImage(cgImage: cgImage)
+
+                DispatchQueue.main.async { [weak self] in
+                    self?.cameraView?.image = frameImage
                 }
             }
         }
@@ -2684,8 +2717,8 @@ func scrollViewDidZoom(_ scrollView: UIScrollView) {
 }
 
 // Helper per aggiornare il bordo dinamicamente
-private func updatePreviewBorder(for imageView: UIImageView?) {
-    guard let imageView = imageView else { return }
+    private func updatePreviewBorder(for imageView: UIImageView?) {
+        guard let imageView = imageView else { return }
     
     // Trova il parent ScrollView
     guard let scrollView = imageView.superview as? UIScrollView else { return }
@@ -2696,11 +2729,71 @@ private func updatePreviewBorder(for imageView: UIImageView?) {
     UIView.animate(withDuration: 0.2) {
         scrollView.layer.borderColor = UIColor.white.withAlphaComponent(borderAlpha).cgColor
         scrollView.layer.borderWidth = borderWidth
+        }
     }
-}
 
-// Helper per mantenere l'immagine nei limiti visibili
-private func constrainPreviewCenter(_ center: CGPoint, for imageView: UIImageView) -> CGPoint {
+    private func normalizedFocusPoint(for tapLocation: CGPoint, in previewView: UIView) -> CGPoint {
+        let bounds = previewView.bounds
+        guard bounds.width > 0, bounds.height > 0 else {
+            return CGPoint(x: 0.5, y: 0.5)
+        }
+
+        let defaultPoint = CGPoint(
+            x: min(max(tapLocation.x / bounds.width, 0), 1),
+            y: min(max(tapLocation.y / bounds.height, 0), 1)
+        )
+
+        guard let imageView = previewView as? UIImageView,
+              let image = imageView.image else {
+            return defaultPoint
+        }
+
+        let imageSize = image.size
+        guard imageSize.width > 0, imageSize.height > 0 else {
+            return defaultPoint
+        }
+
+        let widthScale = bounds.width / imageSize.width
+        let heightScale = bounds.height / imageSize.height
+
+        let scale: CGFloat
+        switch imageView.contentMode {
+        case .scaleAspectFit:
+            scale = min(widthScale, heightScale)
+        case .scaleAspectFill:
+            scale = max(widthScale, heightScale)
+        default:
+            return defaultPoint
+        }
+
+        let scaledImageWidth = imageSize.width * scale
+        let scaledImageHeight = imageSize.height * scale
+        let xOffset = (scaledImageWidth - bounds.width) / 2
+        let yOffset = (scaledImageHeight - bounds.height) / 2
+
+        var normalizedX = (tapLocation.x + xOffset) / scaledImageWidth
+        let normalizedY = (tapLocation.y + yOffset) / scaledImageHeight
+
+        if isFrontCamera {
+            normalizedX = 1 - normalizedX
+        }
+
+        return CGPoint(
+            x: min(max(normalizedX, 0), 1),
+            y: min(max(normalizedY, 0), 1)
+        )
+    }
+
+    private func currentCaptureDevice() -> AVCaptureDevice? {
+        let videoInput = captureSession?.inputs
+            .compactMap { $0 as? AVCaptureDeviceInput }
+            .first { $0.device.hasMediaType(.video) }
+
+        return videoInput?.device ?? backCamera
+    }
+
+    // Helper per mantenere l'immagine nei limiti visibili
+    private func constrainPreviewCenter(_ center: CGPoint, for imageView: UIImageView) -> CGPoint {
     guard let superview = imageView.superview else { return center }
     
     // CORRETTO: Usa le dimensioni originali dell'imageView per calcoli più precisi
@@ -2850,28 +2943,12 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
 
     @objc func handleTapToFocus(_ gesture: UITapGestureRecognizer) {
-        guard let cameraView = gesture.view else { return }
-        // Punto toccato nello spazio della cameraView
-        let localPoint = gesture.location(in: cameraView)
-        // Converti alle coordinate della view principale per posizionare correttamente l'indicatore
-        let convertedPoint = cameraView.convert(localPoint, to: self.view)
-        let focusPoint = CGPoint(x: localPoint.x / cameraView.bounds.width,
-                                 y: localPoint.y / cameraView.bounds.height)
-        guard let device = backCamera else { return }
-        do {
-            try device.lockForConfiguration()
-            if device.isFocusPointOfInterestSupported {
-                device.focusPointOfInterest = focusPoint
-                device.focusMode = .autoFocus
-            }
-            if device.isExposurePointOfInterestSupported {
-                device.exposurePointOfInterest = focusPoint
-                device.exposureMode = .continuousAutoExposure
-            }
-            device.unlockForConfiguration()
-        } catch {
-            // Errore nella configurazione focus/exposure - fail silently
-        }
+        guard let tappedView = gesture.view else { return }
+        let localPoint = gesture.location(in: tappedView)
+        let convertedPoint = tappedView.convert(localPoint, to: self.view)
+        guard let device = currentCaptureDevice() else { return }
+
+        let focusPoint = normalizedFocusPoint(for: localPoint, in: tappedView)
 
         // Mostra il quadrato giallo
         if let focusView = self.focusView {
@@ -2879,15 +2956,14 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             focusView.alpha = 1.0
             focusView.isHidden = false
 
-            // MIGLIORATO: Animazione più fluida e moderna per il focus
-            UIView.animate(withDuration: 0.15, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0.8, options: [], animations: {
-                focusView.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
+            // Animazione più leggera per non far percepire scatti al tap
+            UIView.animate(withDuration: 0.10, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: {
+                focusView.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)
             }) { _ in
-                UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [], animations: {
+                UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: {
                     focusView.transform = .identity
                 }) { _ in
-                    // Mantieni visibile più a lungo per dare feedback migliore
-                    UIView.animate(withDuration: 0.6, delay: 1.0, options: [], animations: {
+                    UIView.animate(withDuration: 0.25, delay: 0.55, options: [.curveEaseOut, .allowUserInteraction], animations: {
                         focusView.alpha = 0
                     }, completion: { _ in
                         focusView.isHidden = true
@@ -2904,7 +2980,39 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             print("📸 Focus disattivato - controllo esposizione non più disponibile")
         }
 
-        print("📸 Focus attivato su punto: \(localPoint) - Controllo esposizione disponibile per 3 secondi")
+        cameraConfigurationQueue.async { [weak self] in
+            guard let self = self else { return }
+
+            do {
+                try device.lockForConfiguration()
+
+                if device.isFocusPointOfInterestSupported {
+                    device.focusPointOfInterest = focusPoint
+                    if device.isFocusModeSupported(.autoFocus) {
+                        device.focusMode = .autoFocus
+                    } else if device.isFocusModeSupported(.continuousAutoFocus) {
+                        device.focusMode = .continuousAutoFocus
+                    }
+                }
+
+                if device.isExposurePointOfInterestSupported {
+                    device.exposurePointOfInterest = focusPoint
+                    if device.isExposureModeSupported(.continuousAutoExposure) {
+                        device.exposureMode = .continuousAutoExposure
+                    } else if device.isExposureModeSupported(.autoExpose) {
+                        device.exposureMode = .autoExpose
+                    }
+                }
+
+                device.isSubjectAreaChangeMonitoringEnabled = true
+                device.unlockForConfiguration()
+            } catch {
+                // Errore nella configurazione focus/exposure - fail silently
+            }
+
+            print("📸 Focus attivato su punto: \(localPoint) -> normalized: \(focusPoint) - Controllo esposizione disponibile per 3 secondi")
+        }
+
     }
 
     @objc func handleExposurePan(_ gesture: UIPanGestureRecognizer) {
@@ -3188,6 +3296,31 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         }
     }
 
+    private func applyZoomFactorSmoothly(_ zoom: CGFloat) {
+        guard let device = backCamera else { return }
+
+        do {
+            try device.lockForConfiguration()
+
+            let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+            device.cancelVideoZoomRamp()
+
+            let currentZoom = device.videoZoomFactor
+            let zoomDifference = abs(validZoom - currentZoom)
+
+            if zoomDifference < 0.08 {
+                device.videoZoomFactor = validZoom
+            } else {
+                let rampRate: Float = zoomDifference > 1.2 ? 10.0 : 16.0
+                device.ramp(toVideoZoomFactor: validZoom, withRate: rampRate)
+            }
+
+            device.unlockForConfiguration()
+        } catch {
+            // Errore nello zoom - fail silently
+        }
+    }
+
     // RINOMINATO: Metodo per toggle della barra filtri
     @objc func toggleCameraFilterBar() {
         // NUOVO: Blocca l'apertura della barra filtri durante la registrazione video
@@ -3225,46 +3358,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             hideCameraFilterBar()
         }
         
-        // AGGIORNATO: Mantieni lo stesso colore per tutti i bottoni, cambia solo l'icona
-        if let button = showFiltersButton {
-            // UNIFICATO: Stesso colore di background per tutti i bottoni
-            button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25) // Stesso colore di switchCameraButton
-            button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-            
-            if isFilterBarCurrentlyHidden {
-                button.tintColor = .white
-                
-                // CORRETTO: Non ricreare la pillola, solo mostrarla se esiste
-                if availableZoomFactors.count > 1 {
-                    // In modalità debug, mostra sempre almeno il contorno
-                    if isDebugLayoutMode {
-                        self.zoomContainerView?.isHidden = false
-                        self.zoomContainerView?.alpha = 1.0
-                    } else {
-                        self.zoomContainerView?.isHidden = false
-                        for button in self.zoomButtons {
-                            button.isHidden = false
-                        }
-                    }
-                }
-            } else {
-                button.tintColor = .systemYellow // Solo l'icona cambia colore per indicare lo stato attivo
-                
-                // Nasconda la pillola zoom quando la barra filtri è visibile
-                // In modalità debug, mantieni sempre il contorno visibile
-                if isDebugLayoutMode {
-                    // Nascondi solo i bottoni ma mantieni il contorno
-                    for zoomButton in zoomButtons {
-                        zoomButton.isHidden = true
-                    }
-                } else {
-                    for zoomButton in zoomButtons {
-                        zoomButton.isHidden = true
-                    }
-                    zoomContainerView?.isHidden = true
-                }
-            }
-        }
+        updateFilterButtonAppearance(isFilterBarVisible: !isFilterBarCurrentlyHidden)
     }
 
     // MARK: - Camera Mode Toggle
@@ -3636,25 +3730,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         zoomContainerView?.removeFromSuperview()
         zoomContainerView = nil
         
-        // Nuova logica per i fattori di zoom disponibili
-        var availableZooms: [CGFloat] = []
-        if !isFrontCamera {
-            if isVirtualBackCamera {
-                availableZooms = [0.5, 1.0, 1.5, 5.0] // Aggiungi 1.5x per 35mm
-            } else {
-                let cameraTypes = availableCameras.map { $0.deviceType }
-                if cameraTypes.contains(.builtInUltraWideCamera) { availableZooms.append(0.5) }
-                availableZooms.append(1.0)
-                // Aggiungi 1.5x se la camera wide supporta questo zoom
-                if let device = backCamera, device.activeFormat.videoMaxZoomFactor >= 1.5 {
-                    availableZooms.append(1.5)
-                }
-                if cameraTypes.contains(.builtInTelephotoCamera) { availableZooms.append(5.0) }
-            }
-        } else {
-            // Mostra la pillola anche per la camera frontale, solo con 1.0x e 1.5x
-            availableZooms = [1.0, 1.5]
-        }
+        let availableZooms = computedAvailableZoomLevels()
 
         // Se non ci sono almeno due livelli di zoom, non creare l'interfaccia
         if availableZooms.count <= 1 {
@@ -3671,10 +3747,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             currentZoomIndex = 0
         }
 
-        // Crea i bottoni solo per i zoom principali
-        // Per la camera frontale, mostra tutti i bottoni separatamente
-        // Per la camera posteriore, escludi 1.5x dal display principale (sarà nel toggle)
-        let displayZooms = isFrontCamera ? availableZooms : availableZooms.filter { $0 != 1.5 }
+        let displayZooms = displayZoomLevels(from: availableZooms)
 
         // --- Crea il contenitore pill con spaziatura uniforme ---
         // Dimensioni pillola e bottoni: più piccola solo su dispositivi non max
@@ -3764,8 +3837,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         var currentX: CGFloat = containerPadding
         for (index, zoom) in displayZooms.enumerated() {
-            let isSelected = (zoom == availableZoomFactors[currentZoomIndex]) ||
-                           (zoom == 1.0 && availableZoomFactors[currentZoomIndex] == 1.5)
+            let currentZoom = availableZoomFactors[currentZoomIndex]
+            let isSelected = (zoom == currentZoom) ||
+                           (zoom == 1.0 && currentZoom == 1.5) ||
+                           (isTeleToggleZoom(zoom, in: availableZooms) && computedTeleToggleZooms().contains(currentZoom))
             // RIPRISTINATO: Dimensioni variabili - più grandi per i bottoni selezionati
             let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
 
@@ -3786,11 +3861,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             var title: String
             if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
                 // Solo per la camera posteriore: usa il toggle 1x/35mm
-                if availableZoomFactors[currentZoomIndex] == 1.5 {
+                if currentZoom == 1.5 {
                     title = "35mm"
                 } else {
                     title = "1×"
                 }
+            } else if isTeleToggleZoom(zoom, in: availableZooms) {
+                title = computedTeleToggleZooms().contains(currentZoom) ? currentTeleToggleLabel() : "\(zoom.clean)×"
             } else {
                 title = "\(zoom.clean)×"
             }
@@ -3815,13 +3892,16 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             
             // NUOVO: Aggiungi due pallini al bottone 1x solo per la camera posteriore
             if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
-                addToggleDotsToButton(button: button, buttonSize: buttonSize)
+                addToggleDotsToButton(button: button, buttonSize: buttonSize, zoomOptions: [1.0, 1.5], currentZoom: currentZoom)
+            } else if isTeleToggleZoom(zoom, in: availableZooms) {
+                let currentTeleZoom = computedTeleToggleZooms().contains(currentZoom) ? currentZoom : zoom
+                addToggleDotsToButton(button: button, buttonSize: buttonSize, zoomOptions: computedTeleToggleZooms(), currentZoom: currentTeleZoom)
             }
             
-            // CORRETTO: Non usare più il tag, il bottone sarà identificato dalla sua posizione nell'array
-            // Gestione speciale per il bottone 1x della camera posteriore - toggle tra 1x e 35mm
             if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
                 button.addTarget(self, action: #selector(handleToggleOneXTo35mm(_:)), for: .touchUpInside)
+            } else if isTeleToggleZoom(zoom, in: availableZooms) {
+                button.addTarget(self, action: #selector(handleToggleTeleZoom(_:)), for: .touchUpInside)
             } else {
                 button.addTarget(self, action: #selector(handleZoomButtonTap(_:)), for: .touchUpInside)
             }
@@ -3837,8 +3917,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         if !zoomButtons.isEmpty {
             mainZoomButton = zoomButtons.first { button in
                 let zoom = displayZooms[zoomButtons.firstIndex(of: button) ?? 0]
-                return zoom == availableZoomFactors[currentZoomIndex] ||
-                       (zoom == 1.0 && availableZoomFactors[currentZoomIndex] == 1.5)
+                let currentZoom = availableZoomFactors[currentZoomIndex]
+                return zoom == currentZoom ||
+                       (zoom == 1.0 && currentZoom == 1.5) ||
+                       (isTeleToggleZoom(zoom, in: availableZooms) && computedTeleToggleZooms().contains(currentZoom))
             }
         }
         
@@ -3846,50 +3928,40 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
 
     // NUOVO: Metodo per aggiungere due pallini al bottone 1x
-    private func addToggleDotsToButton(button: UIButton, buttonSize: CGFloat) {
-        // CORRETTO: Rimuovi TUTTI i pallini esistenti (con qualsiasi tag >= 998)
+    private func addToggleDotsToButton(button: UIButton, buttonSize: CGFloat, zoomOptions: [CGFloat], currentZoom: CGFloat) {
         button.subviews.forEach { subview in
-            if subview.tag >= 998 { // Rimuovi tutti i pallini con tag 998 e 999
+            if subview.tag >= 980 {
                 subview.removeFromSuperview()
             }
         }
-        
-        let dotSize: CGFloat = 3
-        let dotSpacing: CGFloat = 2
-        let totalDotsWidth = (dotSize * 2) + dotSpacing
+
+        guard !zoomOptions.isEmpty else { return }
+
+        let dotCount = zoomOptions.count
+        let compactDots = dotCount > 2
+        let dotSize: CGFloat = compactDots ? 2.6 : 3.0
+        let dotSpacing: CGFloat = compactDots ? 1.8 : 2.0
+        let totalDotsWidth = (CGFloat(dotCount) * dotSize) + (CGFloat(max(0, dotCount - 1)) * dotSpacing)
         let startX = (buttonSize - totalDotsWidth) / 2
-        let dotY = buttonSize - dotSize - 6 // 6pt dal bordo inferiore
-        
-        // Determina quale zoom è attualmente attivo
-        let currentZoom = availableZoomFactors[currentZoomIndex]
+        let dotY = buttonSize - dotSize - (compactDots ? 6.5 : 6.0)
         let baseColor = button.titleColor(for: .normal) ?? .white
-        
-        // Primo pallino (rappresenta 1x) - tag 999
-        let dot1 = UIView(frame: CGRect(x: startX, y: dotY, width: dotSize, height: dotSize))
-        dot1.backgroundColor = currentZoom == 1.0 ? MOYAColors.buttons : baseColor.withAlphaComponent(0.4)
-        dot1.layer.cornerRadius = dotSize / 2
-        dot1.tag = 999
-        dot1.isUserInteractionEnabled = false
-        button.addSubview(dot1)
-        
-        // Secondo pallino (rappresenta 35mm/1.5x) - tag 998
-        let dot2 = UIView(frame: CGRect(x: startX + dotSize + dotSpacing, y: dotY, width: dotSize, height: dotSize))
-        dot2.backgroundColor = currentZoom == 1.5 ? MOYAColors.buttons : baseColor.withAlphaComponent(0.4)
-        dot2.layer.cornerRadius = dotSize / 2
-        dot2.tag = 998
-        dot2.isUserInteractionEnabled = false
-        button.addSubview(dot2)
-        
-        print("📸 DEBUG: Pallini aggiornati - 1x: \(currentZoom == 1.0 ? "attivo" : "inattivo"), 35mm: \(currentZoom == 1.5 ? "attivo" : "inattivo")")
+
+        for (index, zoomValue) in zoomOptions.enumerated() {
+            let dotX = startX + CGFloat(index) * (dotSize + dotSpacing)
+            let dot = UIView(frame: CGRect(x: dotX, y: dotY, width: dotSize, height: dotSize))
+            dot.backgroundColor = abs(currentZoom - zoomValue) < 0.001 ? MOYAColors.buttons : baseColor.withAlphaComponent(0.4)
+            dot.layer.cornerRadius = dotSize / 2
+            dot.tag = 980 + index
+            dot.isUserInteractionEnabled = false
+            button.addSubview(dot)
+        }
     }
 
     // Nuovo metodo per aggiornare l'aspetto visivo di tutti i bottoni zoom
     private func updateAllZoomButtonsAppearance() {
         print("📸 DEBUG: updateAllZoomButtonsAppearance chiamato - currentZoomIndex: \(currentZoomIndex), zoom corrente: \(availableZoomFactors.count > currentZoomIndex ? availableZoomFactors[currentZoomIndex] : -1)x")
         
-        // Per la camera frontale, mostra tutti i bottoni separatamente
-        // Per la camera posteriore, escludi 1.5x dal display principale (sarà nel toggle)
-        let displayZooms = isFrontCamera ? availableZoomFactors : availableZoomFactors.filter { $0 != 1.5 }
+        let displayZooms = displayZoomLevels(from: availableZoomFactors)
         let currentZoom = availableZoomFactors[currentZoomIndex]
         
         // CORRETTO: Usa le stesse dimensioni dinamiche del metodo createMainZoomButton
@@ -3905,13 +3977,15 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             guard index < displayZooms.count else { continue }
             
             let zoom = displayZooms[index]
-            let isSelected = (zoom == currentZoom) || (zoom == 1.0 && currentZoom == 1.5 && !isFrontCamera)
+            let isSelected = (zoom == currentZoom)
+                || (zoom == 1.0 && currentZoom == 1.5 && !isFrontCamera)
+                || (isTeleToggleZoom(zoom) && computedTeleToggleZooms().contains(currentZoom))
             // RIPRISTINATO: Dimensioni variabili - più grandi per i bottoni selezionati
             let buttonSize = isSelected ? selectedButtonSize : baseButtonSize
             
             // CORRETTO: Prima rimuovi TUTTI i pallini da TUTTI i bottoni
             button.subviews.forEach { subview in
-                if subview.tag >= 998 { // Rimuovi tutti i pallini
+                if subview.tag >= 980 {
                     subview.removeFromSuperview()
                 }
             }
@@ -3959,7 +4033,11 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 button.setTitle(title, for: .normal)
                 
                 // CORRETTO: Aggiungi pallini SOLO al bottone 1x della camera posteriore con dimensione corretta
-                addToggleDotsToButton(button: button, buttonSize: buttonSize)
+                addToggleDotsToButton(button: button, buttonSize: buttonSize, zoomOptions: [1.0, 1.5], currentZoom: currentZoom)
+            } else if isTeleToggleZoom(zoom) {
+                button.setTitle(computedTeleToggleZooms().contains(currentZoom) ? currentTeleToggleLabel() : "\(zoom.clean)×", for: .normal)
+                let currentTeleZoom = computedTeleToggleZooms().contains(currentZoom) ? currentZoom : zoom
+                addToggleDotsToButton(button: button, buttonSize: buttonSize, zoomOptions: computedTeleToggleZooms(), currentZoom: currentTeleZoom)
             } else {
                 // Per la camera frontale o altri bottoni, usa il titolo normale
                 button.setTitle("\(zoom.clean)×", for: .normal)
@@ -5586,11 +5664,24 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         }
     }
 
+    @objc private func handleToggleTeleZoom(_ sender: UIButton) {
+        let teleZooms = computedTeleToggleZooms().filter { availableZoomFactors.contains($0) }
+        guard teleZooms.count > 1 else { return }
+
+        let currentZoom = availableZoomFactors[currentZoomIndex]
+        let currentFamilyIndex = teleZooms.firstIndex(of: currentZoom) ?? -1
+        let nextFamilyIndex = (currentFamilyIndex + 1 + teleZooms.count) % teleZooms.count
+        let nextZoom = teleZooms[nextFamilyIndex]
+
+        guard let nextZoomIndex = availableZoomFactors.firstIndex(of: nextZoom) else { return }
+
+        print("📸 DEBUG: Toggle tele - da \(currentZoom)x a \(nextZoom)x")
+        switchToZoom(at: nextZoomIndex)
+    }
+
     @objc private func handleZoomButtonTap(_ sender: UIButton) {
         // CORRETTO: Usa l'indice del bottone nell'array dei display zooms, non il tag
-        // Per la camera frontale, mostra tutti i bottoni separatamente
-        // Per la camera posteriore, escludi 1.5x dal display principale (sarà nel toggle)
-        let displayZooms = isFrontCamera ? availableZoomFactors : availableZoomFactors.filter { $0 != 1.5 }
+        let displayZooms = displayZoomLevels(from: availableZoomFactors)
         let buttonIndex = zoomButtons.firstIndex(of: sender) ?? 0
         
         guard buttonIndex < displayZooms.count else { return }
@@ -5607,7 +5698,14 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
     
     // NUOVO: Metodo per animare il blur durante le transizioni
-    func animateBlurAndSwitch(to targetZoom: CGFloat? = nil, switchAction: @escaping () -> Void) {
+    func animateBlurAndSwitch(
+        to targetZoom: CGFloat? = nil,
+        peakAlpha: CGFloat = 0.24,
+        preSwitchDuration: TimeInterval = 0.18,
+        postSwitchDelay: TimeInterval = 0.04,
+        postSwitchDuration: TimeInterval = 0.22,
+        switchAction: @escaping () -> Void
+    ) {
         // Feedback haptico per cambio camera o zoom
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
@@ -5619,21 +5717,27 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         blurOverlayView.frame = view.bounds
         view.bringSubviewToFront(blurOverlayView)
 
-        // Animazione di blur mentre cambiamo la camera o zoom
-        UIView.animate(withDuration: 0.3, animations: {
-            self.blurOverlayView.alpha = 0.7
+        // Transizione più morbida per evitare lo stacco secco tra lenti
+        UIView.animate(withDuration: preSwitchDuration, delay: 0, options: [.curveEaseInOut], animations: {
+            self.blurOverlayView.alpha = peakAlpha
         }) { _ in
             // Esegui l'azione di switch
             switchAction()
 
             // Aspetta un attimo, poi ri‑mostra la preview con la nuova configurazione
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                UIView.animate(withDuration: 0.3, animations: {
+            DispatchQueue.main.asyncAfter(deadline: .now() + postSwitchDelay) {
+                UIView.animate(withDuration: postSwitchDuration, delay: 0, options: [.curveEaseInOut], animations: {
                     self.blurOverlayView.alpha = 0.0
                 }) { _ in
                     self.view.isUserInteractionEnabled = true
                 }
             }
+        }
+    }
+
+    private func applyZoomAfterLensSwitch(_ zoom: CGFloat, delay: TimeInterval = 0.035) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.applyZoomFactorSmoothly(zoom)
         }
     }
 
@@ -5650,63 +5754,103 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         // IMMEDIATO: Aggiorna subito l'aspetto dei bottoni per feedback visivo istantaneo
         updateAllZoomButtonsAppearance()
 
+        let teleNativeZoom = computedTelephotoNativeEquivalent()
+        let currentUsesTele = isUsingTelephotoLens()
+        let targetUsesTele = {
+            guard let teleNativeZoom else { return false }
+            return targetZoom >= teleNativeZoom
+        }()
+        let isCrossLensTransition = !isFrontCamera && currentUsesTele != targetUsesTele
+
         let performSwitch = {
             switch targetZoom {
             case 0.5:
                 // CORRETTO: Cerca specificamente la camera ultra-wide
                 if let ultraCamera = self.availableCameras.first(where: { $0.deviceType == .builtInUltraWideCamera }) {
                     print("📸 DEBUG: Trovata camera ultra-wide: \(ultraCamera.deviceType.rawValue)")
-                    self.reconfigureSession(to: ultraCamera)
-                    self.applyZoomFactor(1.0) // Ultra-wide usa 1x come zoom nativo
+                    if self.backCamera?.uniqueID != ultraCamera.uniqueID {
+                        self.reconfigureSession(to: ultraCamera)
+                        self.applyZoomAfterLensSwitch(1.0)
+                    } else {
+                        self.applyZoomFactorSmoothly(1.0)
+                    }
                     print("✅ Passato a camera ultra-wide per 0.5x")
                 } else if self.isVirtualBackCamera {
                     // Se è una virtual camera, usa lo zoom digitale
                     print("📸 DEBUG: Virtual camera, usando zoom digitale 0.5x")
-                    self.applyZoomFactor(0.5)
+                    self.applyZoomFactorSmoothly(0.5)
                     print("✅ Usato zoom digitale 0.5x su virtual camera")
                 } else {
                     print("❌ Camera ultra-wide non disponibile e non è virtual camera")
                     // Prova comunque lo zoom digitale
-                    self.applyZoomFactor(0.5)
+                    self.applyZoomFactorSmoothly(0.5)
                 }
             case 1.0, 1.5:
                 // Per la camera frontale, usa solo lo zoom digitale
                 if self.isFrontCamera {
                     print("📸 DEBUG: Camera frontale, usando zoom digitale \(targetZoom)x")
-                    self.applyZoomFactor(targetZoom)
+                    self.applyZoomFactorSmoothly(targetZoom)
                     print("✅ Usato zoom digitale \(targetZoom)x su camera frontale")
                 } else {
                     // Per la camera posteriore, assicurati di usare la camera wide principale
                     if let wideCamera = self.availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
                         print("📸 DEBUG: Passando a camera wide per \(targetZoom)x")
-                        self.reconfigureSession(to: wideCamera)
-                        self.applyZoomFactor(targetZoom)
+                        if self.backCamera?.uniqueID != wideCamera.uniqueID {
+                            self.reconfigureSession(to: wideCamera)
+                            self.applyZoomAfterLensSwitch(targetZoom)
+                        } else {
+                            self.applyZoomFactorSmoothly(targetZoom)
+                        }
                         print("✅ Passato a camera wide per \(targetZoom)x")
                     } else {
                         print("📸 DEBUG: Camera wide non trovata, usando zoom digitale")
-                        self.applyZoomFactor(targetZoom)
+                        self.applyZoomFactorSmoothly(targetZoom)
                         print("✅ Usato zoom digitale \(targetZoom)x")
                     }
                 }
-            case 5.0:
-                if let telephotoCamera = self.availableCameras.first(where: { $0.deviceType == .builtInTelephotoCamera }) {
-                    print("📸 DEBUG: Passando a camera telephoto per 5x")
-                    self.reconfigureSession(to: telephotoCamera)
-                    self.applyZoomFactor(1.0) // Telephoto usa 1x come zoom nativo
-                    print("✅ Passato a camera telephoto per 5x")
-                } else {
-                    print("📸 DEBUG: Camera telephoto non trovata, usando zoom digitale")
-                    self.applyZoomFactor(5.0)
-                    print("✅ Usato zoom digitale 5x")
-                }
             default:
-                print("📸 DEBUG: Zoom custom \(targetZoom)x")
-                self.applyZoomFactor(targetZoom)
-                print("✅ Applicato zoom \(targetZoom)x")
+                if let teleNativeZoom = self.computedTelephotoNativeEquivalent(),
+                   let telephotoCamera = self.telephotoCamera() {
+                    if targetZoom >= teleNativeZoom {
+                        print("📸 DEBUG: Passando a camera telephoto per \(targetZoom)x")
+                        let teleRelativeZoom = max(1.0, targetZoom / teleNativeZoom)
+                        if self.backCamera?.uniqueID != telephotoCamera.uniqueID {
+                            self.reconfigureSession(to: telephotoCamera)
+                            self.applyZoomAfterLensSwitch(teleRelativeZoom)
+                        } else {
+                            self.applyZoomFactorSmoothly(teleRelativeZoom)
+                        }
+                        print("✅ Passato a camera telephoto per \(targetZoom)x con zoom relativo \(teleRelativeZoom)x")
+                    } else if let wideCamera = self.primaryWideCamera() {
+                        print("📸 DEBUG: Uso camera wide per \(targetZoom)x")
+                        if self.backCamera?.uniqueID != wideCamera.uniqueID {
+                            self.reconfigureSession(to: wideCamera)
+                            self.applyZoomAfterLensSwitch(targetZoom)
+                        } else {
+                            self.applyZoomFactorSmoothly(targetZoom)
+                        }
+                        print("✅ Applicato \(targetZoom)x su camera wide")
+                    } else {
+                        print("📸 DEBUG: Zoom custom \(targetZoom)x")
+                        self.applyZoomFactorSmoothly(targetZoom)
+                        print("✅ Applicato zoom \(targetZoom)x")
+                    }
+                } else {
+                    print("📸 DEBUG: Zoom custom \(targetZoom)x")
+                    self.applyZoomFactorSmoothly(targetZoom)
+                    print("✅ Applicato zoom \(targetZoom)x")
+                }
             }
         }
 
-        animateBlurAndSwitch(to: targetZoom, switchAction: performSwitch)
+        animateBlurAndSwitch(
+            to: targetZoom,
+            peakAlpha: isCrossLensTransition ? 0.30 : 0.24,
+            preSwitchDuration: isCrossLensTransition ? 0.16 : 0.18,
+            postSwitchDelay: isCrossLensTransition ? 0.12 : 0.04,
+            postSwitchDuration: isCrossLensTransition ? 0.24 : 0.22,
+            switchAction: performSwitch
+        )
     }
 
     // NUOVO: Metodo helper per creare blend sicuro
@@ -7437,4 +7581,3 @@ extension CameraViewController {
         print("=====================================")
     }
 }
-

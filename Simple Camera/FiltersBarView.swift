@@ -1,9 +1,7 @@
 import SwiftUI
 import UIKit
-import CoreImage
 
 struct FiltersBarView: View {
-    // MARK: - Properties
     var manager: FilterManager { FilterManager.shared }
     let filters: [String]
     let filterThumbnailNames: [String]
@@ -16,477 +14,591 @@ struct FiltersBarView: View {
     var inputImage: UIImage?
     var onFilteredImage: ((UIImage?) -> Void)?
     var onPremiumRequired: (() -> Void)?
-    
+
     @State private var currentView: ViewMode = .normal
-    @State private var internalSelectedIndex: Int = 0
-    @State private var selectedFolder: ViewMode? = nil
-    @State private var showIntensitySlider: Bool = false
-    
-    // MARK: - View Modes & Folders
+    @State private var activeFilterName: String? = nil
+
     enum ViewMode {
-        case normal, cinematic, expired, sicilianMood, film
+        case normal
+        case sicilianMood
+        case film
+        case cinematic
+        case expired
     }
-    
+
+    struct BarItem {
+        let id: String
+        let displayName: String
+        let thumbnailName: String
+        let filterName: String?
+        let filterIndex: Int?
+        let isFolder: Bool
+        let folderType: ViewMode?
+    }
+
     struct FolderItem {
         let id: String
         let displayName: String
         let thumbnailName: String
         let viewMode: ViewMode
     }
-    
-    let folders: [FolderItem] = [
+
+    private let folders: [FolderItem] = [
         FolderItem(id: "sicilianMoodFolder", displayName: "Sicilian Mood", thumbnailName: "sicilianmood", viewMode: .sicilianMood),
         FolderItem(id: "filmFolder", displayName: "Film", thumbnailName: "film", viewMode: .film),
         FolderItem(id: "cinematicFolder", displayName: "Cinematic", thumbnailName: "cinematic", viewMode: .cinematic),
         FolderItem(id: "expiredFolder", displayName: "Expired", thumbnailName: "expired", viewMode: .expired)
     ]
-    
-    // MARK: - Layout Constants
-    private var filterWidth: CGFloat {
-        return UIScreen.main.bounds.width >= 428 ? 95 : 78  // Pro Max ridotte (≥428pt per includere tutti i Max)
-    }
-    
-    private var filterHeight: CGFloat {
-        return UIScreen.main.bounds.width >= 428 ? 80 : 65  // Pro Max ridotte (≥428pt per includere tutti i Max)
-    }
-    
-    private var filterSpacing: CGFloat {
-        return UIScreen.main.bounds.width >= 428 ? 14 : 10  // Pro Max più spazio (≥428pt per includere tutti i Max)
-    }
-    
-    private var horizontalPadding: CGFloat {
-        return UIScreen.main.bounds.width >= 428 ? 18 : 12  // Pro Max più padding (≥428pt per includere tutti i Max)
-    }
-    
-    private var verticalPadding: CGFloat {
-        if UIScreen.main.bounds.width <= 375 {
-            return 10  // iPhone SE molto più compatto
-        }
-        return UIScreen.main.bounds.width >= 428 ? 18 : 15  // Pro Max più padding (≥428pt per includere tutti i Max)
-    }
-    
-    // MARK: - Helper Functions
-    private func getVerticalOffset() -> CGFloat {
-        let w = UIScreen.main.bounds.width
 
-        if w <= 375 { // iPhone SE molto in alto
-            return -50
-        } else if Int(w.rounded()) == 390 { // iPhone 16e: alza di poco
-            return 5
-        } else if Int(w.rounded()) == 393 { // iPhone 16
-            return 0
-        } else {
-            return 20 // altri dispositivi
-        }
-    }
-    
-    // MARK: - Computed Properties
-    private var currentFilters: [(name: String, thumbnail: String)] {
-        let allFilters = manager.filters
-        let allThumbnails = manager.filterThumbnailNames
-        
+    private var barItems: [BarItem] {
         switch currentView {
         case .normal:
-            let filtered = allFilters.enumerated().compactMap { idx, name in
-                if idx <= 7 {
-                    return (name, allThumbnails[idx])
-                }
-                return nil
+            var items: [BarItem] = [
+                BarItem(
+                    id: "normalReset",
+                    displayName: "Normale",
+                    thumbnailName: "normale",
+                    filterName: nil,
+                    filterIndex: 0,
+                    isFolder: false,
+                    folderType: nil
+                )
+            ]
+
+            let baseFilters = manager.filters.enumerated().compactMap { index, filterName -> BarItem? in
+                guard (1...7).contains(index) else { return nil }
+                return BarItem(
+                    id: filterName,
+                    displayName: filterName,
+                    thumbnailName: manager.thumbnailName(for: filterName),
+                    filterName: filterName,
+                    filterIndex: index,
+                    isFolder: false,
+                    folderType: nil
+                )
             }
-            if let ektarIndex = filtered.firstIndex(where: { $0.0.contains("Ektar") }) {
-                if ektarIndex > 0 {
-                    var result = filtered
-                    result.remove(at: ektarIndex - 1)
-                    return result
-                }
-            }
-            return filtered
+
+            items.append(contentsOf: baseFilters)
+            items.append(contentsOf: folders.map { folder in
+                BarItem(
+                    id: folder.id,
+                    displayName: folder.displayName,
+                    thumbnailName: folder.thumbnailName,
+                    filterName: nil,
+                    filterIndex: nil,
+                    isFolder: true,
+                    folderType: folder.viewMode
+                )
+            })
+
+            return items
+
         case .sicilianMood:
-            return allFilters.enumerated().compactMap { idx, name in
-                if name.hasPrefix("Sicilian Mood") {
-                    return (name, allThumbnails[idx])
-                }
-                return nil
-            }
-        case .cinematic:
-            return allFilters.enumerated().compactMap { idx, name in
-                if name.hasPrefix("Cinematic") {
-                    return (name, allThumbnails[idx])
-                }
-                return nil
-            }
-        case .expired:
-            return allFilters.enumerated().compactMap { idx, name in
-                if name.hasPrefix("Expired") {
-                    return (name, allThumbnails[idx])
-                }
-                return nil
-            }
+            return folderItems(
+                for: .sicilianMood,
+                matching: { $0.hasPrefix("Sicilian Mood") }
+            )
         case .film:
-            return allFilters.enumerated().compactMap { idx, name in
-                if name.hasPrefix("Film") {
-                    return (name, allThumbnails[idx])
-                }
-                return nil
-            }
+            return folderItems(
+                for: .film,
+                matching: { $0.hasPrefix("Film") }
+            )
+        case .cinematic:
+            return folderItems(
+                for: .cinematic,
+                matching: { $0.hasPrefix("Cinematic") }
+            )
+        case .expired:
+            return folderItems(
+                for: .expired,
+                matching: { $0.hasPrefix("Expired") }
+            )
         }
     }
-    
-    // MARK: - Main Body
+
     var body: some View {
-        VStack(spacing: UIScreen.main.bounds.width <= 375 ? 4 : 8) { // iPhone SE spacing ridotto
-            // Barra filtri principale
-            filtersScrollView
-            
-            // Barra intensità (solo se c'è un filtro selezionato)
-            if internalSelectedIndex > 0 {
-                intensitySlider
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.9).combined(with: .opacity).combined(with: .move(edge: .bottom)),
-                        removal: .scale(scale: 0.9).combined(with: .opacity).combined(with: .move(edge: .bottom))
-                    ))
-                    .animation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0), value: internalSelectedIndex > 0)
-            }
-            
-            // Bottone chiudi sempre in basso
-            closeButton
-        }
-        .padding(.bottom, UIScreen.main.bounds.width <= 375 ? 8 : 15) // iPhone SE padding ridotto
-        .background(Color.black.edgesIgnoringSafeArea(.all))
-        .offset(y: getVerticalOffset()) // Offset dinamico basato sul dispositivo
-        .animation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0), value: internalSelectedIndex > 0)
-    }
-    
-    // MARK: - Views
-    private var filtersScrollView: some View {
-        return ScrollViewReader { scrollProxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: filterSpacing) {
-                    if currentView == .normal {
-                        // Bottone reset
-                        resetButton
-                        
-                        // Filtri normali
-                        normalFilters
-                        
-                        // Divider giallo
-                        divider
-                        
-                        // Cartelle
-                        folderButtons(scrollProxy: scrollProxy)
-                    } else {
-                        // Bottone indietro
-                        backButton
-                            .id(0)
-                        
-                        // Filtri della cartella selezionata
-                        folderFilters
-                    }
-                }
-                .padding(.horizontal, horizontalPadding)
-                .padding(.vertical, verticalPadding)
-            }
-        }
-    }
-    
-    private var resetButton: some View {
-        let circleSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 72 : 48  // Pro Max più grande (≥428pt per includere tutti i Max)
-        let iconSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 20 : 13    // Pro Max più grande (≥428pt per includere tutti i Max)
-        let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
-        
-        return Button(action: resetSelection) {
-            VStack(spacing: spacing) {
-                Circle()
-                    .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                    .frame(width: circleSize, height: circleSize)
-                    .overlay(
-                        Circle()
-                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
-                    )
-                    .overlay(
-                        Image(systemName: "arrow.uturn.backward")
-                            .font(.system(size: iconSize, weight: .medium))
-                            .foregroundColor(.white)
-                    )
-                
-                Rectangle()
-                    .fill(Color.clear)
-                    .frame(width: 35, height: 3) // Manteniamo compatto
-                    .cornerRadius(1.5)
-            }
-        }
-        .frame(width: filterWidth, height: filterHeight + 25) // Segue le nuove dimensioni
-    }
-    
-    private var normalFilters: some View {
-        return ForEach(Array(currentFilters.enumerated()), id: \.offset) { index, item in
-            let uiIndex = index + 1
-            let isSelected = internalSelectedIndex == uiIndex
-            
-            filterButtonView(
-                thumbnailName: item.thumbnail,
-                isSelected: isSelected
-            ) {
-                selectFilter(at: uiIndex)
-            }
-        }
-    }
-    
-    private var folderFilters: some View {
-        return ForEach(Array(currentFilters.enumerated()), id: \.offset) { index, item in
-            let uiIndex = index + 1
-            let isSelected = internalSelectedIndex == uiIndex
-            
-            filterButtonView(
-                thumbnailName: item.thumbnail,
-                isSelected: isSelected
-            ) {
-                selectFolderFilter(at: uiIndex)
-            }
-        }
-    }
-    
-    private func filterButtonView(thumbnailName: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        let cornerRadius: CGFloat = UIScreen.main.bounds.width >= 428 ? 12 : 8  // Pro Max più grande (≥428pt per includere tutti i Max)
-        let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
-        
-        return Button(action: action) {
-            VStack(spacing: spacing) {
-                Image(thumbnailName)
-                    .resizable()
-                    .aspectRatio(1.2, contentMode: .fill)
-                    .frame(width: filterWidth, height: filterHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-                
-                Rectangle()
-                    .fill(isSelected ? Color.yellow : Color.clear)
-                    .frame(width: 35, height: 3) // Ridotta dimensione indicatore
-                    .cornerRadius(1.5)
-            }
-        }
-        .frame(width: filterWidth, height: filterHeight + 25) // Ridotto
-    }
-    
-    private var divider: some View {
-        let dividerWidth: CGFloat = UIScreen.main.bounds.width >= 428 ? 8 : 6  // ≥428pt per includere tutti i Max
-        let dividerSpacing: CGFloat = UIScreen.main.bounds.width >= 428 ? 12 : 10  // ≥428pt per includere tutti i Max
-        
-        return RoundedRectangle(cornerRadius: 3)
-            .fill(Color.yellow)
-            .frame(width: dividerWidth, height: filterHeight) // Allineato esattamente con altezza immagini filtri
-            .padding(.horizontal, dividerSpacing)
-            .offset(y: -4) // Spostato verso l'alto per allineamento perfetto
-    }
-    
-    private func folderButtons(scrollProxy: ScrollViewProxy) -> some View {
-        let cornerRadius: CGFloat = UIScreen.main.bounds.width >= 428 ? 12 : 8  // Pro Max più grande (≥428pt per includere tutti i Max)
-        
-        return ForEach(folders, id: \.id) { folder in
-            let isSelected = (selectedFolder == folder.viewMode)
-            let isLocked = !UserDefaults.standard.bool(forKey: "isPremiumUser") // Cartella bloccata se non premium
-            
-            Button(action: {
-                enterFolder(folder.viewMode, scrollProxy: scrollProxy)
-            }) {
-                VStack(spacing: 6) { // Ridotto spacing
-                    ZStack {
-                        Image(folder.thumbnailName)
-                            .resizable()
-                            .aspectRatio(1.2, contentMode: .fill)
-                            .frame(width: filterWidth, height: filterHeight)
-                            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-                            .saturation(isLocked ? 0.3 : 1.0) // Desatura l'immagine se bloccata
-                            .brightness(isLocked ? -0.4 : 0.0) // Scurisci l'immagine se bloccata
-                        
-                        // Overlay per cartelle bloccate
-                        if isLocked {
-                            RoundedRectangle(cornerRadius: cornerRadius)
-                                .fill(Color.black.opacity(0.2))
-                                .frame(width: filterWidth, height: filterHeight)
-                                .overlay(
-                                    Image(systemName: "lock.fill")
-                                        .font(.system(size: 20, weight: .medium))
-                                        .foregroundColor(.white)
-                                        .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
-                                )
+        ScrollViewReader { proxy in
+            let focusedItemID = focusedBarItemID(in: barItems)
+
+            VStack(spacing: 12) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(barItems, id: \.id) { item in
+                            CameraFilterThumbnailCardView(
+                                filterName: item.displayName,
+                                thumbnailName: item.thumbnailName,
+                                isSelected: isItemSelected(item),
+                                isFolder: item.isFolder,
+                                isLocked: item.isFolder ? folderRequiresPremium(item.folderType) : false
+                            )
+                            .id(item.id)
+                            .onTapGesture {
+                                handleTap(on: item)
+                            }
                         }
                     }
-                    
-                    Rectangle()
-                        .fill(isSelected ? Color.yellow : Color.clear)
-                        .frame(width: 35, height: 3) // Ridotta dimensione indicatore
-                        .cornerRadius(1.5)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
                 }
+                .padding(.vertical, 6)
+
+                closeFiltersButton
             }
-            .frame(width: filterWidth, height: filterHeight + 25) // Ridotto
-        }
-    }
-    
-    private var backButton: some View {
-        let circleSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 72 : 48  // Pro Max più grande (≥428pt per includere tutti i Max)
-        let iconSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 20 : 13    // Pro Max più grande (≥428pt per includere tutti i Max)
-        let spacing: CGFloat = UIScreen.main.bounds.width <= 375 ? 4 : 6 // iPhone SE spacing ridotto
-        
-        return Button(action: { goBackToFolders() }) {
-            VStack(spacing: spacing) {
-                Circle()
-                    .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                    .frame(width: circleSize, height: circleSize)
-                    .overlay(
-                        Circle()
-                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
-                    )
-                    .overlay(
-                        Image(systemName: "arrow.left")
-                            .font(.system(size: iconSize, weight: .medium))
-                            .foregroundColor(.white)
-                    )
-                
-                Rectangle()
-                    .fill(Color.clear)
-                    .frame(width: 35, height: 3) // Manteniamo compatto
-                    .cornerRadius(1.5)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .onAppear {
+                syncFromExternalSelection()
+                scrollToFocusedItem(with: proxy, itemID: focusedItemID, animated: false)
+            }
+            .onChange(of: selectedIndex) { _ in
+                syncFromExternalSelection()
+            }
+            .onChange(of: currentView) { _ in
+                scrollToFocusedItem(with: proxy, itemID: focusedBarItemID(in: barItems), animated: true)
+            }
+            .onChange(of: activeFilterName) { _ in
+                scrollToFocusedItem(with: proxy, itemID: focusedBarItemID(in: barItems), animated: true)
             }
         }
-        .frame(width: filterWidth, height: filterHeight + 25) // Segue le nuove dimensioni
-    }
-    
-    private var intensitySlider: some View {
-        let verticalPadding: CGFloat = UIScreen.main.bounds.width <= 375 ? 5 : 8
-        let horizontalPadding: CGFloat = UIScreen.main.bounds.width <= 375 ? 16 : 20
-        
-        return VStack {
-            Slider(value: Binding(
-                get: { filterIntensity },
-                set: { newValue in
-                    filterIntensity = newValue
-                    onIntensityChanged?(newValue)
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .rigid)
-                    impactFeedback.impactOccurred()
-                }
-            ), in: 0...1)
-            .accentColor(Color(MOYAColors.uiElements))
-            .frame(height: 16)
-        }
-        .padding(.horizontal, horizontalPadding)
-        .padding(.vertical, verticalPadding)
         .background(
-            Color(UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 0.6))
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    Color.clear,
+                    Color.black.opacity(0.08),
+                    Color.clear
+                ]),
+                startPoint: .top,
+                endPoint: .bottom
+            )
         )
-        .cornerRadius(12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.white.opacity(0.2), lineWidth: 1)
-        )
-        .padding(.horizontal, horizontalPadding)
     }
-    
-    private var closeButton: some View {
-        let buttonSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 56 : 38   // Pro Max più grande (≥428pt per includere tutti i Max)
-        let iconSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 24 : 16     // Pro Max più grande (≥428pt per includere tutti i Max)
-        let frameSize: CGFloat = UIScreen.main.bounds.width >= 428 ? 80 : 60    // Pro Max più grande (≥428pt per includere tutti i Max)
-        
-        return HStack {
-            Spacer()
-            Button(action: {
-                onCloseFilters?()
-            }) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: iconSize))
-                    .foregroundColor(.white)
-                    .frame(width: buttonSize, height: buttonSize)
-                    .background(
-                        Circle()
-                            .fill(Color(MOYAColors.uiElements).opacity(0.25))
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.white.opacity(0.25), lineWidth: 1)
-                            )
-                    )
-                    .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
-            }
-            .frame(width: frameSize, height: frameSize)
-            Spacer()
+
+    private func folderItems(for folder: ViewMode, matching predicate: (String) -> Bool) -> [BarItem] {
+        var items: [BarItem] = [
+            BarItem(
+                id: "backButton",
+                displayName: "Indietro",
+                thumbnailName: "arrow.left.circle.fill",
+                filterName: nil,
+                filterIndex: nil,
+                isFolder: true,
+                folderType: .normal
+            )
+        ]
+
+        let filters = manager.filters.enumerated().compactMap { index, filterName -> BarItem? in
+            guard predicate(filterName) else { return nil }
+            return BarItem(
+                id: filterName,
+                displayName: filterName,
+                thumbnailName: manager.thumbnailName(for: filterName),
+                filterName: filterName,
+                filterIndex: index,
+                isFolder: false,
+                folderType: nil
+            )
+        }
+
+        items.append(contentsOf: filters)
+        return items
+    }
+
+    private func isItemSelected(_ item: BarItem) -> Bool {
+        if item.isFolder {
+            guard item.id != "backButton" else { return false }
+            return isFilterInFolder(item.folderType)
+        }
+
+        if let filterName = item.filterName {
+            return activeFilterName == filterName
+        }
+
+        return activeFilterName == nil && item.filterIndex == 0
+    }
+
+    private func folderRequiresPremium(_ folderType: ViewMode?) -> Bool {
+        guard let folderType else { return false }
+        guard folderType != .normal else { return false }
+        return !UserDefaults.standard.bool(forKey: "isPremiumUser")
+    }
+
+    private func isFilterInFolder(_ folderType: ViewMode?) -> Bool {
+        guard let folderType, let activeFilterName else { return false }
+
+        switch folderType {
+        case .sicilianMood:
+            return activeFilterName.hasPrefix("Sicilian Mood")
+        case .film:
+            return activeFilterName.hasPrefix("Film")
+        case .cinematic:
+            return activeFilterName.hasPrefix("Cinematic")
+        case .expired:
+            return activeFilterName.hasPrefix("Expired")
+        case .normal:
+            return false
         }
     }
-    
-    // MARK: - Actions
-    private func resetSelection() {
-        selectedIndex = 0
-        internalSelectedIndex = 0
-        selectedFolder = nil
-        filterIntensity = 1.0
-        onFilteredImage?(inputImage)
-        onFilterSelected?(0, nil)
+
+    private func folderType(for filterName: String) -> ViewMode? {
+        if filterName.hasPrefix("Sicilian Mood") {
+            return .sicilianMood
+        }
+        if filterName.hasPrefix("Film") {
+            return .film
+        }
+        if filterName.hasPrefix("Cinematic") {
+            return .cinematic
+        }
+        if filterName.hasPrefix("Expired") {
+            return .expired
+        }
+        return nil
     }
-    
-    private func selectFilter(at index: Int) {
-        selectedIndex = index
-        internalSelectedIndex = index
-        handleFilterTap(index: index)
+
+    private func focusedBarItemID(in items: [BarItem]) -> String? {
+        if let activeFilterName,
+           let selectedItem = items.first(where: { $0.filterName == activeFilterName }) {
+            return selectedItem.id
+        }
+
+        if currentView == .normal,
+           let activeFolder = items.first(where: { $0.isFolder && isFilterInFolder($0.folderType) }) {
+            return activeFolder.id
+        }
+
+        if currentView != .normal {
+            return "backButton"
+        }
+
+        return items.first?.id
     }
-    
-    private func selectFolderFilter(at index: Int) {
-        internalSelectedIndex = index
-        selectedIndex = 0
-        handleFilterTap(index: index)
+
+    private func scrollAnchor(for itemID: String?) -> UnitPoint {
+        itemID == "backButton" ? .leading : .center
     }
-    
-    private func enterFolder(_ viewMode: ViewMode, scrollProxy: ScrollViewProxy) {
-        // Controlla se l'utente è premium prima di aprire la cartella
-        let isPremium = UserDefaults.standard.bool(forKey: "isPremiumUser")
-        
-        if !isPremium {
-            // Mostra popup premium
-            onPremiumRequired?()
+
+    private func scrollToFocusedItem(with proxy: ScrollViewProxy, itemID: String?, animated: Bool) {
+        guard let itemID else { return }
+
+        DispatchQueue.main.async {
+            let action = {
+                proxy.scrollTo(itemID, anchor: scrollAnchor(for: itemID))
+            }
+
+            if animated {
+                withAnimation(.easeInOut(duration: 0.26)) {
+                    action()
+                }
+            } else {
+                action()
+            }
+        }
+    }
+
+    private func handleTap(on item: BarItem) {
+        if item.id == "backButton" {
+            currentView = .normal
             return
         }
-        
-        currentView = viewMode
-        internalSelectedIndex = 0
+
+        if item.isFolder {
+            if folderRequiresPremium(item.folderType) {
+                onPremiumRequired?()
+                return
+            }
+
+            if let folderType = item.folderType {
+                currentView = folderType
+            }
+            return
+        }
+
+        if item.filterIndex == 0 || item.filterName == nil {
+            resetToNormal(keepingCurrentView: false)
+            return
+        }
+
+        guard let filterName = item.filterName else { return }
+
+        if activeFilterName == filterName {
+            resetToNormal(keepingCurrentView: true)
+            return
+        }
+
+        applySelection(for: filterName, filterIndex: item.filterIndex)
+    }
+
+    private func applySelection(for filterName: String, filterIndex: Int?) {
+        activeFilterName = filterName
+
+        if let realIndex = filterIndex ?? manager.filterIndex(for: filterName) {
+            selectedIndex = realIndex
+            onFilterSelected?(realIndex, filterName)
+        } else {
+            onFilterSelected?(0, filterName)
+        }
+
+        if let inputImage {
+            let filteredUIImage = manager.applyFilter(named: filterName, to: inputImage)
+            onFilteredImage?(filteredUIImage)
+        }
+    }
+
+    private func resetToNormal(keepingCurrentView: Bool) {
+        activeFilterName = nil
         selectedIndex = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                scrollProxy.scrollTo(0, anchor: .leading)
+        filterIntensity = 1.0
+        onIntensityChanged?(1.0)
+        onFilteredImage?(inputImage)
+        onFilterSelected?(0, nil)
+
+        if !keepingCurrentView {
+            currentView = .normal
+        }
+    }
+
+    private func syncFromExternalSelection() {
+        guard selectedIndex > 0,
+              let externalFilter = manager.filterName(at: selectedIndex),
+              manager.isFilterAvailable(externalFilter) else {
+            if activeFilterName == nil { return }
+            activeFilterName = nil
+            currentView = .normal
+            return
+        }
+
+        activeFilterName = externalFilter
+        currentView = folderType(for: externalFilter) ?? .normal
+    }
+
+    private func cleanedDisplayName(for filterName: String) -> String {
+        if filterName == "KodakGold200" {
+            return "Gold 200"
+        }
+        if filterName == "KodakPortra400" {
+            return "Portra 400"
+        }
+        if filterName == "KodakPortra800" {
+            return "Portra 800"
+        }
+        if filterName == "CineStill800T" {
+            return "CineStill 800T"
+        }
+        return filterName
+    }
+
+    private var closeFiltersButton: some View {
+        Button(action: {
+            onCloseFilters?()
+        }) {
+            Image(systemName: "xmark")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .background(
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.24, green: 0.21, blue: 0.18).opacity(0.96),
+                                    Color(red: 0.12, green: 0.12, blue: 0.13).opacity(0.92)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                )
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.22), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.18), radius: 6, x: 0, y: 3)
+        }
+        .padding(.top, activeFilterName == nil ? 2 : 0)
+    }
+}
+
+private struct CameraFilterThumbnailCardView: View {
+    let filterName: String
+    let thumbnailName: String
+    let isSelected: Bool
+    let isFolder: Bool
+    let isLocked: Bool
+
+    private var isUtilityButton: Bool {
+        filterName == "Normale" || filterName == "Indietro"
+    }
+
+    private var selectionColor: Color {
+        Color(red: 0.95, green: 0.78, blue: 0.28)
+    }
+
+    private var analogHighlightColor: Color {
+        Color(red: 0.82, green: 0.61, blue: 0.33)
+    }
+
+    private var cardSize: CGSize {
+        let isCompact = UIScreen.main.bounds.width <= 375
+        return CGSize(width: isCompact ? 84 : 90, height: isCompact ? 69 : 74)
+    }
+
+    private var cardOffset: CGFloat {
+        isSelected && !isUtilityButton ? -5 : 0
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                if isUtilityButton {
+                    utilityButtonView
+                } else {
+                    mediaCardView
+                }
+            }
+
+            Capsule()
+                .fill(isSelected && !isUtilityButton ? selectionColor : Color.clear)
+                .frame(width: isSelected ? 30 : 18, height: 3.5)
+                .animation(.easeInOut(duration: 0.2), value: isSelected)
+        }
+        .frame(height: 108)
+    }
+
+    private var mediaCardView: some View {
+        ZStack {
+            Image(thumbnailName)
+                .resizable()
+                .aspectRatio(1.2, contentMode: .fill)
+                .frame(width: cardSize.width, height: cardSize.height)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(isSelected ? 0.06 : 0.015),
+                                    Color.clear,
+                                    Color.black.opacity(isSelected ? 0.12 : 0.08)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(cardBorderColor, lineWidth: isSelected ? 1.8 : 1.0)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(
+                            isSelected ? analogHighlightColor.opacity(0.45) : Color.clear,
+                            lineWidth: 0.8
+                        )
+                        .padding(1.3)
+                )
+                .shadow(
+                    color: isSelected ? Color(red: 0.65, green: 0.49, blue: 0.22).opacity(0.22) : .black.opacity(0.16),
+                    radius: isSelected ? 14 : 5,
+                    x: 0,
+                    y: isSelected ? 7 : 2
+                )
+                .saturation(isLocked ? 0.3 : 1.0)
+                .brightness(isLocked ? -0.4 : 0.0)
+                .scaleEffect(isSelected ? 1.025 : 1.0)
+                .offset(y: cardOffset)
+                .animation(.spring(response: 0.25, dampingFraction: 0.78), value: isSelected)
+
+            if isLocked {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.black.opacity(0.22))
+                    .frame(width: cardSize.width, height: cardSize.height)
+                    .overlay(
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundColor(.white)
+                            .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
+                    )
+                    .offset(y: cardOffset)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.78), value: isSelected)
+            }
+
+            if isFolder {
+                VStack {
+                    HStack {
+                        Text("PACK")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundColor(Color(red: 0.98, green: 0.92, blue: 0.78))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                Color(red: 0.23, green: 0.18, blue: 0.11).opacity(0.92),
+                                                Color.black.opacity(0.62)
+                                            ],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                            )
+                            .overlay(
+                                Capsule()
+                                    .stroke(Color.white.opacity(0.08), lineWidth: 0.8)
+                            )
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(8)
+                .frame(width: cardSize.width, height: cardSize.height)
+                .offset(y: cardOffset)
+                .animation(.spring(response: 0.25, dampingFraction: 0.78), value: isSelected)
             }
         }
     }
-    
-    private func exitFolder() {
-        currentView = .normal
-        internalSelectedIndex = 0
-    }
-    
-    private func goBackToFolders() {
-        currentView = .normal
-        internalSelectedIndex = 0
-        selectedIndex = 0
-        selectedFolder = nil
-    }
-    
-    private func handleFilterTap(index: Int) {
-        guard index >= 0 && index <= currentFilters.count else { return }
-        let selectedName = (index == 0) ? nil : currentFilters[safe: index-1]?.name
-        
-        if currentView == .normal {
-            selectedIndex = index
-            internalSelectedIndex = index
-            selectedFolder = nil
-        } else {
-            internalSelectedIndex = index
-            selectedFolder = currentView
-            selectedIndex = 0
+
+    private var cardBorderColor: Color {
+        if isSelected {
+            return selectionColor
         }
-        
-        onFilterSelected?(index, selectedName)
-        
-        if let filterName = selectedName, let inputImage = inputImage {
-            let filteredUIImage = manager.applyFilter(named: filterName, to: inputImage)
-            onFilteredImage?(filteredUIImage)
-        } else {
-            filterIntensity = 1.0
-            onFilteredImage?(inputImage)
+
+        if isFolder {
+            return Color(red: 0.74, green: 0.66, blue: 0.54).opacity(0.24)
         }
+
+        return Color(red: 0.72, green: 0.67, blue: 0.58).opacity(0.14)
+    }
+
+    private var utilityButtonView: some View {
+        Circle()
+            .fill(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.24, green: 0.21, blue: 0.18).opacity(isSelected ? 0.98 : 0.88),
+                        Color(red: 0.12, green: 0.12, blue: 0.13).opacity(0.92)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .frame(width: 50, height: 50)
+            .overlay(
+                Circle()
+                    .stroke(
+                        isSelected ? selectionColor.opacity(0.7) : Color(red: 0.76, green: 0.72, blue: 0.66).opacity(0.24),
+                        lineWidth: 1.2
+                    )
+            )
+            .overlay(
+                Image(systemName: filterName == "Normale" ? "arrow.uturn.backward" : "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 6, x: 0, y: 3)
+            .offset(y: 2)
     }
 }
 
@@ -496,12 +608,9 @@ struct FiltersBarView_Previews: PreviewProvider {
     @State static var filterIntensity: CGFloat = 1.0
 
     static var previews: some View {
-        let manager = FilterManager.shared
-        let normalFilters = manager.normalFilters.map { $0.name }
-
-        return FiltersBarView(
-            filters: normalFilters,
-            filterThumbnailNames: normalFilters.compactMap { manager.thumbnailName(for: $0) },
+        FiltersBarView(
+            filters: FilterManager.shared.filters,
+            filterThumbnailNames: FilterManager.shared.filterThumbnailNames,
             selectedIndex: $selectedIndex,
             filterIntensity: $filterIntensity
         )
