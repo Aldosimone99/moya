@@ -286,6 +286,28 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         return "\(availableZoomFactors[currentZoomIndex].clean)×"
     }
 
+    private func configureModeButton(_ button: UIButton, title: String, systemImageName: String) {
+        let iconConfig = UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+        let icon = UIImage(systemName: systemImageName, withConfiguration: iconConfig)
+
+        button.setImage(icon, for: .normal)
+        button.setTitle(title, for: .normal)
+        button.setTitleColor(.white, for: .normal)
+        button.tintColor = .white
+        button.backgroundColor = .clear
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        button.titleLabel?.lineBreakMode = .byClipping
+        button.titleLabel?.adjustsFontSizeToFitWidth = false
+        button.semanticContentAttribute = .forceLeftToRight
+        button.contentHorizontalAlignment = .center
+        button.contentVerticalAlignment = .center
+        button.imageView?.contentMode = .scaleAspectFit
+        button.imageEdgeInsets = UIEdgeInsets(top: 0, left: -3, bottom: 0, right: 3)
+        button.titleEdgeInsets = UIEdgeInsets(top: 0, left: 3, bottom: 0, right: -3)
+        button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
+        button.adjustsImageWhenHighlighted = false
+    }
+
     private func isUsingTelephotoLens() -> Bool {
         backCamera?.deviceType == .builtInTelephotoCamera
     }
@@ -720,14 +742,14 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // --- AGGIUNGI: Toggle modalità FOTO/VIDEO centrato in alto con stile pillola ---
         let modeTogglePill = UIView()
         modeTogglePill.translatesAutoresizingMaskIntoConstraints = false
-        modeTogglePill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        modeTogglePill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.18)
         modeTogglePill.layer.cornerRadius = 25
-        modeTogglePill.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        modeTogglePill.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
         modeTogglePill.layer.borderWidth = 1
         modeTogglePill.layer.shadowColor = UIColor.black.cgColor
-        modeTogglePill.layer.shadowOffset = CGSize(width: 0, height: 2)
-        modeTogglePill.layer.shadowRadius = 4
-        modeTogglePill.layer.shadowOpacity = 0.25
+        modeTogglePill.layer.shadowOffset = CGSize(width: 0, height: 8)
+        modeTogglePill.layer.shadowRadius = 18
+        modeTogglePill.layer.shadowOpacity = 0.26
         modeTogglePill.clipsToBounds = false // Cambiato per permettere l'ombra
         view.addSubview(modeTogglePill)
         self.modeTogglePill = modeTogglePill
@@ -749,14 +771,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         ])
         
         // Riduci l'opacità del background per far emergere il blur
-        modeTogglePill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.15)
-        
+        modeTogglePill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.12)
+
         // Bottone FOTO
         let photoModeButton = UIButton(type: .system)
-        let photoIcon = UIImage(systemName: "camera.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
-        photoModeButton.setImage(photoIcon, for: .normal)
-        photoModeButton.tintColor = .white
-        photoModeButton.backgroundColor = UIColor.clear
+        configureModeButton(photoModeButton, title: "Foto", systemImageName: "camera.fill")
         photoModeButton.addTarget(self, action: #selector(selectPhotoMode), for: .touchUpInside)
         photoModeButton.translatesAutoresizingMaskIntoConstraints = false
         modeTogglePill.addSubview(photoModeButton)
@@ -766,33 +785,42 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         
         // Bottone VIDEO
         let videoModeButton = UIButton(type: .system)
-        let videoIcon = UIImage(systemName: "video.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
-        videoModeButton.setImage(videoIcon, for: .normal)
-        videoModeButton.tintColor = .white
-        videoModeButton.backgroundColor = UIColor.clear
+        configureModeButton(videoModeButton, title: "Video", systemImageName: "video.fill")
         videoModeButton.addTarget(self, action: #selector(selectVideoMode), for: .touchUpInside)
         videoModeButton.translatesAutoresizingMaskIntoConstraints = false
         modeTogglePill.addSubview(videoModeButton)
         self.videoModeButton = videoModeButton
+
+        let modeDivider = UIView()
+        modeDivider.translatesAutoresizingMaskIntoConstraints = false
+        modeDivider.backgroundColor = UIColor.white.withAlphaComponent(0.10)
+        modeDivider.isUserInteractionEnabled = false
+        modeDivider.tag = 1002
+        modeTogglePill.addSubview(modeDivider)
         
         // Constraints per la pillola
         NSLayoutConstraint.activate([
             modeTogglePill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             modeTogglePill.topAnchor.constraint(equalTo: backButton.topAnchor),
             modeTogglePill.heightAnchor.constraint(equalToConstant: 50),
-            modeTogglePill.widthAnchor.constraint(equalToConstant: 120), // Aumentato da 100 a 120
+            modeTogglePill.widthAnchor.constraint(equalToConstant: 192),
             
             // Bottone FOTO a sinistra
-            photoModeButton.leadingAnchor.constraint(equalTo: modeTogglePill.leadingAnchor, constant: 10),
-            photoModeButton.topAnchor.constraint(equalTo: modeTogglePill.topAnchor),
-            photoModeButton.bottomAnchor.constraint(equalTo: modeTogglePill.bottomAnchor),
-            photoModeButton.widthAnchor.constraint(equalToConstant: 45), // Aumentato da 38 a 45
+            photoModeButton.leadingAnchor.constraint(equalTo: modeTogglePill.leadingAnchor, constant: 8),
+            photoModeButton.topAnchor.constraint(equalTo: modeTogglePill.topAnchor, constant: 4),
+            photoModeButton.bottomAnchor.constraint(equalTo: modeTogglePill.bottomAnchor, constant: -4),
+            photoModeButton.widthAnchor.constraint(equalToConstant: 82),
             
             // Bottone VIDEO a destra
-            videoModeButton.trailingAnchor.constraint(equalTo: modeTogglePill.trailingAnchor, constant: -10),
-            videoModeButton.topAnchor.constraint(equalTo: modeTogglePill.topAnchor),
-            videoModeButton.bottomAnchor.constraint(equalTo: modeTogglePill.bottomAnchor),
-            videoModeButton.widthAnchor.constraint(equalToConstant: 45) // Aumentato da 38 a 45
+            videoModeButton.trailingAnchor.constraint(equalTo: modeTogglePill.trailingAnchor, constant: -8),
+            videoModeButton.topAnchor.constraint(equalTo: modeTogglePill.topAnchor, constant: 4),
+            videoModeButton.bottomAnchor.constraint(equalTo: modeTogglePill.bottomAnchor, constant: -4),
+            videoModeButton.widthAnchor.constraint(equalToConstant: 88),
+
+            modeDivider.centerXAnchor.constraint(equalTo: modeTogglePill.centerXAnchor),
+            modeDivider.centerYAnchor.constraint(equalTo: modeTogglePill.centerYAnchor),
+            modeDivider.widthAnchor.constraint(equalToConstant: 1),
+            modeDivider.heightAnchor.constraint(equalToConstant: 18)
         ])
         
         // Mantieni riferimento al vecchio modeToggleButton per compatibilità (sarà la pillola)
@@ -3493,63 +3521,76 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
     
     private func updateModeToggleAppearance() {
-        guard let photoButton = photoModeButton, let videoButton = videoModeButton else { return }
-        
-        // MIGLIORATO: Animazione fluida con effetto transizione
-        UIView.animate(withDuration: 0.15, animations: {
-            // Primo step: fade out dell'overlay precedente
-            self.modeTogglePill?.subviews.filter { $0.tag == 1001 }.forEach { 
-                $0.alpha = 0.0 
-            }
-        }) { _ in
-            // Rimuovi overlay precedenti
-            self.modeTogglePill?.subviews.filter { $0.tag == 1001 }.forEach { $0.removeFromSuperview() }
-            
-            // Crea nuovo overlay di selezione
-            let selectionOverlay = UIView()
-            selectionOverlay.backgroundColor = UIColor.white.withAlphaComponent(0.2)
-            selectionOverlay.layer.cornerRadius = 20
-            selectionOverlay.tag = 1001
-            selectionOverlay.alpha = 0.0 // Inizia invisibile
-            selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
-            
-            // Aggiungi l'overlay al container
-            if let pillContainer = self.modeTogglePill {
-                pillContainer.insertSubview(selectionOverlay, at: 0)
-                
-                if self.currentCameraMode == .photo {
-                    // Evidenzia bottone FOTO
-                    NSLayoutConstraint.activate([
-                        selectionOverlay.leadingAnchor.constraint(equalTo: photoButton.leadingAnchor, constant: -4),
-                        selectionOverlay.trailingAnchor.constraint(equalTo: photoButton.trailingAnchor, constant: 4),
-                        selectionOverlay.topAnchor.constraint(equalTo: pillContainer.topAnchor, constant: 4),
-                        selectionOverlay.bottomAnchor.constraint(equalTo: pillContainer.bottomAnchor, constant: -4)
-                    ])
-                } else {
-                    // Evidenzia bottone VIDEO
-                    NSLayoutConstraint.activate([
-                        selectionOverlay.leadingAnchor.constraint(equalTo: videoButton.leadingAnchor, constant: -4),
-                        selectionOverlay.trailingAnchor.constraint(equalTo: videoButton.trailingAnchor, constant: 4),
-                        selectionOverlay.topAnchor.constraint(equalTo: pillContainer.topAnchor, constant: 4),
-                        selectionOverlay.bottomAnchor.constraint(equalTo: pillContainer.bottomAnchor, constant: -4)
-                    ])
-                }
-                
-                // Secondo step: anima l'entrata del nuovo overlay
-                UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.8, options: [.curveEaseOut], animations: {
-                    selectionOverlay.alpha = 1.0
-                    pillContainer.layoutIfNeeded()
-                    
-                    // MIGLIORATO: Aggiungi una leggera scala per enfatizzare il cambio
-                    selectionOverlay.transform = CGAffineTransform(scaleX: 1.05, y: 1.05)
-                }, completion: { _ in
-                    // Ritorna alla scala normale
-                    UIView.animate(withDuration: 0.15, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0, options: [], animations: {
-                        selectionOverlay.transform = .identity
-                    })
+        guard let photoButton = photoModeButton,
+              let videoButton = videoModeButton,
+              let pillContainer = modeTogglePill else { return }
+
+        pillContainer.subviews.filter { $0.tag == 1001 }.forEach { $0.removeFromSuperview() }
+
+        let isVideoActive = currentCameraMode == .video
+        let selectionOverlay = UIView()
+        selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
+        selectionOverlay.tag = 1001
+        selectionOverlay.alpha = 0.0
+        selectionOverlay.layer.cornerRadius = 19
+        selectionOverlay.layer.borderWidth = 1
+        selectionOverlay.layer.shadowColor = UIColor.black.cgColor
+        selectionOverlay.layer.shadowOffset = CGSize(width: 0, height: 5)
+        selectionOverlay.layer.shadowRadius = 10
+        selectionOverlay.layer.shadowOpacity = 0.16
+
+        if isVideoActive {
+            selectionOverlay.backgroundColor = UIColor(red: 0.69, green: 0.22, blue: 0.19, alpha: 0.95)
+            selectionOverlay.layer.borderColor = UIColor(red: 1.0, green: 0.57, blue: 0.53, alpha: 0.45).cgColor
+            pillContainer.layer.borderColor = UIColor(red: 1.0, green: 0.52, blue: 0.48, alpha: 0.24).cgColor
+        } else {
+            selectionOverlay.backgroundColor = UIColor(red: 0.55, green: 0.44, blue: 0.33, alpha: 0.95)
+            selectionOverlay.layer.borderColor = UIColor(red: 0.96, green: 0.83, blue: 0.64, alpha: 0.40).cgColor
+            pillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
+        }
+
+        if let blurView = pillContainer.subviews.first(where: { $0.tag == 8888 }) {
+            pillContainer.insertSubview(selectionOverlay, aboveSubview: blurView)
+        } else {
+            pillContainer.insertSubview(selectionOverlay, at: 0)
+        }
+
+        let activeButton = isVideoActive ? videoButton : photoButton
+        NSLayoutConstraint.activate([
+            selectionOverlay.leadingAnchor.constraint(equalTo: activeButton.leadingAnchor, constant: -2),
+            selectionOverlay.trailingAnchor.constraint(equalTo: activeButton.trailingAnchor, constant: 2),
+            selectionOverlay.topAnchor.constraint(equalTo: pillContainer.topAnchor, constant: 6),
+            selectionOverlay.bottomAnchor.constraint(equalTo: pillContainer.bottomAnchor, constant: -6)
+        ])
+
+        let activeTitleColor = UIColor.white
+        let inactiveTitleColor = UIColor.white.withAlphaComponent(0.68)
+
+        photoButton.setTitleColor(isVideoActive ? inactiveTitleColor : activeTitleColor, for: .normal)
+        photoButton.tintColor = isVideoActive ? inactiveTitleColor : activeTitleColor
+        photoButton.alpha = isVideoActive ? 0.82 : 1.0
+
+        videoButton.setTitleColor(isVideoActive ? activeTitleColor : inactiveTitleColor, for: .normal)
+        videoButton.tintColor = isVideoActive ? activeTitleColor : inactiveTitleColor
+        videoButton.alpha = isVideoActive ? 1.0 : 0.82
+
+        UIView.animate(
+            withDuration: 0.28,
+            delay: 0,
+            usingSpringWithDamping: 0.82,
+            initialSpringVelocity: 0.6,
+            options: [.curveEaseOut, .allowUserInteraction],
+            animations: {
+                selectionOverlay.alpha = 1.0
+                selectionOverlay.transform = CGAffineTransform(scaleX: 1.03, y: 1.03)
+                pillContainer.layoutIfNeeded()
+            },
+            completion: { _ in
+                UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: {
+                    selectionOverlay.transform = .identity
                 })
             }
-        }
+        )
     }
     
     // MARK: - Layer Management Helper
