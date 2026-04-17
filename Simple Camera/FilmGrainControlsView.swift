@@ -341,7 +341,7 @@ struct FilmGrainControlsViewWrapper: View {
     }
 }
 
-/// Bottone di chiusura SwiftUI nativo per garantire touch affidabile
+/// Bottone indietro SwiftUI nativo per garantire touch affidabile
 struct CloseButtonView: View {
     let action: () -> Void
     @State private var isPressed = false
@@ -354,7 +354,7 @@ struct CloseButtonView: View {
             
             action()
         }) {
-            Image(systemName: "xmark")
+            Image(systemName: "chevron.left")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(Color(MOYAColors.uiElements))
                 .frame(width: 40, height: 40)

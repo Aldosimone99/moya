@@ -11,14 +11,31 @@ struct HighlightsIntensityBarView: View {
 
     let onIntensityChanged: (CGFloat) -> Void
     let onEditingChanged: ((Bool) -> Void)?
+    let onBack: (() -> Void)?
 
     @State private var isDragging = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            if isVisible {
-                highlightsIntensityContent
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 0) {
+                if let _ = onBack {
+                    Rectangle()
+                        .fill(Color.clear)
+                        .frame(height: 70)
+                }
+
+                if isVisible {
+                    highlightsIntensityContent
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+            }
+
+            if let onBack {
+                CloseButtonView(action: onBack)
+                    .frame(width: 40, height: 40)
+                    .padding(.top, 35)
+                    .padding(.trailing, 20)
+                    .zIndex(1000)
             }
         }
         .animation(.easeOut(duration: 0.2), value: isVisible)

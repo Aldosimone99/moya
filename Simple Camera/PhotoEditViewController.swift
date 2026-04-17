@@ -181,6 +181,12 @@ class PhotoEditViewController: UIViewController {
     private var filterAIIntensity: CGFloat = 0.0
     private var smartVintageLook = SmartVintageLook.neutral
     private var hasLoadedSmartVintageLook = false
+
+    // Layout condiviso per barre flottanti e pannelli regolazione
+    private let floatingSelectionBarBottomInset: CGFloat = -2
+    private let floatingSelectionBarHeight: CGFloat = 168
+    private let floatingAdjustmentPanelBottomInset: CGFloat = -6
+    private let floatingAdjustmentPanelHeight: CGFloat = 168
     
     // Constraint di bottom dell'imageView
     private var imageViewBottomConstraint: NSLayoutConstraint!
@@ -3061,12 +3067,12 @@ class PhotoEditViewController: UIViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingSelectionBarBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingSelectionBarHeight)
         ])
         
         print("✅ PhotoEditFiltersBarView creata e configurata")
-        print("📐 Frame atteso: bottom=-75, height=100")
+        print("📐 Frame atteso: bottom=\(floatingSelectionBarBottomInset), height=\(floatingSelectionBarHeight)")
         print("🎯 Filtro attualmente selezionato: \(selectedFilterIndex)")
     }
 
@@ -3100,8 +3106,8 @@ class PhotoEditViewController: UIViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 100)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingSelectionBarBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingSelectionBarHeight)
         ])
 
         effectsToolsBarHostingController = hostingController
@@ -4063,8 +4069,8 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 0),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
     }
 
@@ -4277,7 +4283,10 @@ extension PhotoEditViewController {
             onSizeChanged: { [weak self] newSize in
                 self?.updateFilmGrainSize(newSize)
             },
-            onClose: nil  // Nessun bottone di chiusura per il photo editor
+            onClose: { [weak self] in
+                self?.hideFilmGrainControls(showFiltersBar: false)
+                self?.showEffectsToolsBar()
+            }
         )
         
         let hostingController = UIHostingController(rootView: filmGrainControlsView)
@@ -4296,8 +4305,8 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 20),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 160) // Leggermente più alto per MOYA
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
         
         // Animazione di ingresso fluida e sofisticata stile MOYA
@@ -4528,6 +4537,9 @@ extension PhotoEditViewController {
             self?.handleBlurIntensityBarChange(newIntensity)
         } onEditingChanged: { [weak self] isEditing in
             self?.handleRealtimeAdjustmentEditingChanged(isEditing)
+        } onBack: { [weak self] in
+            self?.hideBlurIntensityBar(showFiltersBar: false)
+            self?.showEffectsToolsBar()
         }
         
         let hostingController = UIHostingController(rootView: blurBarView)
@@ -4544,8 +4556,8 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 0),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
         
         print("✅ Barra intensità blur configurata con nuovo sistema")
@@ -4651,6 +4663,9 @@ extension PhotoEditViewController {
             self?.handleExposureIntensityBarChange(newValue)
         } onEditingChanged: { [weak self] isEditing in
             self?.handleRealtimeAdjustmentEditingChanged(isEditing)
+        } onBack: { [weak self] in
+            self?.hideExposureIntensityBar(showFiltersBar: false)
+            self?.showEffectsToolsBar()
         }
 
         let hostingController = UIHostingController(rootView: exposureBarView)
@@ -4665,8 +4680,8 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 0),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
     }
 
@@ -4745,6 +4760,9 @@ extension PhotoEditViewController {
             self?.handleHighlightsIntensityBarChange(newValue)
         } onEditingChanged: { [weak self] isEditing in
             self?.handleRealtimeAdjustmentEditingChanged(isEditing)
+        } onBack: { [weak self] in
+            self?.hideHighlightsIntensityBar(showFiltersBar: false)
+            self?.showEffectsToolsBar()
         }
 
         let hostingController = UIHostingController(rootView: highlightsBarView)
@@ -4759,8 +4777,8 @@ extension PhotoEditViewController {
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 0),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 80)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
     }
 

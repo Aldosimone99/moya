@@ -41,50 +41,44 @@ struct PhotoEditEffectsToolsBarView: View {
     let onToolSelected: (Tool) -> Void
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
                 toolButton(.grain, isActive: grainActive)
                 toolButton(.blur, isActive: blurActive)
+            }
+            HStack(spacing: 10) {
                 toolButton(.exposure, isActive: exposureActive)
                 toolButton(.highlights, isActive: highlightsActive)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
         }
         .background(
             RoundedRectangle(cornerRadius: 22)
                 .fill(Color(MOYAColors.texture.withAlphaComponent(0.96)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22)
-                        .stroke(Color(MOYAColors.uiElements.withAlphaComponent(0.38)), lineWidth: 1.2)
-                )
                 .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 4)
         )
         .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     private func toolButton(_ tool: Tool, isActive: Bool) -> some View {
         Button {
             onToolSelected(tool)
         } label: {
-            HStack(spacing: 8) {
+            VStack(spacing: 6) {
                 Image(systemName: tool.icon)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                 Text(tool.title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Capsule()
+                    .fill(isActive ? Color(MOYAColors.buttons) : Color.clear)
+                    .frame(width: 28, height: 3)
             }
-            .foregroundColor(isActive ? Color.black : Color(MOYAColors.titleText))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(minWidth: 110)
-            .background(
-                RoundedRectangle(cornerRadius: 18)
-                    .fill(isActive ? Color(MOYAColors.buttons) : Color.white.opacity(0.08))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18)
-                    .stroke(Color.white.opacity(isActive ? 0.0 : 0.12), lineWidth: 1)
-            )
+            .foregroundColor(isActive ? Color(MOYAColors.buttons) : Color(MOYAColors.titleText))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
     }
