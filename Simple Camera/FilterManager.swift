@@ -7,12 +7,6 @@ class FilterManager {
     private init() {
         print("🔍 DEBUG FilterManager: Initializing with \(filters.count) filters")
         print("📋 Filtri disponibili: \(filters)")
-        print("✅ Cinetal è presente: \(filters.contains("Cinetal"))")
-        print("✅ Analog Blue è presente: \(filters.contains("Analog Blue"))")
-        print("✅ Golden Drift è presente: \(filters.contains("Golden Drift"))")
-        print("✅ Cali Haze è presente: \(filters.contains("Cali Haze"))")
-        print("✅ Neon Palm è presente: \(filters.contains("Neon Palm"))")
-        print("✅ Muted Teal è presente: \(filters.contains("Muted Teal"))")
     }
     
     // MARK: - Filter Data
@@ -26,13 +20,6 @@ class FilterManager {
         "CineStill800T",
         "Ilford HP5",
         "Fuji Velvia",
-        "Warm Breeze",
-        "Cinetal",
-        "Analog Blue",
-        "Golden Drift",
-        "Cali Haze",
-        "Neon Palm",
-        "Muted Teal",
         "Sicilian Mood 1",
         "Sicilian Mood 2",
         "Sicilian Mood 3",
@@ -205,34 +192,6 @@ class FilterManager {
                 result = autoreleasepool {
                     FujiVelviaFilter.shared.applyFujiVelvia(to: image)
                 }
-            case "Warm Breeze":
-                result = autoreleasepool {
-                    WarmBreezeFilter.shared.apply(to: image)
-                }
-            case "Cinetal":
-                result = autoreleasepool {
-                    CinetalFilter.shared.apply(to: image)
-                }
-            case "Analog Blue":
-                result = autoreleasepool {
-                    AnalogBlueFilter.shared.apply(to: image)
-                }
-            case "Golden Drift":
-                result = autoreleasepool {
-                    GoldenDriftFilter.shared.apply(to: image)
-                }
-            case "Cali Haze":
-                result = autoreleasepool {
-                    CaliHazeFilter.shared.apply(to: image)
-                }
-            case "Neon Palm":
-                result = autoreleasepool {
-                    NeonPalmFilter.shared.apply(to: image)
-                }
-            case "Muted Teal":
-                result = autoreleasepool {
-                    MutedTealFilter.shared.apply(to: image)
-                }
             case "Sicilian Mood 1" where SicilianMood1Filter.shared.isCUBEFileAvailable:
                 result = autoreleasepool { SicilianMood1Filter.shared.apply(to: image) }
             case "Sicilian Mood 2" where SicilianMood2Filter.shared.isCUBEFileAvailable:
@@ -372,20 +331,6 @@ class FilterManager {
             return "Analog Mono HP5"
         case "Fuji Velvia":
             return "Analog Velvia 100"
-        case "Warm Breeze":
-            return "Warm Breeze"
-        case "Cinetal":
-            return "Cinetal"
-        case "Analog Blue":
-            return "Analog Blue"
-        case "Golden Drift":
-            return "Golden Drift"
-        case "Cali Haze":
-            return "Cali Haze"
-        case "Neon Palm":
-            return "Neon Palm"
-        case "Muted Teal":
-            return "Muted Teal"
         default:
             return filter
         }
@@ -411,20 +356,6 @@ class FilterManager {
             return "HP5"
         case "Fuji Velvia":
             return "Velvia"
-        case "Warm Breeze":
-            return "Warm Breeze"
-        case "Cinetal":
-            return "Cinetal"
-        case "Analog Blue":
-            return "Analog Blue"
-        case "Golden Drift":
-            return "Golden Drift"
-        case "Cali Haze":
-            return "Cali Haze"
-        case "Neon Palm":
-            return "Neon Palm"
-        case "Muted Teal":
-            return "Muted Teal"
         case let name where name.hasPrefix("Expired"):
             return name
         case let name where name.hasPrefix("Cinematic"):

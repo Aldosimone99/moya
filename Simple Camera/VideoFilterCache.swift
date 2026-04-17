@@ -704,10 +704,7 @@ class VideoFilterCache {
             names = ["Fuji Superia 400", "FujiSuperia400", "fuji superia 400"]
         } else if normalized == "monochrome" {
             names = ["MonoChrome", "Monochrome", "monochrome"]
-        } else if normalized == "warmbreeze" {
-            names = ["Warm Breeze", "WarmBreeze", "warm breeze"]
         } else {
-            // Per tutti gli altri filtri (analogblue, cineteal, calihaze, etc.)
             names = [
                 filterName,                                           // Nome originale
                 filterName.lowercased(),                             // Minuscolo

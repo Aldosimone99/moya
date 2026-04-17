@@ -896,8 +896,6 @@ private enum VintageFilterFamily: Equatable {
             self = .cinematic
         } else if name.hasPrefix("Sicilian Mood") {
             self = .sicilianMood
-        } else if ["Warm Breeze", "Cinetal", "Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"].contains(name) {
-            self = .analogSunlight
         } else {
             self = .classic
         }

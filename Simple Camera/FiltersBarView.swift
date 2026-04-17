@@ -24,7 +24,7 @@ struct FiltersBarView: View {
     
     // MARK: - View Modes & Folders
     enum ViewMode {
-        case normal, cinematic, expired, analogSunlight, sicilianMood, film
+        case normal, cinematic, expired, sicilianMood, film
     }
     
     struct FolderItem {
@@ -37,7 +37,6 @@ struct FiltersBarView: View {
     let folders: [FolderItem] = [
         FolderItem(id: "sicilianMoodFolder", displayName: "Sicilian Mood", thumbnailName: "sicilianmood", viewMode: .sicilianMood),
         FolderItem(id: "filmFolder", displayName: "Film", thumbnailName: "film", viewMode: .film),
-        FolderItem(id: "analogsunlightFolder", displayName: "Analog Sunlight", thumbnailName: "analogsunlight", viewMode: .analogSunlight),
         FolderItem(id: "cinematicFolder", displayName: "Cinematic", thumbnailName: "cinematic", viewMode: .cinematic),
         FolderItem(id: "expiredFolder", displayName: "Expired", thumbnailName: "expired", viewMode: .expired)
     ]
@@ -126,14 +125,6 @@ struct FiltersBarView: View {
         case .film:
             return allFilters.enumerated().compactMap { idx, name in
                 if name.hasPrefix("Film") {
-                    return (name, allThumbnails[idx])
-                }
-                return nil
-            }
-        case .analogSunlight:
-            let analogFilters = ["Warm Breeze", "Cinetal", "Analog Blue", "Golden Drift", "Cali Haze", "Neon Palm", "Muted Teal"]
-            return allFilters.enumerated().compactMap { idx, name in
-                if analogFilters.contains(name) {
                     return (name, allThumbnails[idx])
                 }
                 return nil
