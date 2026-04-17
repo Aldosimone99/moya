@@ -460,61 +460,16 @@ class PhotoEditViewController: UIViewController {
         
         // Riconfigura il frame dello scrollView e dell'immagine se necessario
         if let image = imageView?.image, scrollView != nil {
-            let imageSize = image.size
-            
-            // Ricalcola il riquadro per l'immagine
-            let aspect = imageSize.width / imageSize.height
-            let safeTop = view.safeAreaInsets.top
-            let safeBottom = view.safeAreaInsets.bottom
-            
-            let topReserved: CGFloat = safeTop + 6 + 50 + 6
-            let hasFiltersBar = (filtersBarHostingController != nil)
-            let bottomReserved: CGFloat = safeBottom + 16 + (hasFiltersBar ? 100 : 0)
-            
-            let availableH = max(0, view.bounds.height - topReserved - bottomReserved)
-            let availableW = max(0, view.bounds.width - 24)
-            
-            var imageW: CGFloat
-            var imageH: CGFloat
-            if availableW / aspect <= availableH {
-                imageW = availableW
-                imageH = availableW / aspect
-            } else {
-                imageH = availableH
-                imageW = availableH * aspect
-            }
-            
-            let imageX = (view.bounds.width - imageW) / 2
-            let imageY = topReserved + (availableH - imageH) / 2
-            let newScrollFrame = CGRect(x: imageX, y: imageY, width: imageW, height: imageH)
+            let layout = computedImagePreviewLayout(for: image.size)
             
             // Aggiorna il frame dello scrollView solo se è cambiato
-            if !scrollView.frame.equalTo(newScrollFrame) {
+            if !scrollView.frame.equalTo(layout.scrollFrame) {
                 // Salva il vecchio stato di zoom
                 let wasAtMinimum = abs(scrollView.zoomScale - scrollView.minimumZoomScale) < 0.01
-                
-                // Aggiorna il frame dello scrollView
-                scrollView.frame = newScrollFrame
-                imageView.frame = CGRect(x: 0, y: 0, width: imageW, height: imageH)
-                
-                // Ricalcola gli zoom scale
-                let widthScale = imageW / imageSize.width
-                let heightScale = imageH / imageSize.height
-                let minScale = min(widthScale, heightScale)
-                let maxScale = max(3.0, minScale * 3.0)
-                
-                scrollView.minimumZoomScale = minScale
-                scrollView.maximumZoomScale = maxScale
-                
-                // Se eravamo al minimo zoom, torna al nuovo minimo 
-                if wasAtMinimum {
-                    scrollView.zoomScale = minScale
-                    scrollView.contentSize = CGSize(width: imageW, height: imageH)
-                    scrollView.contentInset = .zero
-                    scrollView.contentOffset = .zero
-                }
-                
-                print("📐 Layout cambiato - ScrollView aggiornato a: \(newScrollFrame)")
+
+                applyImagePreviewLayout(layout, resetZoom: wasAtMinimum)
+
+                print("📐 Layout cambiato - ScrollView aggiornato a: \(layout.scrollFrame)")
             }
         }
         
@@ -1187,12 +1142,17 @@ class PhotoEditViewController: UIViewController {
             return image
         }
 
-        let vignette = clamp(intensity, min: 0.0, max: 1.0)
+        let aspectRatio = max(ciImage.extent.width, ciImage.extent.height) / max(min(ciImage.extent.width, ciImage.extent.height), 1.0)
+        let extremeAspectPenalty = clamp((aspectRatio - 1.45) / 0.4, min: 0.0, max: 1.0)
+        let vignette = clamp(intensity, min: 0.0, max: 1.0) * (1.0 - (0.9 * extremeAspectPenalty))
+        guard vignette > 0.01 else {
+            return image
+        }
         let minSide = min(ciImage.extent.width, ciImage.extent.height)
 
         vignetteFilter.setValue(ciImage, forKey: kCIInputImageKey)
-        vignetteFilter.setValue(vignette * 1.45, forKey: kCIInputIntensityKey)
-        vignetteFilter.setValue(minSide * (0.74 + ((1.0 - vignette) * 0.12)), forKey: kCIInputRadiusKey)
+        vignetteFilter.setValue(vignette * 1.1, forKey: kCIInputIntensityKey)
+        vignetteFilter.setValue(minSide * (0.88 + ((1.0 - vignette) * 0.08)), forKey: kCIInputRadiusKey)
 
         guard let outputImage = vignetteFilter.outputImage,
               let cgImage = ciContext.createCGImage(outputImage, from: outputImage.extent) else {
@@ -1209,7 +1169,8 @@ class PhotoEditViewController: UIViewController {
         }
 
         let blurRadius = intensity * 15.0 * scaleFactor
-        blurFilter.setValue(ciImage, forKey: kCIInputImageKey)
+        let clampedImage = ciImage.clampedToExtent()
+        blurFilter.setValue(clampedImage, forKey: kCIInputImageKey)
         blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
 
         guard let blurredCIImage = blurFilter.outputImage else {
@@ -1817,6 +1778,25 @@ class PhotoEditViewController: UIViewController {
         updateEffectsToolsButtonAppearance()
     }
 
+    private func makeEffectsPillSelectionOverlay(
+        tag: Int,
+        color: UIColor
+    ) -> UIView {
+        let overlay = UIView()
+        overlay.backgroundColor = color
+        overlay.layer.cornerRadius = 19
+        overlay.layer.borderWidth = 1
+        overlay.layer.borderColor = UIColor.white.withAlphaComponent(0.08).cgColor
+        overlay.tag = tag
+        overlay.translatesAutoresizingMaskIntoConstraints = false
+        overlay.isUserInteractionEnabled = false
+        return overlay
+    }
+
+    private var activeEffectsPillSegmentColor: UIColor {
+        UIColor(red: 0.54, green: 0.43, blue: 0.26, alpha: 0.56)
+    }
+
     private func updateSmartVintageButtonAppearance() {
         guard let smartVintageButton = smartVintageButton else {
             return
@@ -1827,19 +1807,18 @@ class PhotoEditViewController: UIViewController {
         let isButtonActive = isFilterAIActive
 
         if isButtonActive {
-            let selectionOverlay = UIView()
-            selectionOverlay.backgroundColor = MOYAColors.buttons.withAlphaComponent(currentSelectedFilterName() == nil ? 0.24 : 0.34)
-            selectionOverlay.tag = 997
-            selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
-            selectionOverlay.isUserInteractionEnabled = false
+            let selectionOverlay = makeEffectsPillSelectionOverlay(
+                tag: 997,
+                color: activeEffectsPillSegmentColor
+            )
 
             effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
 
             NSLayoutConstraint.activate([
-                selectionOverlay.leadingAnchor.constraint(equalTo: smartVintageButton.leadingAnchor),
-                selectionOverlay.topAnchor.constraint(equalTo: effectsPillContainer!.topAnchor),
-                selectionOverlay.bottomAnchor.constraint(equalTo: effectsPillContainer!.bottomAnchor),
-                selectionOverlay.trailingAnchor.constraint(equalTo: smartVintageButton.trailingAnchor)
+                selectionOverlay.leadingAnchor.constraint(equalTo: smartVintageButton.leadingAnchor, constant: 3),
+                selectionOverlay.topAnchor.constraint(equalTo: effectsPillContainer!.topAnchor, constant: 3),
+                selectionOverlay.bottomAnchor.constraint(equalTo: effectsPillContainer!.bottomAnchor, constant: -3),
+                selectionOverlay.trailingAnchor.constraint(equalTo: smartVintageButton.trailingAnchor, constant: -3)
             ])
         }
 
@@ -1847,6 +1826,9 @@ class PhotoEditViewController: UIViewController {
         smartVintageButton.layer.borderWidth = 0
         smartVintageButton.layer.cornerRadius = 0
         smartVintageButton.layer.maskedCorners = []
+        smartVintageButton.alpha = isButtonActive ? 1.0 : 0.88
+        smartVintageButton.tintColor = isButtonActive ? UIColor.white : UIColor.white.withAlphaComponent(0.9)
+        smartVintageButton.setTitleColor(isButtonActive ? .white : UIColor.white.withAlphaComponent(0.9), for: .normal)
     }
 
     private func updateEffectsToolsButtonAppearance() {
@@ -1871,19 +1853,18 @@ class PhotoEditViewController: UIViewController {
             highlights != 0.0
 
         if isButtonActive {
-            let selectionOverlay = UIView()
-            selectionOverlay.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.30)
-            selectionOverlay.tag = 996
-            selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
-            selectionOverlay.isUserInteractionEnabled = false
+            let selectionOverlay = makeEffectsPillSelectionOverlay(
+                tag: 996,
+                color: activeEffectsPillSegmentColor
+            )
 
             effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
 
             NSLayoutConstraint.activate([
-                selectionOverlay.leadingAnchor.constraint(equalTo: effectsToolsButton.leadingAnchor),
-                selectionOverlay.topAnchor.constraint(equalTo: effectsPillContainer!.topAnchor),
-                selectionOverlay.bottomAnchor.constraint(equalTo: effectsPillContainer!.bottomAnchor),
-                selectionOverlay.trailingAnchor.constraint(equalTo: effectsToolsButton.trailingAnchor)
+                selectionOverlay.leadingAnchor.constraint(equalTo: effectsToolsButton.leadingAnchor, constant: 3),
+                selectionOverlay.topAnchor.constraint(equalTo: effectsPillContainer!.topAnchor, constant: 3),
+                selectionOverlay.bottomAnchor.constraint(equalTo: effectsPillContainer!.bottomAnchor, constant: -3),
+                selectionOverlay.trailingAnchor.constraint(equalTo: effectsToolsButton.trailingAnchor, constant: -3)
             ])
         }
 
@@ -1891,55 +1872,58 @@ class PhotoEditViewController: UIViewController {
         effectsToolsButton.layer.borderWidth = 0
         effectsToolsButton.layer.cornerRadius = 0
         effectsToolsButton.layer.maskedCorners = []
+        effectsToolsButton.alpha = isButtonActive ? 1.0 : 0.88
+        effectsToolsButton.tintColor = isButtonActive ? UIColor.white : UIColor.white.withAlphaComponent(0.9)
+        effectsToolsButton.setTitleColor(isButtonActive ? .white : UIColor.white.withAlphaComponent(0.9), for: .normal)
     }
     
     /// Configura la pillola unificata contenente Smart Vintage e strumenti
     private func setupEffectsPill() {
         effectsPillContainer = UIView()
-        effectsPillContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        effectsPillContainer.layer.cornerRadius = 25
-        effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        effectsPillContainer.backgroundColor = UIColor(red: 0.26, green: 0.22, blue: 0.18, alpha: 0.82)
+        effectsPillContainer.layer.cornerRadius = 23
+        effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
         effectsPillContainer.layer.borderWidth = 1
         effectsPillContainer.layer.shadowColor = UIColor.black.cgColor
-        effectsPillContainer.layer.shadowOffset = CGSize(width: 0, height: 2)
-        effectsPillContainer.layer.shadowRadius = 4
-        effectsPillContainer.layer.shadowOpacity = 0.25
+        effectsPillContainer.layer.shadowOffset = CGSize(width: 0, height: 6)
+        effectsPillContainer.layer.shadowRadius = 14
+        effectsPillContainer.layer.shadowOpacity = 0.18
         effectsPillContainer.clipsToBounds = true // Importante per far funzionare il clipping
         effectsPillContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(effectsPillContainer)
         
         smartVintageButton = UIButton(type: .system)
         smartVintageButton.setImage(
-            UIImage(systemName: "wand.and.stars")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)),
+            UIImage(systemName: "wand.and.stars")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)),
             for: .normal
         )
-        smartVintageButton.setTitle("AI", for: .normal)
-        smartVintageButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
+        smartVintageButton.setTitle("Vintage", for: .normal)
+        smartVintageButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
         smartVintageButton.tintColor = .white
         smartVintageButton.setTitleColor(.white, for: .normal)
         smartVintageButton.backgroundColor = .clear
-        smartVintageButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
-        smartVintageButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
-        smartVintageButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        smartVintageButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 5, bottom: 0, right: -5)
+        smartVintageButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -5, bottom: 0, right: 5)
+        smartVintageButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
         smartVintageButton.addTarget(self, action: #selector(filterAIButtonTapped), for: .touchUpInside)
         smartVintageButton.translatesAutoresizingMaskIntoConstraints = false
         effectsPillContainer.addSubview(smartVintageButton)
 
         let firstSeparatorView = UIView()
-        firstSeparatorView.backgroundColor = UIColor.white.withAlphaComponent(0.3)
+        firstSeparatorView.backgroundColor = UIColor.white.withAlphaComponent(0.14)
         firstSeparatorView.translatesAutoresizingMaskIntoConstraints = false
         effectsPillContainer.addSubview(firstSeparatorView)
 
         effectsToolsButton = UIButton(type: .system)
-        effectsToolsButton.setImage(UIImage(systemName: "slider.horizontal.3")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        effectsToolsButton.setImage(UIImage(systemName: "slider.horizontal.3")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
         effectsToolsButton.setTitle("Strumenti".loc, for: .normal)
-        effectsToolsButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        effectsToolsButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .medium)
         effectsToolsButton.tintColor = .white
         effectsToolsButton.setTitleColor(.white, for: .normal)
         effectsToolsButton.backgroundColor = UIColor.clear
-        effectsToolsButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
-        effectsToolsButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
-        effectsToolsButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        effectsToolsButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 5, bottom: 0, right: -5)
+        effectsToolsButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -5, bottom: 0, right: 5)
+        effectsToolsButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
         effectsToolsButton.addTarget(self, action: #selector(effectsToolsButtonTapped), for: .touchUpInside)
         effectsToolsButton.translatesAutoresizingMaskIntoConstraints = false
         effectsPillContainer.addSubview(effectsToolsButton)
@@ -2068,166 +2052,153 @@ class PhotoEditViewController: UIViewController {
         longPressGesture.minimumPressDuration = 0.3
         imageView.addGestureRecognizer(longPressGesture)
     }
+
+    private func currentBottomOverlayReservedHeight() -> CGFloat {
+        var reservedHeight: CGFloat = 0
+
+        if let filtersBarView = filtersBarHostingController?.view, !filtersBarView.isHidden {
+            reservedHeight = max(reservedHeight, floatingSelectionBarHeight)
+        }
+
+        if let effectsToolsView = effectsToolsBarHostingController?.view, !effectsToolsView.isHidden {
+            reservedHeight = max(reservedHeight, floatingSelectionBarHeight)
+        }
+
+        if isFilmGrainControlsVisible || isBlurIntensityBarVisible || isExposureIntensityBarVisible || isHighlightsIntensityBarVisible || isFilterAIIntensityBarVisible {
+            reservedHeight = max(reservedHeight, floatingAdjustmentPanelHeight)
+        }
+
+        return reservedHeight
+    }
+
+    private func computedImagePreviewLayout(for imageSize: CGSize) -> (
+        scrollFrame: CGRect,
+        imageViewFrame: CGRect,
+        minimumZoomScale: CGFloat,
+        maximumZoomScale: CGFloat,
+        contentSize: CGSize
+    ) {
+        let aspect = imageSize.width / max(imageSize.height, 1.0)
+        let safeTop = view.safeAreaInsets.top
+        let safeBottom = view.safeAreaInsets.bottom
+
+        let topReserved: CGFloat = safeTop + 4 + 46 + 10
+        let bottomReserved: CGFloat = safeBottom + 10 + currentBottomOverlayReservedHeight()
+
+        let availableH = max(0, view.bounds.height - topReserved - bottomReserved)
+        let availableW = max(0, view.bounds.width - 24)
+
+        var previewWidth: CGFloat
+        var previewHeight: CGFloat
+        if availableW / aspect <= availableH {
+            previewWidth = availableW
+            previewHeight = availableW / aspect
+        } else {
+            previewHeight = availableH
+            previewWidth = availableH * aspect
+        }
+
+        let previewX = (view.bounds.width - previewWidth) / 2
+        let previewY = topReserved + (availableH - previewHeight) / 2
+
+        let baseScrollFrame = CGRect(x: previewX, y: previewY, width: previewWidth, height: previewHeight)
+        let baseImageViewFrame = CGRect(x: 0, y: 0, width: previewWidth, height: previewHeight)
+
+        let widthScale = previewWidth / max(imageSize.width, 1.0)
+        let heightScale = previewHeight / max(imageSize.height, 1.0)
+        let originalMinScale = min(widthScale, heightScale)
+
+        var optimizedScrollFrame = baseScrollFrame
+        var optimizedImageViewFrame = baseImageViewFrame
+        var optimizedMinScale = originalMinScale
+
+        let isLandscape = aspect > 1.0
+        let isWideScreen = aspect > 1.4
+
+        if isLandscape {
+            let targetAspect: CGFloat = isWideScreen ? 4.0 / 3.0 : 3.0 / 2.0
+            let simulatedWidth = availableH * targetAspect
+            let simulatedHeight = availableH
+
+            if simulatedWidth <= availableW {
+                let newPreviewWidth = simulatedWidth
+                let newPreviewHeight = simulatedHeight
+                let newPreviewX = (view.bounds.width - newPreviewWidth) / 2
+                let newPreviewY = topReserved + (availableH - newPreviewHeight) / 2
+
+                optimizedScrollFrame = CGRect(
+                    x: newPreviewX,
+                    y: newPreviewY,
+                    width: newPreviewWidth,
+                    height: newPreviewHeight
+                )
+
+                let maxZoomScale: CGFloat = 5.0
+                let scaleToFillHeight = newPreviewHeight / max(imageSize.height, 1.0)
+                let maxImageWidth = imageSize.width * maxZoomScale * scaleToFillHeight
+                let maxImageHeight = imageSize.height * maxZoomScale * scaleToFillHeight
+
+                optimizedImageViewFrame = CGRect(
+                    x: (newPreviewWidth - maxImageWidth) / 2,
+                    y: (newPreviewHeight - maxImageHeight) / 2,
+                    width: maxImageWidth,
+                    height: maxImageHeight
+                )
+                optimizedMinScale = scaleToFillHeight
+            }
+        }
+
+        let maximumZoomScale = max(5.0, optimizedMinScale * 5.0)
+        let contentSize = CGSize(width: optimizedImageViewFrame.width, height: optimizedImageViewFrame.height)
+
+        return (
+            scrollFrame: optimizedScrollFrame,
+            imageViewFrame: optimizedImageViewFrame,
+            minimumZoomScale: optimizedMinScale,
+            maximumZoomScale: maximumZoomScale,
+            contentSize: contentSize
+        )
+    }
+
+    private func applyImagePreviewLayout(
+        _ layout: (
+            scrollFrame: CGRect,
+            imageViewFrame: CGRect,
+            minimumZoomScale: CGFloat,
+            maximumZoomScale: CGFloat,
+            contentSize: CGSize
+        ),
+        resetZoom: Bool
+    ) {
+        scrollView.frame = layout.scrollFrame
+        imageView.frame = layout.imageViewFrame
+        imageView.contentMode = .scaleAspectFit
+
+        scrollView.minimumZoomScale = layout.minimumZoomScale
+        scrollView.maximumZoomScale = layout.maximumZoomScale
+        minimumZoomScale = layout.minimumZoomScale
+        maximumZoomScale = layout.maximumZoomScale
+
+        if resetZoom {
+            scrollView.zoomScale = layout.minimumZoomScale
+            scrollView.contentOffset = .zero
+        }
+
+        scrollView.contentSize = layout.contentSize
+        scrollView.contentInset = .zero
+        scrollView.scrollIndicatorInsets = .zero
+    }
     
     private func setupInitialImageFrame() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self = self, let currentImg = self.imageView.image else { return }
 
-            let imageSize = currentImg.size
-            
-            // Usa il metodo originale per calcolare il frame corretto
-            let aspect = imageSize.width / imageSize.height
-            let safeTop = self.view.safeAreaInsets.top
-            let safeBottom = self.view.safeAreaInsets.bottom
-            
-            // Spazio riservato in alto: safe area + margini (6) + altezza bottoni (50) + margine inferiore (6)
-            let topReserved: CGFloat = safeTop + 6 + 50 + 6
-            
-            // Spazio riservato in basso: se la filters bar esiste, 100pt di altezza + 16pt di gap + safe area
-            let hasFiltersBar = (self.filtersBarHostingController != nil)
-            let bottomReserved: CGFloat = safeBottom + 16 + (hasFiltersBar ? 100 : 0)
-            
-            // Area utile
-            let availableH = max(0, self.view.bounds.height - topReserved - bottomReserved)
-            let availableW = max(0, self.view.bounds.width - 24) // 12pt padding per lato
-            
-            // Calcolo dimensioni preview mantenendo l'aspect ratio
-            var pw: CGFloat
-            var ph: CGFloat
-            if availableW / aspect <= availableH {
-                pw = availableW
-                ph = availableW / aspect
-            } else {
-                ph = availableH
-                pw = availableH * aspect
-            }
-            
-            // Centra nell'area utile
-            let px = (self.view.bounds.width - pw) / 2
-            let py = topReserved + (availableH - ph) / 2
-            
-            // Il riquadro finale dell'immagine
-            let imageFrame = CGRect(x: px, y: py, width: pw, height: ph)
-            
-            // IMPORTANTE: Lo scrollView deve avere esattamente le stesse dimensioni del riquadro dell'immagine
-            self.scrollView.frame = imageFrame
-            
-            // L'imageView all'interno dello scrollView inizia a (0,0) con le dimensioni del riquadro
-            self.imageView.frame = CGRect(x: 0, y: 0, width: pw, height: ph)
-            
-            // Calcola zoom scale iniziale
-            let widthScale = pw / imageSize.width
-            let heightScale = ph / imageSize.height
-            let minScale = min(widthScale, heightScale)
-            
-            // OTTIMIZZAZIONE ZOOM PER FOTO ORIZZONTALI
-            // Per foto orizzontali, simula il comportamento delle foto 3:4 per un migliore utilizzo dello spazio
-            var optimizedMinScale = minScale
-            let originalMinScale = minScale
-            var optimizedImageFrame = imageFrame
-            var optimizedImageViewFrame = CGRect(x: 0, y: 0, width: pw, height: ph)
-            
-            // Identifica foto orizzontali (landscape)
-            let isLandscape = aspect > 1.0
-            let isWideScreen = aspect > 1.4  // Foto molto orizzontali (es. 16:9 o simili)
-            
-            if isLandscape {
-                print("📷 OTTIMIZZAZIONE: Foto orizzontale rilevata (aspect: \(aspect))")
-                
-                // Per foto orizzontali, calcola uno zoom iniziale più aggressivo
-                // Simula il comportamento delle foto 3:4: riempi di più l'altezza disponibile
-                let targetAspect: CGFloat = isWideScreen ? 4.0/3.0 : 3.0/2.0  // Aspetto target simulato
-                
-                // Calcola le dimensioni come se fosse una foto con aspect ratio target
-                let simulatedWidth = availableH * targetAspect
-                let simulatedHeight = availableH
-                
-                if simulatedWidth <= availableW {
-                    // La foto "simulata" entra nella larghezza disponibile
-                    let newPw = simulatedWidth
-                    let newPh = simulatedHeight
-                    let newPx = (self.view.bounds.width - newPw) / 2
-                    let newPy = topReserved + (availableH - newPh) / 2
-                    
-                    optimizedImageFrame = CGRect(x: newPx, y: newPy, width: newPw, height: newPh)
-                    
-                    // CRUCIALE: L'imageView deve essere più grande per permettere l'espansione oltre i bordi del frame
-                    // Calcola le dimensioni massime che l'immagine può raggiungere con zoom massimo
-                    let maxZoomScale: CGFloat = 5.0
-                    let maxImageWidth = imageSize.width * maxZoomScale * (newPh / imageSize.height)
-                    let maxImageHeight = imageSize.height * maxZoomScale * (newPh / imageSize.height)
-                    
-                    // L'imageView deve essere abbastanza grande da contenere l'immagine al massimo zoom
-                    optimizedImageViewFrame = CGRect(
-                        x: (newPw - maxImageWidth) / 2,
-                        y: (newPh - maxImageHeight) / 2,
-                        width: maxImageWidth,
-                        height: maxImageHeight
-                    )
-                    
-                    // Il minScale deve riempire l'altezza disponibile (comportamento simile alle foto 3:4)
-                    optimizedMinScale = newPh / imageSize.height
-                    
-                    print("🔍 Zoom ottimizzato - Originale: \(originalMinScale), Ottimizzato: \(optimizedMinScale)")
-                    print("📐 Frame ottimizzato: \(optimizedImageFrame)")
-                    print("🖼️ ImageView ottimizzato: \(optimizedImageViewFrame)")
-                    print("📏 MaxZoom dimensions: \(maxImageWidth) x \(maxImageHeight)")
-                } else {
-                    print("ℹ️ Ottimizzazione non applicabile - foto troppo orizzontale per l'area")
-                }
-            }
-            
-            // Usa i valori ottimizzati o originali
-            self.scrollView.frame = optimizedImageFrame
-            self.imageView.frame = optimizedImageViewFrame
-            
-            // Per foto orizzontali ottimizzate, assicurati che l'imageView usi il contentMode corretto
-            if isLandscape && optimizedMinScale > originalMinScale {
-                self.imageView.contentMode = .scaleAspectFit
-                print("🖼️ ContentMode impostato per espansione ottimizzata")
-            }
-            
-            // Calcola zoom scales con il minimo ottimizzato
-            let maxScale = max(5.0, optimizedMinScale * 5.0)  // Zoom massimo più generoso
-            
-            // Imposta zoom scales
-            self.scrollView.minimumZoomScale = optimizedMinScale
-            self.scrollView.maximumZoomScale = maxScale
-            self.scrollView.zoomScale = optimizedMinScale
-            self.minimumZoomScale = optimizedMinScale
-            self.maximumZoomScale = maxScale
-            
-            // Content size deve permettere lo scroll completo dell'immagine ingrandita
-            // Per l'ottimizzazione orizzontale, usa le dimensioni massime possibili
-            let contentSize: CGSize
-            if isLandscape && optimizedMinScale > originalMinScale {
-                // Per foto orizzontali ottimizzate, content size deve essere abbastanza grande 
-                // per contenere l'immagine al massimo zoom
-                contentSize = CGSize(width: optimizedImageViewFrame.width, height: optimizedImageViewFrame.height)
-                print("🔄 Content size ottimizzato per espansione: \(contentSize)")
-            } else {
-                contentSize = CGSize(width: optimizedImageViewFrame.width, height: optimizedImageViewFrame.height)
-            }
-            
-            self.scrollView.contentSize = contentSize
-            self.scrollView.contentInset = .zero
-            self.scrollView.contentOffset = .zero
-            
-            // Non servono più insets per scroll indicators perché lo scrollView è limitato al riquadro
-            self.scrollView.scrollIndicatorInsets = .zero
-            
-            // Old grain system calls removed
-            
-            print("🎯 ScrollView frame ottimizzato: \(optimizedImageFrame)")
-            print("📐 ImageView frame ottimizzato: \(optimizedImageViewFrame)")
-            print("🔍 Zoom scales ottimizzati - Min: \(optimizedMinScale), Max: \(maxScale)")
-            if isLandscape {
-                print("✅ OTTIMIZZAZIONE APPLICATA per foto orizzontale")
-            }
-            
-            print("📱 ScrollView frame limitato al riquadro: \(optimizedImageFrame)")
-            print("📐 ImageView frame: \(optimizedImageViewFrame)")
-            print("🔍 Zoom scales - Min: \(optimizedMinScale), Max: \(maxScale)")
+            let layout = self.computedImagePreviewLayout(for: currentImg.size)
+            self.applyImagePreviewLayout(layout, resetZoom: true)
+
+            print("🎯 ScrollView frame ottimizzato: \(layout.scrollFrame)")
+            print("📐 ImageView frame ottimizzato: \(layout.imageViewFrame)")
+            print("🔍 Zoom scales ottimizzati - Min: \(layout.minimumZoomScale), Max: \(layout.maximumZoomScale)")
         }
     }
     
@@ -2286,19 +2257,23 @@ class PhotoEditViewController: UIViewController {
     private func updateImageViewFrame() {
         print("ℹ️ updateImageViewFrame chiamato - mantengo dimensioni esistenti")
     }
+
+    private func styleTopFloatingButton(_ button: UIButton) {
+        button.tintColor = .white
+        button.backgroundColor = UIColor(red: 0.31, green: 0.27, blue: 0.22, alpha: 0.74)
+        button.layer.cornerRadius = 23
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+        button.layer.borderWidth = 1
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOffset = CGSize(width: 0, height: 6)
+        button.layer.shadowRadius = 14
+        button.layer.shadowOpacity = 0.18
+    }
     
     private func setupButtons() {
         cancelButton = UIButton(type: .system)
         cancelButton.setImage(UIImage(systemName: "chevron.left")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
-        cancelButton.tintColor = .white
-        cancelButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        cancelButton.layer.cornerRadius = 25
-        cancelButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        cancelButton.layer.borderWidth = 1
-        cancelButton.layer.shadowColor = UIColor.black.cgColor
-        cancelButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        cancelButton.layer.shadowRadius = 4
-        cancelButton.layer.shadowOpacity = 0.25
+        styleTopFloatingButton(cancelButton)
         cancelButton.addTarget(self, action: #selector(cancelButtonTapped), for: .touchUpInside)
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancelButton)
@@ -2306,15 +2281,7 @@ class PhotoEditViewController: UIViewController {
         applyButton = UIButton(type: .system)
         // Stile uguale agli altri bottoni, icona checkmark per conferma
         applyButton.setImage(UIImage(systemName: "checkmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
-        applyButton.tintColor = .white
-        applyButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        applyButton.layer.cornerRadius = 25
-        applyButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        applyButton.layer.borderWidth = 1
-        applyButton.layer.shadowColor = UIColor.black.cgColor
-        applyButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        applyButton.layer.shadowRadius = 4
-        applyButton.layer.shadowOpacity = 0.25
+        styleTopFloatingButton(applyButton)
         applyButton.translatesAutoresizingMaskIntoConstraints = false
         applyButton.addTarget(self, action: #selector(saveButtonTapped), for: .touchUpInside)
         view.addSubview(applyButton)
@@ -2324,19 +2291,19 @@ class PhotoEditViewController: UIViewController {
         
         NSLayoutConstraint.activate([
             cancelButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
-            cancelButton.widthAnchor.constraint(equalToConstant: 50),
-            cancelButton.heightAnchor.constraint(equalToConstant: 50),
+            cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
+            cancelButton.widthAnchor.constraint(equalToConstant: 46),
+            cancelButton.heightAnchor.constraint(equalToConstant: 46),
             
             // Pillola effetti centrata
             effectsPillContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            effectsPillContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
-            effectsPillContainer.heightAnchor.constraint(equalToConstant: 50),
+            effectsPillContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
+            effectsPillContainer.heightAnchor.constraint(equalToConstant: 46),
             
             applyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            applyButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
-            applyButton.widthAnchor.constraint(equalToConstant: 50),
-            applyButton.heightAnchor.constraint(equalToConstant: 50)
+            applyButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
+            applyButton.widthAnchor.constraint(equalToConstant: 46),
+            applyButton.heightAnchor.constraint(equalToConstant: 46)
         ])
     }
     
@@ -3084,6 +3051,8 @@ class PhotoEditViewController: UIViewController {
             highlightsActive: isHighlightsIntensityBarVisible || highlights != 0.0
         ) { [weak self] tool in
             self?.handleEffectsToolSelection(tool)
+        } onClose: { [weak self] in
+            self?.hideEffectsToolsBar(showFiltersBar: true)
         }
     }
 
@@ -3818,43 +3787,11 @@ extension PhotoEditViewController: UIScrollViewDelegate {
     /// Reset completo alla posizione originale dell'immagine
     private func resetToOriginalPosition() {
         guard let currentImg = imageView.image else { return }
-        
-        let imageSize = currentImg.size
-        let aspect = imageSize.width / imageSize.height
-        let safeTop = view.safeAreaInsets.top
-        let safeBottom = view.safeAreaInsets.bottom
-        
-        // Calcola esattamente come nel setup iniziale
-        let topReserved: CGFloat = safeTop + 6 + 50 + 6
-        let hasFiltersBar = (filtersBarHostingController != nil)
-        let bottomReserved: CGFloat = safeBottom + 16 + (hasFiltersBar ? 100 : 0)
-        
-        let availableH = max(0, view.bounds.height - topReserved - bottomReserved)
-        let availableW = max(0, view.bounds.width - 24)
-        
-        var pw: CGFloat
-        var ph: CGFloat
-        if availableW / aspect <= availableH {
-            pw = availableW
-            ph = availableW / aspect
-        } else {
-            ph = availableH
-            pw = availableH * aspect
-        }
-        
-        let px = (view.bounds.width - pw) / 2
-        let py = topReserved + (availableH - ph) / 2
-        
-        // Con il nuovo sistema, aggiorna solo zoom e content del scrollView
-        // Il frame dello scrollView rimane fisso al riquadro dell'immagine
-        scrollView.contentInset = .zero
-        scrollView.contentOffset = .zero
-        scrollView.contentSize = CGSize(width: pw, height: ph)
-        
-        // L'imageView nell'origine del scrollView
-        imageView.frame = CGRect(x: 0, y: 0, width: pw, height: ph)
-        
-        print("🔄 Reset: ScrollView mantiene frame, ImageView resettata a: \(CGRect(x: 0, y: 0, width: pw, height: ph))")
+
+        let layout = computedImagePreviewLayout(for: currentImg.size)
+        applyImagePreviewLayout(layout, resetZoom: true)
+
+        print("🔄 Reset: ScrollView mantenuta a: \(layout.scrollFrame)")
     }
     
     func scrollViewDidZoom(_ scrollView: UIScrollView) {

@@ -496,46 +496,43 @@ struct PhotoEditFiltersBarView: View {
         }
     }
 
+    private func focusedBarItemID(in items: [BarItem]) -> String? {
+        if let selectedFilter = items.first(where: { !$0.isFolder && $0.filterIndex == selectedIndex }) {
+            return selectedFilter.id
+        }
+
+        if let activeFolder = items.first(where: { $0.isFolder && isFilterInFolder($0.folderType) }) {
+            return activeFolder.id
+        }
+
+        if currentView != .normal, items.contains(where: { $0.id == "backButton" }) {
+            return "backButton"
+        }
+
+        return items.first?.id
+    }
+
+    private func scrollAnchor(for itemID: String?) -> UnitPoint {
+        itemID == "backButton" ? .leading : .center
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            // New capsule-style divider above filters
-            HStack {
-                Spacer()
-                Capsule()
-                    .fill(Color(red: 0.99, green: 0.46, blue: 0.13))
-                    .frame(width: 60, height: 3)
-                Spacer()
-            }
-            .padding(.vertical, 6)
-            // Miniature filtri o cartelle in base al view mode
-            ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
+            let barItems = getBarItems()
+            let focusedItemID = focusedBarItemID(in: barItems)
+
+            VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        let barItems = getBarItems()
-                        
-                        ForEach(barItems.indices, id: \.self) { index in
-                            let item = barItems[index]
-                            
-                            // Se siamo nella vista normale e questo è il primo elemento cartella, aggiungi il divisore
-                            if currentView == .normal && item.isFolder && 
-                               index > 0 && !barItems[index - 1].isFolder {
-                                // Divisore giallo tra sezioni, allineato alle icone
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(Color.yellow)
-                                    .frame(width: 6, height: 80)
-                                    .offset(y: -4)
-                                    .padding(.horizontal, 10)
-                            }
-                            
+                    HStack(spacing: 10) {
+                        ForEach(barItems, id: \.id) { item in
                             FilterThumbnailView(
                                 filterName: item.displayName,
                                 thumbnailName: item.thumbnailName,
                                 isSelected: item.isFolder ? isFilterInFolder(item.folderType) : (selectedIndex == item.filterIndex),
                                 isFolder: item.isFolder,
-                                selectedIndex: selectedIndex,
                                 isLocked: item.isFolder ? folderRequiresPremium(item.folderType) : false
                             )
-                            .id("\(item.id)-\(selectedIndex)") // ID dinamico per forzare l'aggiornamento
+                            .id(item.id)
                             .onTapGesture {
                                 if item.isFolder {
                                     // Verifica se la cartella richiede premium
@@ -548,13 +545,6 @@ struct PhotoEditFiltersBarView: View {
                                     // Cambia vista per mostrare i filtri della cartella
                                     if let folderType = item.folderType {
                                         currentView = folderType
-                                        
-                                        // Scorri all'inizio della riga quando si cambia vista
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                            withAnimation(.easeInOut(duration: 0.3)) {
-                                                proxy.scrollTo(0, anchor: .leading)
-                                            }
-                                        }
                                     }
                                 } else if let filterIndex = item.filterIndex {
                                     // Implementa logica di toggle come VSCO:
@@ -575,17 +565,48 @@ struct PhotoEditFiltersBarView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 2) // Padding superiore ridotto per alzare la filterbar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
                 }
-                .padding(.vertical, 10)
+                .padding(.vertical, 6)
+            }
+            .onAppear {
+                guard let focusedItemID else { return }
+                DispatchQueue.main.async {
+                    withAnimation(.easeInOut(duration: 0.26)) {
+                        proxy.scrollTo(focusedItemID, anchor: scrollAnchor(for: focusedItemID))
+                    }
+                }
+            }
+            .onChange(of: selectedIndex) { _ in
+                let updatedItems = getBarItems()
+                let updatedFocusID = focusedBarItemID(in: updatedItems)
+                guard let updatedFocusID else { return }
+
+                DispatchQueue.main.async {
+                    withAnimation(.easeInOut(duration: 0.26)) {
+                        proxy.scrollTo(updatedFocusID, anchor: scrollAnchor(for: updatedFocusID))
+                    }
+                }
+            }
+            .onChange(of: currentView) { _ in
+                let updatedItems = getBarItems()
+                let updatedFocusID = focusedBarItemID(in: updatedItems)
+                guard let updatedFocusID else { return }
+
+                DispatchQueue.main.async {
+                    withAnimation(.easeInOut(duration: 0.26)) {
+                        proxy.scrollTo(updatedFocusID, anchor: scrollAnchor(for: updatedFocusID))
+                    }
+                }
             }
         }
         .background(
             LinearGradient(
                 gradient: Gradient(colors: [
                     Color.clear,
-                    Color(red: 0.08, green: 0.08, blue: 0.09)
+                    Color.black.opacity(0.08),
+                    Color.clear
                 ]),
                 startPoint: .top,
                 endPoint: .bottom
@@ -599,99 +620,170 @@ struct FilterThumbnailView: View {
     let thumbnailName: String
     let isSelected: Bool
     let isFolder: Bool
-    let selectedIndex: Int // Parametro per triggare l'animazione
     let isLocked: Bool // Nuovo parametro per indicare se la cartella è bloccata
-    
-    @State private var animationOffset: CGFloat = 0.0
+
+    private var isUtilityButton: Bool {
+        filterName == "Normale" || filterName == "Indietro"
+    }
+
+    private var selectionColor: Color {
+        Color(red: 0.95, green: 0.78, blue: 0.28)
+    }
+
+    private var analogHighlightColor: Color {
+        Color(red: 0.82, green: 0.61, blue: 0.33)
+    }
+
+    private var cardOffset: CGFloat {
+        isSelected && !isUtilityButton ? -5 : 0
+    }
     
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             ZStack {
-                if filterName == "Normale" {
-                    // Cerchio con freccia indietro per il filtro "Normale" 
-                    Circle()
-                        .fill(Color(red: 0.75, green: 0.75, blue: 0.75).opacity(0.25))
-                        .frame(width: 60, height: 60)
-                        .overlay(
-                            Circle()
-                                .stroke(Color.white.opacity(0.3), lineWidth: 1)
-                        )
-                        .overlay(
-                            Image(systemName: "arrow.uturn.backward")
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundColor(.white)
-                        )
-                        .offset(y: 2) // Sempre un po' più in basso, posizione fissa senza animazione
-                        .onAppear {
-                            updateAnimation()
-                        }
-                } else if filterName == "Indietro" {
-                    // Cerchio con freccia sinistra per il bottone "Indietro"
-                    Circle()
-                        .fill(Color(red: 0.75, green: 0.75, blue: 0.75).opacity(0.25))
-                        .frame(width: 60, height: 60)
-                        .overlay(
-                            Circle()
-                                .stroke(Color.white.opacity(0.3), lineWidth: 1)
-                        )
-                        .overlay(
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundColor(.white)
-                        )
-                        .offset(y: 2) // Sempre un po' più in basso e posizione fissa
-                        .onAppear {
-                            updateAnimation()
-                        }
+                if isUtilityButton {
+                    utilityButtonView
                 } else {
-                    // Immagine in miniatura rettangolare
                     ZStack {
                         Image(thumbnailName)
                             .resizable()
                             .aspectRatio(1.2, contentMode: .fill)
-                            .frame(width: 96, height: 80)
+                            .frame(width: 90, height: 74)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .saturation(isLocked ? 0.3 : 1.0) // Desatura l'immagine se bloccata
-                            .brightness(isLocked ? -0.4 : 0.0) // Scurisci l'immagine se bloccata
-                            .offset(y: animationOffset)
-                            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: animationOffset)
-                            .onAppear {
-                                updateAnimation()
-                            }
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                Color.white.opacity(isSelected ? 0.06 : 0.015),
+                                                Color.clear,
+                                                Color.black.opacity(isSelected ? 0.12 : 0.08)
+                                            ],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(cardBorderColor, lineWidth: isSelected ? 1.8 : 1.0)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(
+                                        isSelected ? analogHighlightColor.opacity(0.45) : Color.clear,
+                                        lineWidth: 0.8
+                                    )
+                                    .padding(1.3)
+                            )
+                            .shadow(
+                                color: isSelected ? Color(red: 0.65, green: 0.49, blue: 0.22).opacity(0.22) : .black.opacity(0.16),
+                                radius: isSelected ? 14 : 5,
+                                x: 0,
+                                y: isSelected ? 7 : 2
+                            )
+                            .saturation(isLocked ? 0.3 : 1.0)
+                            .brightness(isLocked ? -0.4 : 0.0)
+                            .scaleEffect(isSelected ? 1.025 : 1.0)
+                            .offset(y: cardOffset)
+                            .animation(.spring(response: 0.25, dampingFraction: 0.78), value: isSelected)
                         
-                        // Overlay per cartelle bloccate
                         if isLocked {
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.black.opacity(0.2))
-                                .frame(width: 96, height: 80)
+                                .fill(Color.black.opacity(0.22))
+                                .frame(width: 90, height: 74)
                                 .overlay(
                                     Image(systemName: "lock.fill")
                                         .font(.system(size: 20, weight: .medium))
                                         .foregroundColor(.white)
                                         .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
                                 )
-                                .offset(y: animationOffset)
-                                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: animationOffset)
+                                .offset(y: cardOffset)
+                                .animation(.spring(response: 0.25, dampingFraction: 0.78), value: isSelected)
+                        }
+
+                        if isFolder {
+                            VStack {
+                                HStack {
+                                    Text("PACK")
+                                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                                        .foregroundColor(Color(red: 0.98, green: 0.92, blue: 0.78))
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 4)
+                                        .background(
+                                            Capsule()
+                                                .fill(
+                                                    LinearGradient(
+                                                        colors: [
+                                                            Color(red: 0.23, green: 0.18, blue: 0.11).opacity(0.92),
+                                                            Color.black.opacity(0.62)
+                                                        ],
+                                                        startPoint: .topLeading,
+                                                        endPoint: .bottomTrailing
+                                                    )
+                                                )
+                                        )
+                                        .overlay(
+                                            Capsule()
+                                                .stroke(Color.white.opacity(0.08), lineWidth: 0.8)
+                                        )
+                                    Spacer()
+                                }
+                                Spacer()
+                            }
+                            .padding(8)
+                            .frame(width: 90, height: 74)
+                            .offset(y: cardOffset)
+                            .animation(.spring(response: 0.25, dampingFraction: 0.78), value: isSelected)
                         }
                     }
                 }
             }
             
-            // Barra dorata sottile sotto la thumbnail selezionata (solo per filtri selezionati, esclusi "Normale" e cartelle)
-            Rectangle()
-                .fill(isSelected && filterName != "Normale" && filterName != "Indietro" ? Color.yellow : Color.clear)
-                .frame(width: 40, height: 4)
-                .cornerRadius(2)
+            Capsule()
+                .fill(isSelected && !isUtilityButton ? selectionColor : Color.clear)
+                .frame(width: isSelected ? 30 : 18, height: 3.5)
+                .animation(.easeInOut(duration: 0.2), value: isSelected)
         }
-        .frame(height: 125) // Aumentato da 110 a 125 per compensare il padding
+        .frame(height: 108)
     }
-    
-    private func updateAnimation() {
-        // Calcola immediatamente se questo filtro dovrebbe essere alzato
-        let shouldMove = isSelected && filterName != "Normale" && filterName != "Indietro"
-        
-        // Imposta direttamente l'offset senza animazione wrapper
-        animationOffset = shouldMove ? -6 : 0.0
+
+    private var cardBorderColor: Color {
+        if isSelected {
+            return selectionColor
+        }
+
+        if isFolder {
+            return Color(red: 0.74, green: 0.66, blue: 0.54).opacity(0.24)
+        }
+
+        return Color(red: 0.72, green: 0.67, blue: 0.58).opacity(0.14)
+    }
+
+    private var utilityButtonView: some View {
+        Circle()
+            .fill(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.24, green: 0.21, blue: 0.18).opacity(isSelected ? 0.98 : 0.88),
+                        Color(red: 0.12, green: 0.12, blue: 0.13).opacity(0.92)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .frame(width: 50, height: 50)
+            .overlay(
+                Circle()
+                    .stroke(isSelected ? selectionColor.opacity(0.7) : Color(red: 0.76, green: 0.72, blue: 0.66).opacity(0.24), lineWidth: 1.2)
+            )
+            .overlay(
+                Image(systemName: filterName == "Normale" ? "arrow.uturn.backward" : "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 6, x: 0, y: 3)
+            .offset(y: 2)
     }
 }
 

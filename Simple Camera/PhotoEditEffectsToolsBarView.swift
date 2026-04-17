@@ -39,25 +39,44 @@ struct PhotoEditEffectsToolsBarView: View {
     let exposureActive: Bool
     let highlightsActive: Bool
     let onToolSelected: (Tool) -> Void
+    let onClose: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                toolButton(.grain, isActive: grainActive)
-                toolButton(.blur, isActive: blurActive)
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 0) {
+                if let _ = onClose {
+                    Rectangle()
+                        .fill(Color.clear)
+                        .frame(height: 70)
+                }
+
+                VStack(spacing: 10) {
+                    HStack(spacing: 10) {
+                        toolButton(.grain, isActive: grainActive)
+                        toolButton(.blur, isActive: blurActive)
+                    }
+                    HStack(spacing: 10) {
+                        toolButton(.exposure, isActive: exposureActive)
+                        toolButton(.highlights, isActive: highlightsActive)
+                    }
+                }
+                .background(
+                    RoundedRectangle(cornerRadius: 22)
+                        .fill(Color(MOYAColors.texture.withAlphaComponent(0.96)))
+                        .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 4)
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
             }
-            HStack(spacing: 10) {
-                toolButton(.exposure, isActive: exposureActive)
-                toolButton(.highlights, isActive: highlightsActive)
+
+            if let onClose {
+                CloseButtonView(action: onClose)
+                    .frame(width: 40, height: 40)
+                    .padding(.top, 35)
+                    .padding(.trailing, 20)
+                    .zIndex(1000)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 22)
-                .fill(Color(MOYAColors.texture.withAlphaComponent(0.96)))
-                .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 4)
-        )
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
     }
 
     private func toolButton(_ tool: Tool, isActive: Bool) -> some View {
