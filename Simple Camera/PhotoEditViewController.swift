@@ -1186,25 +1186,23 @@ class PhotoEditViewController: UIViewController {
     }
 
     private func refreshCurrentImage() {
-        print("🔄 refreshCurrentImage: ricomponendo immagine finale")
-
         if isFilterAIActive && !hasLoadedSmartVintageLook {
             filterAI(forceReanalysis: true)
         }
         
         // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
-        let cleanBaseImage = getCleanBaseImageForEditing()
-        print("🧹 Usando immagine pulita: \(cleanBaseImage.size)")
-        
+        let cleanBaseImage: UIImage
+        if isDraggingAdjustmentSlider, let previewImage = lowResImage {
+            cleanBaseImage = previewImage
+        } else {
+            cleanBaseImage = getCleanBaseImageForEditing()
+        }
         var baseImage = applyFilterAIPreFilterAdjustments(to: cleanBaseImage)
 
         if let filterName = currentSelectedFilterName() {
-            print("🎨 Applicando filtro '\(filterName)' dopo regolazioni AI")
             baseImage = applySelectedFilterIfNeeded(to: baseImage)
-            print("✅ Filtro '\(filterName)' applicato correttamente")
         } else {
             self.filteredImage = nil
-            print("🧹 Nessun filtro da applicare - immagine con sole regolazioni AI/manuali")
         }
         
         let finalImage = applyCurrentToneAndVintageEffects(to: baseImage, highResolution: false)
@@ -1213,13 +1211,10 @@ class PhotoEditViewController: UIViewController {
         self.currentImage = finalImage
         self.imageView.image = finalImage
         
-        print("🎯 refreshCurrentImage completato")
     }
     
     /// CRASH FIX: Versione thread-safe di refreshCurrentImage per iPhone 13
     private func refreshCurrentImageSafely() {
-        print("🔄 refreshCurrentImageSafely: ricomponendo immagine finale in background")
-
         if isFilterAIActive && !hasLoadedSmartVintageLook {
             filterAI(forceReanalysis: true)
         }
@@ -1234,29 +1229,27 @@ class PhotoEditViewController: UIViewController {
         }
         
         // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
-        let cleanBaseImage = getCleanBaseImageForEditing()
-        print("🧹 Usando immagine pulita: \(cleanBaseImage.size)")
-        
+        let cleanBaseImage: UIImage
+        if isDraggingAdjustmentSlider, let previewImage = lowResImage {
+            cleanBaseImage = previewImage
+        } else {
+            cleanBaseImage = getCleanBaseImageForEditing()
+        }
         var baseImage = applyFilterAIPreFilterAdjustments(to: cleanBaseImage)
 
         if let filterName = currentSelectedFilterName() {
-            print("🎨 Applicando filtro '\(filterName)' dopo regolazioni AI (thread-safe)")
-
             autoreleasepool {
                 baseImage = applySelectedFilterIfNeeded(to: baseImage)
 
                 DispatchQueue.main.async { [weak self] in
                     self?.filteredImage = baseImage
                 }
-
-                print("✅ Filtro '\(filterName)' applicato correttamente (thread-safe)")
             }
         } else {
             // Aggiorna filteredImage in modo thread-safe
             DispatchQueue.main.async { [weak self] in
                 self?.filteredImage = nil
             }
-            print("🧹 Nessun filtro da applicare - immagine con sole regolazioni AI/manuali (thread-safe)")
         }
         
         let finalImage = autoreleasepool { () -> UIImage in
@@ -1270,7 +1263,6 @@ class PhotoEditViewController: UIViewController {
             self.currentImage = finalImage
             self.imageView.image = finalImage
             
-            print("🎯 refreshCurrentImageSafely completato")
         }
     }
     
@@ -3328,8 +3320,7 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func prepareLowResImageForAdjustment() {
-        // Usa l'immagine filtrata se disponibile, altrimenti l'originale
-        let base = self.filteredImage ?? self.originalImage
+        let base = getCleanBaseImageForEditing()
         let targetSize = CGSize(width: 720, height: 720 * base.size.height / base.size.width)
         if let resized = base.resized(to: targetSize) {
             self.lowResImage = resized
@@ -3609,16 +3600,20 @@ class PhotoEditViewController: UIViewController {
     }
 
     private func applyAdjustments() {
-        print("🎯 applyAdjustments: usando refreshCurrentImage per ricomporre")
-        
         // Cancella il timer precedente se esiste
         adjustmentTimer?.invalidate()
         
         // Debounce per evitare troppi aggiornamenti
-        let debounce: TimeInterval = isDraggingAdjustmentSlider ? 0.02 : 0.08
+        let debounce: TimeInterval = isDraggingAdjustmentSlider ? 0.05 : 0.08
         adjustmentTimer = Timer.scheduledTimer(withTimeInterval: debounce, repeats: false) { [weak self] _ in
             guard let self = self else { return }
-            self.refreshCurrentImage()
+            if self.isDraggingAdjustmentSlider {
+                self.adjustmentProcessingQueue.async { [weak self] in
+                    self?.refreshCurrentImageSafely()
+                }
+            } else {
+                self.refreshCurrentImage()
+            }
         }
     }
     
@@ -4251,6 +4246,9 @@ extension PhotoEditViewController {
             onClose: { [weak self] in
                 self?.hideFilmGrainControls(showFiltersBar: false)
                 self?.showEffectsToolsBar()
+            },
+            onEditingChanged: { [weak self] isEditing in
+                self?.handleRealtimeAdjustmentEditingChanged(isEditing)
             }
         )
         
@@ -4314,18 +4312,14 @@ extension PhotoEditViewController {
     
     /// Aggiorna l'intensità del film grain con controlli MOYA eleganti
     private func updateFilmGrainIntensity(_ newIntensity: CGFloat) {
-        print("🎞️ [MOYA VINTAGE] updateFilmGrainIntensity chiamato: \(newIntensity)")
         filmGrainIntensity = newIntensity
-        refreshCurrentImage()
-        print("🎞️ Film Grain Intensity MOYA vintage aggiornata: \(newIntensity)")
+        applyAdjustments()
     }
     
     /// Aggiorna la dimensione del film grain con controlli MOYA eleganti
     private func updateFilmGrainSize(_ newSize: CGFloat) {
-        print("🎞️ [MOYA VINTAGE] updateFilmGrainSize chiamato: \(newSize)")
         filmGrainSize = newSize
-        refreshCurrentImage()
-        print("🎞️ Film Grain Size MOYA vintage aggiornata: \(newSize)")
+        applyAdjustments()
     }
     
     /// Applica l'effetto Film Grain usando il nuovo sistema
@@ -4610,9 +4604,6 @@ extension PhotoEditViewController {
     private func handleBlurIntensityBarChange(_ newIntensity: CGFloat) {
         blurIntensity = newIntensity
         applyAdjustments()
-        updateBlurButtonAppearance()
-
-        print("🌫️ Blur intensity aggiornata: \(newIntensity)")
     }
 
     private func setupExposureIntensityBar() {
@@ -4709,7 +4700,6 @@ extension PhotoEditViewController {
     private func handleExposureIntensityBarChange(_ newValue: CGFloat) {
         exposure = newValue
         applyAdjustments()
-        updateEffectsToolsButtonAppearance()
     }
 
     private func setupHighlightsIntensityBar() {
@@ -4806,7 +4796,6 @@ extension PhotoEditViewController {
     private func handleHighlightsIntensityBarChange(_ newValue: CGFloat) {
         highlights = newValue
         applyAdjustments()
-        updateEffectsToolsButtonAppearance()
     }
 
     private func handleRealtimeAdjustmentEditingChanged(_ isEditing: Bool) {
@@ -4817,7 +4806,9 @@ extension PhotoEditViewController {
             prepareLowResImageForAdjustment()
         } else if wasDragging {
             adjustmentTimer?.invalidate()
+            lowResImage = nil
             applyAdjustments()
+            updateEffectsToolsButtonAppearance()
         }
     }
 }

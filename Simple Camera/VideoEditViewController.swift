@@ -74,6 +74,7 @@ class VideoEditViewController: UIViewController {
         let shadows: CGFloat
         let temperature: CGFloat
         let tint: CGFloat
+        let blurIntensity: CGFloat?
         let gamma: CGFloat
         let filterFade: CGFloat
         let grainType: String
@@ -90,6 +91,7 @@ class VideoEditViewController: UIViewController {
     private var brightness: CGFloat = 0.0
     private var contrast: CGFloat = 1.0
     private var saturation: CGFloat = 1.0
+    private var blurIntensity: CGFloat = 0.0
     private var exposure: CGFloat = 0.0
     var highlights: CGFloat = 0.0
     var shadows: CGFloat = 0.0
@@ -108,17 +110,29 @@ class VideoEditViewController: UIViewController {
     private var filmGrainSize: CGFloat = 1.0
     private var isFilmGrainControlsVisible = false
     private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
+    private var blurIntensityBarHostingController: UIHostingController<BlurIntensityBarView>?
+    private var isBlurIntensityBarVisible = false
+    private var exposureIntensityBarHostingController: UIHostingController<ExposureIntensityBarView>?
+    private var isExposureIntensityBarVisible = false
+    private var highlightsIntensityBarHostingController: UIHostingController<HighlightsIntensityBarView>?
+    private var isHighlightsIntensityBarVisible = false
+    private var effectsToolsBarHostingController: UIHostingController<AnyView>?
+    private var isEffectsToolsBarVisible = false
     
     // Proprietà per gli indicatori di grana video
 
     
     // Barra di intensità della grana per video - RIMOSSA
     
-    // Bottone grana per video
-    private var grainButton: UIButton!
+    // Bottone strumenti per video
+    private var effectsToolsButton: UIButton!
     
     // Pillola per grana (come in PhotoEdit)
     private var effectsPillContainer: UIView!
+    private let floatingSelectionBarBottomInset: CGFloat = -2
+    private let floatingSelectionBarHeight: CGFloat = 168
+    private let floatingAdjustmentPanelBottomInset: CGFloat = -6
+    private let floatingAdjustmentPanelHeight: CGFloat = 168
     
     // Advanced systems (mirrored from photo)
     private let smartCache = SmartCacheManager.shared
@@ -1170,11 +1184,14 @@ class VideoEditViewController: UIViewController {
                 brightness: brightness,
                 contrast: contrast,
                 saturation: saturation,
+                blurIntensity: blurIntensity,
                 exposure: exposure,
                 shadows: shadows,
                 highlights: highlights,
                 temperature: temperature,
-                tint: tint
+                tint: tint,
+                filmGrainIntensity: filmGrainIntensity,
+                filmGrainSize: filmGrainSize
                 // grainType: selectedGrainType, // OLD GRAIN SYSTEM REMOVED
                 // grainIntensity: grainIntensity // OLD GRAIN SYSTEM REMOVED
             )
@@ -1275,6 +1292,7 @@ class VideoEditViewController: UIViewController {
             brightness = settings.brightness
             contrast = settings.contrast
             saturation = settings.saturation
+            blurIntensity = settings.blurIntensity ?? 0.0
             exposure = settings.exposure
             highlights = settings.highlights
             shadows = settings.shadows
@@ -1319,6 +1337,7 @@ class VideoEditViewController: UIViewController {
             shadows: shadows,
             temperature: temperature,
             tint: tint,
+            blurIntensity: blurIntensity,
             gamma: gamma,
             filterFade: filterFade,
             grainType: "none", // OLD GRAIN SYSTEM - DEFAULT VALUE
@@ -1333,7 +1352,7 @@ class VideoEditViewController: UIViewController {
             print("✅ Video settings saved for: \(videoIdentifier ?? "unknown")")
             print("   🎨 Saved filter index: \(selectedFilterIndex)")
             // print("   🌾 Saved grain: \(selectedGrainType.rawValue) intensity: \(grainIntensity)") // OLD GRAIN SYSTEM
-            print("   🎞️ Saved film grain: intensity=\(filmGrainIntensity), size=\(filmGrainSize)")
+            print("   🎞️ Saved strumenti: grana=\(filmGrainIntensity), blur=\(blurIntensity), esposizione=\(exposure), alteLuci=\(highlights)")
         } catch {
             print("❌ Failed to save video settings: \(error)")
         }
@@ -2208,11 +2227,14 @@ extension VideoEditViewController {
             brightness: brightness,
             contrast: contrast,
             saturation: saturation,
+            blurIntensity: blurIntensity,
             exposure: exposure,
             shadows: shadows,
             highlights: highlights,
             temperature: temperature,
-            tint: tint
+            tint: tint,
+            filmGrainIntensity: filmGrainIntensity,
+            filmGrainSize: filmGrainSize
             // grainType: selectedGrainType, // OLD GRAIN SYSTEM REMOVED
             // grainIntensity: grainIntensity // OLD GRAIN SYSTEM REMOVED
         )
@@ -2227,8 +2249,8 @@ extension VideoEditViewController {
     
     private func hasAnyVideoAdjustments() -> Bool {
         return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 ||
-               exposure != 0.0 || shadows != 0.0 || highlights != 0.0 ||
-               temperature != 0.0 || tint != 0.0
+               blurIntensity > 0.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0 ||
+               temperature != 0.0 || tint != 0.0 || filmGrainIntensity > 0.0
                // || selectedGrainType != .none || grainIntensity > 0.0 // OLD GRAIN SYSTEM REMOVED
     }
     
@@ -2704,11 +2726,14 @@ extension VideoEditViewController {
                 brightness: brightness,
                 contrast: contrast,
                 saturation: saturation,
+                blurIntensity: blurIntensity,
                 exposure: exposure,
                 shadows: shadows,
                 highlights: highlights,
                 temperature: temperature,
-                tint: tint
+                tint: tint,
+                filmGrainIntensity: filmGrainIntensity,
+                filmGrainSize: filmGrainSize
             )
             
             NSLog("🎬 [VideoEdit] ✅ Created VideoFilterInstruction:")
@@ -2811,6 +2836,7 @@ extension VideoEditViewController {
                 brightness: brightness,
                 contrast: contrast,
                 saturation: saturation,
+                blurIntensity: blurIntensity,
                 exposure: exposure,
                 shadows: shadows,
                 highlights: highlights,
@@ -2876,7 +2902,7 @@ extension VideoEditViewController {
 
     // MARK: - Video Effects UI Setup
     
-    /// Configura la pillola per gli effetti video (solo grana per ora)
+    /// Configura la pillola per gli strumenti video
     private func setupEffectsPillForVideo() {
         print("🎞️ [VideoEdit] Setting up effects pill for video...")
         
@@ -2894,62 +2920,71 @@ extension VideoEditViewController {
         view.addSubview(effectsPillContainer)
         effectsPillContainer.isHidden = true  // Hidden after adding to view
         
-        setupGrainButtonForVideo()
+        setupEffectsToolsButtonForVideo()
         
         // Constraints per posizionare la pillola al centro in alto tra cancel e save button
         NSLayoutConstraint.activate([
             effectsPillContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             effectsPillContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
-            effectsPillContainer.widthAnchor.constraint(equalToConstant: 100),
+            effectsPillContainer.widthAnchor.constraint(equalToConstant: 148),
             effectsPillContainer.heightAnchor.constraint(equalToConstant: 50)
         ])
         
         print("🎞️ [VideoEdit] ✅ Effects pill setup completed - positioned at center top")
     }
     
-    private func setupGrainButtonForVideo() {
-        grainButton = UIButton(type: .system)
-        grainButton.setImage(UIImage(systemName: "sparkles")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
-        grainButton.setTitle("Grana", for: .normal)
-        grainButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .medium)
-        grainButton.tintColor = .white
-        grainButton.setTitleColor(.white, for: .normal)
-        grainButton.backgroundColor = UIColor.clear
-        
-        // Layout bottone grana con icona e testo
-        grainButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
-        grainButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
-        grainButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        
-        grainButton.addTarget(self, action: #selector(grainButtonTappedForVideo), for: .touchUpInside)
-        grainButton.translatesAutoresizingMaskIntoConstraints = false
-        effectsPillContainer.addSubview(grainButton)
-        
-        // Constraints per riempire tutto il container
+    private func setupEffectsToolsButtonForVideo() {
+        effectsToolsButton = UIButton(type: .system)
+        effectsToolsButton.setImage(
+            UIImage(systemName: "slider.horizontal.3")?.withConfiguration(
+                UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+            ),
+            for: .normal
+        )
+        effectsToolsButton.setTitle("Strumenti".loc, for: .normal)
+        effectsToolsButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        effectsToolsButton.tintColor = .white
+        effectsToolsButton.setTitleColor(.white, for: .normal)
+        effectsToolsButton.backgroundColor = UIColor.clear
+        effectsToolsButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: -8)
+        effectsToolsButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -4, bottom: 0, right: 4)
+        effectsToolsButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+        effectsToolsButton.addTarget(self, action: #selector(effectsToolsButtonTappedForVideo), for: .touchUpInside)
+        effectsToolsButton.translatesAutoresizingMaskIntoConstraints = false
+        effectsPillContainer.addSubview(effectsToolsButton)
+
         NSLayoutConstraint.activate([
-            grainButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
-            grainButton.leadingAnchor.constraint(equalTo: effectsPillContainer.leadingAnchor),
-            grainButton.trailingAnchor.constraint(equalTo: effectsPillContainer.trailingAnchor),
-            grainButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor)
+            effectsToolsButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
+            effectsToolsButton.leadingAnchor.constraint(equalTo: effectsPillContainer.leadingAnchor),
+            effectsToolsButton.trailingAnchor.constraint(equalTo: effectsPillContainer.trailingAnchor),
+            effectsToolsButton.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor)
         ])
-        
-        updateGrainButtonAppearanceForVideo()
+
+        updateEffectsToolsButtonAppearanceForVideo()
     }
     
-    @objc private func grainButtonTappedForVideo() {
-        print("🎞️ [VideoEdit] Grain button tapped - current mode: \(isFilmGrainControlsVisible)")
-        
-        // Se i controlli Film Grain sono visibili, nascondili
-        if isFilmGrainControlsVisible {
-            hideFilmGrainControlsForVideo()
-            print("✅ [VideoEdit] Film Grain controls nascosti")
-        } else {
-            // Mostra i controlli Film Grain
-            showFilmGrainControlsForVideo()
-            print("✅ [VideoEdit] Film Grain controls mostrati")
+    @objc private func effectsToolsButtonTappedForVideo() {
+        print("🎞️ [VideoEdit] Tools button tapped - tools visible: \(isEffectsToolsBarVisible)")
+
+        if isEffectsToolsBarVisible {
+            hideEffectsToolsBarForVideo(showFiltersBar: true)
+            return
         }
-        
-        updateGrainButtonAppearanceForVideo()
+
+        if isFilmGrainControlsVisible {
+            hideFilmGrainControlsForVideo(showFiltersBar: false)
+        }
+        if isBlurIntensityBarVisible {
+            hideBlurIntensityBarForVideo(showFiltersBar: false)
+        }
+        if isExposureIntensityBarVisible {
+            hideExposureIntensityBarForVideo(showFiltersBar: false)
+        }
+        if isHighlightsIntensityBarVisible {
+            hideHighlightsIntensityBarForVideo(showFiltersBar: false)
+        }
+
+        showEffectsToolsBarForVideo()
     }
     
     // MARK: - New Film Grain VSCO Controls for Video
@@ -2958,10 +2993,9 @@ extension VideoEditViewController {
     private func showFilmGrainControlsForVideo() {
         guard filmGrainControlsHostingController == nil else { return }
         
-        // Nascondi la barra dei filtri per evitare sovrapposizioni
+        hideEffectsToolsBarForVideo(showFiltersBar: false)
         filtersBarHostingController?.view.isHidden = true
         
-        // Crea un wrapper per i binding reattivi con stile MOYA
         let filmGrainControlsView = FilmGrainControlsViewWrapper(
             initialIntensity: filmGrainIntensity,
             initialSize: filmGrainSize,
@@ -2971,7 +3005,10 @@ extension VideoEditViewController {
             onSizeChanged: { [weak self] newSize in
                 self?.updateFilmGrainSizeForVideo(newSize)
             },
-            onClose: nil  // Nessun bottone di chiusura per il video editor
+            onClose: { [weak self] in
+                self?.hideFilmGrainControlsForVideo(showFiltersBar: false)
+                self?.showEffectsToolsBarForVideo()
+            }
         )
         
         let hostingController = UIHostingController(rootView: filmGrainControlsView)
@@ -2982,67 +3019,414 @@ extension VideoEditViewController {
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
         
-        // Layout con padding elegante stile MOYA
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.alpha = 0.0
-        hostingController.view.transform = CGAffineTransform(translationX: 0, y: 40)
+        hostingController.view.isHidden = true
         
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 20),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 160) // Leggermente più alto per MOYA
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
         
-        // Animazione di ingresso fluida e sofisticata stile MOYA
-        UIView.animate(withDuration: 0.6, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.4, options: [.curveEaseOut], animations: {
-            hostingController.view.alpha = 1.0
-            hostingController.view.transform = .identity
-        }, completion: nil)
+        hostingController.view.alpha = 0
+        hostingController.view.isHidden = false
+        view.bringSubviewToFront(hostingController.view)
+
+        UIView.animate(
+            withDuration: 0.25,
+            delay: 0.1,
+            options: [.curveEaseIn],
+            animations: {
+                hostingController.view.alpha = 1.0
+            },
+            completion: nil
+        )
         
         filmGrainControlsHostingController = hostingController
         isFilmGrainControlsVisible = true
-        
-        print("✅ Film Grain MOYA controls per video mostrati con animazione elegante e vintage")
+        updateEffectsToolsButtonAppearanceForVideo()
+        print("✅ Film Grain controls per video mostrati")
     }
     
-    /// Nascondi i controlli Film Grain MOYA con animazione fluida per video
     private func hideFilmGrainControlsForVideo(showFiltersBar: Bool = true) {
-        guard let hostingController = filmGrainControlsHostingController else { return }
-        
-        // Animazione di uscita elegante e sofisticata stile MOYA
-        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.3, options: [.curveEaseIn], animations: {
-            hostingController.view.alpha = 0.0
-            hostingController.view.transform = CGAffineTransform(translationX: 0, y: 25)
-        }) { _ in
-            hostingController.view.removeFromSuperview()
-            hostingController.removeFromParent()
+        guard let hostingController = filmGrainControlsHostingController else {
+            isFilmGrainControlsVisible = false
+            updateEffectsToolsButtonAppearanceForVideo()
+            if showFiltersBar {
+                filtersBarHostingController?.view.isHidden = false
+            }
+            return
         }
+
+        UIView.animate(
+            withDuration: 0.25,
+            delay: 0,
+            options: [.curveEaseOut],
+            animations: {
+                hostingController.view.alpha = 0.0
+            },
+            completion: { _ in
+                hostingController.view.isHidden = true
+                hostingController.view.alpha = 1.0
+            }
+        )
         
-        filmGrainControlsHostingController = nil
         isFilmGrainControlsVisible = false
-        
-        // Mostra di nuovo la barra dei filtri solo se richiesto
         if showFiltersBar {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            DispatchQueue.main.async { [weak self] in
+                self?.filtersBarHostingController?.view.isHidden = false
+            }
+        }
+        updateEffectsToolsButtonAppearanceForVideo()
+        print("✅ Film Grain controls per video nascosti - showFiltersBar: \(showFiltersBar)")
+    }
+
+    private func createEffectsToolsBarViewForVideo() -> PhotoEditEffectsToolsBarView {
+        PhotoEditEffectsToolsBarView(
+            grainActive: isFilmGrainControlsVisible || filmGrainIntensity > 0.0,
+            blurActive: isBlurIntensityBarVisible || blurIntensity > 0.0,
+            exposureActive: isExposureIntensityBarVisible || exposure != 0.0,
+            highlightsActive: isHighlightsIntensityBarVisible || highlights != 0.0
+        ) { [weak self] tool in
+            self?.handleEffectsToolSelectionForVideo(tool)
+        } onClose: { [weak self] in
+            self?.hideEffectsToolsBarForVideo(showFiltersBar: true)
+        }
+    }
+
+    private func setupEffectsToolsBarForVideo() {
+        if let effectsToolsBarHostingController {
+            effectsToolsBarHostingController.view.removeFromSuperview()
+            effectsToolsBarHostingController.removeFromParent()
+            self.effectsToolsBarHostingController = nil
+        }
+
+        let hostingController = UIHostingController(rootView: AnyView(createEffectsToolsBarViewForVideo()))
+        hostingController.view.backgroundColor = .clear
+        hostingController.view.isHidden = true
+
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingSelectionBarBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingSelectionBarHeight)
+        ])
+
+        effectsToolsBarHostingController = hostingController
+    }
+
+    private func showEffectsToolsBarForVideo() {
+        if effectsToolsBarHostingController == nil {
+            setupEffectsToolsBarForVideo()
+        } else {
+            effectsToolsBarHostingController?.rootView = AnyView(createEffectsToolsBarViewForVideo())
+        }
+
+        guard let barView = effectsToolsBarHostingController?.view else { return }
+
+        filtersBarHostingController?.view.isHidden = true
+        isEffectsToolsBarVisible = true
+        barView.isHidden = false
+        barView.alpha = 0
+        view.bringSubviewToFront(barView)
+
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
+            barView.alpha = 1
+        }
+
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func hideEffectsToolsBarForVideo(showFiltersBar: Bool = true) {
+        guard let barView = effectsToolsBarHostingController?.view else {
+            isEffectsToolsBarVisible = false
+            updateEffectsToolsButtonAppearanceForVideo()
+            if showFiltersBar {
+                filtersBarHostingController?.view.isHidden = false
+            }
+            return
+        }
+
+        isEffectsToolsBarVisible = false
+
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+            barView.alpha = 0
+        } completion: { _ in
+            barView.isHidden = true
+            barView.alpha = 1
+
+            if showFiltersBar {
+                self.filtersBarHostingController?.view.isHidden = false
+                if let filtersBar = self.filtersBarHostingController?.view {
+                    self.view.bringSubviewToFront(filtersBar)
+                }
+            }
+        }
+
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func handleEffectsToolSelectionForVideo(_ tool: PhotoEditEffectsToolsBarView.Tool) {
+        hideEffectsToolsBarForVideo(showFiltersBar: false)
+
+        switch tool {
+        case .grain:
+            showFilmGrainControlsForVideo()
+        case .blur:
+            showBlurIntensityBarForVideo()
+        case .exposure:
+            showExposureIntensityBarForVideo()
+        case .highlights:
+            showHighlightsIntensityBarForVideo()
+        }
+    }
+
+    private func setupBlurIntensityBarForVideo() {
+        guard blurIntensityBarHostingController == nil else { return }
+
+        let blurBarView = BlurIntensityBarView(
+            intensity: Binding(
+                get: { [weak self] in self?.blurIntensity ?? 0.0 },
+                set: { [weak self] newValue in self?.blurIntensity = newValue }
+            ),
+            isVisible: .constant(true),
+            onIntensityChanged: { [weak self] newIntensity in
+                self?.handleBlurIntensityBarChangeForVideo(newIntensity)
+            },
+            onEditingChanged: nil,
+            onBack: { [weak self] in
+                self?.hideBlurIntensityBarForVideo(showFiltersBar: false)
+                self?.showEffectsToolsBarForVideo()
+            }
+        )
+
+        let hostingController = UIHostingController(rootView: blurBarView)
+        hostingController.view.backgroundColor = .clear
+        blurIntensityBarHostingController = hostingController
+
+        view.addSubview(hostingController.view)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true
+
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
+        ])
+    }
+
+    private func showBlurIntensityBarForVideo() {
+        setupBlurIntensityBarForVideo()
+        guard let hostingController = blurIntensityBarHostingController else { return }
+
+        filtersBarHostingController?.view.isHidden = true
+        isBlurIntensityBarVisible = true
+        hostingController.view.isHidden = false
+        hostingController.view.alpha = 0
+        view.bringSubviewToFront(hostingController.view)
+
+        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
+            hostingController.view.alpha = 1
+        }
+
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func hideBlurIntensityBarForVideo(showFiltersBar: Bool = true) {
+        guard let hostingController = blurIntensityBarHostingController else {
+            isBlurIntensityBarVisible = false
+            updateEffectsToolsButtonAppearanceForVideo()
+            if showFiltersBar {
+                filtersBarHostingController?.view.isHidden = false
+            }
+            return
+        }
+
+        isBlurIntensityBarVisible = false
+
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+            hostingController.view.alpha = 0
+        } completion: { _ in
+            hostingController.view.isHidden = true
+            hostingController.view.alpha = 1
+
+            if showFiltersBar {
                 self.filtersBarHostingController?.view.isHidden = false
             }
         }
-        
-        print("✅ Film Grain MOYA controls per video nascosti con animazione fluida e vintage - showFiltersBar: \(showFiltersBar)")
+
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func setupExposureIntensityBarForVideo() {
+        guard exposureIntensityBarHostingController == nil else { return }
+
+        let exposureBarView = ExposureIntensityBarView(
+            intensity: Binding(
+                get: { [weak self] in self?.exposure ?? 0.0 },
+                set: { [weak self] newValue in self?.exposure = newValue }
+            ),
+            isVisible: .constant(true),
+            onIntensityChanged: { [weak self] newValue in
+                self?.handleExposureIntensityBarChangeForVideo(newValue)
+            },
+            onEditingChanged: nil,
+            onBack: { [weak self] in
+                self?.hideExposureIntensityBarForVideo(showFiltersBar: false)
+                self?.showEffectsToolsBarForVideo()
+            }
+        )
+
+        let hostingController = UIHostingController(rootView: exposureBarView)
+        hostingController.view.backgroundColor = .clear
+        exposureIntensityBarHostingController = hostingController
+
+        view.addSubview(hostingController.view)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true
+
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
+        ])
+    }
+
+    private func showExposureIntensityBarForVideo() {
+        setupExposureIntensityBarForVideo()
+        guard let hostingController = exposureIntensityBarHostingController else { return }
+
+        filtersBarHostingController?.view.isHidden = true
+        isExposureIntensityBarVisible = true
+        hostingController.view.isHidden = false
+        hostingController.view.alpha = 0
+        view.bringSubviewToFront(hostingController.view)
+
+        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
+            hostingController.view.alpha = 1
+        }
+
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func hideExposureIntensityBarForVideo(showFiltersBar: Bool = true) {
+        guard let hostingController = exposureIntensityBarHostingController else {
+            isExposureIntensityBarVisible = false
+            updateEffectsToolsButtonAppearanceForVideo()
+            if showFiltersBar {
+                filtersBarHostingController?.view.isHidden = false
+            }
+            return
+        }
+
+        isExposureIntensityBarVisible = false
+
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+            hostingController.view.alpha = 0
+        } completion: { _ in
+            hostingController.view.isHidden = true
+            hostingController.view.alpha = 1
+
+            if showFiltersBar {
+                self.filtersBarHostingController?.view.isHidden = false
+            }
+        }
+
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func setupHighlightsIntensityBarForVideo() {
+        guard highlightsIntensityBarHostingController == nil else { return }
+
+        let highlightsBarView = HighlightsIntensityBarView(
+            intensity: Binding(
+                get: { [weak self] in self?.highlights ?? 0.0 },
+                set: { [weak self] newValue in self?.highlights = newValue }
+            ),
+            isVisible: .constant(true),
+            onIntensityChanged: { [weak self] newValue in
+                self?.handleHighlightsIntensityBarChangeForVideo(newValue)
+            },
+            onEditingChanged: nil,
+            onBack: { [weak self] in
+                self?.hideHighlightsIntensityBarForVideo(showFiltersBar: false)
+                self?.showEffectsToolsBarForVideo()
+            }
+        )
+
+        let hostingController = UIHostingController(rootView: highlightsBarView)
+        hostingController.view.backgroundColor = .clear
+        highlightsIntensityBarHostingController = hostingController
+
+        view.addSubview(hostingController.view)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.isHidden = true
+
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
+            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
+        ])
+    }
+
+    private func showHighlightsIntensityBarForVideo() {
+        setupHighlightsIntensityBarForVideo()
+        guard let hostingController = highlightsIntensityBarHostingController else { return }
+
+        filtersBarHostingController?.view.isHidden = true
+        isHighlightsIntensityBarVisible = true
+        hostingController.view.isHidden = false
+        hostingController.view.alpha = 0
+        view.bringSubviewToFront(hostingController.view)
+
+        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
+            hostingController.view.alpha = 1
+        }
+
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func hideHighlightsIntensityBarForVideo(showFiltersBar: Bool = true) {
+        guard let hostingController = highlightsIntensityBarHostingController else {
+            isHighlightsIntensityBarVisible = false
+            updateEffectsToolsButtonAppearanceForVideo()
+            if showFiltersBar {
+                filtersBarHostingController?.view.isHidden = false
+            }
+            return
+        }
+
+        isHighlightsIntensityBarVisible = false
+
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+            hostingController.view.alpha = 0
+        } completion: { _ in
+            hostingController.view.isHidden = true
+            hostingController.view.alpha = 1
+
+            if showFiltersBar {
+                self.filtersBarHostingController?.view.isHidden = false
+            }
+        }
+
+        updateEffectsToolsButtonAppearanceForVideo()
     }
     
     /// Aggiorna l'intensità del film grain con controlli MOYA eleganti per video
     private func updateFilmGrainIntensityForVideo(_ newIntensity: CGFloat) {
         print("🎞️ [MOYA VINTAGE VIDEO] updateFilmGrainIntensity chiamato: \(newIntensity)")
         filmGrainIntensity = newIntensity
-        
-        // 🚀 PERFORMANCE: Debounce updates to avoid excessive recomposition
-        debounceTimer?.invalidate()
-        debounceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
-            self?.updateVideoCompositionWithFilmGrain()
-        }
-        
+        scheduleVideoAdjustmentRefresh()
+        updateEffectsToolsButtonAppearanceForVideo()
         print("🎞️ Film Grain Intensity MOYA vintage per video aggiornata: \(newIntensity)")
     }
     
@@ -3050,48 +3434,67 @@ extension VideoEditViewController {
     private func updateFilmGrainSizeForVideo(_ newSize: CGFloat) {
         print("🎞️ [MOYA VINTAGE VIDEO] updateFilmGrainSize chiamato: \(newSize)")
         filmGrainSize = newSize
-        
-        // 🚀 PERFORMANCE: Debounce updates to avoid excessive recomposition
-        debounceTimer?.invalidate()
-        debounceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
-            self?.updateVideoCompositionWithFilmGrain()
-        }
-        
+        scheduleVideoAdjustmentRefresh()
+        updateEffectsToolsButtonAppearanceForVideo()
         print("🎞️ Film Grain Size MOYA vintage per video aggiornata: \(newSize)")
     }
-    
-    /// Aggiorna la composizione video con il nuovo sistema Film Grain VSCO
-    private func updateVideoCompositionWithFilmGrain() {
-        print("🎞️ updateVideoCompositionWithFilmGrain: intensità=\(filmGrainIntensity), dimensione=\(filmGrainSize)")
-        
-        // 🔧 FIX: Prevent multiple simultaneous composition updates to avoid flickering
+
+    private func handleBlurIntensityBarChangeForVideo(_ newIntensity: CGFloat) {
+        blurIntensity = newIntensity
+        scheduleVideoAdjustmentRefresh()
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func handleExposureIntensityBarChangeForVideo(_ newValue: CGFloat) {
+        exposure = newValue
+        scheduleVideoAdjustmentRefresh()
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func handleHighlightsIntensityBarChangeForVideo(_ newValue: CGFloat) {
+        highlights = newValue
+        scheduleVideoAdjustmentRefresh()
+        updateEffectsToolsButtonAppearanceForVideo()
+    }
+
+    private func scheduleVideoAdjustmentRefresh() {
+        adjustmentTimer?.invalidate()
+        adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: false) { [weak self] _ in
+            self?.refreshVideoCompositionForCurrentState()
+        }
+        saveVideoSettings()
+    }
+
+    private func refreshVideoCompositionForCurrentState() {
         guard !isApplyingFilter else {
-            print("🎞️ Skipping film grain composition update - filter application in progress")
+            print("🎞️ Refresh composizione saltato - un'applicazione e gia in corso")
             return
         }
-        
+
         isApplyingFilter = true
-        
-        // Se abbiamo già un filtro applicato, riapplicalo con il film grain
+
         if selectedFilterIndex > 0 {
-            createVideoCompositionWithFilterAndFilmGrain(at: selectedFilterIndex)
-        } else if filmGrainIntensity > 0.0 {
-            // Applica solo il film grain senza filtro
+            createVideoCompositionWithFilterOptimized(at: selectedFilterIndex)
+        } else if hasAnyVideoAdjustments() {
             createVideoCompositionWithFilmGrainOnly()
         } else {
-            // Rimuovi tutto
             removeVideoCompositionOptimized()
         }
-        
-        // Reset flag after a short delay to prevent rapid updates
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             self?.isApplyingFilter = false
         }
     }
     
+    /// Aggiorna la composizione video con il nuovo sistema Film Grain VSCO
+    private func updateVideoCompositionWithFilmGrain() {
+        print("🎞️ updateVideoCompositionWithFilmGrain: intensità=\(filmGrainIntensity), dimensione=\(filmGrainSize), blur=\(blurIntensity), exposure=\(exposure), highlights=\(highlights)")
+        refreshVideoCompositionForCurrentState()
+    }
+    
     /// Crea una composizione video con solo il film grain (senza filtro)
     private func createVideoCompositionWithFilmGrainOnly() {
-        guard filmGrainIntensity > 0.0 else {
+        guard hasAnyVideoAdjustments() else {
             removeVideoCompositionOptimized()
             return
         }
@@ -3134,6 +3537,7 @@ extension VideoEditViewController {
             brightness: brightness,
             contrast: contrast,
             saturation: saturation,
+            blurIntensity: blurIntensity,
             exposure: exposure,
             shadows: shadows,
             highlights: highlights,
@@ -3153,7 +3557,7 @@ extension VideoEditViewController {
         // Applica la composizione al player
         playerItem.videoComposition = composition
         
-        print("✅ Composizione video con solo Film Grain creata - intensità: \(filmGrainIntensity), dimensione: \(filmGrainSize)")
+        print("✅ Composizione video con regolazioni strumenti creata - grana: \(filmGrainIntensity), blur: \(blurIntensity), esposizione: \(exposure), alteLuci: \(highlights)")
     }
     
     /// Crea una composizione video con filtro E film grain combinati
@@ -3222,37 +3626,40 @@ extension VideoEditViewController {
     }
     */
     
-    /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
-    private func updateGrainButtonAppearanceForVideo() {
-        guard let grainButton = grainButton else { return }
-        
-        // let hasOldGrain = selectedGrainType != .none && grainIntensity > grainZeroThreshold // OLD GRAIN SYSTEM REMOVED
-        let hasFilmGrain = filmGrainIntensity > 0.0
-        let hasAnyGrain = hasFilmGrain // hasOldGrain || hasFilmGrain // OLD GRAIN SYSTEM REMOVED
-        let isGrainModeActive = isFilmGrainControlsVisible
-        
-        // Colore del bottone - evidenziato quando in modalità grana o quando ha grana applicata
-        if isGrainModeActive || hasAnyGrain {
-            grainButton.tintColor = MOYAColors.buttons // Arancione MOYA quando attivo
-            grainButton.backgroundColor = UIColor.white.withAlphaComponent(0.15)
-        } else {
-            grainButton.tintColor = .white.withAlphaComponent(0.9)
-            grainButton.backgroundColor = UIColor.clear
+    private func updateEffectsToolsButtonAppearanceForVideo() {
+        guard let effectsToolsButton = effectsToolsButton else { return }
+
+        if isEffectsToolsBarVisible {
+            effectsToolsBarHostingController?.rootView = AnyView(createEffectsToolsBarViewForVideo())
         }
-        
-        // Evidenziazione quando la modalità grana è attiva
-        if isGrainModeActive {
-            grainButton.layer.shadowColor = MOYAColors.buttons.cgColor
-            grainButton.layer.shadowOffset = CGSize(width: 0, height: 0)
-            grainButton.layer.shadowRadius = 8
-            grainButton.layer.shadowOpacity = 0.6
+
+        let isButtonActive = isEffectsToolsBarVisible ||
+            isFilmGrainControlsVisible ||
+            isBlurIntensityBarVisible ||
+            isExposureIntensityBarVisible ||
+            isHighlightsIntensityBarVisible ||
+            filmGrainIntensity > 0.0 ||
+            blurIntensity > 0.0 ||
+            exposure != 0.0 ||
+            highlights != 0.0
+
+        if isButtonActive {
+            effectsToolsButton.tintColor = .white
+            effectsToolsButton.setTitleColor(.white, for: .normal)
+            effectsToolsButton.backgroundColor = UIColor.white.withAlphaComponent(0.14)
+            effectsToolsButton.layer.shadowColor = MOYAColors.buttons.cgColor
+            effectsToolsButton.layer.shadowOffset = .zero
+            effectsToolsButton.layer.shadowRadius = 8
+            effectsToolsButton.layer.shadowOpacity = 0.25
         } else {
-            grainButton.layer.shadowOpacity = 0
+            effectsToolsButton.tintColor = .white.withAlphaComponent(0.92)
+            effectsToolsButton.setTitleColor(.white.withAlphaComponent(0.92), for: .normal)
+            effectsToolsButton.backgroundColor = .clear
+            effectsToolsButton.layer.shadowOpacity = 0
         }
-        
-        grainButton.layer.cornerRadius = 22
-        
-        print("🎞️ [VideoEdit] Updated grain button: hasFilmGrain=\(hasFilmGrain), isGrainModeActive=\(isGrainModeActive)") // hasOldGrain removed
+
+        effectsToolsButton.layer.cornerRadius = 22
+        saveVideoSettings()
     }
     
     // MARK: - Video Grain Indicators
@@ -3898,4 +4305,3 @@ extension VideoEditViewController {
     }
 
 }
-

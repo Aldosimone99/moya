@@ -99,13 +99,14 @@ struct PhotoEditValueSlider: View {
     var onValueChanged: ((CGFloat) -> Void)? = nil
 
     @State private var isDragging = false
+    @State private var liveDragValue: CGFloat?
 
     var body: some View {
         GeometryReader { geometry in
             let thumbSize: CGFloat = 18
             let trackHeight: CGFloat = 6
             let availableWidth = max(geometry.size.width - thumbSize, 1)
-            let progress = normalizedProgress
+            let progress = normalizedProgress(for: liveDragValue ?? value)
             let thumbOffset = progress * availableWidth
 
             ZStack(alignment: .leading) {
@@ -144,6 +145,7 @@ struct PhotoEditValueSlider: View {
                     }
                     .onEnded { _ in
                         isDragging = false
+                        liveDragValue = nil
                         onEditingChanged?(false)
                     }
             )
@@ -152,8 +154,8 @@ struct PhotoEditValueSlider: View {
         .animation(.easeOut(duration: 0.12), value: isDragging)
     }
 
-    private var normalizedProgress: CGFloat {
-        let clamped = min(max(value, range.lowerBound), range.upperBound)
+    private func normalizedProgress(for sourceValue: CGFloat) -> CGFloat {
+        let clamped = min(max(sourceValue, range.lowerBound), range.upperBound)
         let denominator = range.upperBound - range.lowerBound
         guard denominator > 0 else { return 0 }
         return (clamped - range.lowerBound) / denominator
@@ -165,6 +167,7 @@ struct PhotoEditValueSlider: View {
         let rawValue = range.lowerBound + percentage * (range.upperBound - range.lowerBound)
         let steppedValue = round(rawValue / step) * step
         let clampedValue = min(max(steppedValue, range.lowerBound), range.upperBound)
+        liveDragValue = clampedValue
 
         if abs(clampedValue - value) >= step / 2 {
             value = clampedValue

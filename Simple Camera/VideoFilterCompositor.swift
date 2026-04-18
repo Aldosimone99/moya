@@ -22,6 +22,7 @@ class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
     let brightness: CGFloat
     let contrast: CGFloat
     let saturation: CGFloat
+    let blurIntensity: CGFloat
     let exposure: CGFloat
     let shadows: CGFloat
     let highlights: CGFloat
@@ -42,6 +43,7 @@ class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
          brightness: CGFloat,
          contrast: CGFloat,
          saturation: CGFloat,
+         blurIntensity: CGFloat = 0.0,
          exposure: CGFloat,
          shadows: CGFloat,
          highlights: CGFloat,
@@ -60,6 +62,7 @@ class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProtocol {
         self.brightness = brightness
         self.contrast = contrast
         self.saturation = saturation
+        self.blurIntensity = blurIntensity
         self.exposure = exposure
         self.shadows = shadows
         self.highlights = highlights
@@ -453,6 +456,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         let brightness = instruction.brightness
         let contrast = instruction.contrast
         let saturation = instruction.saturation
+        let blurIntensity = instruction.blurIntensity
         let exposure = instruction.exposure
         let shadows = instruction.shadows
         let highlights = instruction.highlights
@@ -510,6 +514,15 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
             if let output = temperatureFilter.outputImage {
                 adjustedImage = output
             }
+        }
+
+        if blurIntensity > 0.0 {
+            let blurRadius = min(max(blurIntensity, 0.0), 1.0) * 12.0
+            let blurred = adjustedImage
+                .clampedToExtent()
+                .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blurRadius])
+                .cropped(to: image.extent)
+            adjustedImage = blurred
         }
         
         return adjustedImage

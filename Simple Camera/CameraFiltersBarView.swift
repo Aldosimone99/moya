@@ -22,6 +22,7 @@ extension UIDevice {
 
 // MARK: - CameraFiltersBarView
 struct CameraFiltersBarView: View {
+    private let filterManager = FilterManager.shared
     @Binding var selectedFilterIndex: Int
     let filters: [Filter]
     let onFilterSelected: ((Int) -> Void)?
@@ -43,16 +44,11 @@ struct CameraFiltersBarView: View {
         let folderType: ViewMode?
     }
     
-    // Lista completa dei filtri film disponibili
-    private let filmFilters = [
-        "Film 1", "Film 2", "Film 3", "Film 4", "Film 5",
-        "Film 6", "Film 7", "Film 8", "Film 9", "Film 10"
-    ]
-    
-    private let filmThumbnails = [
-        "film1", "film2", "film3", "film4", "film5",
-        "film6", "film7", "film8", "film9", "film10"
-    ]
+    private var premiumFilmItems: [(name: String, thumbnail: String)] {
+        filterManager.filters
+            .filter { $0.hasPrefix("Film") }
+            .map { ($0, filterManager.thumbnailName(for: $0)) }
+    }
 
     var body: some View {
         buildFiltersScrollView()
@@ -104,11 +100,11 @@ struct CameraFiltersBarView: View {
             ))
             
             // Filtri Film
-            for (index, filmFilter) in filmFilters.enumerated() {
+            for (index, filmFilter) in premiumFilmItems.enumerated() {
                 items.append(BarItem(
-                    id: filmFilter,
-                    displayName: filmFilter,
-                    thumbnailName: filmThumbnails[index],
+                    id: filmFilter.name,
+                    displayName: filmFilter.name,
+                    thumbnailName: filmFilter.thumbnail,
                     filterIndex: filters.count + index, // Indice che continua dopo i filtri normali
                     isFolder: false,
                     folderType: nil

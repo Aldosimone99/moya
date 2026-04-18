@@ -17,6 +17,7 @@ struct FilmGrainControlsView: View {
     
     let onIntensityChanged: (CGFloat) -> Void
     let onSizeChanged: (CGFloat) -> Void
+    let onEditingChanged: ((Bool) -> Void)?
     
     @State private var isDraggingIntensity = false
     @State private var isDraggingSize = false
@@ -34,6 +35,22 @@ struct FilmGrainControlsView: View {
                 return "circle.dotted"
             }
         }
+    }
+
+    init(
+        intensity: Binding<CGFloat>,
+        grainSize: Binding<CGFloat>,
+        isVisible: Binding<Bool>,
+        onIntensityChanged: @escaping (CGFloat) -> Void,
+        onSizeChanged: @escaping (CGFloat) -> Void,
+        onEditingChanged: ((Bool) -> Void)? = nil
+    ) {
+        self._intensity = intensity
+        self._grainSize = grainSize
+        self._isVisible = isVisible
+        self.onIntensityChanged = onIntensityChanged
+        self.onSizeChanged = onSizeChanged
+        self.onEditingChanged = onEditingChanged
     }
     
     var body: some View {
@@ -130,6 +147,7 @@ struct FilmGrainControlsView: View {
                 step: 0.01,
                 onEditingChanged: { editing in
                     isDraggingIntensity = editing
+                    onEditingChanged?(editing)
                     if !editing {
                         triggerHapticFeedback(.light)
                     }
@@ -160,6 +178,7 @@ struct FilmGrainControlsView: View {
                 accent: Color(MOYAColors.uiElements),
                 onEditingChanged: { editing in
                     isDraggingSize = editing
+                    onEditingChanged?(editing)
                     if !editing {
                         triggerHapticFeedback(.selection)
                     }
@@ -284,13 +303,22 @@ struct FilmGrainControlsViewWrapper: View {
     let onIntensityChanged: (CGFloat) -> Void
     let onSizeChanged: (CGFloat) -> Void
     let onClose: (() -> Void)?
+    let onEditingChanged: ((Bool) -> Void)?
     
-    init(initialIntensity: CGFloat, initialSize: CGFloat, onIntensityChanged: @escaping (CGFloat) -> Void, onSizeChanged: @escaping (CGFloat) -> Void, onClose: (() -> Void)? = nil) {
+    init(
+        initialIntensity: CGFloat,
+        initialSize: CGFloat,
+        onIntensityChanged: @escaping (CGFloat) -> Void,
+        onSizeChanged: @escaping (CGFloat) -> Void,
+        onClose: (() -> Void)? = nil,
+        onEditingChanged: ((Bool) -> Void)? = nil
+    ) {
         self._intensity = State(initialValue: initialIntensity)
         self._grainSize = State(initialValue: initialSize)
         self.onIntensityChanged = onIntensityChanged
         self.onSizeChanged = onSizeChanged
         self.onClose = onClose
+        self.onEditingChanged = onEditingChanged
     }
     
     var body: some View {
@@ -310,7 +338,8 @@ struct FilmGrainControlsViewWrapper: View {
                     grainSize: $grainSize,
                     isVisible: $isVisible,
                     onIntensityChanged: onIntensityChanged,
-                    onSizeChanged: onSizeChanged
+                    onSizeChanged: onSizeChanged,
+                    onEditingChanged: onEditingChanged
                 )
             }
             

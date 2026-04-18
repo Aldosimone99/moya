@@ -82,7 +82,7 @@ class FilterManager {
         return filters.map { filterName in
             switch filterName {
             case "Expired 1":
-                return "expiredfilm1"
+                return "expired1"
             case "Expired BW":
                 return "expiredbw"
             case "Expired Sepia":

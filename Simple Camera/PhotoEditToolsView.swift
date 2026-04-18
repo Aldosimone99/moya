@@ -180,9 +180,7 @@ struct PhotoEditToolsView: View {
                                                 // NOTIFICA INIZIO DRAG
                                                 onAdjustmentDragChanged?(true, selectedTool)
                                             }
-                                            withAnimation(.linear(duration: 0.08)) {
-                                                localValue = newValue
-                                            }
+                                            localValue = newValue
                                             let now = Date()
                                             if now.timeIntervalSince(lastUpdateTime) > 0.016 {
                                                 updateSelectedTool(with: denormalizeValue(newValue))
