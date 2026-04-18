@@ -3760,40 +3760,52 @@ class ImageCell: UICollectionViewCell {
     
     private func setupVideoIndicator() {
         // Video indicator background
-        videoIndicatorView.backgroundColor = UIColor.black.withAlphaComponent(0.6)
-        videoIndicatorView.layer.cornerRadius = 4
+        videoIndicatorView.backgroundColor = MOYAColors.texture.withAlphaComponent(0.88)
+        videoIndicatorView.layer.cornerRadius = 11
+        videoIndicatorView.layer.borderWidth = 1
+        videoIndicatorView.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.18).cgColor
+        videoIndicatorView.layer.shadowColor = UIColor.black.cgColor
+        videoIndicatorView.layer.shadowOpacity = 0.18
+        videoIndicatorView.layer.shadowRadius = 6
+        videoIndicatorView.layer.shadowOffset = CGSize(width: 0, height: 2)
+        videoIndicatorView.layer.masksToBounds = false
         videoIndicatorView.isHidden = true
         videoIndicatorView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(videoIndicatorView)
         
         // Play icon
-        playIcon.image = UIImage(systemName: "play.circle.fill")
-        playIcon.tintColor = .white
+        playIcon.image = UIImage(
+            systemName: "play.fill",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .bold)
+        )
+        playIcon.tintColor = MOYAColors.uiElements
         playIcon.contentMode = .scaleAspectFit
         playIcon.translatesAutoresizingMaskIntoConstraints = false
         videoIndicatorView.addSubview(playIcon)
         
         // Duration label
-        durationLabel.textColor = .white
-        durationLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        durationLabel.textColor = UIColor.white.withAlphaComponent(0.94)
+        durationLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        durationLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        durationLabel.setContentHuggingPriority(.required, for: .horizontal)
         durationLabel.translatesAutoresizingMaskIntoConstraints = false
         videoIndicatorView.addSubview(durationLabel)
         
         NSLayoutConstraint.activate([
             // Video indicator positioning
-            videoIndicatorView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
-            videoIndicatorView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 8),
-            videoIndicatorView.heightAnchor.constraint(equalToConstant: 24),
+            videoIndicatorView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -7),
+            videoIndicatorView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 7),
+            videoIndicatorView.heightAnchor.constraint(equalToConstant: 22),
             
             // Play icon
-            playIcon.leadingAnchor.constraint(equalTo: videoIndicatorView.leadingAnchor, constant: 4),
+            playIcon.leadingAnchor.constraint(equalTo: videoIndicatorView.leadingAnchor, constant: 8),
             playIcon.centerYAnchor.constraint(equalTo: videoIndicatorView.centerYAnchor),
-            playIcon.widthAnchor.constraint(equalToConstant: 16),
-            playIcon.heightAnchor.constraint(equalToConstant: 16),
+            playIcon.widthAnchor.constraint(equalToConstant: 9),
+            playIcon.heightAnchor.constraint(equalToConstant: 9),
             
             // Duration label
-            durationLabel.leadingAnchor.constraint(equalTo: playIcon.trailingAnchor, constant: 4),
-            durationLabel.trailingAnchor.constraint(equalTo: videoIndicatorView.trailingAnchor, constant: -4),
+            durationLabel.leadingAnchor.constraint(equalTo: playIcon.trailingAnchor, constant: 6),
+            durationLabel.trailingAnchor.constraint(equalTo: videoIndicatorView.trailingAnchor, constant: -8),
             durationLabel.centerYAnchor.constraint(equalTo: videoIndicatorView.centerYAnchor)
         ])
     }
@@ -3846,6 +3858,7 @@ class ImageCell: UICollectionViewCell {
         super.prepareForReuse()
         imageView.image = nil
         modifiedIndicator.isHidden = true
+        hideVideoIndicator()
         // Reset della trasformazione
         transform = .identity
     }

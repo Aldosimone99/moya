@@ -563,6 +563,9 @@ class GalleryViewController: UIViewController,
         cell.configure(with: nil)
         // Remove previous selection overlay if present
         cell.contentView.subviews.filter { $0.tag == 99 }.forEach { $0.removeFromSuperview() }
+        // Reset esplicito del badge video per evitare riuso sporco tra foto e video
+        cell.hideVideoIndicator()
+        cell.contentView.subviews.filter { $0.tag == 100 }.forEach { $0.removeFromSuperview() }
 
         // Rounded corners & shadow
         cell.contentView.layer.cornerRadius = 8
@@ -610,66 +613,15 @@ class GalleryViewController: UIViewController,
 
         // Aggiungi icona video se necessario - con validazione rigorosa
         if asset.mediaType == .video && isValidVideoAsset(asset) {
-            addVideoIcon(to: cell, duration: asset.duration)
+            cell.showVideoIndicator(duration: asset.duration)
+        } else {
+            cell.hideVideoIndicator()
         }
         
         // Reflect selection state
         cell.setSelected(selectedAssets.contains(asset))
 
         return cell
-    }
-    
-    private func addVideoIcon(to cell: UICollectionViewCell, duration: TimeInterval) {
-        // Rimuovi precedenti icone video
-        cell.contentView.subviews.filter { $0.tag == 100 }.forEach { $0.removeFromSuperview() }
-        
-        // Container per l'icona e la durata
-        let containerView = UIView()
-        containerView.tag = 100
-        containerView.backgroundColor = UIColor.black.withAlphaComponent(0.6)
-        containerView.layer.cornerRadius = 4
-        containerView.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Icona video
-        let videoIcon = UIImageView(image: UIImage(systemName: "play.fill"))
-        videoIcon.tintColor = .white
-        videoIcon.contentMode = .scaleAspectFit
-        videoIcon.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Label durata
-        let durationLabel = UILabel()
-        durationLabel.text = formatDuration(duration)
-        durationLabel.textColor = .white
-        durationLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        durationLabel.translatesAutoresizingMaskIntoConstraints = false
-        
-        containerView.addSubview(videoIcon)
-        containerView.addSubview(durationLabel)
-        cell.contentView.addSubview(containerView)
-        
-        NSLayoutConstraint.activate([
-            // Container positioning
-            containerView.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -4),
-            containerView.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -4),
-            containerView.heightAnchor.constraint(equalToConstant: 20),
-            
-            // Video icon
-            videoIcon.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 4),
-            videoIcon.centerYAnchor.constraint(equalTo: containerView.centerYAnchor),
-            videoIcon.widthAnchor.constraint(equalToConstant: 12),
-            videoIcon.heightAnchor.constraint(equalToConstant: 12),
-            
-            // Duration label
-            durationLabel.leadingAnchor.constraint(equalTo: videoIcon.trailingAnchor, constant: 2),
-            durationLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -4),
-            durationLabel.centerYAnchor.constraint(equalTo: containerView.centerYAnchor)
-        ])
-    }
-    
-    private func formatDuration(_ duration: TimeInterval) -> String {
-        let minutes = Int(duration) / 60
-        let seconds = Int(duration) % 60
-        return String(format: "%d:%02d", minutes, seconds)
     }
     
     private func isValidVideoAsset(_ asset: PHAsset) -> Bool {
