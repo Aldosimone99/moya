@@ -22,6 +22,17 @@
 "Immagine condivisa" = "图片已分享";
 "Filtri" = "滤镜";
 "Strumenti" = "工具";
+"Vintage" = "复古";
+"Flash" = "闪光灯";
+"Griglia" = "网格";
+"Formato" = "格式";
+"Qualità" = "画质";
+"Off" = "关闭";
+"On" = "开启";
+"Auto" = "自动";
+"Blur" = "模糊";
+"FilterAI" = "FilterAI";
+"Dimensione" = "尺寸";
 "Immagine originale non valida, impossibile applicare filtro" = "原始图片无效，无法应用滤镜";
 "Indice filtro non valido: " = "滤镜索引无效：";
 "Filtro %@ non disponibile" = "滤镜 %@ 不可用";
@@ -242,4 +253,3 @@
 "Video aggiunto alla collezione" = "视频已添加到收藏";
 "Video non trovato" = "未找到视频";
 "Errore nel caricamento del video" = "视频加载错误";
-

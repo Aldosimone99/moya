@@ -1786,7 +1786,7 @@ class PhotoEditViewController: UIViewController {
         overlay.backgroundColor = color
         overlay.layer.cornerRadius = 19
         overlay.layer.borderWidth = 1
-        overlay.layer.borderColor = UIColor.white.withAlphaComponent(0.08).cgColor
+        overlay.layer.borderColor = UIColor(red: 0.96, green: 0.83, blue: 0.64, alpha: 0.26).cgColor
         overlay.tag = tag
         overlay.translatesAutoresizingMaskIntoConstraints = false
         overlay.isUserInteractionEnabled = false
@@ -1794,7 +1794,32 @@ class PhotoEditViewController: UIViewController {
     }
 
     private var activeEffectsPillSegmentColor: UIColor {
-        UIColor(red: 0.54, green: 0.43, blue: 0.26, alpha: 0.56)
+        UIColor(red: 0.55, green: 0.44, blue: 0.33, alpha: 0.95)
+    }
+
+    private func styleEffectsPillButton(
+        _ button: UIButton,
+        title: String,
+        imageName: String,
+        iconWeight: UIImage.SymbolWeight = .semibold
+    ) {
+        button.setImage(
+            UIImage(systemName: imageName)?
+                .withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: iconWeight)),
+            for: .normal
+        )
+        button.setTitle(title, for: .normal)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        button.tintColor = .white
+        button.setTitleColor(.white, for: .normal)
+        button.backgroundColor = .clear
+        button.semanticContentAttribute = .forceLeftToRight
+        button.contentHorizontalAlignment = .center
+        button.contentVerticalAlignment = .center
+        button.imageView?.contentMode = .scaleAspectFit
+        button.titleEdgeInsets = UIEdgeInsets(top: 0, left: 4, bottom: 0, right: -4)
+        button.imageEdgeInsets = UIEdgeInsets(top: 0, left: -4, bottom: 0, right: 4)
+        button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
     }
 
     private func updateSmartVintageButtonAppearance() {
@@ -1812,7 +1837,11 @@ class PhotoEditViewController: UIViewController {
                 color: activeEffectsPillSegmentColor
             )
 
-            effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
+            if let blurView = effectsPillContainer?.viewWithTag(995) {
+                effectsPillContainer?.insertSubview(selectionOverlay, aboveSubview: blurView)
+            } else {
+                effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
+            }
 
             NSLayoutConstraint.activate([
                 selectionOverlay.leadingAnchor.constraint(equalTo: smartVintageButton.leadingAnchor, constant: 3),
@@ -1858,7 +1887,11 @@ class PhotoEditViewController: UIViewController {
                 color: activeEffectsPillSegmentColor
             )
 
-            effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
+            if let blurView = effectsPillContainer?.viewWithTag(995) {
+                effectsPillContainer?.insertSubview(selectionOverlay, aboveSubview: blurView)
+            } else {
+                effectsPillContainer?.insertSubview(selectionOverlay, at: 0)
+            }
 
             NSLayoutConstraint.activate([
                 selectionOverlay.leadingAnchor.constraint(equalTo: effectsToolsButton.leadingAnchor, constant: 3),
@@ -1880,50 +1913,45 @@ class PhotoEditViewController: UIViewController {
     /// Configura la pillola unificata contenente Smart Vintage e strumenti
     private func setupEffectsPill() {
         effectsPillContainer = UIView()
-        effectsPillContainer.backgroundColor = UIColor(red: 0.26, green: 0.22, blue: 0.18, alpha: 0.82)
+        effectsPillContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.12)
         effectsPillContainer.layer.cornerRadius = 23
         effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
         effectsPillContainer.layer.borderWidth = 1
         effectsPillContainer.layer.shadowColor = UIColor.black.cgColor
-        effectsPillContainer.layer.shadowOffset = CGSize(width: 0, height: 6)
-        effectsPillContainer.layer.shadowRadius = 14
-        effectsPillContainer.layer.shadowOpacity = 0.18
-        effectsPillContainer.clipsToBounds = true // Importante per far funzionare il clipping
+        effectsPillContainer.layer.shadowOffset = CGSize(width: 0, height: 8)
+        effectsPillContainer.layer.shadowRadius = 18
+        effectsPillContainer.layer.shadowOpacity = 0.22
+        effectsPillContainer.clipsToBounds = false
         effectsPillContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(effectsPillContainer)
+
+        let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        blurView.tag = 995
+        blurView.translatesAutoresizingMaskIntoConstraints = false
+        blurView.clipsToBounds = true
+        blurView.layer.cornerRadius = 23
+        blurView.isUserInteractionEnabled = false
+        effectsPillContainer.insertSubview(blurView, at: 0)
+        NSLayoutConstraint.activate([
+            blurView.leadingAnchor.constraint(equalTo: effectsPillContainer.leadingAnchor),
+            blurView.trailingAnchor.constraint(equalTo: effectsPillContainer.trailingAnchor),
+            blurView.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),
+            blurView.bottomAnchor.constraint(equalTo: effectsPillContainer.bottomAnchor)
+        ])
         
         smartVintageButton = UIButton(type: .system)
-        smartVintageButton.setImage(
-            UIImage(systemName: "wand.and.stars")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)),
-            for: .normal
-        )
-        smartVintageButton.setTitle("Vintage", for: .normal)
-        smartVintageButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
-        smartVintageButton.tintColor = .white
-        smartVintageButton.setTitleColor(.white, for: .normal)
-        smartVintageButton.backgroundColor = .clear
-        smartVintageButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 5, bottom: 0, right: -5)
-        smartVintageButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -5, bottom: 0, right: 5)
-        smartVintageButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+        styleEffectsPillButton(smartVintageButton, title: "Vintage".loc, imageName: "wand.and.stars", iconWeight: .semibold)
         smartVintageButton.addTarget(self, action: #selector(filterAIButtonTapped), for: .touchUpInside)
         smartVintageButton.translatesAutoresizingMaskIntoConstraints = false
         effectsPillContainer.addSubview(smartVintageButton)
 
         let firstSeparatorView = UIView()
-        firstSeparatorView.backgroundColor = UIColor.white.withAlphaComponent(0.14)
+        firstSeparatorView.backgroundColor = UIColor.white.withAlphaComponent(0.10)
         firstSeparatorView.translatesAutoresizingMaskIntoConstraints = false
         effectsPillContainer.addSubview(firstSeparatorView)
 
         effectsToolsButton = UIButton(type: .system)
-        effectsToolsButton.setImage(UIImage(systemName: "slider.horizontal.3")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
-        effectsToolsButton.setTitle("Strumenti".loc, for: .normal)
-        effectsToolsButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .medium)
-        effectsToolsButton.tintColor = .white
-        effectsToolsButton.setTitleColor(.white, for: .normal)
-        effectsToolsButton.backgroundColor = UIColor.clear
-        effectsToolsButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 5, bottom: 0, right: -5)
-        effectsToolsButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -5, bottom: 0, right: 5)
-        effectsToolsButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+        styleEffectsPillButton(effectsToolsButton, title: "Strumenti".loc, imageName: "slider.horizontal.3", iconWeight: .medium)
         effectsToolsButton.addTarget(self, action: #selector(effectsToolsButtonTapped), for: .touchUpInside)
         effectsToolsButton.translatesAutoresizingMaskIntoConstraints = false
         effectsPillContainer.addSubview(effectsToolsButton)
@@ -1936,7 +1964,7 @@ class PhotoEditViewController: UIViewController {
             firstSeparatorView.leadingAnchor.constraint(equalTo: smartVintageButton.trailingAnchor),
             firstSeparatorView.centerYAnchor.constraint(equalTo: effectsPillContainer.centerYAnchor),
             firstSeparatorView.widthAnchor.constraint(equalToConstant: 1),
-            firstSeparatorView.heightAnchor.constraint(equalToConstant: 24),
+            firstSeparatorView.heightAnchor.constraint(equalToConstant: 18),
 
             effectsToolsButton.leadingAnchor.constraint(equalTo: firstSeparatorView.trailingAnchor),
             effectsToolsButton.topAnchor.constraint(equalTo: effectsPillContainer.topAnchor),

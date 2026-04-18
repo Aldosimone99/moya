@@ -50,6 +50,17 @@
 "Immagine condivisa" = "Изображение поделено";
 "Filtri" = "Фильтры";
 "Strumenti" = "Инструменты";
+"Vintage" = "Винтаж";
+"Flash" = "Вспышка";
+"Griglia" = "Сетка";
+"Formato" = "Формат";
+"Qualità" = "Качество";
+"Off" = "Выкл";
+"On" = "Вкл";
+"Auto" = "Авто";
+"Blur" = "Размытие";
+"FilterAI" = "FilterAI";
+"Dimensione" = "Размер";
 "Immagine originale non valida, impossibile applicare filtro" = "Недопустимое исходное изображение, невозможно применить фильтр";
 "Indice filtro non valido: " = "Недопустимый индекс фильтра: ";
 "Filtro %@ non disponibile" = "Фильтр %@ недоступен";
@@ -237,5 +248,3 @@
 "Video aggiunto alla collezione" = "Видео добавлено в коллекцию";
 "Video non trovato" = "Видео не найдено";
 "Errore nel caricamento del video" = "Ошибка при загрузке видео";
-
-

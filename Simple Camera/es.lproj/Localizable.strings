@@ -47,6 +47,17 @@
 "Immagine condivisa" = "Imagen compartida";
 "Filtri" = "Filtros";
 "Strumenti" = "Herramientas";
+"Vintage" = "Vintage";
+"Flash" = "Flash";
+"Griglia" = "Cuadrícula";
+"Formato" = "Formato";
+"Qualità" = "Calidad";
+"Off" = "Apagado";
+"On" = "Encendido";
+"Auto" = "Auto";
+"Blur" = "Desenfoque";
+"FilterAI" = "FilterAI";
+"Dimensione" = "Tamaño";
 "Immagine originale non valida, impossibile applicare filtro" = "Imagen original no válida, no se puede aplicar el filtro";
 "Indice filtro non valido: " = "Índice de filtro no válido: ";
 "Filtro %@ non disponibile" = "Filtro %@ no disponible";
@@ -247,4 +258,3 @@
 "Video aggiunto alla collezione" = "Video añadido a la colección";
 "Video non trovato" = "Video no encontrado";
 "Errore nel caricamento del video" = "Error al cargar el video";
-

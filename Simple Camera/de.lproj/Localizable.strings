@@ -22,6 +22,17 @@
 "Immagine condivisa" = "Bild geteilt";
 "Filtri" = "Filter";
 "Strumenti" = "Werkzeuge";
+"Vintage" = "Vintage";
+"Flash" = "Blitz";
+"Griglia" = "Raster";
+"Formato" = "Format";
+"Qualità" = "Qualität";
+"Off" = "Aus";
+"On" = "Ein";
+"Auto" = "Auto";
+"Blur" = "Unschärfe";
+"FilterAI" = "FilterAI";
+"Dimensione" = "Größe";
 "Immagine originale non valida, impossibile applicare filtro" = "Ungültiges Originalbild, Filter kann nicht angewendet werden";
 "Indice filtro non valido: " = "Ungültiger Filterindex: ";
 "Filtro %@ non disponibile" = "Filter %@ nicht verfügbar";
@@ -257,4 +268,3 @@
 "Video aggiunto alla collezione" = "Video zur Sammlung hinzugefügt";
 "Video non trovato" = "Video nicht gefunden";
 "Errore nel caricamento del video" = "Fehler beim Laden des Videos";
-

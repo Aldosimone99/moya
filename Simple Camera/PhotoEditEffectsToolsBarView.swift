@@ -32,6 +32,7 @@ struct PhotoEditEffectsToolsBarView: View {
                 return "sun.max.fill"
             }
         }
+
     }
 
     let grainActive: Bool
@@ -42,38 +43,35 @@ struct PhotoEditEffectsToolsBarView: View {
     let onClose: (() -> Void)?
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
                 if let _ = onClose {
                     Rectangle()
                         .fill(Color.clear)
-                        .frame(height: 70)
+                        .frame(height: CloseButtonView.reservedHeight)
                 }
 
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) {
                         toolButton(.grain, isActive: grainActive)
                         toolButton(.blur, isActive: blurActive)
                     }
-                    HStack(spacing: 10) {
+                    HStack(spacing: 6) {
                         toolButton(.exposure, isActive: exposureActive)
                         toolButton(.highlights, isActive: highlightsActive)
                     }
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: 22)
-                        .fill(Color(MOYAColors.texture.withAlphaComponent(0.96)))
-                        .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 4)
-                )
+                .padding(8)
+                .background(panelBackground)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 10)
+                .padding(.bottom, 8)
             }
 
             if let onClose {
                 CloseButtonView(action: onClose)
-                    .frame(width: 40, height: 40)
-                    .padding(.top, 35)
-                    .padding(.trailing, 20)
+                    .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
+                    .padding(.top, CloseButtonView.topInset)
+                    .padding(.leading, CloseButtonView.leadingInset)
                     .zIndex(1000)
             }
         }
@@ -83,22 +81,55 @@ struct PhotoEditEffectsToolsBarView: View {
         Button {
             onToolSelected(tool)
         } label: {
-            VStack(spacing: 6) {
+            HStack(spacing: 9) {
                 Image(systemName: tool.icon)
                     .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 20, height: 20)
+
                 Text(tool.title)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Capsule()
-                    .fill(isActive ? Color(MOYAColors.buttons) : Color.clear)
-                    .frame(width: 28, height: 3)
+                    .minimumScaleFactor(0.82)
+
+                Spacer(minLength: 0)
             }
-            .foregroundColor(isActive ? Color(MOYAColors.buttons) : Color(MOYAColors.titleText))
-            .padding(.horizontal, 12)
+            .foregroundColor(isActive ? activeAccentColor : Color.white.opacity(0.92))
+            .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(isActive ? activeAccentColor.opacity(0.10) : PhotoEditControlPalette.cardFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(isActive ? activeAccentColor.opacity(0.20) : PhotoEditControlPalette.cardStroke, lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
+    }
+
+    private var panelBackground: some View {
+        RoundedRectangle(cornerRadius: 24)
+            .fill(PhotoEditControlPalette.panelFill)
+            .background(
+                RoundedRectangle(cornerRadius: 24)
+                    .fill(.ultraThinMaterial)
+            )
+            .overlay(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 24)
+                        .stroke(PhotoEditControlPalette.panelStroke, lineWidth: 1.2)
+
+                    RoundedRectangle(cornerRadius: 24)
+                        .inset(by: 1)
+                        .stroke(PhotoEditControlPalette.panelInnerStroke, lineWidth: 0.6)
+                }
+            )
+            .shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 10)
+    }
+
+    private var activeAccentColor: Color {
+        Color(red: 0.95, green: 0.82, blue: 0.59)
     }
 }

@@ -78,6 +78,17 @@
 "Nessun filtro" = "No filter";
 "Errore nel salvataggio: %1$@" = "Save error: %1$@";
 "Foto salvata!" = "Photo saved!";
+"Vintage" = "Vintage";
+"Flash" = "Flash";
+"Griglia" = "Grid";
+"Formato" = "Format";
+"Qualità" = "Quality";
+"Off" = "Off";
+"On" = "On";
+"Auto" = "Auto";
+"Blur" = "Blur";
+"FilterAI" = "FilterAI";
+"Dimensione" = "Size";
 "Modifica" = "Edit";
 "Condividi" = "Share";
 "Elimina" = "Delete";

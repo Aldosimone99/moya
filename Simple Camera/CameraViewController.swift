@@ -498,6 +498,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // Menu overlay e controlli
     var menuOverlay: UIView?
+    private var cameraStatusFeedbackView: UIView?
     var gridOverlayView: UIView?
     var isMenuOpen: Bool = false
     
@@ -4168,6 +4169,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         }
         
         guard let overlay = menuOverlay else { return }
+        updateMenuPillButtons()
         
         overlay.isHidden = false
         overlay.alpha = 0
@@ -4192,7 +4194,203 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             self.zoomContainerView?.transform = .identity
         }
     }
-    
+
+    private enum CameraMenuItem: Int {
+        case flash = 1001
+        case grid = 1002
+        case resolution = 1003
+        case megapixel = 1004
+    }
+
+    private func cameraMenuTitle(for item: CameraMenuItem) -> String {
+        switch item {
+        case .flash:
+            return "Flash".loc
+        case .grid:
+            return "Griglia".loc
+        case .resolution:
+            return "Formato".loc
+        case .megapixel:
+            return "Qualità".loc
+        }
+    }
+
+    private func cameraMenuValue(for item: CameraMenuItem) -> String {
+        switch item {
+        case .flash:
+            switch currentFlashMode {
+            case .off:
+                return "Off".loc
+            case .auto:
+                return "Auto".loc
+            case .on:
+                return "On".loc
+            @unknown default:
+                return "On".loc
+            }
+        case .grid:
+            return isGridEnabled ? "On" : "Off"
+        case .resolution:
+            return availableResolutions[currentResolutionIndex]
+        case .megapixel:
+            return availableMegapixels[currentMegapixelIndex]
+        }
+    }
+
+    private func cameraMenuIcon(for item: CameraMenuItem) -> String {
+        switch item {
+        case .flash:
+            return getFlashIconName()
+        case .grid:
+            return isGridEnabled ? "grid.circle.fill" : "grid"
+        case .resolution:
+            return "rectangle.portrait.and.arrow.right"
+        case .megapixel:
+            return "circle.hexagongrid.fill"
+        }
+    }
+
+    private func cameraMenuAccentColor(for item: CameraMenuItem) -> UIColor {
+        switch item {
+        case .flash:
+            return currentFlashMode == .off
+                ? UIColor.white.withAlphaComponent(0.92)
+                : UIColor(red: 0.95, green: 0.82, blue: 0.59, alpha: 1.0)
+        case .grid:
+            return isGridEnabled
+                ? UIColor(red: 0.94, green: 0.80, blue: 0.56, alpha: 1.0)
+                : UIColor.white.withAlphaComponent(0.92)
+        case .resolution:
+            return UIColor(red: 0.92, green: 0.76, blue: 0.52, alpha: 1.0)
+        case .megapixel:
+            return UIColor(red: 0.97, green: 0.86, blue: 0.66, alpha: 1.0)
+        }
+    }
+
+    private func cameraMenuButtonBackgroundColor(for item: CameraMenuItem) -> UIColor {
+        switch item {
+        case .flash:
+            return currentFlashMode == .off
+                ? UIColor.white.withAlphaComponent(0.045)
+                : UIColor(red: 0.95, green: 0.82, blue: 0.59, alpha: 0.10)
+        case .grid:
+            return isGridEnabled
+                ? UIColor(red: 0.94, green: 0.80, blue: 0.56, alpha: 0.10)
+                : UIColor.white.withAlphaComponent(0.045)
+        case .resolution:
+            return UIColor(red: 0.92, green: 0.76, blue: 0.52, alpha: 0.08)
+        case .megapixel:
+            return UIColor(red: 0.97, green: 0.86, blue: 0.66, alpha: 0.09)
+        }
+    }
+
+    private func cameraMenuButtonBorderColor(for item: CameraMenuItem) -> UIColor {
+        switch item {
+        case .flash:
+            return currentFlashMode == .off
+                ? UIColor.white.withAlphaComponent(0.08)
+                : UIColor(red: 0.95, green: 0.82, blue: 0.59, alpha: 0.20)
+        case .grid:
+            return isGridEnabled
+                ? UIColor(red: 0.94, green: 0.80, blue: 0.56, alpha: 0.20)
+                : UIColor.white.withAlphaComponent(0.08)
+        case .resolution:
+            return UIColor(red: 0.92, green: 0.76, blue: 0.52, alpha: 0.16)
+        case .megapixel:
+            return UIColor(red: 0.97, green: 0.86, blue: 0.66, alpha: 0.18)
+        }
+    }
+
+    private func makeCameraMenuButton(item: CameraMenuItem, action: Selector) -> UIButton {
+        let button = UIButton(type: .system)
+        button.tag = item.rawValue
+        button.addTarget(self, action: action, for: .touchUpInside)
+        button.addTarget(self, action: #selector(menuPillButtonTouchDown(_:)), for: .touchDown)
+        button.addTarget(self, action: #selector(menuPillButtonTouchUp(_:)), for: [.touchUpInside, .touchDragExit, .touchCancel])
+        button.layer.cornerRadius = 16
+        button.clipsToBounds = true
+        button.backgroundColor = cameraMenuButtonBackgroundColor(for: item)
+        button.layer.borderWidth = 1
+        button.layer.borderColor = cameraMenuButtonBorderColor(for: item).cgColor
+
+        let iconView = UIImageView()
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconView.tag = 9001
+        iconView.contentMode = .scaleAspectFit
+        iconView.isUserInteractionEnabled = false
+
+        let valueLabel = UILabel()
+        valueLabel.translatesAutoresizingMaskIntoConstraints = false
+        valueLabel.tag = 9002
+        valueLabel.font = UIFont.systemFont(ofSize: 16, weight: .bold)
+        valueLabel.textAlignment = .left
+        valueLabel.numberOfLines = 1
+        valueLabel.adjustsFontSizeToFitWidth = true
+        valueLabel.minimumScaleFactor = 0.82
+        valueLabel.isUserInteractionEnabled = false
+
+        let titleLabel = UILabel()
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.tag = 9003
+        titleLabel.font = UIFont.systemFont(ofSize: 10, weight: .medium)
+        titleLabel.textColor = UIColor.white.withAlphaComponent(0.56)
+        titleLabel.textAlignment = .left
+        titleLabel.numberOfLines = 1
+        titleLabel.isUserInteractionEnabled = false
+
+        let labelsStack = UIStackView(arrangedSubviews: [valueLabel, titleLabel])
+        labelsStack.translatesAutoresizingMaskIntoConstraints = false
+        labelsStack.axis = .vertical
+        labelsStack.alignment = .leading
+        labelsStack.spacing = 1
+        labelsStack.isUserInteractionEnabled = false
+
+        let contentStack = UIStackView(arrangedSubviews: [iconView, labelsStack])
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        contentStack.axis = .horizontal
+        contentStack.alignment = .center
+        contentStack.spacing = 9
+        contentStack.isUserInteractionEnabled = false
+
+        button.addSubview(contentStack)
+
+        NSLayoutConstraint.activate([
+            contentStack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 12),
+            contentStack.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: -10),
+            contentStack.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: -1),
+
+            iconView.widthAnchor.constraint(equalToConstant: 22),
+            iconView.heightAnchor.constraint(equalToConstant: 22)
+        ])
+
+        updateCameraMenuButtonContent(button, item: item)
+        return button
+    }
+
+    private func updateCameraMenuButtonContent(_ button: UIButton, item: CameraMenuItem) {
+        let accentColor = cameraMenuAccentColor(for: item)
+        button.backgroundColor = cameraMenuButtonBackgroundColor(for: item)
+        button.layer.borderColor = cameraMenuButtonBorderColor(for: item).cgColor
+
+        if let iconView = button.viewWithTag(9001) as? UIImageView {
+            iconView.image = UIImage(
+                systemName: cameraMenuIcon(for: item),
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+            )
+            iconView.tintColor = accentColor
+        }
+
+        if let valueLabel = button.viewWithTag(9002) as? UILabel {
+            valueLabel.text = cameraMenuValue(for: item)
+            valueLabel.textColor = accentColor
+        }
+
+        if let titleLabel = button.viewWithTag(9003) as? UILabel {
+            titleLabel.text = cameraMenuTitle(for: item)
+            titleLabel.textColor = UIColor.white.withAlphaComponent(0.62)
+        }
+    }
+
     private func createCameraMenuPill() {
         // Container trasparente per posizionamento
         let overlay = UIView(frame: view.bounds)
@@ -4207,20 +4405,12 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         view.addSubview(overlay)
         menuOverlay = overlay
         
-        // Calcola dimensioni per la pillola menu
         let isMax = self.isMaxDevice
-        let pillHeight: CGFloat = isMax ? 60 : 50
-        let buttonSize: CGFloat = isMax ? 50 : 40
-        let spacing: CGFloat = isMax ? 20 : 15
-        let padding: CGFloat = isMax ? 15 : 10
+        let pillHeight: CGFloat = isMax ? 108 : 96
+        let horizontalInset: CGFloat = isMax ? 58 : 46
+        let totalWidth = min(view.bounds.width - (horizontalInset * 2), isMax ? 316 : 284)
+        let pillY = calculateZoomButtonsY(zoomButtonsHeight: pillHeight) - (isMax ? 28 : 24)
         
-        // Calcola larghezza totale (4 bottoni + spaziature + padding)
-        let totalWidth = (buttonSize * 4) + (spacing * 3) + (padding * 2)
-        
-        // NUOVO: Posiziona la pillola menu nella stessa posizione della pillola zoom
-        let pillY = calculateZoomButtonsY(zoomButtonsHeight: pillHeight)
-        
-        // Container pillola con stile MOYA
         let menuPill = UIView()
         menuPill.tag = 9999 // Tag per identificarlo
         menuPill.frame = CGRect(
@@ -4229,103 +4419,53 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             width: totalWidth,
             height: pillHeight
         )
-        menuPill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
-        menuPill.layer.cornerRadius = pillHeight / 2
-        menuPill.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        menuPill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.08)
+        menuPill.layer.cornerRadius = 24
+        menuPill.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
         menuPill.layer.borderWidth = 1
         menuPill.layer.shadowColor = UIColor.black.cgColor
-        menuPill.layer.shadowOffset = CGSize(width: 0, height: 2)
-        menuPill.layer.shadowRadius = 4
-        menuPill.layer.shadowOpacity = 0.25
+        menuPill.layer.shadowOffset = CGSize(width: 0, height: 10)
+        menuPill.layer.shadowRadius = 14
+        menuPill.layer.shadowOpacity = 0.16
         
         overlay.addSubview(menuPill)
-        
-        // Crea i bottoni orizzontali con tag per identificarli
-        let flashButton = createMenuPillButton(
-            icon: getFlashIconName(),
-            tintColor: currentFlashMode == .off ? .white : .systemYellow,
-            size: buttonSize,
-            action: #selector(toggleFlashFromPill)
-        )
-        flashButton.tag = 1001
-        
-        let gridButton = createMenuPillButton(
-            icon: "grid",
-            tintColor: isGridEnabled ? .systemYellow : .white,
-            size: buttonSize,
-            action: #selector(toggleGridFromPill)
-        )
-        gridButton.tag = 1002
-        
-        let resolutionButton = createMenuPillButton(
-            icon: "camera.aperture",
-            tintColor: .white,
-            size: buttonSize,
-            action: #selector(toggleResolutionFromPill)
-        )
-        resolutionButton.tag = 1003
-        
-        // NUOVO: Bottone per megapixel
-        let megapixelButton = createMenuPillButton(
-            icon: "square.3.layers.3d",
-            tintColor: .white,
-            size: buttonSize,
-            action: #selector(toggleMegapixelFromPill)
-        )
-        megapixelButton.tag = 1004
-        
-        // Posiziona i bottoni orizzontalmente
-        let startX = padding
-        
-        flashButton.frame = CGRect(
-            x: startX,
-            y: (pillHeight - buttonSize) / 2,
-            width: buttonSize,
-            height: buttonSize
-        )
-        
-        gridButton.frame = CGRect(
-            x: startX + buttonSize + spacing,
-            y: (pillHeight - buttonSize) / 2,
-            width: buttonSize,
-            height: buttonSize
-        )
-        
-        resolutionButton.frame = CGRect(
-            x: startX + (buttonSize + spacing) * 2,
-            y: (pillHeight - buttonSize) / 2,
-            width: buttonSize,
-            height: buttonSize
-        )
-        
-        megapixelButton.frame = CGRect(
-            x: startX + (buttonSize + spacing) * 3,
-            y: (pillHeight - buttonSize) / 2,
-            width: buttonSize,
-            height: buttonSize
-        )
-        
-        menuPill.addSubview(flashButton)
-        menuPill.addSubview(gridButton)
-        menuPill.addSubview(resolutionButton)
-        menuPill.addSubview(megapixelButton)
-    }
-    
-    private func createMenuPillButton(icon: String, tintColor: UIColor, size: CGFloat, action: Selector) -> UIButton {
-        let button = UIButton(type: .system)
-        button.backgroundColor = .clear
-        button.layer.cornerRadius = size / 2
-        
-        let iconImage = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.4, weight: .medium))
-        button.setImage(iconImage, for: .normal)
-        button.tintColor = tintColor
-        button.addTarget(self, action: action, for: .touchUpInside)
-        
-        // Effetto highlight
-        button.addTarget(self, action: #selector(menuPillButtonTouchDown(_:)), for: .touchDown)
-        button.addTarget(self, action: #selector(menuPillButtonTouchUp(_:)), for: [.touchUpInside, .touchDragExit, .touchCancel])
-        
-        return button
+
+        let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
+        blurView.frame = menuPill.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        blurView.layer.cornerRadius = 24
+        blurView.clipsToBounds = true
+        blurView.isUserInteractionEnabled = false
+        menuPill.insertSubview(blurView, at: 0)
+
+        let flashButton = makeCameraMenuButton(item: .flash, action: #selector(toggleFlashFromPill))
+        let gridButton = makeCameraMenuButton(item: .grid, action: #selector(toggleGridFromPill))
+        let resolutionButton = makeCameraMenuButton(item: .resolution, action: #selector(toggleResolutionFromPill))
+        let megapixelButton = makeCameraMenuButton(item: .megapixel, action: #selector(toggleMegapixelFromPill))
+
+        let firstRow = UIStackView(arrangedSubviews: [flashButton, gridButton])
+        firstRow.axis = .horizontal
+        firstRow.spacing = 8
+        firstRow.distribution = .fillEqually
+
+        let secondRow = UIStackView(arrangedSubviews: [resolutionButton, megapixelButton])
+        secondRow.axis = .horizontal
+        secondRow.spacing = 8
+        secondRow.distribution = .fillEqually
+
+        let contentStack = UIStackView(arrangedSubviews: [firstRow, secondRow])
+        contentStack.axis = .vertical
+        contentStack.spacing = 8
+        contentStack.distribution = .fillEqually
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        menuPill.addSubview(contentStack)
+
+        NSLayoutConstraint.activate([
+            contentStack.leadingAnchor.constraint(equalTo: menuPill.leadingAnchor, constant: 10),
+            contentStack.trailingAnchor.constraint(equalTo: menuPill.trailingAnchor, constant: -10),
+            contentStack.topAnchor.constraint(equalTo: menuPill.topAnchor, constant: 10),
+            contentStack.bottomAnchor.constraint(equalTo: menuPill.bottomAnchor, constant: -10)
+        ])
     }
     
     private func getFlashIconName() -> String {
@@ -4338,11 +4478,17 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
     
     @objc private func menuPillButtonTouchDown(_ sender: UIButton) {
-        sender.backgroundColor = UIColor.white.withAlphaComponent(0.2)
+        UIView.animate(withDuration: 0.12) {
+            sender.transform = CGAffineTransform(scaleX: 0.97, y: 0.97)
+            sender.alpha = 0.92
+        }
     }
     
     @objc private func menuPillButtonTouchUp(_ sender: UIButton) {
-        sender.backgroundColor = .clear
+        UIView.animate(withDuration: 0.14) {
+            sender.transform = .identity
+            sender.alpha = 1.0
+        }
     }
     
     @objc private func toggleFlashFromPill() {
@@ -4364,8 +4510,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         
+        cameraStatusFeedbackView?.removeFromSuperview()
+        cameraStatusFeedbackView = nil
         applyResolutionChange()
-        showResolutionFeedback()
+        updateMenuPillButtons()
     }
     
     @objc private func toggleMegapixelFromPill() {
@@ -4376,106 +4524,98 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         // NUOVO: Aggiorna le dimensioni del photoOutput per la nuova impostazione
         updatePhotoOutputForCurrentMegapixelSetting()
         
-        // Mostra feedback per megapixel selezionato
-        showMegapixelFeedback()
+        cameraStatusFeedbackView?.removeFromSuperview()
+        cameraStatusFeedbackView = nil
+        updateMenuPillButtons()
     }
     
     private func updateMenuPillButtons() {
-        // Trova i bottoni esistenti e aggiorna solo i loro colori/icone
         guard let menuOverlay = self.menuOverlay,
               let menuPill = menuOverlay.viewWithTag(9999) else { return }
-        
-        // Aggiorna bottone flash
-        if let flashButton = menuPill.viewWithTag(1001) as? UIButton {
-            let flashIcon = UIImage(systemName: getFlashIconName(), withConfiguration: UIImage.SymbolConfiguration(pointSize: flashButton.bounds.width * 0.4, weight: .medium))
-            flashButton.setImage(flashIcon, for: .normal)
-            flashButton.tintColor = currentFlashMode == .off ? .white : .systemYellow
-        }
-        
-        // Aggiorna bottone griglia
-        if let gridButton = menuPill.viewWithTag(1002) as? UIButton {
-            gridButton.tintColor = isGridEnabled ? .systemYellow : .white
-        }
-        
-        // NUOVO: Aggiorna bottone megapixel (sempre bianco poiché non ha stato attivo/inattivo)
-        if let megapixelButton = menuPill.viewWithTag(1005) as? UIButton {
-            megapixelButton.tintColor = .white
-        }
-        
-        // NUOVO: Aggiorna bottone risoluzione video (sempre bianco)
-        if let videoResButton = menuPill.viewWithTag(1004) as? UIButton {
-            videoResButton.tintColor = .white
-        }
-    }
-    
-    private func showResolutionFeedback() {
-        // Crea un piccolo label temporaneo per mostrare la risoluzione attuale
-        let feedbackLabel = UILabel()
-        feedbackLabel.text = availableResolutions[currentResolutionIndex]
-        feedbackLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        feedbackLabel.textColor = .white
-        feedbackLabel.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
-        feedbackLabel.textAlignment = .center
-        feedbackLabel.layer.cornerRadius = 8
-        feedbackLabel.clipsToBounds = true
-        feedbackLabel.alpha = 0
-        
-        let labelWidth: CGFloat = 120
-        let labelHeight: CGFloat = 30
-        feedbackLabel.frame = CGRect(
-            x: (view.bounds.width - labelWidth) / 2,
-            y: view.safeAreaLayoutGuide.layoutFrame.minY + 80,
-            width: labelWidth,
-            height: labelHeight
-        )
-        
-        view.addSubview(feedbackLabel)
-        
-        // Animazione di apparizione e scomparsa
-        UIView.animate(withDuration: 0.2, animations: {
-            feedbackLabel.alpha = 1
-        }) { _ in
-            UIView.animate(withDuration: 0.2, delay: 1.5, animations: {
-                feedbackLabel.alpha = 0
-            }) { _ in
-                feedbackLabel.removeFromSuperview()
+
+        for item in [CameraMenuItem.flash, .grid, .resolution, .megapixel] {
+            if let button = menuPill.viewWithTag(item.rawValue) as? UIButton {
+                updateCameraMenuButtonContent(button, item: item)
             }
         }
     }
     
-    private func showMegapixelFeedback() {
-        // Crea un piccolo label temporaneo per mostrare solo l'impostazione selezionata
-        let feedbackLabel = UILabel()
-        
-        let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
-        feedbackLabel.text = selectedMegapixel
-        feedbackLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        feedbackLabel.textColor = .white
-        feedbackLabel.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
-        feedbackLabel.textAlignment = .center
-        feedbackLabel.layer.cornerRadius = 8
-        feedbackLabel.clipsToBounds = true
-        feedbackLabel.alpha = 0
-        
-        let labelWidth: CGFloat = 80
-        let labelHeight: CGFloat = 30
-        feedbackLabel.frame = CGRect(
-            x: (view.bounds.width - labelWidth) / 2,
-            y: view.safeAreaLayoutGuide.layoutFrame.minY + 120, // Più in basso rispetto alla risoluzione
-            width: labelWidth,
-            height: labelHeight
+    private func showResolutionFeedback() {
+        showCameraStatusFeedback(
+            title: "Formato".loc,
+            value: availableResolutions[currentResolutionIndex],
+            accentColor: UIColor(red: 0.90, green: 0.72, blue: 0.47, alpha: 1.0),
+            topOffset: 84
         )
-        
-        view.addSubview(feedbackLabel)
-        
-        // Animazione di apparizione e scomparsa
-        UIView.animate(withDuration: 0.2, animations: {
-            feedbackLabel.alpha = 1
+    }
+    
+    private func showMegapixelFeedback() {
+        let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
+        showCameraStatusFeedback(
+            title: "Qualità".loc,
+            value: selectedMegapixel,
+            accentColor: UIColor(red: 0.95, green: 0.84, blue: 0.62, alpha: 1.0),
+            topOffset: 128
+        )
+    }
+
+    private func showCameraStatusFeedback(title: String, value: String, accentColor: UIColor, topOffset: CGFloat) {
+        cameraStatusFeedbackView?.removeFromSuperview()
+
+        let container = UIView()
+        container.alpha = 0
+        container.frame = CGRect(
+            x: (view.bounds.width - 154) / 2,
+            y: view.safeAreaLayoutGuide.layoutFrame.minY + topOffset,
+            width: 154,
+            height: 54
+        )
+        container.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.14)
+        container.layer.cornerRadius = 18
+        container.layer.borderWidth = 1
+        container.layer.borderColor = accentColor.withAlphaComponent(0.22).cgColor
+        container.layer.shadowColor = UIColor.black.cgColor
+        container.layer.shadowOffset = CGSize(width: 0, height: 8)
+        container.layer.shadowRadius = 16
+        container.layer.shadowOpacity = 0.18
+
+        let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+        blurView.frame = container.bounds
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        blurView.layer.cornerRadius = 18
+        blurView.clipsToBounds = true
+        blurView.isUserInteractionEnabled = false
+        container.addSubview(blurView)
+
+        let titleLabel = UILabel(frame: CGRect(x: 14, y: 10, width: container.bounds.width - 28, height: 12))
+        titleLabel.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        titleLabel.textColor = UIColor.white.withAlphaComponent(0.70)
+        titleLabel.textAlignment = .center
+        titleLabel.text = title.uppercased()
+        container.addSubview(titleLabel)
+
+        let valueLabel = UILabel(frame: CGRect(x: 14, y: 22, width: container.bounds.width - 28, height: 22))
+        valueLabel.font = UIFont.systemFont(ofSize: 19, weight: .bold)
+        valueLabel.textColor = accentColor
+        valueLabel.textAlignment = .center
+        valueLabel.text = value
+        container.addSubview(valueLabel)
+
+        view.addSubview(container)
+        cameraStatusFeedbackView = container
+
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut], animations: {
+            container.alpha = 1.0
+            container.transform = CGAffineTransform(scaleX: 1.02, y: 1.02)
         }) { _ in
-            UIView.animate(withDuration: 0.2, delay: 1.5, animations: {
-                feedbackLabel.alpha = 0
+            UIView.animate(withDuration: 0.18, delay: 1.15, options: [.curveEaseIn], animations: {
+                container.alpha = 0
+                container.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
             }) { _ in
-                feedbackLabel.removeFromSuperview()
+                if self.cameraStatusFeedbackView === container {
+                    self.cameraStatusFeedbackView = nil
+                }
+                container.removeFromSuperview()
             }
         }
     }

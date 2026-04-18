@@ -78,6 +78,17 @@
 "Unable to send feedback. Please try again later." = "Impossibile inviare il feedback. Riprova più tardi.";
 "Home" = "Home";
 "Camera" = "Fotocamera";
+"Vintage" = "Vintage";
+"Flash" = "Flash";
+"Griglia" = "Griglia";
+"Formato" = "Formato";
+"Qualità" = "Qualità";
+"Off" = "Off";
+"On" = "On";
+"Auto" = "Auto";
+"Blur" = "Blur";
+"FilterAI" = "FilterAI";
+"Dimensione" = "Dimensione";
 "Gallery" = "Galleria";
 "Inizia a catturare i tuoi ricordi" = "Inizia a catturare i tuoi ricordi";
 "Scatta una nuova foto o importane una dalla galleria" = "Scatta una nuova foto o importane una dalla galleria";

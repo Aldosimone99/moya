@@ -30,6 +30,17 @@
 "Immagine condivisa" = "圖片已分享";
 "Filtri" = "濾鏡";
 "Strumenti" = "工具";
+"Vintage" = "復古";
+"Flash" = "閃光燈";
+"Griglia" = "網格";
+"Formato" = "格式";
+"Qualità" = "畫質";
+"Off" = "關閉";
+"On" = "開啟";
+"Auto" = "自動";
+"Blur" = "模糊";
+"FilterAI" = "FilterAI";
+"Dimensione" = "尺寸";
 "Immagine originale non valida, impossibile applicare filtro" = "原始圖片無效，無法套用濾鏡";
 "Indice filtro non valido: " = "濾鏡索引無效：";
 "Filtro %@ non disponibile" = "濾鏡 %@ 不可用";
@@ -247,4 +258,3 @@
 "Video aggiunto alla collezione" = "影片已加入收藏";
 "Video non trovato" = "找不到影片";
 "Errore nel caricamento del video" = "影片載入錯誤";
-

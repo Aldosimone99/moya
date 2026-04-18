@@ -24,47 +24,34 @@ struct FilterAIIntensityBarView: View {
     }
 
     private var filterAIContent: some View {
-        VStack(spacing: 12) {
-            intensitySliderView
+        PhotoEditControlPanel(horizontalPadding: 18, verticalPadding: 14) {
+            VStack(spacing: 12) {
+                intensitySliderView
+            }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(MOYAColors.texture.withAlphaComponent(0.95)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color(MOYAColors.uiElements.withAlphaComponent(0.4)), lineWidth: 1.5)
-                )
-                .shadow(color: Color(MOYAColors.uiElements.withAlphaComponent(0.3)), radius: 8, x: 0, y: 4)
-        )
         .padding(.horizontal, 16)
-        .padding(.bottom, 24)
+        .padding(.bottom, 18)
     }
 
     private var intensitySliderView: some View {
         VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "wand.and.stars")
-                    .foregroundColor(Color(MOYAColors.buttons))
-                    .font(.system(size: 17, weight: .semibold))
-                Text("FilterAI")
-                    .foregroundColor(Color(MOYAColors.titleText))
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                Spacer()
-                Text("\(Int(intensity * 100))%")
-                    .foregroundColor(Color(MOYAColors.buttons))
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-            }
+            PhotoEditControlHeader(
+                icon: "wand.and.stars",
+                title: "FilterAI".loc,
+                value: "\(Int(intensity * 100))%"
+            )
 
-            Slider(value: liveIntensityBinding, in: 0.0...1.0, step: 0.01) { editing in
-                isDragging = editing
-                if !editing {
-                    triggerHapticFeedback(.light)
+            PhotoEditValueSlider(
+                value: liveIntensityBinding,
+                range: 0.0...1.0,
+                step: 0.01,
+                onEditingChanged: { editing in
+                    isDragging = editing
+                    if !editing {
+                        triggerHapticFeedback(.light)
+                    }
                 }
-            }
-            .accentColor(Color(MOYAColors.buttons))
+            )
         }
     }
 

@@ -16,12 +16,12 @@ struct HighlightsIntensityBarView: View {
     @State private var isDragging = false
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
                 if let _ = onBack {
                     Rectangle()
                         .fill(Color.clear)
-                        .frame(height: 70)
+                        .frame(height: CloseButtonView.reservedHeight)
                 }
 
                 if isVisible {
@@ -32,9 +32,9 @@ struct HighlightsIntensityBarView: View {
 
             if let onBack {
                 CloseButtonView(action: onBack)
-                    .frame(width: 40, height: 40)
-                    .padding(.top, 35)
-                    .padding(.trailing, 20)
+                    .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
+                    .padding(.top, CloseButtonView.topInset)
+                    .padding(.leading, CloseButtonView.leadingInset)
                     .zIndex(1000)
             }
         }
@@ -42,48 +42,35 @@ struct HighlightsIntensityBarView: View {
     }
 
     private var highlightsIntensityContent: some View {
-        VStack(spacing: 12) {
-            intensitySliderView
+        PhotoEditControlPanel(horizontalPadding: 18, verticalPadding: 14) {
+            VStack(spacing: 12) {
+                intensitySliderView
+            }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(MOYAColors.texture.withAlphaComponent(0.95)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color(MOYAColors.uiElements.withAlphaComponent(0.4)), lineWidth: 1.5)
-                )
-                .shadow(color: Color(MOYAColors.uiElements.withAlphaComponent(0.3)), radius: 8, x: 0, y: 4)
-        )
         .padding(.horizontal, 16)
-        .padding(.bottom, 24)
+        .padding(.bottom, 18)
     }
 
     private var intensitySliderView: some View {
         VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "sun.max.fill")
-                    .foregroundColor(Color(MOYAColors.buttons))
-                    .font(.system(size: 17, weight: .semibold))
-                Text("Alte luci".loc)
-                    .foregroundColor(Color(MOYAColors.titleText))
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                Spacer()
-                Text(formatValue(intensity))
-                    .foregroundColor(Color(MOYAColors.buttons))
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-            }
+            PhotoEditControlHeader(
+                icon: "sun.max.fill",
+                title: "Alte luci".loc,
+                value: formatValue(intensity)
+            )
 
-            Slider(value: liveIntensityBinding, in: 0.0...1.0, step: 0.01) { editing in
-                isDragging = editing
-                onEditingChanged?(editing)
-                if !editing {
-                    triggerHapticFeedback(.light)
+            PhotoEditValueSlider(
+                value: liveIntensityBinding,
+                range: 0.0...1.0,
+                step: 0.01,
+                onEditingChanged: { editing in
+                    isDragging = editing
+                    onEditingChanged?(editing)
+                    if !editing {
+                        triggerHapticFeedback(.light)
+                    }
                 }
-            }
-            .accentColor(Color(MOYAColors.buttons))
+            )
         }
     }
 

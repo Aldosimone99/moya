@@ -47,23 +47,14 @@ struct FilmGrainControlsView: View {
     }
     
     private var grainControlsContent: some View {
-        VStack(spacing: 16) {
-            controlTypeSelector
-            currentSliderView
+        PhotoEditControlPanel(horizontalPadding: 18, verticalPadding: 14) {
+            VStack(spacing: 16) {
+                controlTypeSelector
+                currentSliderView
+            }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(MOYAColors.texture.withAlphaComponent(0.95)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color(MOYAColors.uiElements.withAlphaComponent(0.4)), lineWidth: 1.5)
-                )
-                .shadow(color: Color(MOYAColors.uiElements.withAlphaComponent(0.3)), radius: 8, x: 0, y: 4)
-        )
-        .padding(.horizontal, 20)
-        .padding(.bottom, 24)
+        .padding(.bottom, 18)
     }
     
     @ViewBuilder
@@ -73,36 +64,33 @@ struct FilmGrainControlsView: View {
                 Button(action: { selectControl(controlType) }) {
                     HStack(spacing: 8) {
                         Image(systemName: controlType.icon)
-                            .font(.system(size: 15, weight: .semibold))
-                        Text(controlType.rawValue)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(controlType.rawValue.loc)
+                            .font(.system(size: 13, weight: .semibold))
                     }
                     .foregroundColor(selectedControl == controlType ? 
-                        Color(MOYAColors.mainText) :
-                        Color(MOYAColors.uiElements)
+                        PhotoEditControlPalette.accent :
+                        PhotoEditControlPalette.title
                     )
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
                     .background(
                         RoundedRectangle(cornerRadius: 12)
                             .fill(selectedControl == controlType ? 
-                                Color(MOYAColors.buttons) :
+                                PhotoEditControlPalette.accentSoft :
                                 Color.clear
                             )
-                            .shadow(
-                                color: selectedControl == controlType ? 
-                                    Color(MOYAColors.buttons.withAlphaComponent(0.4)) :
-                                    Color.clear,
-                                radius: selectedControl == controlType ? 4 : 0,
-                                x: 0, y: 2
-                            )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(selectedControl == controlType ? PhotoEditControlPalette.accent.opacity(0.18) : Color.clear, lineWidth: 1)
                     )
                 }
             }
         }
         .background(
             RoundedRectangle(cornerRadius: 16)
-                .fill(Color(MOYAColors.uiElements.withAlphaComponent(0.15)))
+                .fill(Color.white.opacity(0.045))
         )
     }
     
@@ -130,59 +118,56 @@ struct FilmGrainControlsView: View {
     @ViewBuilder
     private var intensitySliderView: some View {
         VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "dial.low")
-                    .foregroundColor(Color(MOYAColors.buttons))
-                    .font(.system(size: 17, weight: .semibold))
-                Text("Intensità")
-                    .foregroundColor(Color(MOYAColors.titleText))
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                Spacer()
-                Text("\(Int(intensity * 100))%")
-                    .foregroundColor(Color(MOYAColors.buttons))
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-            }
+            PhotoEditControlHeader(
+                icon: "dial.low",
+                title: "Intensità".loc,
+                value: "\(Int(intensity * 100))%"
+            )
             
-            // Slider MOYA style con colori vintage
-            Slider(value: $intensity, in: 0.0...1.0, step: 0.01) { editing in  // Limitato a 1.0 massimo
-                print("🎛️ [MOYA] Intensity slider changed: \(intensity), editing: \(editing)")
-                isDraggingIntensity = editing
-                onIntensityChanged(intensity) // Sempre chiamare per feedback in tempo reale
-                if !editing {
-                    triggerHapticFeedback(.light)
+            PhotoEditValueSlider(
+                value: $intensity,
+                range: 0.0...1.0,
+                step: 0.01,
+                onEditingChanged: { editing in
+                    isDraggingIntensity = editing
+                    if !editing {
+                        triggerHapticFeedback(.light)
+                    }
+                },
+                onValueChanged: { newValue in
+                    onIntensityChanged(newValue)
                 }
-            }
-            .accentColor(Color(MOYAColors.buttons))
+            )
         }
     }
     
     @ViewBuilder
     private var sizeSliderView: some View {
         VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "circle.dotted")
-                    .foregroundColor(Color(MOYAColors.uiElements))
-                    .font(.system(size: 17, weight: .semibold))
-                Text("Dimensione")
-                    .foregroundColor(Color(MOYAColors.titleText))
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                Spacer()
-            }
+            PhotoEditControlHeader(
+                icon: "circle.dotted",
+                title: "Dimensione".loc,
+                value: ""
+            )
             
-            // Slider MOYA style con colori vintage - DIREZIONE INVERTITA
-            Slider(value: Binding(
+            PhotoEditValueSlider(
+                value: Binding(
                 get: { 1.13 - grainSize },  // Inverte: sinistra=grossa(0.75), destra=fine(0.38)
                 set: { grainSize = 1.13 - $0 }
-            ), in: 0.38...0.75, step: 0.01) { editing in  // Range 0.38...0.75 invertito
-                print("🎛️ [MOYA] Size slider changed: \(grainSize), editing: \(editing)")
-                isDraggingSize = editing
-                onSizeChanged(grainSize) // Sempre chiamare per feedback in tempo reale
-                if !editing {
-                    triggerHapticFeedback(.selection)
+            ),
+                range: 0.38...0.75,
+                step: 0.01,
+                accent: Color(MOYAColors.uiElements),
+                onEditingChanged: { editing in
+                    isDraggingSize = editing
+                    if !editing {
+                        triggerHapticFeedback(.selection)
+                    }
+                },
+                onValueChanged: { _ in
+                    onSizeChanged(grainSize)
                 }
-            }
-            .accentColor(Color(MOYAColors.uiElements))
+            )
         }
     }
     
@@ -309,14 +294,14 @@ struct FilmGrainControlsViewWrapper: View {
     }
     
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .topLeading) {
             // Controlli principali come sfondo
             VStack(spacing: 0) {
                 // Spazio per il bottone di chiusura
                 if onClose != nil {
                     Rectangle()
                         .fill(Color.clear)
-                        .frame(height: 70)
+                        .frame(height: CloseButtonView.reservedHeight)
                 }
                 
                 // Controlli principali
@@ -332,9 +317,9 @@ struct FilmGrainControlsViewWrapper: View {
             // Bottone di chiusura in primo piano
             if let onClose = onClose {
                 CloseButtonView(action: onClose)
-                    .frame(width: 40, height: 40) // Forza le dimensioni in SwiftUI
-                    .padding(.top, 35) // Sposta il bottone più in basso per allinearlo con l'area di touch
-                    .padding(.trailing, 20)
+                    .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
+                    .padding(.top, CloseButtonView.topInset)
+                    .padding(.leading, CloseButtonView.leadingInset)
                     .zIndex(1000) // Portalo in primo piano
             }
         }
@@ -343,6 +328,11 @@ struct FilmGrainControlsViewWrapper: View {
 
 /// Bottone indietro SwiftUI nativo per garantire touch affidabile
 struct CloseButtonView: View {
+    static let layoutSize: CGFloat = 36
+    static let reservedHeight: CGFloat = 56
+    static let topInset: CGFloat = 20
+    static let leadingInset: CGFloat = 18
+
     let action: () -> Void
     @State private var isPressed = false
     
@@ -355,27 +345,37 @@ struct CloseButtonView: View {
             action()
         }) {
             Image(systemName: "chevron.left")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(Color(MOYAColors.uiElements))
-                .frame(width: 40, height: 40)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundColor(PhotoEditControlPalette.title)
+                .frame(width: Self.layoutSize, height: Self.layoutSize)
                 .background(
                     Circle()
-                        .fill(Color(MOYAColors.texture.withAlphaComponent(0.95)))
-                        .overlay(
+                        .fill(Color.black.opacity(0.16))
+                        .background(
                             Circle()
-                                .stroke(Color(MOYAColors.uiElements.withAlphaComponent(0.4)), lineWidth: 1.5)
+                                .fill(.ultraThinMaterial)
+                        )
+                        .overlay(
+                            ZStack {
+                                Circle()
+                                    .stroke(PhotoEditControlPalette.buttonStroke.opacity(0.88), lineWidth: 1)
+
+                                Circle()
+                                    .inset(by: 0.8)
+                                    .stroke(Color.white.opacity(0.05), lineWidth: 0.45)
+                            }
                         )
                         .shadow(
-                            color: Color(MOYAColors.uiElements.withAlphaComponent(0.25)),
-                            radius: 6,
+                            color: Color.black.opacity(0.16),
+                            radius: 8,
                             x: 0,
-                            y: 3
+                            y: 4
                         )
                 )
-                .scaleEffect(isPressed ? 0.95 : 1.0)
-                .opacity(isPressed ? 0.6 : 1.0)
+                .scaleEffect(isPressed ? 0.94 : 1.0)
+                .opacity(isPressed ? 0.76 : 1.0)
         }
-        .frame(width: 40, height: 40) // Forza le dimensioni esterne
+        .frame(width: Self.layoutSize, height: Self.layoutSize)
         .buttonStyle(PlainButtonStyle()) // Rimuove lo stile di default
         .onLongPressGesture(minimumDuration: 0, maximumDistance: .infinity, pressing: { pressing in
             withAnimation(.easeInOut(duration: 0.1)) {
