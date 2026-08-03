@@ -1,22 +1,6 @@
 /*
- * IMPORTANTE: CONFORMITÀ APPLE APP STORE GUIDELINES 3.1.2
- * 
- * Questo file è stato aggiornato per includere i link richiesti da Apple
- * per le app con sottoscrizioni auto-rinnovabili:
- * 
- * 1. ✅ Privacy Policy link (sezione "Privacy e Termini") - https://moyafilm.it/privacy
- * 2. ✅ Terms of Use (EULA) link (sezione "Privacy e Termini") - https://moyafilm.it/terms
- * 3. ✅ Informazioni sottoscrizione nel popup premium:
- *    - Titolo sottoscrizione ("Sottoscrizione Mensile/Annuale")
- *    - Durata ("Si rinnova automaticamente ogni mese/anno")
- *    - Prezzo ("€1,00/mese", "€10,00/anno")
- * 4. ✅ Link funzionali a Privacy e Terms nel popup premium
- * 5. ✅ Layout ottimizzato per testi lunghi in italiano
- * 
- * AZIONI RICHIESTE:
- * - ✅ URL configurati correttamente per moyafilm.it
- * - ✅ Assicurati che i link siano funzionali prima di sottomettere
- * - ⚠️  Aggiungi i link anche nei metadati dell'App Store Connect
+ * Le impostazioni mantengono privacy, termini, supporto e personalizzazione.
+ * Le funzionalita' dell'app sono gratuite per tutti.
  */
 
 import UIKit
@@ -29,7 +13,6 @@ struct SettingsSection {
 }
 
 
-import StoreKit
 import MessageUI
 
 // Struttura per gli elementi delle impostazioni
@@ -53,7 +36,6 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
     private var sections: [SettingsSection] = []
     private var tableView: UITableView!
     private var titleLabel: UILabel!
-    private var premiumBanner: UIView!
     private var premiumPopupBackdrop: UIView?
 
     override func viewDidLoad() {
@@ -69,45 +51,14 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             object: nil
         )
         
-        // Carica i prodotti StoreKit
-        Task {
-            await StoreKitManager.shared.loadProducts()
-        }
-        
         // Debug helper
         #if DEBUG
         enableDebugMode()
         #endif
-        
-        // Listener per acquisti completati
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(purchaseCompleted),
-            name: .purchaseCompleted,
-            object: nil
-        )
-        
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(purchaseFailed),
-            name: .purchaseFailed,
-            object: nil
-        )
-        
-        // Listener per mostrare premium quando richiesto dalla camera
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(showPremiumFromCameraNotification),
-            name: Notification.Name("ShowPremiumFromCamera"),
-            object: nil
-        )
     }
     
     deinit {
         NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
-        NotificationCenter.default.removeObserver(self, name: .purchaseCompleted, object: nil)
-        NotificationCenter.default.removeObserver(self, name: .purchaseFailed, object: nil)
-        NotificationCenter.default.removeObserver(self, name: Notification.Name("ShowPremiumFromCamera"), object: nil)
     }
     
     @objc private func themeDidChange() {
@@ -118,17 +69,10 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
         view.backgroundColor = MOYAColors.background
         titleLabel.textColor = MOYAColors.titleText
         tableView.reloadData()
-        
-        // Aggiorna il banner premium se necessario
-        // Il banner premium usa principalmente immagini e colori statici,
-        // ma potresti voler aggiornare anche quello se necessario
     }
     
     private func setupSections() {
         sections = [
-            SettingsSection(title: "Acquisti In-App".loc, items: [
-                SettingsItem(title: "Ripristina Acquisti".loc, icon: "purchased.circle", action: { [weak self] in self?.restorePurchases() })
-            ]),
             SettingsSection(title: "Gestione Dati".loc, items: [
                 SettingsItem(title: "Ottimizza Spazio".loc, icon: "arrow.3.trianglepath", action: { [weak self] in self?.clearCache() })
             ]),
@@ -163,12 +107,6 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
 
-
-
-        // Banner Premium
-        premiumBanner = createPremiumBanner()
-        view.addSubview(premiumBanner)
-
         // TableView
         tableView = UITableView(frame: .zero, style: .insetGrouped)
         tableView.translatesAutoresizingMaskIntoConstraints = false
@@ -198,14 +136,8 @@ class SettingsViewController: UIViewController, UITableViewDelegate, UITableView
             titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
 
-            // Premium Banner (altezza aumentata per testo multilinea)
-            premiumBanner.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18),
-            premiumBanner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            premiumBanner.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            premiumBanner.heightAnchor.constraint(equalToConstant: 210),
-
             // TableView
-            tableView.topAnchor.constraint(equalTo: premiumBanner.bottomAnchor, constant: 12),
+            tableView.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: hostingController.view.topAnchor, constant: 8),
@@ -1066,7 +998,7 @@ extension SettingsViewController {
     // MARK: - Public Premium Methods
     
     func showPremiumViewController() {
-        showMOYAPremiumPopup()
+        showAlert(title: "Accesso gratuito".loc, message: "Tutte le funzionalità sono già disponibili gratis.".loc)
     }
     
     // MARK: - MOYA Style Premium Popup
@@ -1816,12 +1748,12 @@ extension SettingsViewController {
     
     @objc private func monthlyButtonTapped() {
         dismissPremiumPopup()
-        purchaseMonthlySubscription()
+        showPremiumViewController()
     }
     
     @objc private func yearlyButtonTapped() {
         dismissPremiumPopup()
-        purchaseYearlySubscription()
+        showPremiumViewController()
     }
     
     @objc private func dismissPremiumPopup() {
@@ -1874,9 +1806,8 @@ extension SettingsViewController {
     }
     
     @objc private func showPremiumFromCameraNotification() {
-        // Mostra il popup premium quando richiesto dalla camera
         DispatchQueue.main.async { [weak self] in
-            self?.showMOYAPremiumPopup()
+            self?.showPremiumViewController()
         }
     }
     
@@ -1898,9 +1829,9 @@ extension SettingsViewController {
         )
         
         alert.addAction(UIAlertAction(title: "Reset Premium Status", style: .destructive) { _ in
-            UserDefaults.standard.set(false, forKey: "isPremiumUser")
+            UserDefaults.standard.set(true, forKey: "isPremiumUser")
             UserDefaults.standard.synchronize()
-            self.showAlert(title: "Debug", message: "Premium status reset")
+            self.showAlert(title: "Debug", message: "Accesso gratuito mantenuto")
         })
         
         alert.addAction(UIAlertAction(title: "Test Error Popup", style: .default) { _ in
@@ -1973,4 +1904,3 @@ struct TabBarViewSettings: View {
         .background(Color.clear)
     }
 }
-

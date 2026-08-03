@@ -33,66 +33,25 @@ class GlobalPremiumUnlockManager {
     
     /// Verifica se lo sblocco premium globale è ancora valido
     static func isPremiumUnlockedGlobally() -> Bool {
-        // Se l'utente è premium, accesso sempre garantito
-        if UserDefaults.standard.bool(forKey: "isPremiumUser") {
-            return true
-        }
-        
-        let unlockTimestamp = UserDefaults.standard.double(forKey: GLOBAL_UNLOCK_KEY)
-        
-        // Se non c'è timestamp, non è sbloccato
-        guard unlockTimestamp > 0 else {
-            return false
-        }
-        
-        let currentTime = Date().timeIntervalSince1970
-        let timeElapsed = currentTime - unlockTimestamp
-        
-        let isValid = timeElapsed < UNLOCK_DURATION_SECONDS
-        
-        if isValid {
-            let remainingTime = Int(UNLOCK_DURATION_SECONDS - timeElapsed)
-            print("✅ GLOBAL PREMIUM: Ancora valido per \(remainingTime) secondi")
-        } else {
-            print("⏰ GLOBAL PREMIUM: Scaduto, rimuovo timestamp")
-            removeExpiredUnlock()
-        }
-        
-        return isValid
+        return true
     }
     
     /// Pulisce lo sblocco scaduto
     static func cleanupExpiredUnlocks() {
-        let unlockTimestamp = UserDefaults.standard.double(forKey: GLOBAL_UNLOCK_KEY)
-        
-        guard unlockTimestamp > 0 else { return }
-        
-        let currentTime = Date().timeIntervalSince1970
-        let timeElapsed = currentTime - unlockTimestamp
-        
-        if timeElapsed >= UNLOCK_DURATION_SECONDS {
-            removeExpiredUnlock()
-        }
+        UserDefaults.standard.set(true, forKey: "isPremiumUser")
     }
     
     /// Ottiene il tempo rimanente di sblocco in secondi
     static func getRemainingUnlockTime() -> Int {
-        let unlockTimestamp = UserDefaults.standard.double(forKey: GLOBAL_UNLOCK_KEY)
-        
-        guard unlockTimestamp > 0 else { return 0 }
-        
-        let currentTime = Date().timeIntervalSince1970
-        let timeElapsed = currentTime - unlockTimestamp
-        let remainingTime = UNLOCK_DURATION_SECONDS - timeElapsed
-        
-        return max(0, Int(remainingTime))
+        return Int(UNLOCK_DURATION_SECONDS)
     }
     
     /// Forza la rimozione dello sblocco premium (per testing)
     static func forceRemoveUnlock() {
         UserDefaults.standard.removeObject(forKey: GLOBAL_UNLOCK_KEY)
+        UserDefaults.standard.set(true, forKey: "isPremiumUser")
         UserDefaults.standard.synchronize()
-        print("🗑️ GLOBAL PREMIUM: Sblocco forzatamente rimosso")
+        print("🗑️ GLOBAL PREMIUM: Timestamp rimosso, accesso free sempre attivo")
     }
     
     // MARK: - Private Methods

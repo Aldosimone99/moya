@@ -6,7 +6,6 @@
 //
 
 import UIKit
-import GoogleMobileAds
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -16,36 +15,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     static var splashScreenAlreadyShown = false
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        
-        // Ottimizzazioni per startup più veloce
-        DispatchQueue.global(qos: .utility).async {
-            // Inizializza AdMob in background per evitare blocchi del main thread
-            MobileAds.shared.start(completionHandler: nil)
-            print("🎯 AdMob inizializzato nell'AppDelegate")
-        }
-        
-        // 🛠️ SOLO PER SVILUPPO: Premium automatico per testing/sviluppo
-        // Per utenti App Store: Devono acquistare abbonamenti tramite StoreKit
+
         TemporaryPremiumManager.initializeIfNeeded()
-        
-        // 🧹 Pulizia: Rimuovi eventuali premium temporanei precedenti per App Store
-        if !TemporaryPremiumManager.isAutoPremiumActive() {
-            print("🧹 Rimuovo premium temporaneo per lancio App Store")
-            TemporaryPremiumManager.removeAutoPremium()
-        }
-        
-        // Verifica automaticamente lo stato premium all'avvio in background
-        if #available(iOS 15.0, *) {
-            Task.detached(priority: .background) {
-                print("🏪 AppDelegate: Initializing StoreKit")
-                do {
-                    await StoreKitManager.shared.refreshPremiumStatus()
-                } catch {
-                    print("⚠️ Errore durante l'inizializzazione StoreKit: \(error.localizedDescription)")
-                    // Non bloccare l'app se StoreKit non è disponibile (es. simulatore senza account)
-                }
-            }
-        }
+        UserDefaults.standard.set(true, forKey: "isPremiumUser")
         
         // Crea una nuova finestra con le dimensioni dello schermo
         window = UIWindow(frame: UIScreen.main.bounds)
@@ -83,5 +55,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     
     func applicationDidBecomeActive(_ application: UIApplication) {
         print("📱 App became active")
+        UserDefaults.standard.set(true, forKey: "isPremiumUser")
     }
 }

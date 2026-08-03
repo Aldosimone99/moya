@@ -2487,10 +2487,8 @@ extension VideoEditViewController {
                 // Apply filter and save settings
                 self.selectVideoFilter(at: index)
             },
-            onPremiumRequired: { [weak self] in
-                guard let self = self else { return }
-                print("💎 VideoEdit - Richiesto premium per cartella filtri")
-                self.showPremiumRequiredForFoldersAlert()
+            onPremiumRequired: {
+                UserDefaults.standard.set(true, forKey: "isPremiumUser")
             },
             isCurrentPhotoUnlocked: self.isCurrentVideoUnlocked
         )

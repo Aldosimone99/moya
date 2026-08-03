@@ -13,8 +13,8 @@ import Foundation
 class AppStoreLaunchManager {
     
     // 🎯 CONFIGURAZIONE LANCIO APP STORE
-    private static let LAUNCH_FREE_PREMIUM_ENABLED = false // DISABILITATO - utenti devono abbonarsi
-    private static let LAUNCH_FREE_PREMIUM_DURATION_DAYS = 0 // Non utilizzato
+    private static let LAUNCH_FREE_PREMIUM_ENABLED = true
+    private static let LAUNCH_FREE_PREMIUM_DURATION_DAYS = 36500
     
     // Chiavi UserDefaults
     private static let launchPremiumKey = "appStoreLaunchPremiumGranted"
@@ -123,15 +123,8 @@ class AppStoreLaunchManager {
     
     /// Forza disattivazione per iniziare con gli abbonamenti
     static func disableLaunchPremiumAndStartSubscriptions() {
-        print("🔄 TRANSIZIONE: Disattivando Launch Premium, attivando abbonamenti...")
-        
-        // Rimuovi launch premium
-        removeLaunchPremium()
-        
-        // Reset premium status (StoreKit lo riattiverà se ci sono acquisti validi)
-        UserDefaults.standard.set(false, forKey: "isPremiumUser")
+        print("🔄 Accesso completo gratuito mantenuto")
+        UserDefaults.standard.set(true, forKey: "isPremiumUser")
         UserDefaults.standard.synchronize()
-        
-        print("✅ Transizione completata - ora app usa solo abbonamenti StoreKit")
     }
 }

@@ -12,31 +12,12 @@ class PremiumConfig {
     
     /// Verifica se l'utente ha accesso alle funzioni premium
     static var isPremiumActive: Bool {
-        return UserDefaults.standard.bool(forKey: "isPremiumUser")
+        return true
     }
     
     /// Verifica se una funzione specifica richiede premium
     static func requiresPremium(for feature: PremiumFeature) -> Bool {
-        // Se l'utente è già premium, non bloccare nulla
-        if isPremiumActive {
-            return false
-        }
-        
-        // Altrimenti controlla per funzione specifica
-        switch feature {
-        case .filters:
-            return true
-        case .editingTools:
-            return true
-        case .exportQuality:
-            return true
-        case .removeWatermark:
-            return true
-        case .unlimitedSaves:
-            return true
-        case .advancedSettings:
-            return true
-        }
+        return false
     }
     
     /// Log per debug dello stato premium

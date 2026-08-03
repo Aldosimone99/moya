@@ -1,11 +1,7 @@
 import Foundation
 import StoreKit
 
-// IMPORTANTE: Questa versione è ottimizzata per App Store
-// - Rimossi tutti i controlli del creatore/testing che causavano richieste password in loop
-// - Rimossi i bypass automatici per TestFlight e ambienti di sviluppo  
-// - Rimosso AppStore.sync() automatico che causava richieste password
-// - Il premium funziona SOLO tramite acquisti reali StoreKit
+// Accesso completo gratuito: StoreKit resta come compatibilita' per le call esistenti.
 
 @available(iOS 15.0, *)
 class StoreKitManager: NSObject, ObservableObject {
@@ -24,8 +20,7 @@ class StoreKitManager: NSObject, ObservableObject {
     override init() {
         super.init()
         
-        checkPremiumStatus()
-        startTransactionListener()
+        setPremiumStatus(true)
     }
     
     deinit {
@@ -58,43 +53,23 @@ class StoreKitManager: NSObject, ObservableObject {
     // MARK: - Product Loading
     @MainActor
     func loadProducts() async {
-        guard !isLoading else { return }
-        
-        isLoading = true
-        
-        do {
-            let productIDs = [monthlyProductID, yearlyProductID]
-            let storeProducts = try await Product.products(for: productIDs)
-            self.products = storeProducts
-            
-            print("Prodotti caricati: \(storeProducts.count)")
-            for product in storeProducts {
-                print("Prodotto: \(product.id) - Prezzo: \(product.displayPrice)")
-            }
-        } catch {
-            print("Errore nel caricamento prodotti: \(error)")
-        }
-        
+        products = []
         isLoading = false
+        setPremiumStatus(true)
+        print("StoreKit disattivato: accesso completo gratuito")
     }
     
     // MARK: - Purchase Methods
     @MainActor
     func purchaseMonthly() async {
-        guard let monthlyProduct = products.first(where: { $0.id == monthlyProductID }) else {
-            print("Prodotto mensile non trovato")
-            return
-        }
-        await purchase(product: monthlyProduct)
+        setPremiumStatus(true)
+        NotificationCenter.default.post(name: .purchaseCompleted, object: nil, userInfo: ["productID": monthlyProductID])
     }
     
     @MainActor
     func purchaseYearly() async {
-        guard let yearlyProduct = products.first(where: { $0.id == yearlyProductID }) else {
-            print("Prodotto annuale non trovato")
-            return
-        }
-        await purchase(product: yearlyProduct)
+        setPremiumStatus(true)
+        NotificationCenter.default.post(name: .purchaseCompleted, object: nil, userInfo: ["productID": yearlyProductID])
     }
     
     @MainActor
@@ -153,104 +128,30 @@ class StoreKitManager: NSObject, ObservableObject {
     // MARK: - Restore Purchases
     @MainActor
     func restorePurchases() async -> Bool {
-        print("🔄 Inizio ripristino acquisti...")
-        
-        var foundPremium = false
-        var transactionCount = 0
-        
-        for await result in Transaction.currentEntitlements {
-            transactionCount += 1
-            
-            if case .verified(let transaction) = result {
-                print("📋 Transazione verificata trovata: \(transaction.productID)")
-                
-                if transaction.productID == monthlyProductID || transaction.productID == yearlyProductID {
-                    if let expirationDate = transaction.expirationDate {
-                        if expirationDate > Date() {
-                            foundPremium = true
-                            print("✅ Abbonamento attivo ripristinato: \(transaction.productID)")
-                            break
-                        } else {
-                            print("❌ Abbonamento scaduto: \(transaction.productID)")
-                        }
-                    } else {
-                        // Abbonamento attivo senza scadenza
-                        foundPremium = true
-                        print("✅ Abbonamento attivo ripristinato: \(transaction.productID)")
-                        break
-                    }
-                }
-            }
-        }
-        
-        if foundPremium {
-            setPremiumStatus(true)
-            print("🎉 Premium ripristinato con successo!")
-            return true
-        } else {
-            print("😔 Nessun acquisto premium trovato (transazioni controllate: \(transactionCount))")
-            setPremiumStatus(false)
-            return false
-        }
+        setPremiumStatus(true)
+        print("Accesso completo gratuito: nessun acquisto da ripristinare")
+        return true
     }
     
     // MARK: - Premium Status Management
     
     /// Controlla lo stato premium corrente
     private func checkPremiumStatus() {
-        print("🔍 Controllo stato premium locale...")
-        
-        // Controlla se l'utente ha già acquistato premium
-        isPremiumUser = UserDefaults.standard.bool(forKey: "isPremiumUser")
-        
-        // Verifica anche le transazioni attive
-        Task {
-            await checkActiveSubscriptions()
-        }
+        setPremiumStatus(true)
     }
     
     @MainActor
     private func checkActiveSubscriptions() async {
-        print("🔍 Controllo abbonamenti attivi...")
-        
-        var foundActiveSubscription = false
-        
-        for await result in Transaction.currentEntitlements {
-            if case .verified(let transaction) = result {
-                if transaction.productID == monthlyProductID || transaction.productID == yearlyProductID {
-                    // Verifica se l'abbonamento è ancora valido
-                    if let expirationDate = transaction.expirationDate {
-                        if expirationDate > Date() {
-                            print("✅ Abbonamento attivo trovato: \(transaction.productID)")
-                            foundActiveSubscription = true
-                            setPremiumStatus(true)
-                            break
-                        } else {
-                            print("❌ Abbonamento scaduto: \(transaction.productID)")
-                        }
-                    } else {
-                        // Abbonamento attivo senza scadenza
-                        print("✅ Abbonamento attivo trovato: \(transaction.productID)")
-                        foundActiveSubscription = true
-                        setPremiumStatus(true)
-                        break
-                    }
-                }
-            }
-        }
-        
-        if !foundActiveSubscription {
-            print("📱 Nessun abbonamento attivo trovato in checkActiveSubscriptions")
-        }
+        setPremiumStatus(true)
     }
     
     private func setPremiumStatus(_ isPremium: Bool) {
         DispatchQueue.main.async {
-            self.isPremiumUser = isPremium
-            UserDefaults.standard.set(isPremium, forKey: "isPremiumUser")
+            self.isPremiumUser = true
+            UserDefaults.standard.set(true, forKey: "isPremiumUser")
             UserDefaults.standard.synchronize()
             
-            print("🌟 Stato Premium aggiornato: \(isPremium ? "ATTIVO" : "INATTIVO")")
+            print("🌟 Accesso completo gratuito ATTIVO")
             
             // Notifica il cambiamento di stato
             NotificationCenter.default.post(name: .premiumStatusChanged, object: nil)
@@ -273,23 +174,7 @@ class StoreKitManager: NSObject, ObservableObject {
     
     /// Verifica se ci sono entitlements premium attivi
     func hasPremiumEntitlements() async -> Bool {
-        for await result in Transaction.currentEntitlements {
-            if case .verified(let transaction) = result {
-                if transaction.productID == monthlyProductID || transaction.productID == yearlyProductID {
-                    // Verifica se l'abbonamento è ancora valido
-                    if let expirationDate = transaction.expirationDate {
-                        if expirationDate > Date() {
-                            return true
-                        }
-                    } else {
-                        // Abbonamento attivo senza scadenza
-                        return true
-                    }
-                }
-            }
-        }
-        
-        return false
+        return true
     }
     
     // MARK: - Price Formatting

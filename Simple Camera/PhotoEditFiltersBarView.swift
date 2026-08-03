@@ -224,18 +224,7 @@ struct PhotoEditFiltersBarView: View {
         
         switch folderType {
         case .sicilianMood, .cinematic, .expired, .film:
-            // Controlla prima se l'utente è premium
-            if UserDefaults.standard.bool(forKey: "isPremiumUser") {
-                return false
-            }
-            
-            // Se non è premium, controlla se questa specifica foto è stata sbloccata tramite pubblicità
-            if isCurrentPhotoUnlocked {
-                print("🔓 Foto corrente sbloccata tramite pubblicità")
-                return false
-            }
-            
-            return true // Richiede premium o pubblicità
+            return false
         case .normal:
             return false
         }

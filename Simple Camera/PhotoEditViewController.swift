@@ -3968,10 +3968,8 @@ extension PhotoEditViewController {
                 // CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
                 self.applyFilterThreadSafe(at: index)
             },
-            onPremiumRequired: { [weak self] in
-                guard let self = self else { return }
-                print("💎 PhotoEdit - Richiesto premium per cartella filtri")
-                self.showPremiumRequiredForFoldersAlert()
+            onPremiumRequired: {
+                UserDefaults.standard.set(true, forKey: "isPremiumUser")
             },
             isCurrentPhotoUnlocked: self.isCurrentPhotoUnlocked
         )

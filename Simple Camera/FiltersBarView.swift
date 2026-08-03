@@ -219,7 +219,7 @@ struct FiltersBarView: View {
     private func folderRequiresPremium(_ folderType: ViewMode?) -> Bool {
         guard let folderType else { return false }
         guard folderType != .normal else { return false }
-        return !UserDefaults.standard.bool(forKey: "isPremiumUser")
+        return false
     }
 
     private func isFilterInFolder(_ folderType: ViewMode?) -> Bool {

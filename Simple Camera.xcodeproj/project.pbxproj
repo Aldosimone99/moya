@@ -347,13 +347,15 @@
 				CODE_SIGN_ENTITLEMENTS = "Simple Camera/Simple Camera.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
-				DEVELOPMENT_TEAM = 698C4F7B3W;
+				DEVELOPMENT_TEAM = HH98G8XT87;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Simple Camera/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = moya;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Quest'app ha bisogno di accedere alla fotocamera per catturare foto con filtri cinematografici applicati in tempo reale. Ad esempio, potrai scattare selfie o foto di paesaggi mentre visualizzi in anteprima l'effetto dei filtri analogici direttamente sullo schermo della fotocamera.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Abbiamo bisogno di accedere alla libreria per salvare le foto";
+				INFOPLIST_KEY_NSCameraUsageDescription = "This app needs access to the camera to take photos and record videos.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs access to the microphone to record audio when capturing videos.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This app needs access to save photos and videos to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
@@ -366,7 +368,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.1.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.aldosimone.moya;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aldosimones.moya;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -387,13 +389,15 @@
 				CODE_SIGN_ENTITLEMENTS = "Simple Camera/Simple Camera.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
-				DEVELOPMENT_TEAM = 698C4F7B3W;
+				DEVELOPMENT_TEAM = HH98G8XT87;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Simple Camera/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = moya;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Quest'app ha bisogno di accedere alla fotocamera per catturare foto con filtri cinematografici applicati in tempo reale. Ad esempio, potrai scattare selfie o foto di paesaggi mentre visualizzi in anteprima l'effetto dei filtri analogici direttamente sullo schermo della fotocamera.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Abbiamo bisogno di accedere alla libreria per salvare le foto";
+				INFOPLIST_KEY_NSCameraUsageDescription = "This app needs access to the camera to take photos and record videos.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs access to the microphone to record audio when capturing videos.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This app needs access to save photos and videos to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
@@ -406,7 +410,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.1.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.aldosimone.moya;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aldosimones.moya;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;

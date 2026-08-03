@@ -1093,10 +1093,9 @@ let cameraFiltersBarView = FiltersBarView(
             self.hideCameraFilterBar()
         }
     },
-    onPremiumRequired: { [weak self] in
-        guard let self = self else { return }
+    onPremiumRequired: {
         DispatchQueue.main.async {
-            self.showPremiumRequiredForFoldersAlert()
+            UserDefaults.standard.set(true, forKey: "isPremiumUser")
         }
     }
 )
@@ -6468,34 +6467,11 @@ extension CameraViewController {
     
     // MARK: - Premium Features Control
     private func showPremiumRequiredAlert() {
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
-        let alert = UIAlertController(
-            title: "Premium Richiesto".loc,
-            message: "I filtri avanzati sono disponibili solo con moya Premium. Sblocca tutti i filtri professionali per trasformare le tue foto.".loc,
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "Scopri Premium".loc, style: .default) { [weak self] _ in
-            self?.showPremiumFromCamera()
-        })
-        
-        alert.addAction(UIAlertAction(title: "Annulla".loc, style: .cancel))
-        
-        present(alert, animated: true)
+        UserDefaults.standard.set(true, forKey: "isPremiumUser")
     }
     
     private func showPremiumFromCamera() {
-        // Naviga alle impostazioni e mostra il popup premium
-        DispatchQueue.main.async { [weak self] in
-            let settingsVC = SettingsViewController()
-            settingsVC.modalPresentationStyle = .fullScreen
-            self?.present(settingsVC, animated: true) {
-                // Invia una notifica per aprire il popup premium dalle impostazioni
-                NotificationCenter.default.post(name: Notification.Name("ShowPremiumFromCamera"), object: nil)
-            }
-        }
+        UserDefaults.standard.set(true, forKey: "isPremiumUser")
     }
     
     private func showPremiumRequiredForFoldersAlert() {

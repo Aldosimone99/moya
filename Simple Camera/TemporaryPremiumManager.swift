@@ -13,8 +13,8 @@ import Foundation
 class TemporaryPremiumManager {
     
     // 🎛️ CONTROLLO PRINCIPALE - Cambia questo per abilitare/disabilitare
-    // PER APP STORE: false = utenti devono abbonarsi, true = premium automatico per tutti
-    private static let ENABLE_AUTO_PREMIUM = false  // DISABILITATO per App Store - solo abbonamenti
+    // true = accesso completo gratuito per tutti
+    private static let ENABLE_AUTO_PREMIUM = true
     
     // Chiavi UserDefaults
     private static let autoPremiumKey = "autoPremiumGranted"
@@ -32,11 +32,9 @@ class TemporaryPremiumManager {
         UserDefaults.standard.set(true, forKey: autoPremiumKey)
         UserDefaults.standard.set(true, forKey: "isPremiumUser")
         
-        // Expiry in 90 giorni (opzionale)
-        let expiryDate = Calendar.current.date(byAdding: .day, value: 90, to: Date()) ?? Date()
-        UserDefaults.standard.set(expiryDate, forKey: autoPremiumExpiryKey)
-        
-        print("🎁 Premium automatico ATTIVO - Expiry: \(expiryDate)")
+        UserDefaults.standard.removeObject(forKey: autoPremiumExpiryKey)
+
+        print("🎁 Accesso completo gratuito ATTIVO")
         printStatus()
     }
     
@@ -46,15 +44,6 @@ class TemporaryPremiumManager {
         
         let isGranted = UserDefaults.standard.bool(forKey: autoPremiumKey)
         
-        // Controlla expiry (opzionale)
-        if let expiryDate = UserDefaults.standard.object(forKey: autoPremiumExpiryKey) as? Date {
-            if Date() > expiryDate {
-                print("⏰ Premium automatico SCADUTO")
-                removeAutoPremium()
-                return false
-            }
-        }
-        
         return isGranted
     }
     
@@ -62,8 +51,8 @@ class TemporaryPremiumManager {
     static func removeAutoPremium() {
         UserDefaults.standard.removeObject(forKey: autoPremiumKey)
         UserDefaults.standard.removeObject(forKey: autoPremiumExpiryKey)
-        UserDefaults.standard.set(false, forKey: "isPremiumUser")
-        print("🗑️ Premium automatico RIMOSSO")
+        UserDefaults.standard.set(true, forKey: "isPremiumUser")
+        print("🗑️ Premium automatico legacy rimosso, accesso free mantenuto")
     }
     
     /// Debug status
