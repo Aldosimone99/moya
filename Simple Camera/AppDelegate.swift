@@ -18,22 +18,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         TemporaryPremiumManager.initializeIfNeeded()
         UserDefaults.standard.set(true, forKey: "isPremiumUser")
-        
-        // Crea una nuova finestra con le dimensioni dello schermo
-        window = UIWindow(frame: UIScreen.main.bounds)
-        
-        // Mostra direttamente la HomeViewController se lo splash è già stato mostrato
-        if AppDelegate.splashScreenAlreadyShown {
-            window?.rootViewController = HomeViewController()
-        } else {
-            // Altrimenti mostra lo splash screen
-            window?.rootViewController = LaunchScreenViewController()
-            AppDelegate.splashScreenAlreadyShown = true
-        }
-        
-        // Rendi la finestra visibile
-        window?.makeKeyAndVisible()
-        
+
+        // La window la crea SceneDelegate: qui non va creata
+        // (prima ne nasceva una seconda con un altro splash e un'altra Home).
         return true
     }
 

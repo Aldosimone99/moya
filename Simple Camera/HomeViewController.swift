@@ -494,9 +494,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private var selectedImages = [ImageItem]()
 
     // 🚀 VSCO-style: Cache a due livelli per ottimizzazione memoria
-    private var thumbnailCache = NSCache<NSString, UIImage>() // Cache per thumbnail piccole (grid)
+    // Miniature della griglia: ImageIO + cache su disco (vedi GalleryThumbnailStore)
+    private let thumbnails = GalleryThumbnailStore.shared
+    private lazy var placeholderImage: UIImage = createPlaceholderImage()
     private var previewCache = NSCache<NSString, UIImage>()   // Cache per preview medie (anteprima veloce)
-    private let cacheQueue = DispatchQueue(label: "com.simplecamera.cache", qos: .utility)
+    private let cacheQueue = DispatchQueue(label: "com.simplecamera.cache", qos: .userInitiated)
     
     // Chiave per UserDefaults
     private let userDefaultsKey = "selectedImagesData"
@@ -511,9 +513,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private var moyaProgressView: UIProgressView?
     private var moyaLoadingLabel: UILabel?
     
-    // Aggiungi proprietà per il precaricamento filtri
-    private var filtersPreloadingQueue = DispatchQueue(label: "com.simplecamera.filtersPreloading", qos: .utility)
-    private var filtersPreloaded = false
     
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         return .portrait
@@ -751,11 +750,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 self.collectionView.alpha = 0.0
             }
         }
-        preloadFiltersInBackground()
-        
-        // 🚀 OTTIMIZZAZIONE: Pre-carica autorizzazioni fotocamera per migliorare l'apertura
-        preloadCameraPermissions()
-        
+        // I filtri si caricano quando servono (XxxFilter.shared): niente precaricamento all'avvio.
+
         // Configura il listener per i cambiamenti di tema
         NotificationCenter.default.addObserver(
             self,
@@ -790,10 +786,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
     // 🚀 VSCO-style: Configura cache a due livelli per gestione ottimale della memoria
     private func setupVSCOStyleCache() {
-        // Thumbnail cache (piccole - per grid view)
-        thumbnailCache.countLimit = 200
-        thumbnailCache.totalCostLimit = 50 * 1024 * 1024 // 50MB per thumbnail
-        
         // Preview cache (medie - per preview veloce e zoom)
         previewCache.countLimit = 50
         previewCache.totalCostLimit = 100 * 1024 * 1024 // 100MB per preview
@@ -805,87 +797,41 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             queue: .main
         ) { [weak self] _ in
             print("🧹 Memory warning: pulizia cache per liberare memoria")
-            self?.thumbnailCache.removeAllObjects()
+            self?.thumbnails.removeAllFromMemory()
             self?.previewCache.removeAllObjects()
         }
-        
-        print("🚀 Cache VSCO-style configurata: \(thumbnailCache.countLimit) thumb, \(previewCache.countLimit) preview")
     }
     
-    // 🚀 NUOVO: Precarica thumbnail in background per startup veloce
+    /// Prepara in background le miniature delle prime celle (dal disco se già generate).
+    /// Le altre si caricano quando la griglia le mostra.
     private func preloadImageThumbnails() {
-        guard !selectedImages.isEmpty else { return }
-        
-        print("🚀 Avvio precaricamento di \(selectedImages.count) thumbnail per performance ottimali")
-        
-        // Carica le prime 20 immagini immediatamente (quelle visibili)
-        let priorityImages = Array(selectedImages.prefix(20))
-        
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        let paths = selectedImages.prefix(12).map { $0.imagePath }
+        guard !paths.isEmpty else { return }
+
+        cacheQueue.async { [weak self] in
             guard let self = self else { return }
-            
-            for (index, imageItem) in priorityImages.enumerated() {
-                let cacheKey = imageItem.imagePath as NSString
-                
-                // Salta se già in cache
-                if self.thumbnailCache.object(forKey: cacheKey) != nil {
-                    continue
+            for path in paths where self.thumbnails.cachedThumbnail(for: path) == nil {
+                guard let thumbnail = self.thumbnails.thumbnail(for: path) else { continue }
+                DispatchQueue.main.async {
+                    self.showThumbnailInVisibleCell(thumbnail, forPath: path)
                 }
-                
-                // Genera thumbnail VSCO-style
-                if let image = imageItem.image {
-                    let thumbnail = self.createVSCOThumbnail(from: image)
-                    self.thumbnailCache.setObject(thumbnail, forKey: cacheKey)
-                    
-                    // Aggiorna UI progressivamente solo per le prime immagini
-                    if index < 9 { // Prime 9 = 3x3 griglia visibile
-                        DispatchQueue.main.async {
-                            let indexPath = IndexPath(item: index, section: 0)
-                            let visibleIndexPaths = self.collectionView.indexPathsForVisibleItems
-                            if visibleIndexPaths.contains(indexPath) {
-                                self.collectionView.reloadItems(at: [indexPath])
-                            }
-                        }
-                    }
-                }
-                
-                // Pausa tra le immagini per non bloccare l'UI
-                usleep(10000) // 10ms di pausa
             }
-            
-            // Precarica il resto delle immagini a priorità più bassa
-            let remainingImages = Array(selectedImages.dropFirst(20))
-            
-            DispatchQueue.global(qos: .background).async {
-                for imageItem in remainingImages {
-                    let cacheKey = imageItem.imagePath as NSString
-                    
-                    if self.thumbnailCache.object(forKey: cacheKey) == nil,
-                       let image = imageItem.image {
-                        let thumbnail = self.createVSCOThumbnail(from: image)
-                        self.thumbnailCache.setObject(thumbnail, forKey: cacheKey)
-                    }
-                    
-                    // Pausa più lunga per il background loading
-                    usleep(50000) // 50ms di pausa
-                }
-                
-                print("✅ Precaricamento thumbnail completato!")
-            }
+        }
+    }
+
+    /// Mette la miniatura nella cella visibile che mostra ancora quel file.
+    private func showThumbnailInVisibleCell(_ thumbnail: UIImage, forPath path: String) {
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard indexPath.item < selectedImages.count,
+                  selectedImages[indexPath.item].imagePath == path,
+                  let cell = collectionView.cellForItem(at: indexPath) as? ImageCell else { continue }
+            cell.configure(with: thumbnail, isModified: selectedImages[indexPath.item].isModified)
         }
     }
 
     // 🚀 VSCO-style: Pulizia automatica periodica quando l'app appare
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        
-        // 🧪 DEBUG: Mostra statistiche di ottimizzazione al primo avvio
-        if UserDefaults.standard.object(forKey: "hasShownOptimizationStats") == nil {
-            UserDefaults.standard.set(true, forKey: "hasShownOptimizationStats")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                self.showOptimizationBenefits()
-            }
-        }
         
         // Pulizia periodica in background (come VSCO) per liberare spazio
         DispatchQueue.global(qos: .background).async {
@@ -2174,30 +2120,16 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
 
         let imageItem = selectedImages[indexPath.item]
-        let cacheKey = imageItem.imagePath as NSString
+        let path = imageItem.imagePath
 
-        // 🚀 VSCO-style: LIVELLO 1 - Thumbnail immediata (se in cache)
-        if let thumbnail = thumbnailCache.object(forKey: cacheKey) {
+        if let thumbnail = thumbnails.cachedThumbnail(for: path) {
             cell.configure(with: thumbnail, isModified: imageItem.isModified)
         } else {
-            // Mostra placeholder elegante mentre carica
-            cell.configure(with: createPlaceholderImage(), isModified: imageItem.isModified)
-            
-            // 🚀 VSCO-style: LIVELLO 2 - Carica thumbnail in background
+            cell.configure(with: placeholderImage, isModified: imageItem.isModified)
             cacheQueue.async { [weak self] in
-                guard let self = self else { return }
-                
-                if let image = imageItem.image {
-                    // Crea thumbnail ottimizzata VSCO-style
-                    let thumbnail = self.createVSCOThumbnail(from: image)
-                    self.thumbnailCache.setObject(thumbnail, forKey: cacheKey)
-                    
-                    DispatchQueue.main.async {
-                        // Aggiorna solo se la cella è ancora visibile (performance VSCO)
-                        if let visibleCell = collectionView.cellForItem(at: indexPath) as? ImageCell {
-                            visibleCell.configure(with: thumbnail, isModified: imageItem.isModified)
-                        }
-                    }
+                guard let self = self, let thumbnail = self.thumbnails.thumbnail(for: path) else { return }
+                DispatchQueue.main.async {
+                    self.showThumbnailInVisibleCell(thumbnail, forPath: path)
                 }
             }
         }
@@ -2225,45 +2157,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         let renderer = UIGraphicsImageRenderer(size: newSize)
         return renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: newSize))
-        }
-    }
-    
-    // 🚀 VSCO-style: Crea thumbnail ottimizzate con dimensioni fisse usando aspect fill
-    private func createVSCOThumbnail(from image: UIImage) -> UIImage {
-        // Dimensione ottimale per thumbnail come VSCO (quadrate e fisse)
-        let thumbnailSize = CGSize(width: 300, height: 300)
-        
-        let renderer = UIGraphicsImageRenderer(size: thumbnailSize)
-        return renderer.image { context in
-            // Usa aspect fill per riempire completamente la thumbnail (niente barre laterali)
-            let imageAspectRatio = image.size.width / image.size.height
-            let thumbnailAspectRatio = thumbnailSize.width / thumbnailSize.height
-            
-            let rect: CGRect
-            
-            if imageAspectRatio > thumbnailAspectRatio {
-                // L'immagine è più larga rispetto alla thumbnail -> crop lateralmente
-                let scaledWidth = thumbnailSize.height * imageAspectRatio
-                rect = CGRect(
-                    x: (thumbnailSize.width - scaledWidth) / 2,
-                    y: 0,
-                    width: scaledWidth,
-                    height: thumbnailSize.height
-                )
-            } else {
-                // L'immagine è più alta rispetto alla thumbnail -> crop verticalmente
-                let scaledHeight = thumbnailSize.width / imageAspectRatio
-                rect = CGRect(
-                    x: 0,
-                    y: (thumbnailSize.height - scaledHeight) / 2,
-                    width: thumbnailSize.width,
-                    height: scaledHeight
-                )
-            }
-            
-            // Clip per evitare che l'immagine esca dai bordi
-            context.cgContext.clip(to: CGRect(origin: .zero, size: thumbnailSize))
-            image.draw(in: rect)
         }
     }
     
@@ -2338,7 +2231,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         let imageItem = selectedImages[indexPath.item]
-        guard imageItem.image != nil else { return }
+        // Basta che il file esista: decodificare la foto intera qui bloccava il tocco.
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        guard FileManager.default.fileExists(atPath: documentsDirectory.appendingPathComponent(imageItem.imagePath).path) else { return }
         
         if isSelectionMode {
             // Toggle della selezione per l'immagine corrente
@@ -2611,8 +2506,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             }
             
             // Aggiorna la cache della thumbnail (se presente)
-            let cacheKey = originalPath as NSString
-            self.thumbnailCache.removeObject(forKey: cacheKey)
+            self.thumbnails.invalidate(path: originalPath)
 
             // Crea un nuovo ImageItem SENZA compressione aggiuntiva
             let newImageItem = ImageItem(image: editedImage, savePath: originalPath, originalIdentifier: originalIdentifier, skipCompression: true)
@@ -3027,39 +2921,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         return nil
     }
     
-    // MARK: - Filter Preloading
-    
-    private func preloadFiltersInBackground() {
-        guard !filtersPreloaded else { return }
-        print("🚀 Avvio precaricamento filtri...")
-        FiltersPreloader.shared.preloadAllFiltersConcurrent { [weak self] in
-            DispatchQueue.main.async {
-                self?.filtersPreloaded = true
-            }
-        }
-    }
-    
     // MARK: - Helper Methods
-
-    /// 🚀 Pre-carica le autorizzazioni della fotocamera in background per migliorare l'apertura
-    private func preloadCameraPermissions() {
-        DispatchQueue.global(qos: .background).async {
-            // Controlla le autorizzazioni in background senza richiedere l'accesso
-            let cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
-            
-            // Pre-carica alcune risorse della fotocamera se abbiamo già l'autorizzazione
-            if cameraStatus == .authorized {
-                // Enumera i dispositivi disponibili in background per velocizzare l'apertura
-                let devices = AVCaptureDevice.DiscoverySession(
-                    deviceTypes: [.builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera],
-                    mediaType: .video,
-                    position: .unspecified
-                ).devices
-                
-                print("🚀 Pre-caricati \(devices.count) dispositivi camera per apertura veloce")
-            }
-        }
-    }
 
     // Add the missing refreshLatestPhotos method
     private func refreshLatestPhotos() {
@@ -3110,36 +2972,6 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         })
     }
     
-    // 🧪 DEBUG: Mostra i benefici delle ottimizzazioni implementate
-    private func showOptimizationBenefits() {
-        let usage = calculateStorageUsage()
-        let quality = ImageItem.getAdaptiveCompressionQuality()
-        let freeSpace = ImageItem.getAvailableSpace()
-        let freeGB = freeSpace != nil ? Double(freeSpace!) / (1024 * 1024 * 1024) : 0
-        
-        let alert = UIAlertController(
-            title: "🚀 Ottimizzazioni VSCO-style Attive",
-            message: """
-            📊 Stato attuale:
-            • Foto salvate: \(usage.fileCount)
-            • Spazio usato: \(usage.totalSize)
-            • Spazio libero: \(String(format: "%.1f GB", freeGB))
-            • Qualità adattiva: \(Int(quality * 100))%
-            
-            ✨ Ottimizzazioni attive:
-            • Compressione intelligente: -60-80% spazio
-            • Risoluzione max: 2K (VSCO-style)
-            • Cache a due livelli per velocità
-            • Pulizia automatica file orfani
-            • Qualità adattiva in base allo spazio
-            """,
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "Fantastico! 🎉", style: .default))
-        present(alert, animated: true)
-    }
-    
     // MARK: - 🚀 VSCO-style Smart Cleanup System
     
     private func performSmartCleanup() {
@@ -3154,6 +2986,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             
             // File attualmente referenziati nell'app
             let activeFiles = Set(selectedImages.map { $0.imagePath })
+            thumbnails.removeOrphans(keeping: activeFiles)
             
             var totalCleaned: Int64 = 0
             var cleanedCount = 0
@@ -3356,7 +3189,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 self.showToast(message: String(format: "Liberati %.1f MB ricomprimendo".loc, freedMB))
                 
                 // Pulisci cache per ricaricare le immagini ricompresse
-                self.thumbnailCache.removeAllObjects()
+                self.thumbnails.removeAllFromMemory()
                 self.collectionView.reloadData()
             }
         }

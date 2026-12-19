@@ -39,7 +39,8 @@ Debug pesa ~234 MB: quasi tutto sono le 64 LUT `.dat` (~3 MB l'una). I test unit
 `FramePipelineTests` (pipeline filtri della fotocamera confrontata col vecchio percorso) e
 `VideoRecorderTests` (dimensioni e file prodotto dal registratore video) e
 `PhotoCaptureProcessorTests` (orientamento, mirror, crop, filtro e grana dello scatto) e
-`CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956);
+`CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
+`GalleryThumbnailStoreTests` (ritaglio, orientamento e cache su disco delle miniature);
 si lanciano con `xcodebuild test ... -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`. La fotocamera reale richiede un dispositivo:
 nel simulatore la camera mostra una scena animata di prova (`SimulatorCameraService`) con filtri, grana e
 registrazione video funzionanti; lo scatto foto, l'audio e le lenti reali vanno provati su dispositivo.
@@ -106,8 +107,10 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   VideoFilterCache.swift, VideoEditingHelpers.swift
 
   # Cache, memoria, preload
-  SmartCacheManager, AdvancedMemoryManager, IntensityCache, FiltersPreloader,
+  SmartCacheManager, AdvancedMemoryManager, IntensityCache,
   PhotoEditPreloader, BackgroundProcessor, MetalGPUManager
+  GalleryThumbnailStore        # miniature griglia Home: ImageIO + cache su disco in
+                               #   Caches/GridThumbnails (rigenerate se la foto è più recente)
 
   # Monetizzazione (oggi disattivata, vedi sotto)
   PremiumConfig, StoreKitManager, StoreKitConstants, AdManager,
