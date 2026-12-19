@@ -352,8 +352,9 @@ Ogni fase compila, si prova e si committa da sola.
    l'originale in background, con indicatore; l'avviso "salvare?" chiude l'editor solo a salvataggio
    finito. **S3** `PhotoEditStore`: modifiche in `Documents/edit_<id>.json`; le voci vecchie di
    `EditedPhotos` si leggono ancora e vengono tolte al primo salvataggio. Test: `PhotoEditSessionTests`.
-   **Restano:** cancellare `edit_<id>.json` quando si elimina una foto (`PhotoEditStore.delete`, da
-   chiamare in `HomeViewController` accanto alla rimozione di `original_`); il JPEG dell'editata è
+   Eliminando una foto dalla Home si cancellano anche `edit_<id>.json` e la vecchia voce
+   (`PhotoEditStore.delete`, accanto alla rimozione di `original_`).
+   **Restano:** il JPEG dell'editata è
    ancora codificato sul main thread nella Home; **R3** anteprima Metal con zoom (fase 7);
    **R5** colore P3 e **R6/R7** metadati/doppia compressione (cambiano l'output o il flusso di import
    della Home: da decidere, insieme alla fase filtri).

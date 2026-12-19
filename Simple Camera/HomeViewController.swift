@@ -2745,6 +2745,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                     if FileManager.default.fileExists(atPath: originalImageURL.path) {
                         try? FileManager.default.removeItem(at: originalImageURL)
                     }
+
+                    // Anche le modifiche salvate (edit_<id>.json e la vecchia voce in UserDefaults)
+                    PhotoEditStore.delete(identifier: originalId)
                 }
                 
                 self.selectedImages.remove(at: index)
