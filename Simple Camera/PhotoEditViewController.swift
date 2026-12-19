@@ -11,16 +11,10 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - Properties
     
-    private var originalImage: UIImage {
-        didSet {
-            // La base di editing dipende dall'originale: va ricalcolata se cambia
-            cachedEditingBaseImage = nil
-            lowResImage = nil
-            analyzedSmartVintageLook = nil
-        }
-    }
-    /// Originale ridotta per l'editing: calcolata una volta sola invece che a ogni refresh
-    private var cachedEditingBaseImage: UIImage?
+    /// Da dove arriva l'originale: file su disco (decodificato solo al salvataggio) o immagine in memoria
+    private let source: PhotoEditSource
+    /// Originale ridotta per l'editing (~3 MP, orientamento `.up`): calcolata una volta all'apertura
+    private let editingBaseImage: UIImage
     private var currentImage: UIImage
     private var imageView: UIImageView!
     private var applyButton: UIButton!
@@ -147,8 +141,7 @@ class PhotoEditViewController: UIViewController {
     private let renderer = PhotoEditRenderer()
     
     // Proprietà per il ridimensionamento intelligente
-    private var isImageResizedForEditing = false
-    private var editingScale: CGFloat = 1.0
+    private var isImageResizedForEditing: Bool { source.needsDownscale }
 
     // Smart vintage look basato su analisi on-device
     private var smartVintageEnabled: Bool { get { state.vintageEnabled } set { state.vintageEnabled = newValue } }
@@ -181,61 +174,16 @@ class PhotoEditViewController: UIViewController {
 
     // MARK: - Initialization
 
-    init(image: UIImage) {
-        // DEBUG: Log delle informazioni dell'immagine in ingresso
-        print("🔍 DEBUG PhotoEditViewController.init:")
-        print("   📷 Image size: \(image.size)")
-        print("   🔄 Image orientation: \(image.imageOrientation.rawValue)")
-        print("   💾 Estimated memory: \(Int(image.size.width * image.size.height * 4 / 1024 / 1024))MB")
-        
-        // SMART RESIZE: Ottimizza le immagini grandi per editing fluido
-        let originalPixels = image.size.width * image.size.height
-        let maxEditingPixels: CGFloat = 2048 * 1536 // ~3MP per editing fluido (ottimizzato per ProRAW)
-        
-        let scaledImage: UIImage
-        if originalPixels > maxEditingPixels {
-            // Calcola la scala per ridurre a dimensioni gestibili
-            let scale = sqrt(maxEditingPixels / originalPixels)
-            let targetSize = CGSize(
-                width: image.size.width * scale,
-                height: image.size.height * scale
-            )
-            
-            print("🔧 RESIZE: Immagine troppo grande (\(Int(originalPixels/1000000))MP), ridimensionamento per editing fluido")
-            print("   🎯 Target size: \(targetSize)")
-            print("   📉 Scale factor: \(String(format: "%.2f", scale))")
-            
-            scaledImage = image.resized(to: targetSize) ?? image
-            
-            print("📐 Immagine ridimensionata per editing: \(scaledImage.size)")
-            print("💾 Memoria stimata (editing): \(Int(scaledImage.size.width * scaledImage.size.height * 4 / 1024 / 1024))MB")
-        } else {
-            scaledImage = image
-            print("📐 Immagine mantenuta alla risoluzione originale: \(image.size)")
-            print("💾 Memoria stimata: \(Int(image.size.width * image.size.height * 4 / 1024 / 1024))MB")
-        }
-        
-        // IMPORTANTE: Mantieni SEMPRE l'originale intatta per il salvataggio finale
-        self.originalImage = image  // Originale completa (anche 48MP)
-        self.currentImage = scaledImage  // Versione ottimizzata per editing
-        self.cachedEditingBaseImage = scaledImage
-        
-        // Traccia se è stato applicato il ridimensionamento
-        self.isImageResizedForEditing = (originalPixels > maxEditingPixels)
-        if self.isImageResizedForEditing {
-            self.editingScale = sqrt(maxEditingPixels / originalPixels)
-            print("⚡ SMART RESIZE: Attivato (scale: \(String(format: "%.2f", self.editingScale)))")
-            print("🧹 CLEAN STATE: currentImage è una versione pulita ridimensionata")
-        } else {
-            print("🧹 CLEAN STATE: currentImage è l'originale pulita")
-        }
-        
+    convenience init(image: UIImage) {
+        self.init(source: .memory(image), fallback: image)
+    }
+
+    private init(source: PhotoEditSource, fallback: UIImage) {
+        self.source = source
+        let base = source.editingBase() ?? fallback
+        self.editingBaseImage = base
+        self.currentImage = base
         super.init(nibName: nil, bundle: nil)
-        
-        print("✅ PhotoEditViewController inizializzato con immagine ottimizzata")
-        
-        // Rimuovo temporaneamente per evitare crash - sarà chiamato in viewDidLoad
-        // checkForSavedEdits()
     }
     
     required init?(coder: NSCoder) {
@@ -251,33 +199,20 @@ class PhotoEditViewController: UIViewController {
         print("🗑️ PhotoEditViewController: Cleanup completo")
     }
     
+    /// Con un identificatore apre l'originale salvato su disco (`original_<id>.jpg`) se esiste,
+    /// altrimenti l'immagine ricevuta.
     convenience init(image: UIImage, identifier: String?) {
-        // 🔧 FIX: Carica prima l'immagine originale se esiste
-        var imageToUse = image
-        if let id = identifier {
-            if let originalImageFromDisk = Self.loadOriginalImageStatic(withIdentifier: id) {
-                print("🔍 DEBUG: Costruttore - trovata immagine ORIGINALE su disco per ID \(id)")
-                print("🔍 DEBUG: Sostituendo immagine modificata (\(image.size)) con originale (\(originalImageFromDisk.size))")
-                imageToUse = originalImageFromDisk
-            } else {
-                print("🔍 DEBUG: Costruttore - nessuna immagine originale trovata per ID \(id), uso quella ricevuta")
-            }
-        }
-        
-        self.init(image: imageToUse)
-        if let id = identifier {
-            self.photoIdentifier = id
-            print("📷 PhotoEditViewController inizializzato con identificatore: \(id)")
-            
-            // Precarica i parametri per verificare se ci sono modifiche da mostrare
-            let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: id)
-            if filterIndex > 0 || adjustments != nil {
-                print("✅ Foto ha modifiche precedenti che verranno caricate (filtro: \(filterIndex))")
-            }
+        if let id = identifier, let url = Self.originalFileURL(for: id) {
+            self.init(source: .file(url), fallback: image)
         } else {
-            self.photoIdentifier = UUID().uuidString
-            print("📷 PhotoEditViewController inizializzato con nuovo identificatore: \(self.photoIdentifier!)")
+            self.init(source: .memory(image), fallback: image)
         }
+        self.photoIdentifier = identifier ?? UUID().uuidString
+    }
+
+    private static func originalFileURL(for identifier: String) -> URL? {
+        let url = PhotoEditStore.documentsDirectory.appendingPathComponent("original_\(identifier).jpg")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
     
     // MARK: - Lifecycle
@@ -286,16 +221,6 @@ class PhotoEditViewController: UIViewController {
         super.viewDidLoad()
         
         debugEditedPhotos()
-        
-        // SMART RESIZE: Mostra info se l'immagine è stata ottimizzata
-        if isImageResizedForEditing {
-            print("⚡ SMART RESIZE ATTIVO:")
-            print("   📷 Risoluzione originale: \(originalImage.size) (\(Int(originalImage.size.width * originalImage.size.height / 1000000))MP)")
-            print("   🎯 Risoluzione editing: \(currentImage.size) (\(Int(currentImage.size.width * currentImage.size.height / 1000000))MP)")
-            print("   📉 Fattore scala: \(String(format: "%.2f", editingScale))")
-            print("   💾 Riduzione memoria: \(Int((1 - editingScale * editingScale) * 100))%")
-            print("   💡 Il salvataggio finale userà la risoluzione originale completa")
-        }
         
         setupUI()
         
@@ -363,7 +288,6 @@ class PhotoEditViewController: UIViewController {
 
         // DEBUG: Controlla stato immagini
         print("🔍 DEBUG viewDidAppear:")
-        print("   📷 Original image: \(originalImage.size), orientation: \(originalImage.imageOrientation.rawValue)")
         print("   🎯 Current image: \(currentImage.size), orientation: \(currentImage.imageOrientation.rawValue)")
         print("   🖼️ ImageView frame: \(imageView?.frame ?? CGRect.zero)")
         print("   🎛️ ImageView image: \(imageView?.image != nil ? "✅ Presente" : "❌ Mancante")")
@@ -431,13 +355,8 @@ class PhotoEditViewController: UIViewController {
         print("🔍 ===== checkForSavedEdits INIZIO =====")
         print("🔍 checkForSavedEdits per identifier: \(identifier)")
         
-        // 1. CARICA L'IMMAGINE ORIGINALE DAL DISCO (se esiste e non l'abbiamo già caricata)
-        // Se abbiamo già caricato l'originale nel costruttore, saltiamo questo step
-        print("🔍 DEBUG: Controllo se devo ricaricare l'immagine originale...")
-        
-        // 2. CARICA I PARAMETRI SALVATI (un solo stato, stesso formato di sempre)
-        let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: identifier)
-        let loaded = PhotoEditState(filterIndex: filterIndex, adjustments: adjustments)
+        // 2. CARICA I PARAMETRI SALVATI (edit_<id>.json, o la vecchia voce in UserDefaults)
+        let loaded = PhotoEditStore.load(identifier: identifier) ?? PhotoEditState()
         state = loaded
         initialState = loaded
         hasLoadedSmartVintageLook = false
@@ -477,8 +396,7 @@ class PhotoEditViewController: UIViewController {
         _ = renderer.beginRequest()
         let workingImage = renderEditedImage(
             from: getCleanBaseImageForEditing(),
-            parameters: makeRenderParameters(),
-            highResolution: false
+            parameters: makeRenderParameters()
         )
         
         // 5. Aggiorna l'immagine corrente
@@ -493,65 +411,9 @@ class PhotoEditViewController: UIViewController {
         
     }
     
-    /// Applica tutte le modifiche all'immagine originale ad alta risoluzione (per il salvataggio finale)
-    private func applyAllModificationsToOriginalImage() -> UIImage {
-
-        if isFilterAIActive && !hasLoadedSmartVintageLook {
-            filterAI(forceReanalysis: true)
-        }
-        
-        // Inizia sempre dall'immagine originale ad alta risoluzione
-        let workingImage = renderEditedImage(
-            from: originalImage,
-            parameters: makeRenderParameters(),
-            highResolution: true
-        )
-        
-        return workingImage
-    }
-    
     /// Restituisce l'immagine base pulita appropriata per l'editing (originale o ridimensionata)
     private func getCleanBaseImageForEditing() -> UIImage {
-        if let cachedEditingBaseImage {
-            return cachedEditingBaseImage
-        }
-        let baseImage = computeCleanBaseImageForEditing()
-        cachedEditingBaseImage = baseImage
-        return baseImage
-    }
-
-    private func computeCleanBaseImageForEditing() -> UIImage {
-        // CRASH FIX: Verifica che l'immagine originale sia valida
-        guard originalImage.size.width > 0 && originalImage.size.height > 0,
-              originalImage.cgImage != nil else {
-            return currentImage
-        }
-        
-        if isImageResizedForEditing {
-            // Ricalcola la versione ridimensionata dell'originale per assicurarsi che sia pulita
-            let originalPixels = originalImage.size.width * originalImage.size.height
-            let maxEditingPixels: CGFloat = 2048 * 1536
-            
-            // CRASH FIX: Verifica divisione per zero
-            guard originalPixels > 0 else {
-                return originalImage
-            }
-            
-            let scale = sqrt(maxEditingPixels / originalPixels)
-            let targetSize = CGSize(
-                width: originalImage.size.width * scale,
-                height: originalImage.size.height * scale
-            )
-            
-            // CRASH FIX: Verifica che le dimensioni target siano valide
-            guard targetSize.width > 0 && targetSize.height > 0 else {
-                return originalImage
-            }
-            
-            return originalImage.resized(to: targetSize) ?? originalImage
-        } else {
-            return originalImage
-        }
+        editingBaseImage
     }
     
     /// Ricompone l'immagine finale combinando filtro, regolazioni e grana senza sovrapposizioni
@@ -621,25 +483,15 @@ class PhotoEditViewController: UIViewController {
         )
     }
 
-    /// Pipeline completa (regolazioni → filtro → effetti). Thread-safe: usa solo i parametri copiati.
-    private func renderEditedImage(from base: UIImage, parameters: PhotoEditRenderer.Parameters, highResolution: Bool) -> UIImage {
+    /// Pipeline completa (regolazioni → filtro → effetti) sulla base di editing.
+    /// Thread-safe: usa solo i parametri copiati.
+    private func renderEditedImage(from base: UIImage, parameters: PhotoEditRenderer.Parameters) -> UIImage {
         let filterManager = self.filterManager
         return renderer.render(
             base: base,
             parameters: parameters,
-            effectScale: highResolution ? imageScaleFactorForHighResolutionOutput(base: base) : 1.0,
             applyFilter: { name, image in filterManager.applyFilter(named: name, to: image) }
         )
-    }
-
-    /// Rapporto tra l'immagine da renderizzare e la base di editing (per blur e grana all'export).
-    /// Solo export, sul main thread.
-    private func imageScaleFactorForHighResolutionOutput(base: UIImage) -> CGFloat {
-        let previewSize = getCleanBaseImageForEditing().size
-        guard previewSize.width > 0, previewSize.height > 0 else { return 1.0 }
-        let widthScale = base.size.width / previewSize.width
-        let heightScale = base.size.height / previewSize.height
-        return max(1.0, min(widthScale, heightScale))
     }
 
     /// Base su cui lavorare: durante il drag di uno slider usa l'anteprima ridotta.
@@ -659,8 +511,7 @@ class PhotoEditViewController: UIViewController {
         _ = renderer.beginRequest()
         let finalImage = renderEditedImage(
             from: baseImageForCurrentRefresh(),
-            parameters: makeRenderParameters(),
-            highResolution: false
+            parameters: makeRenderParameters()
         )
 
         self.currentImage = finalImage
@@ -683,7 +534,7 @@ class PhotoEditViewController: UIViewController {
             guard let self = self else { return }
             // Nel frattempo è arrivata una richiesta più recente: inutile renderizzare questa
             guard self.renderer.isLatest(generation) else { return }
-            let finalImage = self.renderEditedImage(from: baseImage, parameters: parameters, highResolution: false)
+            let finalImage = self.renderEditedImage(from: baseImage, parameters: parameters)
 
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.renderer.isLatest(generation) else { return }
@@ -692,60 +543,6 @@ class PhotoEditViewController: UIViewController {
             }
         }
     }
-    
-    // MARK: - Static Helper Methods
-    private static func loadOriginalImageStatic(withIdentifier identifier: String) -> UIImage? {
-        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        // Cerca sempre l'immagine ORIGINALE intatta
-        let originalImageURL = documentsDirectory.appendingPathComponent("original_\(identifier).jpg")
-        
-        
-        if FileManager.default.fileExists(atPath: originalImageURL.path) {
-            let loadedImage = UIImage(contentsOfFile: originalImageURL.path)
-            print("✅ Immagine ORIGINALE caricata dal disco (statico): \(originalImageURL.path)")
-            return loadedImage
-        } else {
-            print("⚠️ File immagine originale non trovato (statico): \(originalImageURL.path)")
-            return nil
-        }
-    }
-
-    private func loadOriginalImage(withIdentifier identifier: String) -> UIImage? {
-        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        // Cerca sempre l'immagine ORIGINALE intatta
-        let originalImageURL = documentsDirectory.appendingPathComponent("original_\(identifier).jpg")
-        
-        print("🔍 DEBUG loadOriginalImage:")
-        print("   🆔 Identifier: \(identifier)")
-        print("   📂 Cercando: \(originalImageURL.path)")
-        
-        // Lista tutti i file nella directory per debug
-        if let files = try? FileManager.default.contentsOfDirectory(atPath: documentsDirectory.path) {
-            let relevantFiles = files.filter { $0.contains(identifier) || $0.hasPrefix("original_") }
-            print("   📁 File correlati all'identifier nella directory:")
-            for file in relevantFiles {
-                print("      📄 \(file)")
-            }
-        }
-        
-        if FileManager.default.fileExists(atPath: originalImageURL.path) {
-            let loadedImage = UIImage(contentsOfFile: originalImageURL.path)
-            print("✅ Immagine ORIGINALE caricata dal disco: \(originalImageURL.path)")
-            return loadedImage
-        } else {
-            print("⚠️ File immagine originale non trovato: \(originalImageURL.path)")
-            // Fallback al vecchio formato per compatibilità
-            let legacyImageURL = documentsDirectory.appendingPathComponent("photo_\(identifier).jpg")
-            if FileManager.default.fileExists(atPath: legacyImageURL.path) {
-                let loadedImage = UIImage(contentsOfFile: legacyImageURL.path)
-                print("✅ Immagine legacy caricata dal disco: \(legacyImageURL.path)")
-                return loadedImage
-            }
-        }
-        
-        return nil
-    }
-    
     
     /// Aggiorna l'interfaccia per mostrare correttamente le selezioni caricate (filtro, grana, ecc.)
     private func updateUIAfterLoadingSavedEdits() {
@@ -1448,9 +1245,10 @@ class PhotoEditViewController: UIViewController {
     private func showSaveChangesAlert() {
         let alertView = SaveChangesAlertView(
             onSave: { [weak self] in
-                self?.saveInApp()
-                self?.dismissCurrentAlert {
-                    self?.dismiss(animated: true)
+                self?.saveInApp(showSuccessPopup: false) {
+                    self?.dismissCurrentAlert {
+                        self?.dismiss(animated: true)
+                    }
                 }
             },
             onDiscard: { [weak self] in
@@ -1487,57 +1285,101 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
+    /// Salva la foto: parametri subito, immagine a piena risoluzione in background
+    /// (decodifica dell'originale, render, JPEG dell'originale), poi `onImageEdited` sul main thread.
     private func saveInApp(showSuccessPopup: Bool = true, completion: (() -> Void)? = nil) {
+        guard !isExporting else { return }
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
 
-        // SMART SAVE: Se l'immagine è stata ridimensionata per l'editing, applica le modifiche all'originale
-        let imageToSave: UIImage
-        
-        if isImageResizedForEditing {
-            print("🔧 SMART SAVE: Applicando modifiche all'immagine originale ad alta risoluzione...")
-            print("   📷 Originale: \(originalImage.size)")
-            print("   🎞️ Grana attiva: \("Grain System Removed")")
-            print("   🔆 Intensità grana: \(0.0)")
-            print("   🎨 Filtro attivo: \(selectedFilterIndex)")
-            
-            // Applica tutte le modifiche all'immagine originale ad alta risoluzione
-            let highResImage = applyAllModificationsToOriginalImage()
-            // Ottimizza per il salvataggio finale
-            imageToSave = highResImage.optimizedForSaving()
-            print("📊 Immagine finale ottimizzata: \(imageToSave.size)")
-        } else {
-            print("💾 Salvataggio: verificando che l'immagine abbia tutte le modifiche...")
-            print("   🎞️ Grana attiva: \("Grain System Removed")")
-            print("   🔆 Intensità grana: \(0.0)")
-            print("   🎨 Filtro attivo: \(selectedFilterIndex)")
-            
-            
-            // Ottimizza l'immagine corrente per il salvataggio
-            imageToSave = currentImage.optimizedForSaving()
+        // Il look Vintage va calcolato prima di copiare i parametri
+        if isFilterAIActive && !hasLoadedSmartVintageLook {
+            filterAI(forceReanalysis: true)
         }
-
         saveCurrentEdits()
 
-        if let identifier = photoIdentifier {
-            saveOriginalImageToDisk(identifier: identifier)
+        let source = self.source
+        let renderer = self.renderer
+        let filterManager = self.filterManager
+        let parameters = makeRenderParameters()
+        let previewImage = currentImage
+        let needsFullResolution = isImageResizedForEditing
+        let originalURLToWrite: URL? = {
+            guard case .memory = source, let id = photoIdentifier else { return nil }
+            let url = PhotoEditStore.documentsDirectory.appendingPathComponent("original_\(id).jpg")
+            return FileManager.default.fileExists(atPath: url.path) ? nil : url
+        }()
+
+        isExporting = true
+        showExportOverlay()
+
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let imageToSave: UIImage = autoreleasepool {
+                guard needsFullResolution, let original = source.fullResolution() else {
+                    return previewImage.optimizedForSaving()
+                }
+                // Blur e grana mantengono la dimensione relativa dell'anteprima
+                let effectScale = max(1.0, min(original.size.width / editingBaseImage.size.width,
+                                               original.size.height / editingBaseImage.size.height))
+                let rendered = renderer.render(
+                    base: original,
+                    parameters: parameters,
+                    effectScale: effectScale,
+                    applyFilter: { name, image in filterManager.applyFilter(named: name, to: image) }
+                )
+                return rendered.optimizedForSaving()
+            }
+
+            // Originale intatta, scritta una sola volta (solo se arrivava dalla memoria)
+            if let url = originalURLToWrite, let original = source.fullResolution() {
+                autoreleasepool {
+                    if let data = original.optimizedForSaving().jpegData(compressionQuality: 0.95) {
+                        try? data.write(to: url, options: .atomic)
+                    }
+                }
+            }
+
+            DispatchQueue.main.async { [self] in
+                isExporting = false
+                hideExportOverlay()
+                onImageEdited?(imageToSave)
+                hasBeenSaved = true
+                if showSuccessPopup {
+                    self.showSuccessPopup(completion: completion)
+                } else {
+                    completion?()
+                }
+            }
         }
-
-        onImageEdited?(imageToSave)
-
-        // Imposta il flag per indicare che l'immagine è stata salvata
-        hasBeenSaved = true
-
-        // Mostra il popup di successo solo se richiesto
-        if showSuccessPopup {
-            self.showSuccessPopup(completion: completion)
-        } else {
-            // Se non mostriamo il popup, chiama subito il completion
-            completion?()
-        }
-
-        // Non chiudere più automaticamente l'editor dopo il salvataggio
     }
+
+    // MARK: - Indicatore di salvataggio
+
+    private var isExporting = false
+    private var exportOverlay: UIView?
+
+    private func showExportOverlay() {
+        let overlay = UIView(frame: view.bounds)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        let spinner = UIActivityIndicatorView(style: .large)
+        spinner.color = .white
+        spinner.center = CGPoint(x: overlay.bounds.midX, y: overlay.bounds.midY)
+        spinner.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin]
+        spinner.startAnimating()
+        overlay.addSubview(spinner)
+        overlay.alpha = 0
+        view.addSubview(overlay)
+        exportOverlay = overlay
+        UIView.animate(withDuration: 0.15) { overlay.alpha = 1 }
+    }
+
+    private func hideExportOverlay() {
+        guard let overlay = exportOverlay else { return }
+        exportOverlay = nil
+        UIView.animate(withDuration: 0.15, animations: { overlay.alpha = 0 }) { _ in overlay.removeFromSuperview() }
+    }
+
     // Mostra un popup centrale con cerchio e checkmark per conferma salvataggio
     private func showSuccessPopup(completion: (() -> Void)? = nil) {
         let popupSize: CGFloat = 110
@@ -1581,36 +1423,6 @@ class PhotoEditViewController: UIViewController {
                 completion?()
             })
         })
-    }
-    
-    private func saveOriginalImageToDisk(identifier: String) {
-        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        
-        // Salva sempre l'immagine ORIGINALE intatta (una sola volta)
-        let originalImageURL = documentsDirectory.appendingPathComponent("original_\(identifier).jpg")
-        if !FileManager.default.fileExists(atPath: originalImageURL.path) {
-            // Ottimizza l'immagine per il salvataggio (rimuove alpha se non necessario)
-            let optimizedImage = originalImage.optimizedForSaving()
-            
-            guard let originalImageData = optimizedImage.jpegData(compressionQuality: 0.95) else {
-                print("❌ Errore nella conversione dell'immagine originale ottimizzata in Data")
-                return
-            }
-            
-            do {
-                try originalImageData.write(to: originalImageURL)
-                print("✅ Immagine ORIGINALE ottimizzata salvata su disco: \(originalImageURL.path)")
-                print("📊 Dimensioni originali: \(originalImage.size), ottimizzate: \(optimizedImage.size)")
-            } catch {
-                print("❌ Errore nel salvataggio dell'immagine originale: \(error)")
-            }
-        } else {
-            print("📁 Immagine originale già esistente, non sovrascritta")
-        }
-        
-        // I parametri sono già salvati tramite saveCurrentEdits()
-        // Non salviamo più l'immagine "edited" - le modifiche vengono applicate sempre al volo sull'originale
-        print("✅ Salvataggio completato - parametri memorizzati per riapplicazione successiva")
     }
     
     // Rimosso il metodo shareImage: ora non è più presente il tasto di condivisione
@@ -2326,17 +2138,13 @@ class PhotoEditViewController: UIViewController {
         }
         
         // Salva tutti i parametri di editing per permettere la modifica successiva
-        let adjustments = state.adjustmentsDictionary(includeVintageLook: hasLoadedSmartVintageLook)
-        
         let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil
-        filterManager.saveFilterState(
-            identifier: identifier,
+        PhotoEditStore.save(
+            state,
+            includeVintageLook: hasLoadedSmartVintageLook,
             filterName: filterName,
-            intensity: 1.0,
-            adjustments: adjustments
+            identifier: identifier
         )
-        
-        print("💾 Parametri di editing salvati per foto \(identifier)")
     }
     
     // MARK: - Tools Bar Visibility

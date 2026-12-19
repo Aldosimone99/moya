@@ -345,7 +345,18 @@ Ogni fase compila, si prova e si committa da sola.
    `PhotoEditRendererTests` confronta l'output con una copia della pipeline vecchia: differenza media
    < 0,6/255 su tutti i casi, massimo 7/255 su singoli pixel della grana.
 6. **Sessione + anteprima Metal + export asincrono** (R1–R8): `CGImageSource`, P3, metadati,
-   niente lavoro sul main thread.
+   niente lavoro sul main thread. ✅ *Fatto in parte il 19/12/2026.*
+   Fatto: **R4/R2** `PhotoEditSource`: se esiste `original_<id>.jpg` la base ~3 MP si legge con
+   `CGImageSource` (miniatura con orientamento applicato) e l'originale si decodifica solo al
+   salvataggio; la soglia ora è in pixel. **R8** `saveInApp` renderizza a piena risoluzione e scrive
+   l'originale in background, con indicatore; l'avviso "salvare?" chiude l'editor solo a salvataggio
+   finito. **S3** `PhotoEditStore`: modifiche in `Documents/edit_<id>.json`; le voci vecchie di
+   `EditedPhotos` si leggono ancora e vengono tolte al primo salvataggio. Test: `PhotoEditSessionTests`.
+   **Restano:** cancellare `edit_<id>.json` quando si elimina una foto (`PhotoEditStore.delete`, da
+   chiamare in `HomeViewController` accanto alla rimozione di `original_`); il JPEG dell'editata è
+   ancora codificato sul main thread nella Home; **R3** anteprima Metal con zoom (fase 7);
+   **R5** colore P3 e **R6/R7** metadati/doppia compressione (cambiano l'output o il flusso di import
+   della Home: da decidere, insieme alla fase filtri).
 7. **UI fluida**: pannelli guidati da un enum (U1) al posto degli `asyncAfter`, barra filtri
    osservabile invece di ricreata (P6), `PhotoEditLayout`, localizzazione.
 
