@@ -498,7 +498,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     private var previousResolutionIndex: Int = 0
     
     // NUOVO: Gestione megapixel dinamica
-    var currentMegapixelIndex: Int = 0 { // Impostato in detectAndConfigureDeviceCapabilities (default: il più alto)
+    var currentMegapixelIndex: Int = 0 { // Impostato in detectAndConfigureDeviceCapabilities (default: 12MP)
         didSet {
             if availableMegapixels.indices.contains(currentMegapixelIndex) {
                 CameraSettings.megapixel = availableMegapixels[currentMegapixelIndex]
@@ -5957,11 +5957,16 @@ extension CameraViewController {
     }
 
     /// Rileva le opzioni megapixel del dispositivo corrente.
-    /// Default: la più alta offerta (48MP dove c'è, altrimenti 12MP); poi vale l'ultima scelta salvata.
+    /// Default: la prima, 12MP; poi vale l'ultima scelta salvata (48MP solo se scelto dal menu).
     private func detectAndConfigureDeviceCapabilities() {
         availableMegapixels = CameraService.availableMegapixelOptions(for: cameraService.videoDevice ?? backCamera)
+        // Per una versione il default era 48MP e veniva salvato come se fosse una scelta: lo azzera una volta
+        if !UserDefaults.standard.bool(forKey: "camera.megapixelDefaultReset1") {
+            CameraSettings.megapixel = nil
+            UserDefaults.standard.set(true, forKey: "camera.megapixelDefaultReset1")
+        }
         // Riprende l'ultima dimensione scelta se questo dispositivo la offre
-        currentMegapixelIndex = CameraSettings.megapixel.flatMap { availableMegapixels.firstIndex(of: $0) } ?? max(availableMegapixels.count - 1, 0)
+        currentMegapixelIndex = CameraSettings.megapixel.flatMap { availableMegapixels.firstIndex(of: $0) } ?? 0
     }
 }
 

@@ -11,7 +11,16 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - Properties
     
-    private var originalImage: UIImage
+    private var originalImage: UIImage {
+        didSet {
+            // La base di editing dipende dall'originale: va ricalcolata se cambia
+            cachedEditingBaseImage = nil
+            lowResImage = nil
+            analyzedSmartVintageLook = nil
+        }
+    }
+    /// Originale ridotta per l'editing: calcolata una volta sola invece che a ogni refresh
+    private var cachedEditingBaseImage: UIImage?
     private var currentImage: UIImage
     private var imageView: UIImageView!
     private var applyButton: UIButton!
@@ -171,6 +180,8 @@ class PhotoEditViewController: UIViewController {
     private var isFilterOperationInProgress = false
     private let filterOperationLock = NSLock()
     private var lastFilterSelectionTime: TimeInterval = 0
+    /// Un refresh del filtro è già in coda sul main thread
+    private var isFilterRefreshPending = false
     
     // Proprietà per il ridimensionamento intelligente
     private var isImageResizedForEditing = false
@@ -181,6 +192,8 @@ class PhotoEditViewController: UIViewController {
     private var filterAIIntensity: CGFloat = 0.0
     private var smartVintageLook = SmartVintageLook.neutral
     private var hasLoadedSmartVintageLook = false
+    /// Risultato dell'analisi Vintage sull'immagine base, calcolato al primo uso
+    private var analyzedSmartVintageLook: SmartVintageLook?
 
     // Layout condiviso per barre flottanti e pannelli regolazione
     private let floatingSelectionBarBottomInset: CGFloat = -2
@@ -245,6 +258,7 @@ class PhotoEditViewController: UIViewController {
         // IMPORTANTE: Mantieni SEMPRE l'originale intatta per il salvataggio finale
         self.originalImage = image  // Originale completa (anche 48MP)
         self.currentImage = scaledImage  // Versione ottimizzata per editing
+        self.cachedEditingBaseImage = scaledImage
         
         // Traccia se è stato applicato il ridimensionamento
         self.isImageResizedForEditing = (originalPixels > maxEditingPixels)
@@ -268,8 +282,6 @@ class PhotoEditViewController: UIViewController {
             self.baseImageForAdjustment = CIImage(cgImage: cgImage)
         }
         
-        // Inizializza preloader GPU per cache ottimizzata
-        self.preloader = PhotoEditPreloader(image: scaledImage)
         
         print("✅ PhotoEditViewController inizializzato con immagine ottimizzata")
         
@@ -365,35 +377,6 @@ class PhotoEditViewController: UIViewController {
             self.photoIdentifier = UUID().uuidString
         }
         
-        // Inizializza preloader GPU in background
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else { return }
-            self.preloader?.startPreloading(
-                progress: { progress in
-                    print("📦 GPU Preloader progress: \(Int(progress * 100))%")
-                },
-                completion: {
-                    print("✅ GPU Preloader completato!")
-                    
-                    // Avvia background processing intelligente solo per foto nuove
-                    // (non per foto con modifiche già salvate per evitare conflitti di cache)
-                    let hasSavedEdits = self.selectedFilterIndex > 0 || 
-                                       self.brightness != 0.0 || 
-                                       self.contrast != 1.0 || 
-                                       self.saturation != 1.0
-                    
-                    if !hasSavedEdits, 
-                       let originalCIImage = self.originalCIImage,
-                       let preloader = self.preloader {
-                        self.backgroundProcessor.startIntelligentPreprocessing(for: originalCIImage, preloader: preloader)
-                        print("🚀 Background processing avviato per foto nuova")
-                    } else {
-                        print("⚠️ Background processing disabilitato per foto con modifiche salvate")
-                    }
-                }
-            )
-        }
-        
         // Crea automaticamente la barra dei filtri all'avvio
         updateUIForCurrentMode()
         // Old grain system notification observers removed
@@ -425,8 +408,6 @@ class PhotoEditViewController: UIViewController {
             print("🧠 SMART CACHE: Learning avviato per photo \(photoId)")
         }
         
-        // 4. Monitor performance iniziale
-        startPerformanceMonitoring()
         
         print("✅ ADVANCED SYSTEMS: Inizializzazione completata")
     }
@@ -764,6 +745,15 @@ class PhotoEditViewController: UIViewController {
     
     /// Restituisce l'immagine base pulita appropriata per l'editing (originale o ridimensionata)
     private func getCleanBaseImageForEditing() -> UIImage {
+        if let cachedEditingBaseImage {
+            return cachedEditingBaseImage
+        }
+        let baseImage = computeCleanBaseImageForEditing()
+        cachedEditingBaseImage = baseImage
+        return baseImage
+    }
+
+    private func computeCleanBaseImageForEditing() -> UIImage {
         // CRASH FIX: Verifica che l'immagine originale sia valida
         guard originalImage.size.width > 0 && originalImage.size.height > 0,
               originalImage.cgImage != nil else {
@@ -834,8 +824,15 @@ class PhotoEditViewController: UIViewController {
             return
         }
 
-        let sourceImage = getCleanBaseImageForEditing()
-        smartVintageLook = SmartVintageEngine.shared.recommendLook(for: sourceImage, filterName: nil)
+        // L'analisi dipende solo dall'immagine base (filterName: nil): si fa una volta per foto
+        if let analyzedSmartVintageLook {
+            smartVintageLook = analyzedSmartVintageLook
+        } else {
+            let sourceImage = getCleanBaseImageForEditing()
+            let look = SmartVintageEngine.shared.recommendLook(for: sourceImage, filterName: nil)
+            analyzedSmartVintageLook = look
+            smartVintageLook = look
+        }
         hasLoadedSmartVintageLook = true
 
         print("✨ filterAI ricalcolato su immagine base")
@@ -3320,6 +3317,7 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func prepareLowResImageForAdjustment() {
+        guard lowResImage == nil else { return }
         let base = getCleanBaseImageForEditing()
         let targetSize = CGSize(width: 720, height: 720 * base.size.height / base.size.width)
         if let resized = base.resized(to: targetSize) {
@@ -3538,23 +3536,20 @@ class PhotoEditViewController: UIViewController {
     
     /// CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
     private func applyFilterThreadSafe(at index: Int) {
-        // Cancella operazioni precedenti
         currentFilterOperation?.cancel()
-        
-        // Aggiorna subito l'indice del filtro selezionato
+        selectedFilterIndex = index
+
+        // Accorpa i tap rapidi: un solo refresh in coda, che usa l'ultimo indice scelto
+        guard !isFilterRefreshPending else { return }
+        isFilterRefreshPending = true
+
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.selectedFilterIndex = index
+            self.isFilterRefreshPending = false
             self.filterAI(forceReanalysis: true)
-            
+
             // Usa refreshCurrentImage per mantenere tutti gli effetti (inclusa la grana)
             self.refreshCurrentImage()
-            
-            // Cleanup
-            self.releaseFilterOperation()
-            
-            let filterName = index < self.filters.count ? self.filters[index] : "Sconosciuto"
-            print("✅ Filtro applicato mantenendo grana: \(filterName) (indice \(index))")
         }
     }
     
@@ -3920,30 +3915,11 @@ extension PhotoEditViewController {
                 guard let self = self else { return }
                 print("🎯 PhotoEditFiltersBarView - onFilterSelected: \(index)")
 
-                // CRASH FIX: Protezione contro tap rapidi multipli
-                let currentTime = Date().timeIntervalSince1970
-                if currentTime - self.lastFilterSelectionTime < 0.3 {
-                    print("⚠️ Tap troppo rapido, ignorando per evitare crash")
-                    return
-                }
-                self.lastFilterSelectionTime = currentTime
-
-                // Controllo di sicurezza per indice valido
+                // Nessun debounce né lock: ogni tap aggiorna la selezione e il refresh
+                // viene accorpato (vedi applyFilterThreadSafe), così l'immagine mostra
+                // sempre l'ultimo filtro scelto.
                 guard index >= 0 && index < self.filters.count else {
                     print("❌ Indice filtro non valido: \(index)")
-                    return
-                }
-
-                // CRASH FIX: Nuova protezione thread-safe per iPhone 13
-                self.filterOperationLock.lock()
-                let wasInProgress = self.isFilterOperationInProgress
-                if !wasInProgress {
-                    self.isFilterOperationInProgress = true
-                }
-                self.filterOperationLock.unlock()
-                
-                guard !wasInProgress else {
-                    print("⚠️ Operazione filtro già in corso, ignorando selezione")
                     return
                 }
 
@@ -4804,7 +4780,6 @@ extension PhotoEditViewController {
             prepareLowResImageForAdjustment()
         } else if wasDragging {
             adjustmentTimer?.invalidate()
-            lowResImage = nil
             applyAdjustments()
             updateEffectsToolsButtonAppearance()
         }
