@@ -14,59 +14,22 @@ class KodakPortra800Filter {
     private(set) var isCUBEFileAvailable = false
     
     private func checkCUBEFileAvailability() {
-        guard let device = device else {
+        guard device != nil else {
             print("❌ Metal device not available, cannot load CUBE file")
             isCUBEFileAvailable = false
             return
         }
         
-        print("🔍 Cercando il file CUBE 'KodakPortra800.cube'...")
-        
-        let possibleNames = ["KodakPortra800", "Kodak Portra800", "kodak_portra800"]
-        var foundPath: String? = nil
-        
-        for name in possibleNames {
-            if let path = Bundle.main.path(forResource: name, ofType: "cube") {
-                foundPath = path
-                print("✅ File CUBE trovato con nome: \(name)")
-                break
-            }
-        }
-        
-        guard let path = foundPath else {
-            print("❌ KodakPortra800.cube file non trovato in bundle con nessuno dei nomi provati")
+        guard let (dimension, cubeData) = LUTLoader.loadDAT(named: ["KodakPortra800"]),
+              let filter = CIFilter(name: "CIColorCube") else {
+            print("❌ KodakPortra800.dat non trovato o non valido")
             isCUBEFileAvailable = false
             return
         }
-        
-        do {
-            let cubeString = try String(contentsOfFile: path, encoding: .utf8)
-            
-            guard let dimensionAndData = parseCubeFile(cubeString) else {
-                print("❌ Failed to parse KodakPortra800 CUBE file")
-                isCUBEFileAvailable = false
-                return
-            }
-            
-            let dimension = dimensionAndData.0
-            let cubeData = dimensionAndData.1
-            
-            guard let filter = CIFilter(name: "CIColorCube") else {
-                print("❌ KodakPortra800: CIColorCube filter not available")
-                isCUBEFileAvailable = false
-                return
-            }
-            
-            filter.setValue(dimension, forKey: "inputCubeDimension")
-            filter.setValue(cubeData, forKey: "inputCubeData")
-            colorCube = filter
-            
-            print("✅ KodakPortra800.cube file loaded successfully with dimension \(dimension)")
-            isCUBEFileAvailable = true
-        } catch {
-            print("❌ Error loading KodakPortra800.cube file: \(error)")
-            isCUBEFileAvailable = false
-        }
+        filter.setValue(dimension, forKey: "inputCubeDimension")
+        filter.setValue(cubeData, forKey: "inputCubeData")
+        colorCube = filter
+        isCUBEFileAvailable = true
     }
     
     private func parseCubeFile(_ content: String) -> (Int, Data)? {

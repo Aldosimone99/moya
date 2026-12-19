@@ -17,6 +17,13 @@ struct MonoChromeColorCube {
         self.dimension = dimension
         self.colorSpace = colorSpace
     }
+
+    /// Crea il cubo da dati RGBA già decodificati (vedi `LUTLoader`).
+    init(rgbaData: Data, dimension: Int, colorSpace: CGColorSpace?) {
+        self.data = rgbaData as NSData
+        self.dimension = dimension
+        self.colorSpace = colorSpace
+    }
 }
 
 // Classe per elaborare il file CUBE
@@ -92,11 +99,7 @@ class MonoChromeFilter {
     
     /// Verifica se il file CUBE è disponibile nel bundle dell'app
     var isCUBEFileAvailable: Bool {
-        guard let cubeURL = Bundle.main.url(forResource: "MonoChrome", withExtension: "cube") else {
-            print("File CUBE MonoChrome.cube non trovato nel bundle")
-            return false
-        }
-        return FileManager.default.fileExists(atPath: cubeURL.path)
+        LUTLoader.datExists(named: ["MonoChrome"])
     }
     
     // Proprietà per memorizzare in cache il color cube
@@ -181,12 +184,7 @@ class MonoChromeFilter {
             print("❌ File CUBE MonoChrome non disponibile")
             return nil
         }
-        
-        guard let cubeURL = Bundle.main.url(forResource: "MonoChrome", withExtension: "cube") else {
-            print("❌ File CUBE MonoChrome.cube non trovato nel bundle")
-            return nil
-        }
-        
+
         guard let ciImage = CIImage(image: image) else {
             print("❌ Impossibile creare CIImage dall'immagine originale")
             return nil
@@ -194,22 +192,11 @@ class MonoChromeFilter {
         
         // Carica o usa il color cube dalla cache
         if cachedColorCube == nil {
-            do {
-                print("📂 Lettura file CUBE da: \(cubeURL.path)")
-                let cubeData = try Data(contentsOf: cubeURL)
-                print("📦 Dimensione dati CUBE: \(cubeData.count) byte")
-                
-                // Determina la dimensione del cubo dal file
-                let cubeDimension = determineCubeDimensionFromFile(cubeData)
-                print("🧊 Dimensione cubo rilevata: \(cubeDimension)")
-                
-                let colorCube = try createColorCube(with: cubeData, dimension: cubeDimension, colorSpace: CGColorSpaceCreateDeviceRGB())
-                cachedColorCube = colorCube
-                print("✅ Color cube MonoChrome creato e memorizzato in cache")
-            } catch {
-                print("❌ Errore durante l'elaborazione del file CUBE MonoChrome: \(error.localizedDescription)")
+            guard let (dimension, rgbaData) = LUTLoader.loadDAT(named: ["MonoChrome"]) else {
+                print("❌ MonoChrome.dat non trovato o non valido")
                 return applyFallbackMonochromeFilter(to: image)
             }
+            cachedColorCube = MonoChromeColorCube(rgbaData: rgbaData, dimension: dimension, colorSpace: CGColorSpaceCreateDeviceRGB())
         }
         
         guard let colorCube = cachedColorCube else {

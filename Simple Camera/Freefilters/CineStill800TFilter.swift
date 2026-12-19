@@ -16,53 +16,22 @@ class CineStill800TFilter {
 
     // MARK: - CUBE File Loading
     private func checkCUBEFileAvailability() {
-        guard let device = device else {
+        guard device != nil else {
             print("❌ Metal device non disponibile, impossibile caricare CUBE file")
             isCUBEFileAvailable = false
             return
         }
-        print("🔍 Cercando il file CUBE 'CineStill800T.cube'...")
-        let possibleNames = ["CineStill800T", "cinestill800t", "CINESTILL800T", "CineStill 800T", "cinestill 800t"]
-        var foundPath: String? = nil
-        for name in possibleNames {
-            if let path = Bundle.main.path(forResource: name, ofType: "cube") {
-                foundPath = path
-                print("✅ File CUBE trovato con nome: \(name)")
-                break
-            }
-        }
-        guard let path = foundPath else {
-            print("❌ CineStill800T.cube file non trovato in bundle con nessuno dei nomi provati")
+        guard let (dimension, cubeData) = LUTLoader.loadDAT(named: ["CineStill800T"]),
+              let filter = CIFilter(name: "CIColorCube") else {
+            print("❌ CineStill800T.dat non trovato o non valido")
             isCUBEFileAvailable = false
             return
         }
-        do {
-            let cubeString = try String(contentsOfFile: path, encoding: .utf8)
-            guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
-                print("❌ Impossibile parsare CineStill800T CUBE file")
-                isCUBEFileAvailable = false
-                return
-            }
-            guard let filter = CIFilter(name: "CIColorCube") else {
-                print("❌ CineStill800T: CIColorCube filter non disponibile")
-                isCUBEFileAvailable = false
-                return
-            }
-            filter.setValue(dimension, forKey: "inputCubeDimension")
-            filter.setValue(cubeData, forKey: "inputCubeData")
-            colorCube = filter
-            cubeDimension = dimension
-            if let filter = colorCube {
-                print("📦 colorCube filter name: \(filter.name ?? "nil")")
-                print("   ‣ inputCubeDimension: \(filter.value(forKey: "inputCubeDimension") ?? "nil")")
-                print("   ‣ inputCubeData length: \((filter.value(forKey: "inputCubeData") as? Data)?.count ?? 0)")
-            }
-            print("✅ CineStill800T.cube file caricato correttamente con dimensione \(dimension)")
-            isCUBEFileAvailable = true
-        } catch {
-            print("❌ Errore nel caricamento CineStill800T.cube file: \(error)")
-            isCUBEFileAvailable = false
-        }
+        filter.setValue(dimension, forKey: "inputCubeDimension")
+        filter.setValue(cubeData, forKey: "inputCubeData")
+        colorCube = filter
+        cubeDimension = dimension
+        isCUBEFileAvailable = true
     }
 
     private func parseCubeFile(_ content: String) -> (Int, Data)? {

@@ -27,50 +27,20 @@ class IlfordHP5Filter {
     
     // Load and check the availability of the CUBE file
     private func checkCUBEFileAvailability() {
-        guard let device = device else {
+        guard device != nil else {
             isCUBEFileAvailable = false
             return
         }
         
-        // Prova diversi modi di cercare il file
-        let possibleNames = ["Ilford HP5", "IlfordHP5", "ilford_hp5"]
-        var foundPath: String? = nil
-        
-        for name in possibleNames {
-            if let path = Bundle.main.path(forResource: name, ofType: "cube") {
-                foundPath = path
-                break
-            }
-        }
-        
-        guard let path = foundPath else {
+        guard let (dimension, cubeData) = LUTLoader.loadDAT(named: ["Ilford HP5"]),
+              let filter = CIFilter(name: "CIColorCube") else {
             isCUBEFileAvailable = false
             return
         }
-        
-        do {
-            // Load CUBE file content
-            let cubeString = try String(contentsOfFile: path, encoding: .utf8)
-            
-            // Parse the CUBE file and extract dimension and data
-            guard let (dimension, cubeData) = parseCubeFile(cubeString) else {
-                isCUBEFileAvailable = false
-                return
-            }
-            
-            // Create the color cube filter
-            guard let filter = CIFilter(name: "CIColorCube") else {
-                isCUBEFileAvailable = false
-                return
-            }
-            filter.setValue(dimension, forKey: "inputCubeDimension")
-            filter.setValue(cubeData, forKey: "inputCubeData")
-            colorCube = filter
-            
-            isCUBEFileAvailable = true
-        } catch {
-            isCUBEFileAvailable = false
-        }
+        filter.setValue(dimension, forKey: "inputCubeDimension")
+        filter.setValue(cubeData, forKey: "inputCubeData")
+        colorCube = filter
+        isCUBEFileAvailable = true
     }
     
     // Parse the CUBE file content to get dimension and data

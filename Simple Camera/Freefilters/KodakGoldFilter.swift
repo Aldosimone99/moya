@@ -28,58 +28,15 @@ class KodakGoldFilter {
             return cached
         }
         
-        // Debug più dettagliato per trovare il problema
-        print("🔍 Cercando file CUBE per KodakGold200...")
-        print("📁 Bundle main path: \(Bundle.main.bundlePath)")
-        
-        // Lista tutti i file .cube nel bundle per debug
-        if let bundleContents = try? FileManager.default.contentsOfDirectory(atPath: Bundle.main.bundlePath) {
-            let cubeFiles = bundleContents.filter { $0.contains(".cube") }
-            print("📋 File .cube trovati nel bundle: \(cubeFiles)")
-        }
-        
-        guard let cubeURL = Bundle.main.url(forResource: "KodakGold200", withExtension: "cube") else {
-            print("❌ File KodakGold200.cube non trovato nel bundle")
-            
-            // Prova anche con percorsi alternativi
-            let alternativeNames = ["kodak_gold_200", "KodakGold", "kodakgold200"]
-            for altName in alternativeNames {
-                if let altURL = Bundle.main.url(forResource: altName, withExtension: "cube") {
-                    print("✅ Trovato file alternativo: \(altName).cube")
-                    return loadCUBEFromURL(altURL)
-                }
-            }
-            
+        guard let (dimension, data) = LUTLoader.loadDAT(named: ["KodakGold200"]),
+              let filter = CIFilter(name: "CIColorCube") else {
+            print("❌ KodakGold200.dat non trovato o non valido")
             return nil
         }
-        
-        print("✅ File KodakGold200.cube trovato: \(cubeURL.path)")
-        return loadCUBEFromURL(cubeURL)
-    }
-    
-    private func loadCUBEFromURL(_ cubeURL: URL) -> CIFilter? {
-        do {
-            let cubeData = try Data(contentsOf: cubeURL)
-            print("📊 Dimensione file CUBE: \(cubeData.count) bytes")
-            
-            // Parse the CUBE file instead of using raw data
-            guard let (parsedData, dimension) = parseCUBEFile(fileData: cubeData) else {
-                print("❌ Errore nel parsing del file CUBE")
-                return nil
-            }
-            
-            let filter = CIFilter(name: "CIColorCube")
-            filter?.setValue(parsedData, forKey: "inputCubeData")
-            filter?.setValue(dimension, forKey: "inputCubeDimension")
-            
-            // Cache il filtro
-            cubeFilter = filter
-            print("✅ Filtro KodakGold200 caricato e cached con successo")
-            return filter
-        } catch {
-            print("❌ Errore nel caricamento del file CUBE: \(error)")
-            return nil
-        }
+        filter.setValue(data, forKey: "inputCubeData")
+        filter.setValue(dimension, forKey: "inputCubeDimension")
+        cubeFilter = filter
+        return filter
     }
     
     // Apply the KodakGold filter using CUBE file

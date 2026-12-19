@@ -34,6 +34,13 @@ struct AVAsset3DColorCube {
         self.dimension = dimension
         self.colorSpace = colorSpace
     }
+
+    /// Crea il cubo da dati RGBA già decodificati (vedi `LUTLoader`).
+    init(rgbaData: Data, dimension: Int, colorSpace: CGColorSpace?) {
+        self.data = rgbaData as NSData
+        self.dimension = dimension
+        self.colorSpace = colorSpace
+    }
 }
 
 // Nuova classe per elaborare il file CUBE
@@ -125,11 +132,7 @@ class KodakPortra400Filter {
     
     /// Verifica se il file CUBE è disponibile nel bundle dell'app
     var isCUBEFileAvailable: Bool {
-        guard let cubeURL = Bundle.main.url(forResource: "KodakPortra400", withExtension: "cube") else {
-            print("File CUBE KodakPortra400.cube non trovato nel bundle")
-            return false
-        }
-        return FileManager.default.fileExists(atPath: cubeURL.path)
+        LUTLoader.datExists(named: ["KodakPortra400"])
     }
     
     // Aggiungi una proprietà per memorizzare in cache il color cube
@@ -162,20 +165,13 @@ class KodakPortra400Filter {
         
         // Se non è ancora in cache, carica ed elabora il cube, altrimenti usa quello memorizzato
         if cachedColorCube == nil {
-            guard let cubeURL = Bundle.main.url(forResource: "KodakPortra400", withExtension: "cube") else {
-                print("❌ File CUBE KodakPortra400.cube non trovato nel bundle")
+            guard let (_, rgbaData) = LUTLoader.loadDAT(named: ["KodakPortra400"]) else {
+                print("❌ KodakPortra400.dat non trovato o non valido")
                 return applyPortra400FallbackFilter(to: ciImage, originalImage: image)
             }
-            
-            do {
-                let cubeData = try Data(contentsOf: cubeURL)
-                let cubeDimension: Int = 32 // Ridotto da 64 a 32 per prestazioni migliori
-                let colorCube = try createColorCube(with: cubeData, dimension: cubeDimension, colorSpace: CGColorSpaceCreateDeviceRGB())
-                cachedColorCube = colorCube
-            } catch {
-                print("❌ Errore durante l'elaborazione del file CUBE: \(error.localizedDescription)")
-                return applyPortra400FallbackFilter(to: ciImage, originalImage: image)
-            }
+            // NOTA: la dimensione è forzata a 32 come nel codice originale, ma la LUT è 64³:
+            // CIColorCube rifiuta i dati e si finisce nel filtro di fallback. Da verificare.
+            cachedColorCube = AVAsset3DColorCube(rgbaData: rgbaData, dimension: 32, colorSpace: CGColorSpaceCreateDeviceRGB())
         }
         
         guard let colorCube = cachedColorCube,

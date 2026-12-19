@@ -1,23 +1,12 @@
 {
-  "images" : [
+  "images": [
     {
-      "filename" : "sicilianmood9.png",
-      "idiom" : "universal",
-      "scale" : "1x"
-    },
-    {
-      "filename" : "sicilianmood9 1.png",
-      "idiom" : "universal",
-      "scale" : "2x"
-    },
-    {
-      "filename" : "sicilianmood9 2.png",
-      "idiom" : "universal",
-      "scale" : "3x"
+      "filename": "sicilianmood9.png",
+      "idiom": "universal"
     }
   ],
-  "info" : {
-    "author" : "xcode",
-    "version" : 1
+  "info": {
+    "author": "xcode",
+    "version": 1
   }
 }

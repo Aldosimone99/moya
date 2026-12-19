@@ -23,31 +23,16 @@ class KodakEktarFilter {
     // MARK: - CUBE File Loading
     
     private func loadCUBEFile() {
-        print("🔍 Cercando il file CUBE 'Kodak Ektar.cube'...")
-        
-        guard let path = Bundle.main.path(forResource: "Kodak Ektar", ofType: "cube") else {
-            print("❌ Kodak Ektar.cube file non trovato in bundle")
+        guard let (dimension, data) = LUTLoader.loadDAT(named: ["Kodak Ektar"]) else {
+            print("❌ Kodak Ektar.dat non trovato o non valido")
             isCUBEFileAvailable = false
             return
         }
-        
-        do {
-            let content = try String(contentsOfFile: path)
-            if let (dimension, data) = parseCubeFile(content) {
-                colorCube = CIFilter(name: "CIColorCube")
-                colorCube?.setValue(dimension, forKey: "inputCubeDimension")
-                colorCube?.setValue(data, forKey: "inputCubeData")
-                cubeDimension = dimension
-                isCUBEFileAvailable = true
-                print("✅ Kodak Ektar CUBE file loaded successfully (dimension: \(dimension))")
-            } else {
-                print("❌ Failed to parse Kodak Ektar CUBE file")
-                isCUBEFileAvailable = false
-            }
-        } catch {
-            print("❌ Error reading Kodak Ektar CUBE file: \(error)")
-            isCUBEFileAvailable = false
-        }
+        colorCube = CIFilter(name: "CIColorCube")
+        colorCube?.setValue(dimension, forKey: "inputCubeDimension")
+        colorCube?.setValue(data, forKey: "inputCubeData")
+        cubeDimension = dimension
+        isCUBEFileAvailable = true
     }
     
     private func parseCubeFile(_ content: String) -> (Int, Data)? {

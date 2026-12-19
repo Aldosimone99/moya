@@ -18,43 +18,17 @@ class FujiVelviaFilter {
     }
     
     private func loadCUBEFile() {
-        print("🔍 Cercando il file CUBE 'Fuji Velvia 100.cube'...")
-        
-        guard let path = Bundle.main.path(forResource: "Fuji Velvia 100", ofType: "cube") else {
-            print("❌ Fuji Velvia 100.cube file non trovato in bundle")
+        guard let (dimension, cubeData) = LUTLoader.loadDAT(named: ["Fuji Velvia 100"]),
+              let filter = CIFilter(name: "CIColorCube") else {
+            print("❌ Fuji Velvia 100.dat non trovato o non valido")
             _isCUBEFileAvailable = false
             return
         }
-        
-        do {
-            let cubeString = try String(contentsOfFile: path, encoding: .utf8)
-            
-            guard let dimensionAndData = parseCubeFile(cubeString) else {
-                print("❌ Failed to parse Fuji Velvia 100 CUBE file")
-                _isCUBEFileAvailable = false
-                return
-            }
-            
-            let dimension = dimensionAndData.0
-            let cubeData = dimensionAndData.1
-            
-            guard let filter = CIFilter(name: "CIColorCube") else {
-                print("❌ FujiVelvia: CIColorCube filter not available")
-                _isCUBEFileAvailable = false
-                return
-            }
-            
-            let safeDimension = min(dimension, 32)
-            filter.setValue(safeDimension, forKey: "inputCubeDimension")
-            filter.setValue(cubeData, forKey: "inputCubeData")
-            colorCube = filter
-            
-            print("✅ Fuji Velvia 100.cube file loaded successfully with dimension \(safeDimension)")
-            _isCUBEFileAvailable = true
-        } catch {
-            print("❌ Error loading Fuji Velvia 100.cube file: \(error)")
-            _isCUBEFileAvailable = false
-        }
+        let safeDimension = min(dimension, 32)
+        filter.setValue(safeDimension, forKey: "inputCubeDimension")
+        filter.setValue(cubeData, forKey: "inputCubeData")
+        colorCube = filter
+        _isCUBEFileAvailable = true
     }
     
     private func parseCubeFile(_ content: String) -> (Int, Data)? {
