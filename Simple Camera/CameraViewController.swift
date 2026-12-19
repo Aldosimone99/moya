@@ -498,7 +498,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     private var previousResolutionIndex: Int = 0
     
     // NUOVO: Gestione megapixel dinamica
-    var currentMegapixelIndex: Int = 0 { // Default al primo disponibile
+    var currentMegapixelIndex: Int = 0 { // Impostato in detectAndConfigureDeviceCapabilities (default: il più alto)
         didSet {
             if availableMegapixels.indices.contains(currentMegapixelIndex) {
                 CameraSettings.megapixel = availableMegapixels[currentMegapixelIndex]
@@ -4006,8 +4006,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             let frame = lastSimulatorFrame
             simulatorFrameLock.unlock()
             if let frame = frame,
-               let jpeg = CIContext().jpegRepresentation(of: CIImage(cvPixelBuffer: frame),
-                                                         colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) {
+               let jpeg = SimulatorCameraService.stillJPEG(from: frame) {
                 handleCapturedPhotoData(jpeg)
                 return
             }
@@ -5957,11 +5956,12 @@ extension CameraViewController {
         cameraService.setPhotoDimensions(megapixel: availableMegapixels[currentMegapixelIndex])
     }
 
-    /// Rileva le opzioni megapixel del dispositivo corrente (default: la prima, 12MP).
+    /// Rileva le opzioni megapixel del dispositivo corrente.
+    /// Default: la più alta offerta (48MP dove c'è, altrimenti 12MP); poi vale l'ultima scelta salvata.
     private func detectAndConfigureDeviceCapabilities() {
         availableMegapixels = CameraService.availableMegapixelOptions(for: cameraService.videoDevice ?? backCamera)
         // Riprende l'ultima dimensione scelta se questo dispositivo la offre
-        currentMegapixelIndex = CameraSettings.megapixel.flatMap { availableMegapixels.firstIndex(of: $0) } ?? 0
+        currentMegapixelIndex = CameraSettings.megapixel.flatMap { availableMegapixels.firstIndex(of: $0) } ?? max(availableMegapixels.count - 1, 0)
     }
 }
 

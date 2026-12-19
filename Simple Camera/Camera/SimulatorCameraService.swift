@@ -99,5 +99,19 @@ final class SimulatorCameraService: CameraServiceProtocol {
 
         return flowers.composited(over: hills.composited(over: sun.composited(over: sea.composited(over: sky))))
     }
+
+    /// Scatto simulato: il frame di prova viene portato a 12 MP (3024×4032) per esercitare
+    /// la pipeline di scatto a una dimensione realistica. È solo un ingrandimento della scena.
+    static func stillJPEG(from frame: CVPixelBuffer) -> Data? {
+        let source = CIImage(cvPixelBuffer: frame)
+        let target = CGSize(width: 3024, height: 4032)
+        let scale = target.width / source.extent.width
+        let scaled = source.applyingFilter("CILanczosScaleTransform", parameters: [
+            kCIInputScaleKey: scale,
+            kCIInputAspectRatioKey: (target.height / source.extent.height) / scale
+        ])
+        return CIContext().jpegRepresentation(of: scaled, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+    }
 }
+
 #endif

@@ -25,6 +25,28 @@ final class PhotoReviewViewController: UIViewController, UIScrollViewDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        let guide = view.safeAreaLayoutGuide
+
+        // Etichetta con le dimensioni reali dello scatto
+        let pixelWidth = Int(image.size.width * image.scale)
+        let pixelHeight = Int(image.size.height * image.scale)
+        let megapixels = Double(pixelWidth * pixelHeight) / 1_000_000
+        let infoLabel = PaddedLabel()
+        infoLabel.translatesAutoresizingMaskIntoConstraints = false
+        infoLabel.text = String(format: "%d × %d  ·  %.0f MP", pixelWidth, pixelHeight, megapixels.rounded())
+        infoLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        infoLabel.textColor = UIColor.white.withAlphaComponent(0.8)
+        infoLabel.backgroundColor = UIColor.white.withAlphaComponent(0.12)
+        infoLabel.layer.cornerRadius = 14
+        infoLabel.clipsToBounds = true
+        infoLabel.isAccessibilityElement = false
+        view.addSubview(infoLabel)
+
+        // Zona dell'immagine: tutto lo spazio tra etichetta e pulsanti
+        let stage = UIView()
+        stage.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stage)
+        stage.setContentHuggingPriority(.defaultLow, for: .vertical)
 
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.delegate = self
@@ -32,11 +54,10 @@ final class PhotoReviewViewController: UIViewController, UIScrollViewDelegate {
         scrollView.maximumZoomScale = 4
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.showsVerticalScrollIndicator = false
-        scrollView.layer.cornerRadius = 20
+        scrollView.layer.cornerRadius = 24
+        scrollView.layer.cornerCurve = .continuous
         scrollView.clipsToBounds = true
-        scrollView.layer.borderWidth = 2
-        scrollView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
-        view.addSubview(scrollView)
+        stage.addSubview(scrollView)
 
         imageView.image = image
         imageView.contentMode = .scaleAspectFit
@@ -45,24 +66,39 @@ final class PhotoReviewViewController: UIViewController, UIScrollViewDelegate {
         imageView.accessibilityLabel = "Foto scattata".loc
         scrollView.addSubview(imageView)
 
-        let discard = makeButton(icon: "xmark", label: "Scarta".loc, action: #selector(discardTapped))
-        let save = makeButton(icon: "checkmark", label: "Salva".loc, action: #selector(saveTapped))
-        view.addSubview(discard)
-        view.addSubview(save)
+        let discard = makeButton(title: "Scarta".loc, icon: "xmark", prominent: false, action: #selector(discardTapped))
+        let save = makeButton(title: "Salva".loc, icon: "checkmark", prominent: true, action: #selector(saveTapped))
+        let buttons = UIStackView(arrangedSubviews: [discard, save])
+        buttons.translatesAutoresizingMaskIntoConstraints = false
+        buttons.axis = .horizontal
+        buttons.spacing = 72
+        buttons.alignment = .top
+        buttons.distribution = .equalCentering
+        view.addSubview(buttons)
+        buttons.setContentHuggingPriority(.required, for: .vertical)
+        buttons.setContentCompressionResistancePriority(.required, for: .vertical)
 
         let aspect = image.size.width / max(image.size.height, 1)
-        let guide = view.safeAreaLayoutGuide
-
-        // L'immagine occupa il più possibile senza uscire dall'area sopra i pulsanti
-        let wide = scrollView.widthAnchor.constraint(equalTo: guide.widthAnchor, multiplier: 0.94)
-        wide.priority = .defaultHigh
-        let maxHeight = scrollView.heightAnchor.constraint(lessThanOrEqualTo: guide.heightAnchor, constant: -150)
+        // L'immagine riempie la zona: i vincoli "fit" (≤) vincono su quelli "fill" (priorità bassa)
+        let fillWidth = scrollView.widthAnchor.constraint(equalTo: stage.widthAnchor)
+        fillWidth.priority = .defaultHigh
+        let fillHeight = scrollView.heightAnchor.constraint(equalTo: stage.heightAnchor)
+        fillHeight.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            scrollView.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
-            scrollView.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor, constant: 8),
-            scrollView.centerYAnchor.constraint(equalTo: guide.centerYAnchor, constant: -60),
-            scrollView.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor, multiplier: 0.94),
-            wide, maxHeight,
+            infoLabel.topAnchor.constraint(equalTo: guide.topAnchor, constant: 10),
+            infoLabel.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
+            infoLabel.heightAnchor.constraint(equalToConstant: 28),
+
+            stage.topAnchor.constraint(equalTo: infoLabel.bottomAnchor, constant: 12),
+            stage.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 12),
+            stage.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -12),
+            stage.bottomAnchor.constraint(equalTo: buttons.topAnchor, constant: -16),
+
+            scrollView.centerXAnchor.constraint(equalTo: stage.centerXAnchor),
+            scrollView.centerYAnchor.constraint(equalTo: stage.centerYAnchor),
+            scrollView.widthAnchor.constraint(lessThanOrEqualTo: stage.widthAnchor),
+            scrollView.heightAnchor.constraint(lessThanOrEqualTo: stage.heightAnchor),
+            fillWidth, fillHeight,
             scrollView.widthAnchor.constraint(equalTo: scrollView.heightAnchor, multiplier: aspect),
 
             imageView.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
@@ -72,10 +108,10 @@ final class PhotoReviewViewController: UIViewController, UIScrollViewDelegate {
             imageView.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
             imageView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor),
 
-            discard.centerXAnchor.constraint(equalTo: guide.centerXAnchor, constant: -90),
-            save.centerXAnchor.constraint(equalTo: guide.centerXAnchor, constant: 90),
-            discard.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -24),
-            save.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -24)
+            buttons.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
+            // Altezza esplicita: senza, lo stack si allunga e i pulsanti restano sotto la foto
+            buttons.heightAnchor.constraint(equalToConstant: 108),
+            buttons.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -12)
         ])
 
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
@@ -83,21 +119,34 @@ final class PhotoReviewViewController: UIViewController, UIScrollViewDelegate {
         scrollView.addGestureRecognizer(doubleTap)
     }
 
-    private func makeButton(icon: String, label: String, action: Selector) -> UIButton {
-        let size: CGFloat = 80
+    /// Pulsante tondo (72 pt) con la didascalia sotto; "Salva" è pieno, in accento.
+    private func makeButton(title: String, icon: String, prominent: Bool, action: Selector) -> UIView {
+        let size: CGFloat = 72
         let button = UIButton(type: .system)
         button.translatesAutoresizingMaskIntoConstraints = false
-        button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
+        button.backgroundColor = prominent ? MOYAColors.cameraAccent : UIColor.white.withAlphaComponent(0.14)
         button.layer.cornerRadius = size / 2
-        button.layer.borderWidth = 1
-        button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        button.setImage(UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)), for: .normal)
-        button.tintColor = .white
-        button.accessibilityLabel = label
+        button.layer.borderWidth = prominent ? 0 : 1
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.22).cgColor
+        button.setImage(UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .semibold)), for: .normal)
+        button.tintColor = prominent ? .black : .white
+        button.accessibilityLabel = title
         button.addTarget(self, action: action, for: .touchUpInside)
         button.widthAnchor.constraint(equalToConstant: size).isActive = true
         button.heightAnchor.constraint(equalToConstant: size).isActive = true
-        return button
+
+        let caption = UILabel()
+        caption.text = title
+        caption.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .medium), maximumPointSize: 18)
+        caption.textColor = prominent ? MOYAColors.cameraAccent : UIColor.white.withAlphaComponent(0.8)
+        caption.adjustsFontForContentSizeCategory = true
+        caption.isAccessibilityElement = false
+
+        let column = UIStackView(arrangedSubviews: [button, caption])
+        column.axis = .vertical
+        column.alignment = .center
+        column.spacing = 8
+        return column
     }
 
     @objc private func discardTapped() {
@@ -122,4 +171,16 @@ final class PhotoReviewViewController: UIViewController, UIScrollViewDelegate {
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+}
+
+
+/// Etichetta con margini interni, per le "chip" informative.
+private final class PaddedLabel: UILabel {
+    override func drawText(in rect: CGRect) {
+        super.drawText(in: rect.inset(by: UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)))
+    }
+    override var intrinsicContentSize: CGSize {
+        let size = super.intrinsicContentSize
+        return CGSize(width: size.width + 24, height: size.height)
+    }
 }
