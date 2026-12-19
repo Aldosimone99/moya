@@ -134,7 +134,14 @@ public final class CleanGrainProcessor {
 
     /// Il grafo della grana senza render: da usare per i frame live, dove l'immagine
     /// resta in `CIImage` fino alla fine. Working space atteso: Display P3, come `context`.
-    public func grainedImage(from input: CIImage, config: CleanGrainConfig) -> CIImage {
+    /// - Parameter colorSpace: spazio colore dei colori costanti del grafo. `nil` = sRGB (default
+    ///   di `CIColor`, giusto per un contesto P3). Chi inserisce il grafo in un contesto con working
+    ///   space lineare passa quel working space, così i valori restano quelli tarati in P3.
+    public func grainedImage(from input: CIImage, config: CleanGrainConfig, colorSpace: CGColorSpace? = nil) -> CIImage {
+        func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CIColor {
+            if let colorSpace, let c = CIColor(red: r, green: g, blue: b, colorSpace: colorSpace) { return c }
+            return CIColor(red: r, green: g, blue: b)
+        }
         let inputSize = input.extent
         
         // 1) Rumore bianco [0,1] e controllo "Dimensione"
@@ -160,7 +167,7 @@ public final class CleanGrainProcessor {
         
         let mono = noise
             .applyingFilter("CIColorMonochrome", parameters: [
-                kCIInputColorKey: CIColor(red: 0.5, green: 0.5, blue: 0.5),
+                kCIInputColorKey: color(0.5, 0.5, 0.5),
                 kCIInputIntensityKey: 1.0
             ])
             .applyingFilter("CIColorMatrix", parameters: [
@@ -199,7 +206,7 @@ public final class CleanGrainProcessor {
         let finalMask: CIImage = {
             guard config.shadowBias > 0.0001 else {
                 // Maschera bianca (applica ovunque)
-                return CIImage(color: .init(red: 1, green: 1, blue: 1, alpha: 1))
+                return CIImage(color: color(1, 1, 1))
                     .cropped(to: input.extent)
             }
             // Luminanza dell'input → invertita → curva di potenza per controllare la caduta

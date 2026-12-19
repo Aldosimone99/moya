@@ -111,15 +111,6 @@ class PhotoEditViewController: UIViewController {
     private var filmGrainIntensity: CGFloat { get { state.filmGrainIntensity } set { state.filmGrainIntensity = newValue } }
     private var filmGrainSize: CGFloat { get { state.filmGrainSize } set { state.filmGrainSize = newValue } }
     
-    // Context condiviso per migliorare le performance
-    private let ciContext = CIContext(options: [
-        CIContextOption.useSoftwareRenderer: false,
-        CIContextOption.priorityRequestLow: false,
-        CIContextOption.cacheIntermediates: true,
-        CIContextOption.allowLowPower: false // Forza GPU alta performance
-    ])
-    
-    // CIImage dell'immagine originale per ottimizzazioni GPU
     
     // Cache GPU per performance massime
     
@@ -151,27 +142,9 @@ class PhotoEditViewController: UIViewController {
     /// Un refresh del filtro è già in coda sul main thread
     private var isFilterRefreshPending = false
 
-    /// Fotografia dei parametri di editing, presa sul main thread. Il rendering lavora solo
-    /// su questa copia, così non legge mai lo stato mentre l'utente lo sta cambiando.
-    private struct EditSnapshot {
-        let brightness: CGFloat
-        let contrast: CGFloat
-        let saturation: CGFloat
-        let exposure: CGFloat
-        let shadows: CGFloat
-        let highlights: CGFloat
-        let filterFade: CGFloat
-        let blurIntensity: CGFloat
-        let filmGrainIntensity: CGFloat
-        let filmGrainSize: CGFloat
-        let smartLook: SmartVintageLook
-        let filterName: String?
-    }
-
-    /// Le classi dei filtri tengono dentro `CIFilter` condivisi: il rendering va serializzato.
-    private let renderLock = NSLock()
-    /// Aumenta a ogni nuovo refresh: un risultato in background con generazione vecchia viene scartato.
-    private var renderGeneration: UInt64 = 0
+    /// Tono ed effetti in un grafo CIImage unico (vedi PhotoEditRenderer). Tiene anche il
+    /// numero dell'ultima richiesta: i render in background superati vengono saltati o scartati.
+    private let renderer = PhotoEditRenderer()
     
     // Proprietà per il ridimensionamento intelligente
     private var isImageResizedForEditing = false
@@ -501,10 +474,10 @@ class PhotoEditViewController: UIViewController {
         }
         
         // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
-        renderGeneration &+= 1
+        _ = renderer.beginRequest()
         let workingImage = renderEditedImage(
             from: getCleanBaseImageForEditing(),
-            snapshot: makeEditSnapshot(),
+            parameters: makeRenderParameters(),
             highResolution: false
         )
         
@@ -530,7 +503,7 @@ class PhotoEditViewController: UIViewController {
         // Inizia sempre dall'immagine originale ad alta risoluzione
         let workingImage = renderEditedImage(
             from: originalImage,
-            snapshot: makeEditSnapshot(),
+            parameters: makeRenderParameters(),
             highResolution: true
         )
         
@@ -630,35 +603,9 @@ class PhotoEditViewController: UIViewController {
         updateSmartVintageButtonAppearance()
     }
 
-    private func effectiveFilterBlendIntensity(for filterName: String) -> CGFloat {
-        _ = filterName
-        return 1.0
-    }
-
-    private func applySelectedFilterIfNeeded(to image: UIImage, snapshot: EditSnapshot) -> UIImage {
-        guard let filterName = snapshot.filterName else {
-            return image
-        }
-
-        let blendIntensity = effectiveFilterBlendIntensity(for: filterName)
-        let filteredImage: UIImage?
-
-        if blendIntensity >= 0.999 {
-            filteredImage = filterManager.applyFilter(named: filterName, to: image)
-        } else {
-            filteredImage = filterManager.applyFilterWithIntensity(
-                named: filterName,
-                to: image,
-                intensity: blendIntensity
-            )
-        }
-
-        return filteredImage ?? image
-    }
-
     /// Copia i parametri correnti. Da chiamare sul main thread.
-    private func makeEditSnapshot() -> EditSnapshot {
-        EditSnapshot(
+    private func makeRenderParameters() -> PhotoEditRenderer.Parameters {
+        PhotoEditRenderer.Parameters(
             brightness: brightness,
             contrast: contrast,
             saturation: saturation,
@@ -669,279 +616,30 @@ class PhotoEditViewController: UIViewController {
             blurIntensity: blurIntensity,
             filmGrainIntensity: filmGrainIntensity,
             filmGrainSize: filmGrainSize,
-            smartLook: resolvedFilterAILook(),
+            smartLook: isFilterAIActive ? smartVintageLook : .neutral,
             filterName: currentSelectedFilterName()
         )
     }
 
-    /// Pipeline completa (regolazioni → filtro → effetti) su un'immagine base.
-    /// Thread-safe: usa solo lo snapshot e serializza l'accesso ai filtri.
-    private func renderEditedImage(from base: UIImage, snapshot: EditSnapshot, highResolution: Bool) -> UIImage {
-        renderLock.lock()
-        defer { renderLock.unlock() }
-        return autoreleasepool {
-            var working = applyFilterAIPreFilterAdjustments(to: base, snapshot: snapshot)
-            if snapshot.filterName != nil {
-                working = applySelectedFilterIfNeeded(to: working, snapshot: snapshot)
-            }
-            return applyCurrentToneAndVintageEffects(to: working, snapshot: snapshot, highResolution: highResolution)
-        }
+    /// Pipeline completa (regolazioni → filtro → effetti). Thread-safe: usa solo i parametri copiati.
+    private func renderEditedImage(from base: UIImage, parameters: PhotoEditRenderer.Parameters, highResolution: Bool) -> UIImage {
+        let filterManager = self.filterManager
+        return renderer.render(
+            base: base,
+            parameters: parameters,
+            effectScale: highResolution ? imageScaleFactorForHighResolutionOutput(base: base) : 1.0,
+            applyFilter: { name, image in filterManager.applyFilter(named: name, to: image) }
+        )
     }
 
-    private func resolvedFilterAILook() -> SmartVintageLook {
-        guard isFilterAIActive else {
-            return .neutral
-        }
-
-        return smartVintageLook
-    }
-
-    private func imageScaleFactorForHighResolutionOutput() -> CGFloat {
+    /// Rapporto tra l'immagine da renderizzare e la base di editing (per blur e grana all'export).
+    /// Solo export, sul main thread.
+    private func imageScaleFactorForHighResolutionOutput(base: UIImage) -> CGFloat {
         let previewSize = getCleanBaseImageForEditing().size
-        guard previewSize.width > 0,
-              previewSize.height > 0 else {
-            return 1.0
-        }
-
-        let widthScale = originalImage.size.width / previewSize.width
-        let heightScale = originalImage.size.height / previewSize.height
+        guard previewSize.width > 0, previewSize.height > 0 else { return 1.0 }
+        let widthScale = base.size.width / previewSize.width
+        let heightScale = base.size.height / previewSize.height
         return max(1.0, min(widthScale, heightScale))
-    }
-
-    private func applyFilterAIPreFilterAdjustments(to baseImage: UIImage, snapshot: EditSnapshot) -> UIImage {
-        let smartLook = snapshot.smartLook
-        let effectiveBrightness = clamp(snapshot.brightness + smartLook.brightness, min: -0.3, max: 0.3)
-        let effectiveContrast = clamp(snapshot.contrast * smartLook.contrast, min: 0.7, max: 1.6)
-        let effectiveSaturation = clamp(snapshot.saturation, min: 0.0, max: 2.0)
-        let effectiveExposure = clamp(snapshot.exposure + smartLook.exposure, min: -1.5, max: 1.5)
-        let effectiveShadows = clamp(snapshot.shadows + smartLook.shadows, min: 0.0, max: 1.0)
-        let effectiveHighlights = clamp(snapshot.highlights, min: 0.0, max: 1.0)
-
-        let workingImage = applyToneAdjustments(
-            to: baseImage,
-            brightness: effectiveBrightness,
-            contrast: effectiveContrast,
-            saturation: effectiveSaturation,
-            exposure: effectiveExposure,
-            shadows: effectiveShadows,
-            highlights: effectiveHighlights
-        )
-
-        return workingImage
-    }
-
-    private func applyCurrentToneAndVintageEffects(to baseImage: UIImage, snapshot: EditSnapshot, highResolution: Bool) -> UIImage {
-        let smartLook = snapshot.smartLook
-        let smoothAreaProtection = clamp(smartLook.smoothAreaProtection, min: 0.0, max: 1.0)
-        let effectiveFade = clamp(
-            snapshot.filterFade + (smartLook.fade * (1.0 - (0.40 * smoothAreaProtection))),
-            min: 0.0,
-            max: 1.0
-        )
-        let effectiveBlackLift = clamp(
-            smartLook.blackLift * (1.0 - (0.34 * smoothAreaProtection)),
-            min: 0.0,
-            max: 1.0
-        )
-        let effectiveVignetteIntensity = clamp(
-            smartLook.vignetteIntensity * (1.0 - (0.20 * smoothAreaProtection)),
-            min: 0.0,
-            max: 1.0
-        )
-        let effectiveBlurIntensity = clamp(snapshot.blurIntensity + smartLook.blurIntensity, min: 0.0, max: 1.0)
-        let manualGrainIntensity = clamp(snapshot.filmGrainIntensity, min: 0.0, max: 1.0)
-        let manualGrainSize = clamp(snapshot.filmGrainSize, min: 0.38, max: 0.75)
-
-        var workingImage = baseImage
-
-        if effectiveBlackLift > 0.0 {
-            workingImage = applyVintageLiftCurve(to: workingImage, intensity: effectiveBlackLift) ?? workingImage
-        }
-
-        if effectiveFade > 0.0 {
-            workingImage = applyVintageFadeEffect(to: workingImage, intensity: effectiveFade) ?? workingImage
-        }
-
-        if effectiveBlurIntensity > 0.0 {
-            let blurScaleFactor = highResolution ? imageScaleFactorForHighResolutionOutput() : 1.0
-            workingImage = applyVintageBlurEffect(
-                to: workingImage,
-                intensity: effectiveBlurIntensity,
-                scaleFactor: blurScaleFactor
-            ) ?? workingImage
-        }
-
-        if effectiveVignetteIntensity > 0.0 {
-            workingImage = applyVintageVignetteEffect(to: workingImage, intensity: effectiveVignetteIntensity) ?? workingImage
-        }
-
-        if manualGrainIntensity > 0.0 {
-            let grainScaleFactor = highResolution ? imageScaleFactorForHighResolutionOutput() : 1.0
-            let grainConfig = CleanGrainConfig(
-                intensity: manualGrainIntensity,
-                size: manualGrainSize,
-                shadowBias: 0.38,
-                blend: .softLight,
-                pixelScale: grainScaleFactor
-            )
-
-            if let grainedImage = CleanGrainProcessor.shared.apply(to: workingImage, config: grainConfig) {
-                workingImage = grainedImage
-            }
-        }
-
-        return workingImage
-    }
-
-    private func applyToneAdjustments(
-        to image: UIImage,
-        brightness: CGFloat,
-        contrast: CGFloat,
-        saturation: CGFloat,
-        exposure: CGFloat,
-        shadows: CGFloat,
-        highlights: CGFloat
-    ) -> UIImage {
-        let hasAdjustments = brightness != 0.0 ||
-            contrast != 1.0 ||
-            saturation != 1.0 ||
-            exposure != 0.0 ||
-            shadows != 0.0 ||
-            highlights != 0.0
-
-        guard hasAdjustments, let ciImage = CIImage(image: image) else {
-            return image
-        }
-
-        var processedImage = ciImage
-
-        if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
-            if let colorFilter = CIFilter(name: "CIColorControls") {
-                colorFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                colorFilter.setValue(brightness, forKey: kCIInputBrightnessKey)
-                colorFilter.setValue(contrast, forKey: kCIInputContrastKey)
-                colorFilter.setValue(saturation, forKey: kCIInputSaturationKey)
-                if let output = colorFilter.outputImage {
-                    processedImage = output
-                }
-            }
-        }
-
-        if exposure != 0.0 {
-            if let exposureFilter = CIFilter(name: "CIExposureAdjust") {
-                exposureFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                exposureFilter.setValue(exposure, forKey: kCIInputEVKey)
-                if let output = exposureFilter.outputImage {
-                    processedImage = output
-                }
-            }
-        }
-
-        // Scala alte luci corretta: vedi PhotoEditToneAdjustments
-        processedImage = PhotoEditToneAdjustments.applyHighlightsAndShadows(
-            to: processedImage,
-            highlights: highlights,
-            shadows: shadows
-        )
-
-        guard let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) else {
-            return image
-        }
-
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-    }
-
-    private func applyVintageFadeEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
-        guard let ciImage = CIImage(image: image) else {
-            return image
-        }
-
-        let fade = clamp(intensity, min: 0.0, max: 1.0) * 0.22
-        let colorFilter = CIFilter.colorMatrix()
-        colorFilter.inputImage = ciImage
-        colorFilter.rVector = CIVector(x: 1.0 + fade * 0.08, y: fade * 0.015, z: 0.0, w: 0.0)
-        colorFilter.gVector = CIVector(x: fade * 0.01, y: 1.0, z: fade * 0.012, w: 0.0)
-        colorFilter.bVector = CIVector(x: 0.0, y: fade * 0.02, z: 1.0 - fade * 0.08, w: 0.0)
-        colorFilter.biasVector = CIVector(x: fade * 0.06, y: fade * 0.04, z: fade * 0.02, w: 0.0)
-
-        guard let outputImage = colorFilter.outputImage,
-              let cgImage = ciContext.createCGImage(outputImage, from: outputImage.extent) else {
-            return image
-        }
-
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-    }
-
-    private func applyVintageLiftCurve(to image: UIImage, intensity: CGFloat) -> UIImage? {
-        guard let ciImage = CIImage(image: image),
-              let toneCurve = CIFilter(name: "CIToneCurve") else {
-            return image
-        }
-
-        let lift = clamp(intensity, min: 0.0, max: 1.0)
-        toneCurve.setValue(ciImage, forKey: kCIInputImageKey)
-        toneCurve.setValue(CIVector(x: 0.0, y: 0.018 + (0.11 * lift)), forKey: "inputPoint0")
-        toneCurve.setValue(CIVector(x: 0.22, y: 0.19 + (0.08 * lift)), forKey: "inputPoint1")
-        toneCurve.setValue(CIVector(x: 0.5, y: 0.49 - (0.03 * lift)), forKey: "inputPoint2")
-        toneCurve.setValue(CIVector(x: 0.76, y: 0.77 - (0.05 * lift)), forKey: "inputPoint3")
-        toneCurve.setValue(CIVector(x: 1.0, y: 0.98 - (0.08 * lift)), forKey: "inputPoint4")
-
-        guard let outputImage = toneCurve.outputImage,
-              let cgImage = ciContext.createCGImage(outputImage, from: outputImage.extent) else {
-            return image
-        }
-
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-    }
-
-
-    private func applyVintageVignetteEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
-        guard let ciImage = CIImage(image: image),
-              let vignetteFilter = CIFilter(name: "CIVignette") else {
-            return image
-        }
-
-        let aspectRatio = max(ciImage.extent.width, ciImage.extent.height) / max(min(ciImage.extent.width, ciImage.extent.height), 1.0)
-        let extremeAspectPenalty = clamp((aspectRatio - 1.45) / 0.4, min: 0.0, max: 1.0)
-        let vignette = clamp(intensity, min: 0.0, max: 1.0) * (1.0 - (0.9 * extremeAspectPenalty))
-        guard vignette > 0.01 else {
-            return image
-        }
-        let minSide = min(ciImage.extent.width, ciImage.extent.height)
-
-        vignetteFilter.setValue(ciImage, forKey: kCIInputImageKey)
-        vignetteFilter.setValue(vignette * 1.1, forKey: kCIInputIntensityKey)
-        vignetteFilter.setValue(minSide * (0.88 + ((1.0 - vignette) * 0.08)), forKey: kCIInputRadiusKey)
-
-        guard let outputImage = vignetteFilter.outputImage,
-              let cgImage = ciContext.createCGImage(outputImage, from: outputImage.extent) else {
-            return image
-        }
-
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-    }
-
-    private func applyVintageBlurEffect(to image: UIImage, intensity: CGFloat, scaleFactor: CGFloat = 1.0) -> UIImage? {
-        guard let ciImage = CIImage(image: image),
-              let blurFilter = CIFilter(name: "CIGaussianBlur") else {
-            return image
-        }
-
-        let blurRadius = intensity * 15.0 * scaleFactor
-        let clampedImage = ciImage.clampedToExtent()
-        blurFilter.setValue(clampedImage, forKey: kCIInputImageKey)
-        blurFilter.setValue(blurRadius, forKey: kCIInputRadiusKey)
-
-        guard let blurredCIImage = blurFilter.outputImage else {
-            return image
-        }
-
-        let croppedImage = blurredCIImage.cropped(to: ciImage.extent)
-        guard let cgImage = ciContext.createCGImage(croppedImage, from: ciImage.extent) else {
-            return image
-        }
-
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
     }
 
     /// Base su cui lavorare: durante il drag di uno slider usa l'anteprima ridotta.
@@ -958,10 +656,10 @@ class PhotoEditViewController: UIViewController {
             filterAI(forceReanalysis: true)
         }
 
-        renderGeneration &+= 1
+        _ = renderer.beginRequest()
         let finalImage = renderEditedImage(
             from: baseImageForCurrentRefresh(),
-            snapshot: makeEditSnapshot(),
+            parameters: makeRenderParameters(),
             highResolution: false
         )
 
@@ -977,17 +675,18 @@ class PhotoEditViewController: UIViewController {
             filterAI(forceReanalysis: true)
         }
 
-        renderGeneration &+= 1
-        let generation = renderGeneration
-        let snapshot = makeEditSnapshot()
+        let generation = renderer.beginRequest()
+        let parameters = makeRenderParameters()
         let baseImage = baseImageForCurrentRefresh()
 
         adjustmentProcessingQueue.async { [weak self] in
             guard let self = self else { return }
-            let finalImage = self.renderEditedImage(from: baseImage, snapshot: snapshot, highResolution: false)
+            // Nel frattempo è arrivata una richiesta più recente: inutile renderizzare questa
+            guard self.renderer.isLatest(generation) else { return }
+            let finalImage = self.renderEditedImage(from: baseImage, parameters: parameters, highResolution: false)
 
             DispatchQueue.main.async { [weak self] in
-                guard let self = self, self.renderGeneration == generation else { return }
+                guard let self = self, self.renderer.isLatest(generation) else { return }
                 self.currentImage = finalImage
                 self.imageView.image = finalImage
             }

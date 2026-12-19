@@ -336,7 +336,14 @@ Ogni fase compila, si prova e si committa da sola.
    `UserDefaults`): il passaggio a JSON accanto all'immagine (S3) resta per la fase 6.
 5. **`PhotoEditRenderer`**: regolazioni ed effetti (tono, fade, lift, blur, vignetta, grana)
    in un unico grafo `CIImage` con un solo `CIContext` e coda di render con cancellazione
-   (P1, P2). Il filtro resta una chiamata a `FilterManager.applyFilter` com'è oggi.
+   (P1, P2). Il filtro resta una chiamata a `FilterManager.applyFilter` com'è oggi. ✅ *Fatto il 19/12/2026.*
+   `PhotoEditRenderer.swift`: tono → filtro → lift/fade/blur/vignetta/grana con al massimo 2 render
+   (prima e dopo il filtro), 1 senza filtro; prima erano fino a 7. Per avere lo stesso aspetto: clamp
+   0…1 dove prima c'era un render a 8 bit, e grana calcolata in Display P3 come in `CleanGrainProcessor`
+   (`grainedImage` ha ora un parametro `colorSpace` per i colori costanti; la camera usa il default).
+   Un render in background già superato non parte nemmeno (`beginRequest`/`isLatest`).
+   `PhotoEditRendererTests` confronta l'output con una copia della pipeline vecchia: differenza media
+   < 0,6/255 su tutti i casi, massimo 7/255 su singoli pixel della grana.
 6. **Sessione + anteprima Metal + export asincrono** (R1–R8): `CGImageSource`, P3, metadati,
    niente lavoro sul main thread.
 7. **UI fluida**: pannelli guidati da un enum (U1) al posto degli `asyncAfter`, barra filtri
