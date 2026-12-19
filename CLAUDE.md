@@ -77,8 +77,12 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   Camera/                      # tutto ciò che sta sotto la fotocamera:
                                #   CameraService (AVCaptureSession, coda sessione, permessi, zoom,
                                #   fuoco, interruzioni; avvisa il controller via CameraServiceDelegate),
+                               #   Sul retro usa la fotocamera virtuale (tripla/doppia): le lenti
+                               #   0,5×/1×/tele sono fattori di zoom, iOS cambia lente senza riconfigurare
+                               #   la sessione (wideZoomFactor converte l'1× mostrato nel fattore del device)
                                #   SimulatorCameraService (frame di prova nel simulatore),
-                               #   CameraPreviewView (MTKView, riceve CIImage, 2 frame in volo),
+                               #   CameraPreviewView (CAMetalLayer, una drawable nuova per frame, riceve CIImage,
+                               #   2 frame in volo; copre i cambi di fotocamera con l'ultimo frame sfocato),
                                #   VideoRecorder (AVAssetWriter unico, H.264 + audio AAC, dimensioni
                                #   dal frame reale), LUTFilterCache, CameraFilmLook (ricette CIImage),
                                #   FramePipeline (filtro + intensità su CIImage, un solo render)

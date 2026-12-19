@@ -12,7 +12,8 @@ import UIKit
 final class CameraPreviewView: UIView {
 
     override class var layerClass: AnyClass { CAMetalLayer.self }
-    private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    /// Letto una volta sul main in `init`: `UIView.layer` non si può chiamare dalla coda dei frame.
+    private var metalLayer: CAMetalLayer!
 
     private let commandQueue: MTLCommandQueue
     private let ciContext: CIContext
@@ -25,6 +26,14 @@ final class CameraPreviewView: UIView {
     private var _contentSize: CGSize = .zero
     private var _drawableSize: CGSize = .zero
     private var _renderingAllowed = true
+    private var _lastImage: CIImage?
+    private var _hasShownFirstFrame = false
+    /// Frame nuovi da mostrare prima di togliere la transizione (0 = nessuna attesa).
+    private var _framesUntilTransitionEnds = 0
+
+    /// Ultimo fotogramma sfocato mostrato durante i cambi di fotocamera o di formato.
+    private var transitionView: UIImageView?
+    private var transitionToken = 0
 
     /// Dimensione dell'ultimo frame mostrato (serve a convertire un tap in punto di fuoco).
     var contentSize: CGSize {
@@ -41,10 +50,13 @@ final class CameraPreviewView: UIView {
             .cacheIntermediates: false
         ])
         super.init(frame: frame)
+        metalLayer = (layer as! CAMetalLayer)
 
         backgroundColor = .black
         isOpaque = true
-        let layer = metalLayer
+        // Invisibile finché non arriva il primo frame: poi entra in dissolvenza (niente nero a scatti)
+        metalLayer.opacity = 0
+        let layer = metalLayer!
         layer.device = device
         layer.pixelFormat = .bgra8Unorm
         layer.framebufferOnly = false          // CIContext scrive nella texture
@@ -99,7 +111,21 @@ final class CameraPreviewView: UIView {
         let allowed = _renderingAllowed
         let size = _drawableSize
         _contentSize = image.extent.size
+        _lastImage = image
+        let isFirstFrame = !_hasShownFirstFrame
+        _hasShownFirstFrame = true
+        var transitionEnds = false
+        if _framesUntilTransitionEnds > 0 {
+            _framesUntilTransitionEnds -= 1
+            transitionEnds = _framesUntilTransitionEnds == 0
+        }
         stateLock.unlock()
+        if isFirstFrame {
+            DispatchQueue.main.async { [weak self] in self?.fadeInFirstFrame() }
+        }
+        if transitionEnds {
+            DispatchQueue.main.async { [weak self] in self?.finishTransition() }
+        }
         guard allowed else { return }
 
         let extent = image.extent
@@ -133,5 +159,81 @@ final class CameraPreviewView: UIView {
         commandBuffer.addCompletedHandler { [framesInFlight] _ in framesInFlight.signal() }
         commandBuffer.present(drawable)
         commandBuffer.commit()
+    }
+
+    // MARK: Transizioni (main thread)
+
+    private func fadeInFirstFrame() {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = 0.25
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        metalLayer.opacity = 1
+        metalLayer.add(fade, forKey: "firstFrame")
+    }
+
+    /// Copre la preview con l'ultimo fotogramma sfocato. Va chiamata prima di riconfigurare
+    /// la sessione; poi `endTransitionAfterNewFrames()` quando la nuova configurazione è attiva.
+    func beginTransition() {
+        transitionToken += 1
+        stateLock.lock()
+        _framesUntilTransitionEnds = 0   // aspetta la chiamata di fine
+        let last = _lastImage
+        stateLock.unlock()
+
+        if transitionView == nil {
+            guard let snapshot = last.flatMap(blurredSnapshot(of:)) else { return }
+            let imageView = UIImageView(image: snapshot)
+            imageView.frame = bounds
+            imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            imageView.contentMode = .scaleAspectFill
+            imageView.clipsToBounds = true
+            imageView.alpha = 0
+            addSubview(imageView)
+            transitionView = imageView
+        }
+        transitionView?.layer.removeAllAnimations()
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            self.transitionView?.alpha = 1
+        }
+        // Sicurezza: se i frame nuovi non arrivano, la copertura sparisce comunque
+        let token = transitionToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.transitionToken == token else { return }
+            self.finishTransition()
+        }
+    }
+
+    /// Toglie la copertura dopo `frames` frame della nuova configurazione.
+    func endTransitionAfterNewFrames(_ frames: Int = 3) {
+        guard transitionView != nil else { return }
+        stateLock.lock(); _framesUntilTransitionEnds = max(frames, 1); stateLock.unlock()
+    }
+
+    private func finishTransition() {
+        guard let view = transitionView else { return }
+        stateLock.lock(); _framesUntilTransitionEnds = 0; stateLock.unlock()
+        transitionToken += 1
+        transitionView = nil
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut], animations: {
+            view.alpha = 0
+        }, completion: { _ in view.removeFromSuperview() })
+    }
+
+    /// Ultimo frame ridotto e sfocato, come immagine per la copertura (main thread, ~1 ms).
+    private func blurredSnapshot(of image: CIImage) -> UIImage? {
+        let extent = image.extent
+        guard extent.width > 0, extent.height > 0 else { return nil }
+        let scale = min(1, 360 / max(extent.width, extent.height))
+        let small = image
+            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let rect = CGRect(x: 0, y: 0, width: (extent.width * scale).rounded(), height: (extent.height * scale).rounded())
+        let blurred = small.clampedToExtent()
+            .applyingGaussianBlur(sigma: 10)
+            .cropped(to: rect)
+        guard let cgImage = ciContext.createCGImage(blurred, from: rect, format: .RGBA8, colorSpace: outputColorSpace) else { return nil }
+        return UIImage(cgImage: cgImage)
     }
 }

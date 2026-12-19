@@ -140,19 +140,23 @@ final class CameraService: NSObject, CameraServiceProtocol {
             .builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera,
             .builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera
         ]
-        let discovery = AVCaptureDevice.DiscoverySession(deviceTypes: deviceTypes,
-                                                         mediaType: .video,
-                                                         position: position)
-        // Scarta i dispositivi per cui non si riesce a creare un input
-        return discovery.devices.filter { device in
-            do {
-                _ = try AVCaptureDeviceInput(device: device)
-                return true
-            } catch {
-                camLog("⚠️ Camera \(device.deviceType.rawValue) non utilizzabile: \(error.localizedDescription)")
-                return false
-            }
+        // Solo la scoperta: creare un AVCaptureDeviceInput per ogni lente apriva tutte le
+        // fotocamere sul main thread e bloccava l'avvio. Gli errori arrivano comunque da configure.
+        return AVCaptureDevice.DiscoverySession(deviceTypes: deviceTypes,
+                                                mediaType: .video,
+                                                position: position).devices
+    }
+
+    /// La fotocamera da usare: sul retro quella virtuale (tripla/doppia) se c'è, così il cambio
+    /// lente è solo un cambio di zoom e lo fa iOS senza fermare il flusso; altrimenti la grandangolare.
+    static func preferredDevice(in devices: [AVCaptureDevice], position: AVCaptureDevice.Position) -> AVCaptureDevice? {
+        let order: [AVCaptureDevice.DeviceType] = position == .back
+            ? [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
+            : [.builtInWideAngleCamera]
+        for type in order {
+            if let device = devices.first(where: { $0.deviceType == type }) { return device }
         }
+        return devices.first
     }
 
     // MARK: Configurazione e ciclo di vita
@@ -161,6 +165,7 @@ final class CameraService: NSObject, CameraServiceProtocol {
     /// `nil` se la sessione è partita, altrimenti l'errore.
     func configure(device: AVCaptureDevice,
                    preset: AVCaptureSession.Preset,
+                   initialZoom: CGFloat = 1,
                    completion: @escaping (Error?) -> Void) {
         sessionQueue.async { [self] in
             do {
@@ -196,6 +201,7 @@ final class CameraService: NSObject, CameraServiceProtocol {
                 Self.configure30FPS(device)
                 applyMaxPhotoSettings(for: device)
                 setPortraitOrientation()
+                Self.setZoomNow(initialZoom, on: device)
             } catch {
                 session.commitConfiguration()
                 DispatchQueue.main.async { completion(error) }
@@ -218,7 +224,8 @@ final class CameraService: NSObject, CameraServiceProtocol {
     }
 
     /// Sostituisce l'input video senza fermare la sessione. `completion` sul main.
-    func switchVideoDevice(to device: AVCaptureDevice, completion: ((Bool) -> Void)? = nil) {
+    func switchVideoDevice(to device: AVCaptureDevice, initialZoom: CGFloat? = nil,
+                           completion: ((Bool) -> Void)? = nil) {
         sessionQueue.async { [self] in
             var success = false
             do {
@@ -240,11 +247,28 @@ final class CameraService: NSObject, CameraServiceProtocol {
                     Self.configure30FPS(device)
                     applyMaxPhotoSettings(for: device)
                     setPortraitOrientation()
+                    if let initialZoom { Self.setZoomNow(initialZoom, on: device) }
                 }
             } catch {
                 camLog("❌ Errore switch input camera: \(error)")
             }
             DispatchQueue.main.async { completion?(success) }
+        }
+    }
+
+    /// Esegue `block` sul main dopo tutte le configurazioni già accodate (es. un cambio preset).
+    func afterPendingConfiguration(_ block: @escaping () -> Void) {
+        sessionQueue.async { DispatchQueue.main.async(execute: block) }
+    }
+
+    /// Zoom immediato, senza ramp (sulla sessionQueue, prima che i frame arrivino alla preview).
+    private static func setZoomNow(_ zoom: CGFloat, on device: AVCaptureDevice) {
+        do {
+            try device.lockForConfiguration()
+            device.videoZoomFactor = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+            device.unlockForConfiguration()
+        } catch {
+            camLog("⚠️ Zoom iniziale non impostato: \(error.localizedDescription)")
         }
     }
 

@@ -90,6 +90,30 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         return finalWidth
     }
 
+    // MARK: Zoom: unità mostrate ↔ fattore del dispositivo
+    //
+    // Sul retro si usa la fotocamera virtuale (tripla/doppia): iOS cambia lente da solo in base
+    // al fattore di zoom, senza fermare il flusso. Nelle virtuali con ultra-grandangolo il
+    // fattore 1 è lo 0,5×, quindi l'1× è la prima soglia di cambio lente (di solito 2).
+
+    /// Fattore del dispositivo che corrisponde all'1× mostrato.
+    private var wideZoomFactor: CGFloat {
+        guard !isFrontCamera, let device = backCamera, device.isVirtualDevice,
+              device.constituentDevices.contains(where: { $0.deviceType == .builtInUltraWideCamera }),
+              let first = device.virtualDeviceSwitchOverVideoZoomFactors.first else { return 1 }
+        return CGFloat(truncating: first)
+    }
+
+    private func deviceZoomFactor(forDisplayZoom zoom: CGFloat) -> CGFloat {
+        zoom * wideZoomFactor
+    }
+
+    /// Vero quando tutte le lenti passano dallo stesso dispositivo (virtuale, frontale o lente unica):
+    /// il cambio di zoom non riconfigura la sessione.
+    private var usesSingleVideoDevice: Bool {
+        isFrontCamera || isVirtualBackCamera || availableCameras.count <= 1
+    }
+
     private func primaryWideCamera() -> AVCaptureDevice? {
         availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) ?? backCamera
     }
@@ -100,6 +124,14 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
 
     private func computedTelephotoNativeEquivalent() -> CGFloat? {
         guard !isFrontCamera, telephotoCamera() != nil else { return nil }
+
+        // Virtuale con tele: l'ultima soglia di cambio lente è il tele (es. 10 → 5× con ultra-grandangolo)
+        if isVirtualBackCamera, let device = backCamera,
+           device.constituentDevices.contains(where: { $0.deviceType == .builtInTelephotoCamera }),
+           let last = device.virtualDeviceSwitchOverVideoZoomFactors.last {
+            let native = CGFloat(truncating: last) / wideZoomFactor
+            return (native * 2).rounded() / 2   // 2×, 2,5×, 3×, 4×, 5×
+        }
 
         let telephotoMaxZoom = availableCameras
             .filter { $0.deviceType == .builtInTelephotoCamera }
@@ -135,10 +167,15 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
             zooms = [2.0, 4.0]
         }
 
-        let maxSupportedZoom = max(
-            primaryWideCamera()?.activeFormat.videoMaxZoomFactor ?? 1.0,
-            telephotoCamera()?.activeFormat.videoMaxZoomFactor ?? 1.0
-        )
+        let maxSupportedZoom: CGFloat
+        if isVirtualBackCamera, let device = backCamera {
+            maxSupportedZoom = device.maxAvailableVideoZoomFactor / wideZoomFactor
+        } else {
+            maxSupportedZoom = max(
+                primaryWideCamera()?.activeFormat.videoMaxZoomFactor ?? 1.0,
+                telephotoCamera()?.activeFormat.videoMaxZoomFactor ?? 1.0
+            )
+        }
 
         zooms = zooms.filter { $0 <= max(maxSupportedZoom, teleNativeZoom) }
 
@@ -538,14 +575,6 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     /// JPEG già codificato (con metadati) della foto in anteprima; coincide con `capturedPhotoImage`.
     private var capturedPhotoJPEG: Data?
 
-    // Overlay ri‑utilizzabile per il blur durante le transizioni
-    private var blurOverlayView: UIVisualEffectView = {
-        // Modificato: usa un UIBlurEffect con stile .dark invece di nil
-        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
-        blur.alpha = 0.0
-        blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        return blur
-    }()
 
     // Nuova proprietà per il FiltersBarView SwiftUI hosting controller
     private var filtersBarHostingController: UIHostingController<AnyView>?
@@ -702,9 +731,6 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         
         // Cambiamo lo sfondo per un colore più scuro
         view.backgroundColor = UIColor.black
-        // Aggiungi il blur overlay come subview permanente (nascosto)
-        blurOverlayView.frame = view.bounds
-        view.addSubview(blurOverlayView)
         setupCamera()
         
         // --- AGGIUNGI: Bottone per tornare alla home con stile MOYA ---
@@ -1771,9 +1797,10 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             return
         }
 
-        // Prima volta: la wide camera (1×) è il default
-        if !isFrontCamera, let wideIndex = availableCameras.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) {
-            currentCameraIndex = wideIndex
+        // Sul retro la virtuale (cambio lente fluido), altrimenti la grandangolare
+        if let preferred = CameraService.preferredDevice(in: availableCameras, position: position),
+           let preferredIndex = availableCameras.firstIndex(of: preferred) {
+            currentCameraIndex = preferredIndex
         }
         currentCameraIndex = min(currentCameraIndex, availableCameras.count - 1)
 
@@ -1792,15 +1819,15 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         cameraView?.removeFromSuperview()
         if let focusView = focusView { view.bringSubviewToFront(focusView) }
 
-        let initialZoom = availableZoomFactors[currentZoomIndex]
-        cameraService.configure(device: device, preset: desiredPreset) { [weak self] error in
+        let initialZoom = deviceZoomFactor(forDisplayZoom: availableZoomFactors[currentZoomIndex])
+        // Lo zoom iniziale è impostato prima dello start: nessun salto dall'ultra-grandangolo all'1×
+        cameraService.configure(device: device, preset: desiredPreset, initialZoom: initialZoom) { [weak self] error in
             guard let self = self else { return }
             if let error = error {
                 camLog("⚠️ Errore avvio fotocamera: \(error.localizedDescription)")
                 self.handleCameraStartupFailure()
                 return
             }
-            self.cameraService.setZoom(initialZoom, style: .jump)
             self.detectAndConfigureDeviceCapabilities()
             self.updatePhotoOutputForCurrentMegapixelSetting()
         }
@@ -1828,11 +1855,18 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     /// Cambio camera frontale/posteriore (`isFrontCamera` è già aggiornato).
     private func reconfigureSessionForCurrentCamera() {
         let position: AVCaptureDevice.Position = isFrontCamera ? .front : .back
-        guard let newDevice = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position) else {
+        let cameras = CameraService.discoverCameras(position: position)
+        guard let newDevice = CameraService.preferredDevice(in: cameras, position: position) else {
             camLog("❌ Impossibile trovare camera \(position.rawValue)")
+            cameraView?.endTransitionAfterNewFrames()
             return
         }
-        switchVideoDevice(to: newDevice)
+        availableCameras = cameras
+        currentCameraIndex = cameras.firstIndex(of: newDevice) ?? 0
+        backCamera = newDevice
+        availableZoomFactors = computedAvailableZoomLevels()
+        currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
+        switchVideoDevice(to: newDevice, initialZoom: deviceZoomFactor(forDisplayZoom: 1.0))
     }
 
     /// Sostituisce l'input video con `newDevice` senza fermare la sessione.
@@ -1841,9 +1875,15 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     }
 
     private func switchVideoDevice(to newDevice: AVCaptureDevice) {
+        switchVideoDevice(to: newDevice, initialZoom: nil)
+    }
+
+    private func switchVideoDevice(to newDevice: AVCaptureDevice, initialZoom: CGFloat?) {
         // Subito: i controlli di zoom e il confronto con `uniqueID` usano `backCamera`
         backCamera = newDevice
-        cameraService.switchVideoDevice(to: newDevice) { [weak self] success in
+        cameraService.switchVideoDevice(to: newDevice, initialZoom: initialZoom) { [weak self] success in
+            // Con o senza successo la copertura va tolta quando arrivano i frame
+            self?.cameraView?.endTransitionAfterNewFrames()
             guard success else { return }
             self?.detectAndConfigureDeviceCapabilities()
             self?.updatePhotoOutputForCurrentMegapixelSetting()
@@ -2435,31 +2475,37 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
     @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
         guard let device = cameraService.videoDevice ?? backCamera else { return }
+        let wide = wideZoomFactor
 
         switch gesture.state {
         case .began:
-            currentZoomFactor = device.videoZoomFactor
-            gesture.scale = 1.0 // Reset per evitare accumuli
+            currentZoomFactor = device.videoZoomFactor / wide   // in unità mostrate
+            gesture.scale = 1.0
 
         case .changed:
-            // Zoom tra 1.0 e il massimo del dispositivo (max 10x per fluidità)
-            let maxZoom = min(device.activeFormat.videoMaxZoomFactor, 10.0)
-            let newZoom = max(1.0, min(currentZoomFactor * gesture.scale, maxZoom))
+            // Tra il minimo del dispositivo (0,5× con ultra-grandangolo) e 10× (o 2× il tele)
+            let minZoom = device.minAvailableVideoZoomFactor / wide
+            let cap = max(10, (computedTelephotoNativeEquivalent() ?? 1) * 2)
+            let maxZoom = min(device.maxAvailableVideoZoomFactor / wide, cap)
+            let newZoom = max(minZoom, min(currentZoomFactor * gesture.scale, maxZoom))
 
             // Al massimo 60 aggiornamenti al secondo
             let now = CACurrentMediaTime()
-            if abs(newZoom - device.videoZoomFactor) > 0.005 && (now - lastZoomUpdateTime) > 0.016 {
-                cameraService.setZoom(newZoom, style: .instant)
+            if abs(newZoom * wide - device.videoZoomFactor) > 0.005 && (now - lastZoomUpdateTime) > 0.016 {
+                cameraService.setZoom(newZoom * wide, style: .instant)
                 lastZoomUpdateTime = now
             }
 
         case .ended, .cancelled:
-            // Snap ai fattori "interi" vicini
-            let currentZoom = device.videoZoomFactor
-            for snapPoint in [1.0, 2.0, 3.0, 5.0] as [CGFloat] {
-                if abs(currentZoom - snapPoint) < 0.1 && snapPoint <= device.activeFormat.videoMaxZoomFactor {
-                    cameraService.rampZoom(to: snapPoint, rate: 8.0)
-                    break
+            // Aggancio al pulsante della pillola più vicino (entro il 10%)
+            let currentZoom = device.videoZoomFactor / wide
+            if let index = availableZoomFactors.indices.min(by: {
+                abs(availableZoomFactors[$0] - currentZoom) < abs(availableZoomFactors[$1] - currentZoom)
+            }), abs(availableZoomFactors[index] - currentZoom) / max(availableZoomFactors[index], 0.1) < 0.1 {
+                cameraService.rampZoom(to: availableZoomFactors[index] * wide, rate: 8.0)
+                if index != currentZoomIndex {
+                    currentZoomIndex = index
+                    updateAllZoomButtonsAppearance()
                 }
             }
             gesture.scale = 1.0
@@ -2471,42 +2517,26 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
     // RINOMINATO: da switchCamera a switchCameraAction
     @objc func switchCameraAction() {
-        // Feedback haptico per cambio camera
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-        
-        // Disabilita temporaneamente l'interazione per evitare tocchi multipli
-        view.isUserInteractionEnabled = false
-        
-        // CORRETTO: Assicuriamoci che il blur overlay sia configurato correttamente
-        blurOverlayView.frame = view.bounds
-        view.bringSubviewToFront(blurOverlayView)
-        
-        // Animazione di blur mentre cambiamo la camera
-        UIView.animate(withDuration: 0.3, animations: {
-            self.blurOverlayView.alpha = 0.7
-        }) { _ in
-            // Cambia la fotocamera
-            self.isFrontCamera.toggle()
-            self.reconfigureSessionForCurrentCamera()
-            
-            // NUOVO: Aggiorna la pillola zoom con la logica centralizzata
-            DispatchQueue.main.async {
-                camLog("🔄 DEBUG: Cambio camera, isFrontCamera = \(self.isFrontCamera)")
-                self.updateZoomButtonsLayout(force: true)
-            }
-            
-            // Aspetta un attimo, poi ri‑mostra la preview con la nuova camera
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                // CORRETTO: Rimuovi il blur overlay e riabilita l'interazione
-                UIView.animate(withDuration: 0.3, animations: {
-                    self.blurOverlayView.alpha = 0.0
-                }) { _ in
-                    self.view.isUserInteractionEnabled = true
-                }
-            }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+
+        // Solo la preview mostra l'ultimo frame sfocato; i comandi restano nitidi e attivi
+        cameraView?.beginTransition()
+        if let preview = cameraView {
+            // Piccolo "giro" della preview, come nella fotocamera di sistema
+            UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseIn], animations: {
+                preview.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+            }, completion: { _ in
+                UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 0.8,
+                               initialSpringVelocity: 0, options: [], animations: {
+                    preview.transform = .identity
+                })
+            })
         }
-        
+
+        isFrontCamera.toggle()
+        reconfigureSessionForCurrentCamera()
+        updateZoomButtonsLayout(force: true)
+
         camLog("Cambio camera: \(isFrontCamera ? "frontale" : "posteriore")")
     }
 
@@ -2592,6 +2622,14 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         camLog("📱 Modalità camera cambiata a: \(currentCameraMode)")
     }
     
+    /// Fine della copertura dopo il cambio foto/video: quando la sessione ha applicato
+    /// preset e microfono (configurazioni già accodate) e sono arrivati frame nuovi.
+    private func endModeTransition() {
+        cameraService.afterPendingConfiguration { [weak self] in
+            self?.cameraView?.endTransitionAfterNewFrames()
+        }
+    }
+
     @objc func selectPhotoMode() {
         guard currentCameraMode != .photo else { return }
         
@@ -2600,10 +2638,9 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             stopVideoRecording()
         }
         
-        // MIGLIORATO: Transizione super fluida con blur temporaneo
-        UIView.animate(withDuration: 0.1, animations: {
-            self.blurOverlayView.alpha = 0.3 // Blur leggero per mascherare il cambio
-        }) { _ in
+        // Il cambio di formato riconfigura la sessione: la preview resta coperta dall'ultimo frame
+        cameraView?.beginTransition()
+        do {
             self.currentCameraMode = .photo
             self.updateModeToggleAppearance()
             self.updateCaptureButtonForCurrentMode()
@@ -2619,10 +2656,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     // NUOVO: Riposiziona la pillola zoom per la modalità foto
                     self.updateZoomButtonsLayout(force: true)
                     
-                    // Rimuovi il blur dopo la transizione
-                    UIView.animate(withDuration: 0.15) {
-                        self.blurOverlayView.alpha = 0.0
-                    }
+                    self.endModeTransition()
                 }
                 
                 camLog("📱 Crop ripristinato a \(self.availableResolutions[self.currentResolutionIndex]) per modalità foto")
@@ -2630,10 +2664,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 // NUOVO: Anche senza cambio crop, riposiziona la pillola per la modalità foto
                 self.updateZoomButtonsLayout(force: true)
                 
-                // Nessun cambio di crop necessario, rimuovi solo il blur
-                UIView.animate(withDuration: 0.15) {
-                    self.blurOverlayView.alpha = 0.0
-                }
+                self.endModeTransition()
             }
             
             let generator = UIImpactFeedbackGenerator(style: .light)
@@ -2646,10 +2677,9 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     @objc func selectVideoMode() {
         guard currentCameraMode != .video else { return }
         
-        // MIGLIORATO: Transizione super fluida con blur temporaneo
-        UIView.animate(withDuration: 0.1, animations: {
-            self.blurOverlayView.alpha = 0.3 // Blur leggero per mascherare il cambio
-        }) { _ in
+        // Il cambio di formato riconfigura la sessione: la preview resta coperta dall'ultimo frame
+        cameraView?.beginTransition()
+        do {
             self.currentCameraMode = .video
             self.updateModeToggleAppearance()
             self.updateCaptureButtonForCurrentMode()
@@ -2666,10 +2696,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     // NUOVO: Riposiziona la pillola zoom per la modalità video
                     self.updateZoomButtonsLayout(force: true)
                     
-                    // Rimuovi il blur dopo la transizione
-                    UIView.animate(withDuration: 0.15) {
-                        self.blurOverlayView.alpha = 0.0
-                    }
+                    self.endModeTransition()
                 }
                 
                 camLog("📱 Crop automaticamente impostato su 9:16 per modalità video (precedente: \(self.availableResolutions[self.previousResolutionIndex]))")
@@ -2677,10 +2704,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 // NUOVO: Anche senza cambio crop, riposiziona la pillola per la modalità video
                 self.updateZoomButtonsLayout(force: true)
                 
-                // Nessun cambio di crop necessario, rimuovi solo il blur
-                UIView.animate(withDuration: 0.15) {
-                    self.blurOverlayView.alpha = 0.0
-                }
+                self.endModeTransition()
             }
             
             let generator = UIImpactFeedbackGenerator(style: .light)
@@ -2949,11 +2973,14 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             return
         }
         
-        // Aggiorna l'array delle zoom disponibili
+        // Aggiorna l'array delle zoom disponibili, tenendo lo zoom attuale se c'è ancora
+        // (prima tornava sempre a 1× mentre la fotocamera restava allo zoom precedente)
+        let previousZoom = availableZoomFactors.indices.contains(currentZoomIndex) ? availableZoomFactors[currentZoomIndex] : 1.0
         availableZoomFactors = availableZooms
 
-        // All'avvio vogliamo che il bottone 1× risulti selezionato
-        if let idx1x = availableZoomFactors.firstIndex(of: 1.0) {
+        if let index = availableZoomFactors.firstIndex(of: previousZoom) {
+            currentZoomIndex = index
+        } else if let idx1x = availableZoomFactors.firstIndex(of: 1.0) {
             currentZoomIndex = idx1x
         } else {
             currentZoomIndex = 0
@@ -3170,6 +3197,16 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
 
     // Nuovo metodo per aggiornare l'aspetto visivo di tutti i bottoni zoom
+    private func setZoomTitle(_ title: String, on button: UIButton) {
+        guard button.title(for: .normal) != title else { return }
+        UIView.performWithoutAnimation {
+            button.setTitle(title, for: .normal)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.6
+            button.layoutIfNeeded()
+        }
+    }
+
     private func updateAllZoomButtonsAppearance() {
         camLog("📸 DEBUG: updateAllZoomButtonsAppearance chiamato - currentZoomIndex: \(currentZoomIndex), zoom corrente: \(availableZoomFactors.count > currentZoomIndex ? availableZoomFactors[currentZoomIndex] : -1)x")
         
@@ -3218,7 +3255,6 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             UIView.animate(withDuration: 0.2, animations: {
                 button.frame = CGRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
                 button.layer.cornerRadius = buttonSize / 2
-                button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
                 // CORRETTO: Aggiorna i colori anche nell'animazione per effetto immediato
                 button.setTitleColor(isSelected ? MOYAColors.buttons : .white, for: .normal)
                 button.backgroundColor = isSelected ? MOYAColors.buttons.withAlphaComponent(0.4) : MOYAColors.uiElements.withAlphaComponent(0.25)
@@ -3238,20 +3274,25 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             button.setNeedsLayout()
             button.layoutIfNeeded()
             
-            // Aggiorna il titolo e aggiungi pallini solo per la camera posteriore
+            // Aggiorna il titolo e aggiungi pallini solo per la camera posteriore.
+            // Senza animazione: un UIButton .system dissolve il testo e, mentre il cerchio cambia
+            // dimensione, il titolo restava vuoto per un attimo
+            UIView.performWithoutAnimation {
+                button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
+            }
             if zoom == 1.0 && availableZoomFactors.contains(1.5) && !isFrontCamera {
                 let title = currentZoom == 1.5 ? "35mm" : "1×"
-                button.setTitle(title, for: .normal)
+                setZoomTitle(title, on: button)
                 
                 // CORRETTO: Aggiungi pallini SOLO al bottone 1x della camera posteriore con dimensione corretta
                 addToggleDotsToButton(button: button, buttonSize: buttonSize, zoomOptions: [1.0, 1.5], currentZoom: currentZoom)
             } else if isTeleToggleZoom(zoom) {
-                button.setTitle(computedTeleToggleZooms().contains(currentZoom) ? currentTeleToggleLabel() : "\(zoom.clean)×", for: .normal)
+                setZoomTitle(computedTeleToggleZooms().contains(currentZoom) ? currentTeleToggleLabel() : "\(zoom.clean)×", on: button)
                 let currentTeleZoom = computedTeleToggleZooms().contains(currentZoom) ? currentZoom : zoom
                 addToggleDotsToButton(button: button, buttonSize: buttonSize, zoomOptions: computedTeleToggleZooms(), currentZoom: currentTeleZoom)
             } else {
                 // Per la camera frontale o altri bottoni, usa il titolo normale
-                button.setTitle("\(zoom.clean)×", for: .normal)
+                setZoomTitle("\(zoom.clean)×", on: button)
             }
             
             camLog("📸 DEBUG: Aggiornato bottone \(zoom)x - selezionato: \(isSelected), colore: \(isSelected ? "GIALLO" : "BIANCO"), frame: \(button.frame)")
@@ -4809,7 +4850,9 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         switchToZoom(at: realIndex)
     }
     
-    // NUOVO: Metodo per animare il blur durante le transizioni
+    /// Solo per i dispositivi con lenti fisiche separate e senza fotocamera virtuale:
+    /// la preview resta coperta dall'ultimo frame finché la nuova lente manda frame.
+    /// Senza cambio di lente (solo zoom) la copertura sparisce dopo pochi frame.
     func animateBlurAndSwitch(
         to targetZoom: CGFloat? = nil,
         peakAlpha: CGFloat = 0.24,
@@ -4818,32 +4861,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         postSwitchDuration: TimeInterval = 0.22,
         switchAction: @escaping () -> Void
     ) {
-        // Feedback haptico per cambio camera o zoom
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-
-        // Disabilita temporaneamente l'interazione per evitare tocchi multipli
-        view.isUserInteractionEnabled = false
-
-        // Configura il blur overlay
-        blurOverlayView.frame = view.bounds
-        view.bringSubviewToFront(blurOverlayView)
-
-        // Transizione più morbida per evitare lo stacco secco tra lenti
-        UIView.animate(withDuration: preSwitchDuration, delay: 0, options: [.curveEaseInOut], animations: {
-            self.blurOverlayView.alpha = peakAlpha
-        }) { _ in
-            // Esegui l'azione di switch
-            switchAction()
-
-            // Aspetta un attimo, poi ri‑mostra la preview con la nuova configurazione
-            DispatchQueue.main.asyncAfter(deadline: .now() + postSwitchDelay) {
-                UIView.animate(withDuration: postSwitchDuration, delay: 0, options: [.curveEaseInOut], animations: {
-                    self.blurOverlayView.alpha = 0.0
-                }) { _ in
-                    self.view.isUserInteractionEnabled = true
-                }
-            }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        cameraView?.beginTransition()
+        switchAction()
+        // Se c'è stato un cambio di input, switchVideoDevice chiude la copertura;
+        // altrimenti la chiude questa chiamata dopo i frame accodati
+        cameraService.afterPendingConfiguration { [weak self] in
+            self?.cameraView?.endTransitionAfterNewFrames()
         }
     }
 
@@ -4865,6 +4889,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // IMMEDIATO: Aggiorna subito l'aspetto dei bottoni per feedback visivo istantaneo
         updateAllZoomButtonsAppearance()
+
+        // Virtuale, frontale o lente unica: iOS cambia lente da solo, il flusso non si ferma
+        if usesSingleVideoDevice {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            cameraService.setZoom(deviceZoomFactor(forDisplayZoom: targetZoom), style: .smooth)
+            return
+        }
 
         let teleNativeZoom = computedTelephotoNativeEquivalent()
         let currentUsesTele = isUsingTelephotoLens()
