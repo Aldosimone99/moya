@@ -35,13 +35,13 @@ La fotocamera ha già risolto lo stesso problema con `FramePipeline` + `CameraFi
 
 | # | Problema | Dove | Effetto |
 |---|----------|------|---------|
-| B1 | **Grana all'export scalata al contrario.** In alta risoluzione la dimensione viene *divisa* per il fattore di scala (`size / grainScaleFactor`), poi `CleanGrainConfig` la limita a 0.38. Dovrebbe *crescere* con la risoluzione. | `PhotoEditViewController.swift:980`, `FilmGrainAssets.swift:71` | Su una foto 12–48 MP la grana salvata è molto più fine (quasi invisibile) di quella vista in anteprima. |
-| B2 | **Slider "Alte luci" con scala sbagliata.** `CIHighlightShadowAdjust.inputHighlightAmount` vale 1.0 = nessun effetto, 0 = recupero massimo. Il codice usa 0 come neutro. Appena le ombre (anche quelle del Vintage) sono ≠ 0, il filtro parte con `highlights = 0` → alte luci schiacciate al massimo; spostare lo slider verso 1 *riduce* l'effetto. | `:1041`, `HighlightsIntensityBarView.swift:64` | Comportamento invertito e "salto" di tono quando si attiva il Vintage. |
-| B3 | **Selezione filtro persa.** Il binding della barra aggiorna `selectedFilterIndex` *prima* di `onFilterSelected`; poi il debounce di 0,3 s o il lock `isFilterOperationInProgress` fanno `return`. | `:3914`, `:3925` | Tocchi rapidi: la barra mostra il filtro nuovo, l'immagine resta col vecchio, e al salvataggio viene salvato il filtro nuovo senza che l'utente l'abbia visto. |
-| B4 | **"Scarta modifiche" non scarta.** `saveCurrentEdits()` viene chiamato anche quando si tocca *Vintage* o *Strumenti*, cioè durante l'editing. | `:4137`, `:4167` | Se poi l'utente sceglie "Scarta", i parametri restano in `UserDefaults`: alla riapertura l'editor mostra modifiche che non erano state salvate e che non corrispondono al JPEG. |
-| B5 | **Reset non azzera la grana.** `resetToOriginal()` azzera tutto tranne `filmGrainIntensity` e `filmGrainSize`. | `:1534` | Dopo "reset" la grana resta applicata al refresh successivo. |
-| B6 | **Race durante il trascinamento.** `refreshCurrentImageSafely()` legge lo stato del controller da una coda in background mentre il main thread lo modifica, e i risultati non hanno un ID: un frame vecchio può arrivare dopo uno nuovo. | `:1217`, `:3602` | Immagine che "torna indietro" a fine slider; possibili crash (accessi non sincronizzati a proprietà Swift). |
-| B7 | **Dimensione grana fuori range.** Default `filmGrainSize = 1.0`, ma lo slider va da 0.38 a 0.75 (invertito con `1.13 - x`) e il processore limita a 0.75. | `:85`, `FilmGrainControlsView.swift:187-190` | Alla prima apertura lo slider "Dimensione" ha il pallino fuori scala; il valore salvato (1.0) non è quello usato (0.75). |
+| B1 | ✅ **Grana all'export più fine dell'anteprima.** All'export la dimensione veniva divisa per il fattore di risoluzione (giusto), ma `CleanGrainConfig` limita `size` a 0,38…0,75 *dopo* la divisione, quindi lo scaling si perdeva (a 48 MP il valore finiva sempre a 0,38). **Corretto:** nuovo `pixelScale` non limitato (`noiseScale = pixelScale / size`, anche il blur di pulizia scala), usato dall'editor in esportazione. | `PhotoEditViewController.swift`, `FilmGrainAssets.swift` | Su una foto 12–48 MP la grana salvata era più fine di quella vista in anteprima. |
+| B2 | ✅ **Slider "Alte luci" con scala sbagliata.** `CIHighlightShadowAdjust.inputHighlightAmount` vale 1.0 = nessun effetto, 0 = recupero massimo. Il codice usa 0 come neutro. Appena le ombre (anche quelle del Vintage) sono ≠ 0, il filtro parte con `highlights = 0` → alte luci schiacciate al massimo; spostare lo slider verso 1 *riduce* l'effetto. | `:1041`, `HighlightsIntensityBarView.swift:64` | Comportamento invertito e "salto" di tono quando si attiva il Vintage. |
+| B3 | ✅ **Selezione filtro persa.** Il binding della barra aggiorna `selectedFilterIndex` *prima* di `onFilterSelected`; poi il debounce di 0,3 s o il lock `isFilterOperationInProgress` fanno `return`. | `:3914`, `:3925` | Tocchi rapidi: la barra mostra il filtro nuovo, l'immagine resta col vecchio, e al salvataggio viene salvato il filtro nuovo senza che l'utente l'abbia visto. |
+| B4 | ✅ **"Scarta modifiche" non scarta.** `saveCurrentEdits()` viene chiamato anche quando si tocca *Vintage* o *Strumenti*, cioè durante l'editing. | `:4137`, `:4167` | Se poi l'utente sceglie "Scarta", i parametri restano in `UserDefaults`: alla riapertura l'editor mostra modifiche che non erano state salvate e che non corrispondono al JPEG. |
+| B5 | ✅ **Reset non azzera la grana.** `resetToOriginal()` azzera tutto tranne `filmGrainIntensity` e `filmGrainSize`. | `:1534` | Dopo "reset" la grana resta applicata al refresh successivo. |
+| B6 | ✅ **Race durante il trascinamento.** `refreshCurrentImageSafely()` legge lo stato del controller da una coda in background mentre il main thread lo modifica, e i risultati non hanno un ID: un frame vecchio può arrivare dopo uno nuovo. | `:1217`, `:3602` | Immagine che "torna indietro" a fine slider; possibili crash (accessi non sincronizzati a proprietà Swift). |
+| B7 | ✅ **Dimensione grana fuori range.** Default `filmGrainSize = 1.0`, ma lo slider va da 0.38 a 0.75 (invertito con `1.13 - x`) e il processore limita a 0.75. | `:85`, `FilmGrainControlsView.swift:187-190` | Alla prima apertura lo slider "Dimensione" ha il pallino fuori scala; il valore salvato (1.0) non è quello usato (0.75). |
 | B8 | **Riconoscimento "foto già modificata" sbagliato** (percorso galleria): due foto sono considerate la stessa se hanno larghezza/altezza entro 10 pt. Tutte le foto iPhone hanno le stesse dimensioni → si caricherebbe l'*originale di un'altra foto*. Oggi `openPhotoEditFromGallery` non ha chiamanti, quindi il bug è dormiente: va rimosso il codice, non riattivato. | `HomeViewController.swift:2950-3020` | — |
 
 ---
@@ -310,7 +310,14 @@ Ogni fase compila, si prova e si committa da sola.
 1. **Interventi rapidi**: anteprima base calcolata una volta (R1), niente debounce/lock sul
    tap dei filtri (B3), via `BackgroundProcessor` e timer di monitoraggio, Vintage analizzato
    una volta per foto (P3). ✅ *Fatto il 19/12/2026 (resta da provare su dispositivo).*
-2. **Fix P0 rimanenti** (B1, B2, B4–B7).
+2. **Fix P0 rimanenti** (B1, B2, B4–B7). ✅ *Fatto il 19/12/2026 (resta da provare su dispositivo).*
+   Come: B1 `pixelScale` in `CleanGrainConfig`; B2 `PhotoEditToneAdjustments` (alte luci 0 = nessun
+   effetto, 1 = massimo recupero); B4 niente `saveCurrentEdits()` durante l'editing; B5 il reset
+   azzera anche la grana; B6 snapshot dei parametri + `renderEditedImage` unica (con lock sui
+   filtri) + `renderGeneration` che scarta i frame vecchi; B7 `CleanGrainConfig.defaultSize = 0.75`
+   (stesso risultato di prima, ora coerente con lo slider). Test: `PhotoEditFixesTests`.
+   **Cambio visibile voluto (B2):** le foto già salvate con alte luci > 0 ora si recuperano di più
+   (prima lo slider agiva al contrario); con Vintage acceso le alte luci non si appiattiscono più.
 3. **Pulizia**: codice e file morti dell'editor (§9), premium, `print` nel percorso caldo.
    Nessun cambio di comportamento. Obiettivo: controller sotto le 3.000 righe.
 4. **`PhotoEditState`** + migrazione da `UserDefaults` (chiavi `filterAI*`/`smartVintage*`)

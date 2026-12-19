@@ -46,8 +46,25 @@ public struct CleanGrainConfig {
     /// Intensità della grana (0.0 = invisibile, 1.0 = massima)
     public var intensity: CGFloat   // 0...1.0 (suggerito 0.35)
     
-    /// Dimensione della grana (0.75 = grossa a sinistra, 0.38 = fine a destra)
-    public var size: CGFloat        // 0.38...0.75 (invertito per UX naturale)
+    /// Dimensione della grana. Più è piccolo il valore, più il rumore viene ingrandito
+    /// (0.75 = più fine, 0.38 = più grossa). Lo slider dell'editor è invertito
+    /// (`1.13 - size`) così a destra la grana è più grossa.
+    public var size: CGFloat        // 0.38...0.75
+    
+    /// Rapporto tra i pixel dell'immagine e quelli dell'anteprima su cui `size` è tarata.
+    /// 1.0 = anteprima; 2.0 = immagine con il doppio dei pixel per lato (4 volte
+    /// i pixel totali). Serve a far apparire la grana della stessa dimensione relativa
+    /// anche in esportazione. Non viene limitato: il limite di `size` vale solo per l'utente.
+    public var pixelScale: CGFloat
+    
+    /// Quanto viene ingrandito il rumore in pixel dell'immagine.
+    public var noiseScale: CGFloat {
+        pixelScale / max(size, 0.01)
+    }
+    
+    /// Dimensione predefinita (la più fine). Coincide con il comportamento storico:
+    /// il vecchio default 1.0 veniva limitato a 0.75.
+    public static let defaultSize: CGFloat = 0.75
     
     /// Bias verso le ombre (0 = uniforme, 0.35 tipico VSCO)
     public var shadowBias: CGFloat  // 0...1 (0.35 tipico VSCO)
@@ -66,11 +83,13 @@ public struct CleanGrainConfig {
     public init(intensity: CGFloat = 0.35,
                 size: CGFloat = 1.0,
                 shadowBias: CGFloat = 0.35,
-                blend: GrainBlendMode = .softLight) {
+                blend: GrainBlendMode = .softLight,
+                pixelScale: CGFloat = 1.0) {
         self.intensity = max(0.0, min(1.0, intensity))  // Limitato a 1.0 massimo
         self.size = max(0.38, min(0.75, size))          // Range invertito: 0.38...0.75
         self.shadowBias = max(0.0, min(1.0, shadowBias))
         self.blend = blend
+        self.pixelScale = max(1.0, pixelScale)
     }
     
     // Preset VSCO-style
@@ -122,13 +141,13 @@ public final class CleanGrainProcessor {
         //    Riduciamo o aumentiamo la frequenza con una trasformazione.
         //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
         let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
-        let freqScale = max(config.size, 0.01)
-        let scaleT = CGAffineTransform(scaleX: 1.0/freqScale, y: 1.0/freqScale)
+        let noiseScale = config.noiseScale
+        let scaleT = CGAffineTransform(scaleX: noiseScale, y: noiseScale)
         var noise = baseNoise.transformed(by: scaleT)
 
         // 2) Band-limit: leggero blur per evitare "pixel noise" digitale
         //    (più grande la grana, appena più blur per pulizia)
-        let blurRadius = max(0.0, (config.size - 1.0) * 0.6) + 0.15
+        let blurRadius = (max(0.0, (config.size - 1.0) * 0.6) + 0.15) * config.pixelScale
         noise = noise.applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blurRadius])
 
         // 3) Correzione colore per grana neutra e qualità preservata

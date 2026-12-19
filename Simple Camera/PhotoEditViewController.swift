@@ -93,7 +93,7 @@ class PhotoEditViewController: UIViewController {
     
     /// Nuove proprietà per il sistema Film Grain VSCO con controlli Intensità e Dimensione
     private var filmGrainIntensity: CGFloat = 0.0
-    private var filmGrainSize: CGFloat = 1.0
+    private var filmGrainSize: CGFloat = CleanGrainConfig.defaultSize
     private var isFilmGrainControlsVisible = false
     private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
     
@@ -182,6 +182,28 @@ class PhotoEditViewController: UIViewController {
     private var lastFilterSelectionTime: TimeInterval = 0
     /// Un refresh del filtro è già in coda sul main thread
     private var isFilterRefreshPending = false
+
+    /// Fotografia dei parametri di editing, presa sul main thread. Il rendering lavora solo
+    /// su questa copia, così non legge mai lo stato mentre l'utente lo sta cambiando.
+    private struct EditSnapshot {
+        let brightness: CGFloat
+        let contrast: CGFloat
+        let saturation: CGFloat
+        let exposure: CGFloat
+        let shadows: CGFloat
+        let highlights: CGFloat
+        let filterFade: CGFloat
+        let blurIntensity: CGFloat
+        let filmGrainIntensity: CGFloat
+        let filmGrainSize: CGFloat
+        let smartLook: SmartVintageLook
+        let filterName: String?
+    }
+
+    /// Le classi dei filtri tengono dentro `CIFilter` condivisi: il rendering va serializzato.
+    private let renderLock = NSLock()
+    /// Aumenta a ogni nuovo refresh: un risultato in background con generazione vecchia viene scartato.
+    private var renderGeneration: UInt64 = 0
     
     // Proprietà per il ridimensionamento intelligente
     private var isImageResizedForEditing = false
@@ -610,7 +632,7 @@ class PhotoEditViewController: UIViewController {
                 print("🎞️ Film Grain VSCO intensità caricata: \(savedFilmGrainIntensity)")
             }
             if let savedFilmGrainSize = adjustments["filmGrainSize"] as? CGFloat {
-                self.filmGrainSize = savedFilmGrainSize
+                self.filmGrainSize = clamp(savedFilmGrainSize, min: 0.38, max: 0.75)
                 print("🎞️ Film Grain VSCO dimensione caricata: \(savedFilmGrainSize)")
             }
 
@@ -689,20 +711,12 @@ class PhotoEditViewController: UIViewController {
         }
         
         // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
-        let cleanBaseImage = getCleanBaseImageForEditing()
-        print("🧹 Usando immagine pulita per applyAllModifications: \(cleanBaseImage.size)")
-        
-        var workingImage = applyFilterAIPreFilterAdjustments(to: cleanBaseImage)
-
-        if let filterName = currentSelectedFilterName() {
-            print("🎨 Applicando filtro dopo regolazioni AI: \(filterName)")
-            workingImage = applySelectedFilterIfNeeded(to: workingImage)
-            print("✅ Filtro applicato con blend: \(effectiveFilterBlendIntensity(for: filterName))")
-        } else {
-            self.filteredImage = nil
-        }
-        
-        workingImage = applyCurrentToneAndVintageEffects(to: workingImage, highResolution: false)
+        renderGeneration &+= 1
+        let workingImage = renderEditedImage(
+            from: getCleanBaseImageForEditing(),
+            snapshot: makeEditSnapshot(),
+            highResolution: false
+        )
         
         // 5. Aggiorna l'immagine corrente
         self.currentImage = workingImage
@@ -727,17 +741,11 @@ class PhotoEditViewController: UIViewController {
         }
         
         // Inizia sempre dall'immagine originale ad alta risoluzione
-        var workingImage = applyFilterAIPreFilterAdjustments(to: originalImage)
-
-        if let filterName = currentSelectedFilterName() {
-            print("🎨 Applicando filtro ad alta risoluzione dopo regolazioni AI: \(filterName)")
-            workingImage = applySelectedFilterIfNeeded(to: workingImage)
-            print("✅ Filtro ad alta risoluzione applicato con blend: \(effectiveFilterBlendIntensity(for: filterName))")
-        } else {
-            self.filteredImage = nil
-        }
-        
-        workingImage = applyCurrentToneAndVintageEffects(to: workingImage, highResolution: true)
+        let workingImage = renderEditedImage(
+            from: originalImage,
+            snapshot: makeEditSnapshot(),
+            highResolution: true
+        )
         
         print("🎯 applyAllModificationsToOriginalImage completato - risoluzione finale: \(workingImage.size)")
         return workingImage
@@ -854,9 +862,8 @@ class PhotoEditViewController: UIViewController {
         return 1.0
     }
 
-    private func applySelectedFilterIfNeeded(to image: UIImage) -> UIImage {
-        guard let filterName = currentSelectedFilterName() else {
-            filteredImage = nil
+    private func applySelectedFilterIfNeeded(to image: UIImage, snapshot: EditSnapshot) -> UIImage {
+        guard let filterName = snapshot.filterName else {
             return image
         }
 
@@ -873,13 +880,39 @@ class PhotoEditViewController: UIViewController {
             )
         }
 
-        if let filteredImage {
-            self.filteredImage = filteredImage
-            return filteredImage
-        }
+        return filteredImage ?? image
+    }
 
-        self.filteredImage = nil
-        return image
+    /// Copia i parametri correnti. Da chiamare sul main thread.
+    private func makeEditSnapshot() -> EditSnapshot {
+        EditSnapshot(
+            brightness: brightness,
+            contrast: contrast,
+            saturation: saturation,
+            exposure: exposure,
+            shadows: shadows,
+            highlights: highlights,
+            filterFade: filterFade,
+            blurIntensity: blurIntensity,
+            filmGrainIntensity: filmGrainIntensity,
+            filmGrainSize: filmGrainSize,
+            smartLook: resolvedFilterAILook(),
+            filterName: currentSelectedFilterName()
+        )
+    }
+
+    /// Pipeline completa (regolazioni → filtro → effetti) su un'immagine base.
+    /// Thread-safe: usa solo lo snapshot e serializza l'accesso ai filtri.
+    private func renderEditedImage(from base: UIImage, snapshot: EditSnapshot, highResolution: Bool) -> UIImage {
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        return autoreleasepool {
+            var working = applyFilterAIPreFilterAdjustments(to: base, snapshot: snapshot)
+            if snapshot.filterName != nil {
+                working = applySelectedFilterIfNeeded(to: working, snapshot: snapshot)
+            }
+            return applyCurrentToneAndVintageEffects(to: working, snapshot: snapshot, highResolution: highResolution)
+        }
     }
 
     private func resolvedFilterAILook() -> SmartVintageLook {
@@ -902,14 +935,14 @@ class PhotoEditViewController: UIViewController {
         return max(1.0, min(widthScale, heightScale))
     }
 
-    private func applyFilterAIPreFilterAdjustments(to baseImage: UIImage) -> UIImage {
-        let smartLook = resolvedFilterAILook()
-        let effectiveBrightness = clamp(brightness + smartLook.brightness, min: -0.3, max: 0.3)
-        let effectiveContrast = clamp(contrast * smartLook.contrast, min: 0.7, max: 1.6)
-        let effectiveSaturation = clamp(saturation, min: 0.0, max: 2.0)
-        let effectiveExposure = clamp(exposure + smartLook.exposure, min: -1.5, max: 1.5)
-        let effectiveShadows = clamp(shadows + smartLook.shadows, min: 0.0, max: 1.0)
-        let effectiveHighlights = clamp(highlights, min: 0.0, max: 1.0)
+    private func applyFilterAIPreFilterAdjustments(to baseImage: UIImage, snapshot: EditSnapshot) -> UIImage {
+        let smartLook = snapshot.smartLook
+        let effectiveBrightness = clamp(snapshot.brightness + smartLook.brightness, min: -0.3, max: 0.3)
+        let effectiveContrast = clamp(snapshot.contrast * smartLook.contrast, min: 0.7, max: 1.6)
+        let effectiveSaturation = clamp(snapshot.saturation, min: 0.0, max: 2.0)
+        let effectiveExposure = clamp(snapshot.exposure + smartLook.exposure, min: -1.5, max: 1.5)
+        let effectiveShadows = clamp(snapshot.shadows + smartLook.shadows, min: 0.0, max: 1.0)
+        let effectiveHighlights = clamp(snapshot.highlights, min: 0.0, max: 1.0)
 
         var workingImage = applyToneAdjustments(
             to: baseImage,
@@ -924,11 +957,11 @@ class PhotoEditViewController: UIViewController {
         return workingImage
     }
 
-    private func applyCurrentToneAndVintageEffects(to baseImage: UIImage, highResolution: Bool) -> UIImage {
-        let smartLook = resolvedFilterAILook()
+    private func applyCurrentToneAndVintageEffects(to baseImage: UIImage, snapshot: EditSnapshot, highResolution: Bool) -> UIImage {
+        let smartLook = snapshot.smartLook
         let smoothAreaProtection = clamp(smartLook.smoothAreaProtection, min: 0.0, max: 1.0)
         let effectiveFade = clamp(
-            filterFade + (smartLook.fade * (1.0 - (0.40 * smoothAreaProtection))),
+            snapshot.filterFade + (smartLook.fade * (1.0 - (0.40 * smoothAreaProtection))),
             min: 0.0,
             max: 1.0
         )
@@ -942,10 +975,10 @@ class PhotoEditViewController: UIViewController {
             min: 0.0,
             max: 1.0
         )
-        let effectiveBlurIntensity = clamp(blurIntensity + smartLook.blurIntensity, min: 0.0, max: 1.0)
-        let manualGrainIntensity = clamp(filmGrainIntensity, min: 0.0, max: 1.0)
+        let effectiveBlurIntensity = clamp(snapshot.blurIntensity + smartLook.blurIntensity, min: 0.0, max: 1.0)
+        let manualGrainIntensity = clamp(snapshot.filmGrainIntensity, min: 0.0, max: 1.0)
         let aiGrainIntensity: CGFloat = 0.0
-        let manualGrainSize = clamp(filmGrainSize, min: 0.4, max: 2.0)
+        let manualGrainSize = clamp(snapshot.filmGrainSize, min: 0.38, max: 0.75)
 
         var workingImage = baseImage
 
@@ -974,9 +1007,10 @@ class PhotoEditViewController: UIViewController {
             let grainScaleFactor = highResolution ? imageScaleFactorForHighResolutionOutput() : 1.0
             let grainConfig = CleanGrainConfig(
                 intensity: manualGrainIntensity,
-                size: manualGrainSize / grainScaleFactor,
+                size: manualGrainSize,
                 shadowBias: 0.38,
-                blend: .softLight
+                blend: .softLight,
+                pixelScale: grainScaleFactor
             )
 
             if let grainedImage = CleanGrainProcessor.shared.apply(to: workingImage, config: grainConfig) {
@@ -1031,16 +1065,12 @@ class PhotoEditViewController: UIViewController {
             }
         }
 
-        if shadows != 0.0 || highlights != 0.0 {
-            if let highlightShadowFilter = CIFilter(name: "CIHighlightShadowAdjust") {
-                highlightShadowFilter.setValue(processedImage, forKey: kCIInputImageKey)
-                highlightShadowFilter.setValue(shadows, forKey: "inputShadowAmount")
-                highlightShadowFilter.setValue(highlights, forKey: "inputHighlightAmount")
-                if let output = highlightShadowFilter.outputImage {
-                    processedImage = output
-                }
-            }
-        }
+        // Scala alte luci corretta: vedi PhotoEditToneAdjustments
+        processedImage = PhotoEditToneAdjustments.applyHighlightsAndShadows(
+            to: processedImage,
+            highlights: highlights,
+            shadows: shadows
+        )
 
         guard let cgImage = ciContext.createCGImage(processedImage, from: processedImage.extent) else {
             return image
@@ -1182,84 +1212,53 @@ class PhotoEditViewController: UIViewController {
         return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
     }
 
+    /// Base su cui lavorare: durante il drag di uno slider usa l'anteprima ridotta.
+    private func baseImageForCurrentRefresh() -> UIImage {
+        if isDraggingAdjustmentSlider, let previewImage = lowResImage {
+            return previewImage
+        }
+        return getCleanBaseImageForEditing()
+    }
+
+    /// Rendering sincrono sul main thread. Invalida i render in background ancora in volo.
     private func refreshCurrentImage() {
         if isFilterAIActive && !hasLoadedSmartVintageLook {
             filterAI(forceReanalysis: true)
         }
-        
-        // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
-        let cleanBaseImage: UIImage
-        if isDraggingAdjustmentSlider, let previewImage = lowResImage {
-            cleanBaseImage = previewImage
-        } else {
-            cleanBaseImage = getCleanBaseImageForEditing()
-        }
-        var baseImage = applyFilterAIPreFilterAdjustments(to: cleanBaseImage)
 
-        if let filterName = currentSelectedFilterName() {
-            baseImage = applySelectedFilterIfNeeded(to: baseImage)
-        } else {
-            self.filteredImage = nil
-        }
-        
-        let finalImage = applyCurrentToneAndVintageEffects(to: baseImage, highResolution: false)
-        
-        // 5. Aggiorna l'immagine corrente
+        renderGeneration &+= 1
+        let finalImage = renderEditedImage(
+            from: baseImageForCurrentRefresh(),
+            snapshot: makeEditSnapshot(),
+            highResolution: false
+        )
+
         self.currentImage = finalImage
         self.imageView.image = finalImage
-        
     }
-    
-    /// CRASH FIX: Versione thread-safe di refreshCurrentImage per iPhone 13
-    private func refreshCurrentImageSafely() {
+
+    /// Rendering in background (usato mentre si trascina uno slider). Va chiamato dal main thread:
+    /// i parametri si copiano qui, e il risultato si applica solo se nel frattempo non è partito
+    /// un refresh più recente.
+    private func refreshCurrentImageInBackground() {
         if isFilterAIActive && !hasLoadedSmartVintageLook {
             filterAI(forceReanalysis: true)
         }
-        
-        // Verifica che non siamo nel main thread
-        guard !Thread.isMainThread else {
-            print("❌ refreshCurrentImageSafely non dovrebbe essere chiamato nel main thread")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                self?.refreshCurrentImageSafely()
-            }
-            return
-        }
-        
-        // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
-        let cleanBaseImage: UIImage
-        if isDraggingAdjustmentSlider, let previewImage = lowResImage {
-            cleanBaseImage = previewImage
-        } else {
-            cleanBaseImage = getCleanBaseImageForEditing()
-        }
-        var baseImage = applyFilterAIPreFilterAdjustments(to: cleanBaseImage)
 
-        if let filterName = currentSelectedFilterName() {
-            autoreleasepool {
-                baseImage = applySelectedFilterIfNeeded(to: baseImage)
+        renderGeneration &+= 1
+        let generation = renderGeneration
+        let snapshot = makeEditSnapshot()
+        let baseImage = baseImageForCurrentRefresh()
 
-                DispatchQueue.main.async { [weak self] in
-                    self?.filteredImage = baseImage
-                }
-            }
-        } else {
-            // Aggiorna filteredImage in modo thread-safe
-            DispatchQueue.main.async { [weak self] in
-                self?.filteredImage = nil
-            }
-        }
-        
-        let finalImage = autoreleasepool { () -> UIImage in
-            applyCurrentToneAndVintageEffects(to: baseImage, highResolution: false)
-        }
-        
-        // 5. Aggiorna l'immagine corrente nel main thread
-        DispatchQueue.main.async { [weak self] in
+        adjustmentProcessingQueue.async { [weak self] in
             guard let self = self else { return }
-            
-            self.currentImage = finalImage
-            self.imageView.image = finalImage
-            
+            let finalImage = self.renderEditedImage(from: baseImage, snapshot: snapshot, highResolution: false)
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.renderGeneration == generation else { return }
+                self.currentImage = finalImage
+                self.imageView.image = finalImage
+            }
         }
     }
     
@@ -1545,6 +1544,8 @@ class PhotoEditViewController: UIViewController {
         filterGrain = 0.0
         filterFade = 0.0
         blurIntensity = 0.0
+        filmGrainIntensity = 0.0
+        filmGrainSize = CleanGrainConfig.defaultSize
         filterAIIntensity = 0.0
         smartVintageEnabled = false
         clearSmartVintageLook()
@@ -1730,9 +1731,9 @@ class PhotoEditViewController: UIViewController {
         // Old grain system removed
         
         // Reset del nuovo sistema Film Grain VSCO
-        if filmGrainIntensity > 0.0 || filmGrainSize != 1.0 {
+        if filmGrainIntensity > 0.0 || filmGrainSize != CleanGrainConfig.defaultSize {
             filmGrainIntensity = 0.0
-            filmGrainSize = 1.0
+            filmGrainSize = CleanGrainConfig.defaultSize
             wasGrainActive = true
         }
         
@@ -3489,51 +3490,6 @@ class PhotoEditViewController: UIViewController {
         print("✅ Filtro selezionato e applicato")
     }
     
-    /// CRASH FIX: Versione thread-safe per selezionare filtri (iPhone 13 fix)
-    private func selectFilterSafely(at index: Int) {
-        guard index >= 0 && index < filters.count else {
-            print("❌ Indice filtro non valido: \(index)")
-            return
-        }
-        
-        let filterName = filters[index]
-        print("🎯 Selezione filtro thread-safe: \(filterName) (indice \(index))")
-        
-        // Marca come in elaborazione per prevenire doppi tap
-        DispatchQueue.main.async { [weak self] in
-            self?.isCurrentlyProcessing = true
-        }
-        
-        // Controlla se l'oggetto esiste ancora
-        guard !Thread.isMainThread else {
-            print("❌ selectFilterSafely chiamato nel main thread")
-            return
-        }
-        
-        // Ricomponi l'immagine finale in background
-        autoreleasepool {
-            refreshCurrentImageSafely()
-        }
-        
-        // Torna al main thread per aggiornare l'UI
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            
-            // Feedback aptico solo se ancora valido
-            if !self.isCurrentlyProcessing {
-                return
-            }
-            
-            let generator = UISelectionFeedbackGenerator()
-            generator.selectionChanged()
-            
-            // Termina elaborazione
-            self.isCurrentlyProcessing = false
-            
-            print("✅ Filtro selezionato e applicato in modo thread-safe")
-        }
-    }
-    
     /// CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
     private func applyFilterThreadSafe(at index: Int) {
         currentFilterOperation?.cancel()
@@ -3603,9 +3559,7 @@ class PhotoEditViewController: UIViewController {
         adjustmentTimer = Timer.scheduledTimer(withTimeInterval: debounce, repeats: false) { [weak self] _ in
             guard let self = self else { return }
             if self.isDraggingAdjustmentSlider {
-                self.adjustmentProcessingQueue.async { [weak self] in
-                    self?.refreshCurrentImageSafely()
-                }
+                self.refreshCurrentImageInBackground()
             } else {
                 self.refreshCurrentImage()
             }
@@ -3655,7 +3609,7 @@ class PhotoEditViewController: UIViewController {
             adjustments["filmGrainIntensity"] = filmGrainIntensity
             print("💾 Salvando Film Grain VSCO intensità: \(filmGrainIntensity)")
         }
-        if filmGrainSize != 1.0 {
+        if filmGrainSize != CleanGrainConfig.defaultSize {
             adjustments["filmGrainSize"] = filmGrainSize
             print("💾 Salvando Film Grain VSCO dimensione: \(filmGrainSize)")
         }
@@ -3671,7 +3625,7 @@ class PhotoEditViewController: UIViewController {
             filterFade != 0.0 ||
             blurIntensity > 0.0 ||
             filmGrainIntensity > 0.0 ||
-            filmGrainSize != 1.0
+            filmGrainSize != CleanGrainConfig.defaultSize
 
         if isFilterAIActive || hasOtherEdits {
             adjustments["filterAIEnabled"] = smartVintageEnabled
@@ -4110,7 +4064,6 @@ extension PhotoEditViewController {
 
         refreshCurrentImage()
         updateSmartVintageButtonAppearance()
-        saveCurrentEdits()
     }
 
     @objc private func effectsToolsButtonTapped() {
@@ -4140,7 +4093,6 @@ extension PhotoEditViewController {
             showEffectsToolsBar()
         }
 
-        saveCurrentEdits()
     }
 
     // MARK: - Grain Management
