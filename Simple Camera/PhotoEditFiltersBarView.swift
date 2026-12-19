@@ -379,6 +379,11 @@ struct FilterThumbnailView: View {
         filterName == "Normale" || filterName == "Indietro"
     }
 
+    /// Nome letto da VoiceOver (i pulsanti "Normale"/"Indietro" mostrano solo un'icona)
+    private var accessibilityName: String {
+        isUtilityButton ? filterName.loc : filterName
+    }
+
     private var selectionColor: Color {
         Color(red: 0.95, green: 0.78, blue: 0.28)
     }
@@ -498,6 +503,9 @@ struct FilterThumbnailView: View {
                 .frame(width: isSelected ? 30 : 18, height: 3.5)
                 .animation(.easeInOut(duration: 0.2), value: isSelected)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(accessibilityName))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .frame(height: 108)
     }
 

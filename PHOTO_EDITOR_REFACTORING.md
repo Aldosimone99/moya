@@ -359,7 +359,17 @@ Ogni fase compila, si prova e si committa da sola.
    **R5** colore P3 e **R6/R7** metadati/doppia compressione (cambiano l'output o il flusso di import
    della Home: da decidere, insieme alla fase filtri).
 7. **UI fluida**: pannelli guidati da un enum (U1) al posto degli `asyncAfter`, barra filtri
-   osservabile invece di ricreata (P6), `PhotoEditLayout`, localizzazione.
+   osservabile invece di ricreata (P6), `PhotoEditLayout`, localizzazione. ✅ *Fatto in parte il 19/12/2026.*
+   Fatto: **P6** barra filtri osservabile (`PhotoEditFilterSelection`): niente più `rootView = AnyView(...)`
+   a ogni tocco, la barra tiene scorrimento e cartella aperta. **P2** il tap su un filtro aggiorna
+   subito la selezione e renderizza in background (le richieste superate vengono saltate); anche
+   l'apertura di una foto con modifiche renderizza in background. Il salvataggio parte dalla base di
+   editing, non da `currentImage` (che può essere ancora in render). **U5** card filtri con nome e
+   stato "selezionato" per VoiceOver. Provato nel simulatore: tap rapidi, salvataggio, riapertura
+   dal JSON, chiusura senza avviso. **U3**: le stringhe visibili usano già `Text("chiave")` o `.loc`
+   ("Indietro"/"Normale" sono identificativi interni); resta "PACK" senza traduzione.
+   **Restano:** **U1** pannelli con enum al posto degli `asyncAfter` e **U2** `PhotoEditLayout`
+   (riscrittura di 7 pannelli, da provare su dispositivo), **R3** anteprima Metal con zoom.
 
 Misure (§13.3) e test dei filtri (§12.3) servono quando si lavorerà sui filtri; per
 l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.

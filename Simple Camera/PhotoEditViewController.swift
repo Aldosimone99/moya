@@ -89,7 +89,15 @@ class PhotoEditViewController: UIViewController {
     
     // Proprietà per gli strumenti di editing
     // Tutti i parametri modificabili vivono in `state`; le proprietà qui sotto lo inoltrano.
-    private var state = PhotoEditState()
+    private var state = PhotoEditState() {
+        didSet {
+            if filterSelection.selectedIndex != state.filterIndex {
+                filterSelection.selectedIndex = state.filterIndex
+            }
+        }
+    }
+    /// Filtro selezionato, osservato dalla barra filtri (niente ricostruzione a ogni tocco)
+    private let filterSelection = PhotoEditFilterSelection()
     /// Stato con cui l'editor è stato aperto: serve per capire se ci sono modifiche non salvate
     private var initialState = PhotoEditState()
 
@@ -133,8 +141,6 @@ class PhotoEditViewController: UIViewController {
     // Add more properties for optimization
     
     // CRASH FIX: Aggiunti per prevenire crash su iPhone 13
-    /// Un refresh del filtro è già in coda sul main thread
-    private var isFilterRefreshPending = false
 
     /// Tono ed effetti in un grafo CIImage unico (vedi PhotoEditRenderer). Tiene anche il
     /// numero dell'ultima richiesta: i render in background superati vengono saltati o scartati.
@@ -313,13 +319,7 @@ class PhotoEditViewController: UIViewController {
                     self.setupFiltersBarWithManager()
                 }
                 
-                // Poi aggiorna la selezione dopo un piccolo delay
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    if self.filtersBarHostingController != nil {
-                        print("🎯 Aggiornamento finale UI filtri in viewDidAppear per indice: \(self.selectedFilterIndex)")
-                        self.refreshFiltersBarUI()
-                    }
-                }
+                self.refreshFiltersBarUI()
             } else if self.filtersBarHostingController != nil {
                 // Anche per il filtro "Normale", assicurati che la UI sia corretta
                 print("🔄 Aggiornamento UI per filtro Normale")
@@ -367,8 +367,8 @@ class PhotoEditViewController: UIViewController {
             if self.isFilterAIActive && !self.hasLoadedSmartVintageLook {
                 self.filterAI(forceReanalysis: true)
             }
-            print("🔄 APPLICAZIONE modifiche immediate...")
-            applyAllModifications()
+            // Render in background: l'editor si apre subito, l'immagine modificata arriva appena pronta
+            refreshCurrentImageInBackground()
             
             // Old grain system initialization removed
             
@@ -385,31 +385,6 @@ class PhotoEditViewController: UIViewController {
         print("🔍 ===== checkForSavedEdits FINE =====")
     }
     
-    /// Applica tutte le modifiche caricate (filtro + regolazioni + grana) sull'immagine appropriata per l'editing
-    private func applyAllModifications() {
-
-        if isFilterAIActive && !hasLoadedSmartVintageLook {
-            filterAI(forceReanalysis: true)
-        }
-        
-        // IMPORTANT: Inizia SEMPRE dall'immagine originale pulita per evitare sovrapposizioni
-        _ = renderer.beginRequest()
-        let workingImage = renderEditedImage(
-            from: getCleanBaseImageForEditing(),
-            parameters: makeRenderParameters()
-        )
-        
-        // 5. Aggiorna l'immagine corrente
-        self.currentImage = workingImage
-        
-        // 6. Aggiorna l'interfaccia se disponibile
-        DispatchQueue.main.async {
-            if let imageView = self.imageView {
-                imageView.image = workingImage
-            }
-        }
-        
-    }
     
     /// Restituisce l'immagine base pulita appropriata per l'editing (originale o ridimensionata)
     private func getCleanBaseImageForEditing() -> UIImage {
@@ -610,11 +585,7 @@ class PhotoEditViewController: UIViewController {
         
         // FORZA l'aggiornamento della UI appropriata in base allo stato
         // Nota: la presenza di grana non significa che siamo in modalità grana
-        if filtersBarHostingController != nil {
-            print("🔥 FORZA ricreazione vista filtri con selectedIndex: \(selectedFilterIndex)")
-            let newView = createFiltersBarView()
-            filtersBarHostingController!.rootView = AnyView(newView)
-        }
+        refreshFiltersBarUI()
     }
     
     // syncGrainUIWithLoadedValues method removed (old grain system)
@@ -1302,7 +1273,8 @@ class PhotoEditViewController: UIViewController {
         let renderer = self.renderer
         let filterManager = self.filterManager
         let parameters = makeRenderParameters()
-        let previewImage = currentImage
+        // Base di editing, non `currentImage`: un render in background potrebbe essere ancora in corso
+        let editingBase = editingBaseImage
         let needsFullResolution = isImageResizedForEditing
         let originalURLToWrite: URL? = {
             guard case .memory = source, let id = photoIdentifier else { return nil }
@@ -1316,11 +1288,15 @@ class PhotoEditViewController: UIViewController {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let imageToSave: UIImage = autoreleasepool {
                 guard needsFullResolution, let original = source.fullResolution() else {
-                    return previewImage.optimizedForSaving()
+                    return renderer.render(
+                        base: editingBase,
+                        parameters: parameters,
+                        applyFilter: { name, image in filterManager.applyFilter(named: name, to: image) }
+                    ).optimizedForSaving()
                 }
                 // Blur e grana mantengono la dimensione relativa dell'anteprima
-                let effectScale = max(1.0, min(original.size.width / editingBaseImage.size.width,
-                                               original.size.height / editingBaseImage.size.height))
+                let effectScale = max(1.0, min(original.size.width / editingBase.size.width,
+                                               original.size.height / editingBase.size.height))
                 let rendered = renderer.render(
                     base: original,
                     parameters: parameters,
@@ -2094,26 +2070,13 @@ class PhotoEditViewController: UIViewController {
     
     
     /// CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
+    /// Tap su un filtro: selezione subito, render in background. Con tap rapidi le richieste
+    /// superate vengono saltate dal renderer, e l'immagine mostra sempre l'ultimo filtro.
     private func applyFilterThreadSafe(at index: Int) {
         selectedFilterIndex = index
-
-        // Accorpa i tap rapidi: un solo refresh in coda, che usa l'ultimo indice scelto
-        guard !isFilterRefreshPending else { return }
-        isFilterRefreshPending = true
-
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            self.isFilterRefreshPending = false
-            self.filterAI(forceReanalysis: true)
-
-            // Usa refreshCurrentImage per mantenere tutti gli effetti (inclusa la grana)
-            self.refreshCurrentImage()
-        }
+        filterAI()
+        refreshCurrentImageInBackground()
     }
-    
-    
-    
-
 
     private func applyAdjustments() {
         // Cancella il timer precedente se esiste
@@ -2291,81 +2254,24 @@ extension CGRect {
 // MARK: - PhotoEditViewController + Filters
 
 extension PhotoEditViewController {
-    private func createFiltersBarView() -> PhotoEditFiltersBarView {
-        print("🏗️ Creando PhotoEditFiltersBarView con selectedFilterIndex: \(selectedFilterIndex)")
-        return PhotoEditFiltersBarView(
-            selectedIndex: Binding(
-                get: { [weak self] in
-                    let currentIndex = self?.selectedFilterIndex ?? 0
-                    print("� PhotoEditFiltersBarView binding GET: \(currentIndex)")
-                    return currentIndex
-                },
-                set: { [weak self] newIndex in
-                    guard let self = self else { return }
-                    print("� PhotoEditFiltersBarView binding SET: \(newIndex) (old: \(self.selectedFilterIndex))")
-                    if self.selectedFilterIndex != newIndex {
-                        self.selectedFilterIndex = newIndex
-                        print("✅ selectedFilterIndex aggiornato a: \(self.selectedFilterIndex)")
-                    }
-                }
-            ),
-            onFilterSelected: { [weak self] index in
-                guard let self = self else { return }
-                print("🎯 PhotoEditFiltersBarView - onFilterSelected: \(index)")
-
-                // Nessun debounce né lock: ogni tap aggiorna la selezione e il refresh
-                // viene accorpato (vedi applyFilterThreadSafe), così l'immagine mostra
-                // sempre l'ultimo filtro scelto.
-                guard index >= 0 && index < self.filters.count else {
-                    print("❌ Indice filtro non valido: \(index)")
-                    return
-                }
-
-                // Aggiorna la selezione immediatamente per l'UI
-                self.selectedFilterIndex = index
-                
-                // Feedback aptico immediato
-                self.selectionFeedback.selectionChanged()
-                
-                // Aggiorna l'UI subito per responsività
-                self.filtersBarHostingController?.rootView = AnyView(self.createFiltersBarView())
-                
-                // CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
-                self.applyFilterThreadSafe(at: index)
-            },
-            // Tutto sbloccato: i parametri premium della barra (condivisa con l'editor video) non servono
-            onPremiumRequired: nil,
-            isCurrentPhotoUnlocked: false
-        )
+    private func createFiltersBarView() -> AnyView {
+        filterSelection.selectedIndex = selectedFilterIndex
+        return AnyView(ObservedPhotoEditFiltersBar(selection: filterSelection) { [weak self] index in
+            guard let self = self, index >= 0, index < self.filters.count else { return }
+            self.selectionFeedback.selectionChanged()
+            self.applyFilterThreadSafe(at: index)
+        })
     }
     
+    /// La barra osserva `filterSelection`: basta allinearla allo stato.
     private func refreshFiltersBarUI() {
-        guard let filtersBarHostingController = filtersBarHostingController else { return }
-        
-        print("🔄 refreshFiltersBarUI con selectedFilterIndex: \(selectedFilterIndex)")
-        
-        DispatchQueue.main.async {
-            // Ricrea completamente la vista con il nuovo index
-            let newView = self.createFiltersBarView()
-            filtersBarHostingController.rootView = AnyView(newView)
-        }
+        filterSelection.selectedIndex = selectedFilterIndex
     }
     
     private func updateFiltersBarSelection() {
-        guard let filtersBarHostingController = filtersBarHostingController else { 
-            print("⚠️ filtersBarHostingController è nil")
-            return 
-        }
-        print("🔄 Aggiornamento selezione filtro nella barra: \(selectedFilterIndex)")
-        
-        // Metodo più semplice e affidabile - ricrea direttamente la vista
-        DispatchQueue.main.async {
-            print("🏗️ Ricreando vista filtri con selectedIndex: \(self.selectedFilterIndex)")
-            filtersBarHostingController.rootView = AnyView(self.createFiltersBarView())
-            print("✅ Vista filtri aggiornata per selectedIndex: \(self.selectedFilterIndex)")
-        }
+        filterSelection.selectedIndex = selectedFilterIndex
     }
-    
+
 
 
 
