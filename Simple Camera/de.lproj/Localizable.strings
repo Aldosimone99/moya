@@ -297,3 +297,22 @@
 "Errore durante la registrazione" = "Fehler bei der Aufnahme";
 "Permessi foto necessari per salvare il video" = "Für das Speichern des Videos ist die Fotos-Berechtigung nötig";
 "Errore nel salvare il video" = "Video konnte nicht gespeichert werden";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "Porträt";
+"auto_notte" = "Nacht";
+"auto_tramonto" = "Sonnenuntergang";
+"auto_mare" = "Meer";
+"auto_neve" = "Schnee";
+"auto_cibo" = "Essen";
+"auto_citta" = "Stadt";
+"auto_natura" = "Natur";
+"auto_paesaggio" = "Landschaft";
+"auto_luce_bassa" = "wenig Licht";
+"auto_luce_calda" = "warmes Licht";
+"auto_luce_fredda" = "kühles Licht";
+"auto_scena_piatta" = "flache Szene";
+"auto_contrasto_forte" = "starker Kontrast";
+"auto_colori_spenti" = "gedämpfte Farben";
+"auto_colori_vivaci" = "kräftige Farben";
+"auto_spento" = "Vintage aus";

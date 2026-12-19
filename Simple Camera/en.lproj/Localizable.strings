@@ -303,3 +303,22 @@
 "Errore durante la registrazione" = "Error while recording";
 "Permessi foto necessari per salvare il video" = "Photos permission is required to save the video";
 "Errore nel salvare il video" = "Couldn't save the video";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "portrait";
+"auto_notte" = "night";
+"auto_tramonto" = "sunset";
+"auto_mare" = "sea";
+"auto_neve" = "snow";
+"auto_cibo" = "food";
+"auto_citta" = "city";
+"auto_natura" = "nature";
+"auto_paesaggio" = "landscape";
+"auto_luce_bassa" = "low light";
+"auto_luce_calda" = "warm light";
+"auto_luce_fredda" = "cool light";
+"auto_scena_piatta" = "flat scene";
+"auto_contrasto_forte" = "strong contrast";
+"auto_colori_spenti" = "muted colors";
+"auto_colori_vivaci" = "vivid colors";
+"auto_spento" = "Vintage off";

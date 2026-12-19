@@ -287,3 +287,22 @@
 "Errore durante la registrazione" = "Error durante la grabación";
 "Permessi foto necessari per salvare il video" = "Se necesita permiso de Fotos para guardar el vídeo";
 "Errore nel salvare il video" = "No se pudo guardar el vídeo";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "retrato";
+"auto_notte" = "noche";
+"auto_tramonto" = "atardecer";
+"auto_mare" = "mar";
+"auto_neve" = "nieve";
+"auto_cibo" = "comida";
+"auto_citta" = "ciudad";
+"auto_natura" = "naturaleza";
+"auto_paesaggio" = "paisaje";
+"auto_luce_bassa" = "poca luz";
+"auto_luce_calda" = "luz cálida";
+"auto_luce_fredda" = "luz fría";
+"auto_scena_piatta" = "escena plana";
+"auto_contrasto_forte" = "contraste fuerte";
+"auto_colori_spenti" = "colores apagados";
+"auto_colori_vivaci" = "colores vivos";
+"auto_spento" = "Vintage desactivado";

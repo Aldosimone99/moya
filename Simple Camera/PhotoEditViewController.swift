@@ -156,6 +156,15 @@ class PhotoEditViewController: UIViewController {
     /// Risultato dell'analisi Vintage sull'immagine base, calcolato al primo uso
     private var analyzedSmartVintageLook: SmartVintageLook?
 
+    // Rullino automatico (pulsante Vintage)
+    private var autoRollProfile: AutoRoll.SceneProfile?
+    private var autoRollCandidates: [AutoRoll.Candidate] = []
+    private var autoRollPosition = 0
+    /// Filtro e grana di prima, ripristinati quando si spegne
+    private var autoRollRestore: (filterIndex: Int, grain: CGFloat)?
+    private var isAnalyzingAutoRoll = false
+    private var autoRollCaption: UILabel?
+
     // Layout condiviso per barre flottanti e pannelli regolazione
     private let floatingSelectionBarBottomInset: CGFloat = -2
     private let floatingSelectionBarHeight: CGFloat = 168
@@ -425,12 +434,13 @@ class PhotoEditViewController: UIViewController {
             return
         }
 
-        // L'analisi dipende solo dall'immagine base (filterName: nil): si fa una volta per foto
+        // Il look del Rullino automatico dipende solo dalla foto: si calcola una volta
+        // (statistiche su una miniatura, pochi ms) e si ritrova uguale riaprendo la foto
         if let analyzedSmartVintageLook {
             smartVintageLook = analyzedSmartVintageLook
         } else {
-            let sourceImage = getCleanBaseImageForEditing()
-            let look = SmartVintageEngine.shared.recommendLook(for: sourceImage, filterName: nil)
+            let profile = autoRollProfile ?? AutoRoll.analyze(getCleanBaseImageForEditing(), useVision: false)
+            let look = AutoRoll.look(for: profile)
             analyzedSmartVintageLook = look
             smartVintageLook = look
         }
@@ -2277,19 +2287,131 @@ extension PhotoEditViewController {
 
 
 
+    /// Pulsante Vintage = Rullino automatico. Primo tocco: analizza la foto e applica il filtro
+    /// più adatto con una correzione di base; tocchi successivi: le alternative; dopo l'ultima
+    /// si spegne e torna il filtro e la grana di prima.
     @objc private func filterAIButtonTapped() {
+        guard !isAnalyzingAutoRoll else { return }
 
-        smartVintageEnabled.toggle()
-        hasLoadedSmartVintageLook = false
-
-        if smartVintageEnabled {
-            filterAI(forceReanalysis: true)
-        } else {
-            clearSmartVintageLook()
+        if !smartVintageEnabled {
+            autoRollRestore = (selectedFilterIndex, filmGrainIntensity)
+            if autoRollCandidates.isEmpty {
+                startAutoRollAnalysis()
+            } else {
+                applyAutoRollCandidate(at: 0)
+            }
+            return
         }
 
-        refreshCurrentImage()
+        let next = autoRollPosition + 1
+        if next < autoRollCandidates.count {
+            applyAutoRollCandidate(at: next)
+        } else {
+            turnOffAutoRoll()
+        }
+    }
+
+    // MARK: - Rullino automatico
+
+    private func startAutoRollAnalysis() {
+        isAnalyzingAutoRoll = true
+        smartVintageButton?.isEnabled = false
+        let base = getCleanBaseImageForEditing()
+        let renderer = self.renderer
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let profile = AutoRoll.analyze(base)
+            let thumb = AutoRoll.thumbnail(base, side: 160)
+            // Le classi filtro non sono thread-safe: si provano sotto il lock dei render
+            let candidates = renderer.withFilterLock {
+                AutoRoll.recommend(for: profile, thumbnail: thumb)
+            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.isAnalyzingAutoRoll = false
+                self.smartVintageButton?.isEnabled = true
+                self.autoRollProfile = profile
+                self.autoRollCandidates = candidates
+                if candidates.isEmpty {
+                    self.turnOffAutoRoll()
+                } else {
+                    self.applyAutoRollCandidate(at: 0)
+                }
+            }
+        }
+    }
+
+    private func applyAutoRollCandidate(at position: Int) {
+        guard position < autoRollCandidates.count, let profile = autoRollProfile else { return }
+        let candidate = autoRollCandidates[position]
+        autoRollPosition = position
+
+        smartVintageEnabled = true
+        let look = analyzedSmartVintageLook ?? AutoRoll.look(for: profile)
+        analyzedSmartVintageLook = look
+        smartVintageLook = look
+        hasLoadedSmartVintageLook = true
+
+        selectedFilterIndex = candidate.filterIndex
+        let traits = FilmCatalog.entries.first { $0.index == candidate.filterIndex }?.traits
+        let userGrain = autoRollRestore?.grain ?? 0
+        filmGrainIntensity = userGrain > 0 ? userGrain : AutoRoll.grain(for: profile, traits: traits)
+
+        selectionFeedback.selectionChanged()
+        refreshCurrentImageInBackground()
         updateSmartVintageButtonAppearance()
+
+        let name = AutoRoll.displayName(filters[candidate.filterIndex])
+        let reasons = AutoRoll.reasonKeys(for: profile).map { $0.loc }
+        let counter = autoRollCandidates.count > 1 ? "  \(position + 1)/\(autoRollCandidates.count)" : ""
+        showAutoRollCaption(([name] + reasons).joined(separator: " · ") + counter)
+    }
+
+    private func turnOffAutoRoll() {
+        smartVintageEnabled = false
+        clearSmartVintageLook()
+        if let restore = autoRollRestore {
+            selectedFilterIndex = restore.filterIndex
+            filmGrainIntensity = restore.grain
+        }
+        autoRollRestore = nil
+        autoRollPosition = 0
+        refreshCurrentImageInBackground()
+        updateSmartVintageButtonAppearance()
+        showAutoRollCaption("auto_spento".loc)
+    }
+
+    private func showAutoRollCaption(_ text: String) {
+        autoRollCaption?.removeFromSuperview()
+        let label = PaddedLabel()
+        label.text = text
+        label.font = .systemFont(ofSize: 14, weight: .semibold)
+        label.textColor = .white
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        label.layer.cornerRadius = 15
+        label.layer.masksToBounds = true
+        label.textAlignment = .center
+        label.numberOfLines = 1
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.8
+        label.accessibilityTraits = .staticText
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.alpha = 0
+        view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 64),
+            label.heightAnchor.constraint(equalToConstant: 30),
+            label.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -40)
+        ])
+        autoRollCaption = label
+        UIAccessibility.post(notification: .announcement, argument: text)
+        UIView.animate(withDuration: 0.2) { label.alpha = 1 }
+        UIView.animate(withDuration: 0.3, delay: 2.2, options: [.allowUserInteraction]) {
+            label.alpha = 0
+        } completion: { _ in
+            if self.autoRollCaption === label { label.removeFromSuperview() }
+        }
     }
 
     @objc private func effectsToolsButtonTapped() {
@@ -2881,5 +3003,15 @@ extension PhotoEditViewController {
             applyAdjustments()
             updateEffectsToolsButtonAppearance()
         }
+    }
+}
+
+/// Etichetta con margini interni (didascalia del Rullino automatico)
+private final class PaddedLabel: UILabel {
+    private let insets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+    override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: insets)) }
+    override var intrinsicContentSize: CGSize {
+        let size = super.intrinsicContentSize
+        return CGSize(width: size.width + insets.left + insets.right, height: size.height)
     }
 }

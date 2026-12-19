@@ -45,6 +45,14 @@ final class PhotoEditRenderer {
     /// Le classi dei filtri tengono dentro `CIFilter` condivisi: i render vanno serializzati.
     private let renderLock = NSLock()
 
+    /// Esegue `body` con lo stesso lock dei render: per usare le classi filtro fuori dal renderer
+    /// (per esempio il Rullino automatico che prova i filtri su una miniatura).
+    func withFilterLock<T>(_ body: () -> T) -> T {
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        return body()
+    }
+
     // MARK: - Richieste (per scartare i render superati)
 
     private let generationLock = NSLock()

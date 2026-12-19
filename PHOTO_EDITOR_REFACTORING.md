@@ -374,7 +374,7 @@ Ogni fase compila, si prova e si committa da sola.
 Misure (§13.3) e test dei filtri (§12.3) servono quando si lavorerà sui filtri; per
 l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.
 
-7b. **Rullino automatico** (§14): Vintage riscritto per scegliere il filtro adatto alla foto.
+7b. **Rullino automatico** (§14): Vintage riscritto per scegliere il filtro adatto alla foto. ✅ *Fatto il 19/12/2026* (dettagli in §14.6).
    Usa i filtri esistenti senza cambiarne il look.
 
 ### Filtri (dopo, fase separata)
@@ -628,6 +628,45 @@ l'editor già sa applicare con i suoi strumenti.
 **7. Personalizzazione (opzionale, dopo)**: ricordare in locale quali suggerimenti l'utente
 tiene o cambia e alzare il punteggio dei filtri che preferisce per scene simili.
 `SmartCacheManager.recordFilterUsage` raccoglie già l'uso dei filtri, ma oggi nessuno lo legge.
+
+### 14.6 Com'è stato fatto (19/12/2026)
+
+- **Catalogo misurato**, non compilato a mano: `FilmCatalog.swift` contiene il carattere di
+  ognuno dei 64 filtri (calore, verde/magenta, contrasto, luminosità, saturazione, B/N,
+  quanto sposta la pelle, grana propria), misurato applicandolo a una tavola colori di prova
+  (`FilmCatalogChart`: rampa di grigi, tre pelli, cielo, mare, verde, rosso, giallo).
+  `FilmCatalogMeasurementTests` rimisura tutto: se un filtro cambia il test fallisce e scrive le
+  righe nuove in `FilmCatalog.generated.txt` (cartella `FILM_CATALOG_OUTPUT` o tmp).
+  Dalla misura: **Ilford HP5** nell'editor ha contrasto 0 e luminosità −0,16 sui grigi
+  (appiattisce tutto): da guardare nella fase filtri, intanto è escluso dalla scelta.
+- **Analisi** (`AutoRoll.analyze`, `FilmLookMetrics`): miniatura 256 px, percentili p5/p50/p95,
+  colorfulness Hasler–Süsstrunk, calore e verde/magenta sui mezzitoni, dettaglio; volti e
+  `VNClassifyImageRequest` → soggetti (ritratto, notte, mare, neve, tramonto, cibo, città,
+  natura, paesaggio). Nel simulatore Vision non restituisce etichette: va provato su dispositivo.
+- **Scelta** (`AutoRoll.recommend`): punteggio dal catalogo sul risultato previsto, poi i 6
+  migliori vengono applicati a una miniatura 160 px e rimisurati (dominanti, gamma, colore,
+  clipping in più, "deriva dei neutri" cioè nebbia/cielo/muri che prendono una dominante).
+  Ritratti: penalità a chi sposta la pelle. Luce bassa: piccolo premio alla grana.
+  B/N solo per foto senza colore (colorfulness < 0,06). Restituisce 3 candidati di famiglie
+  diverse (Base, Sicilian Mood, Film, Expired, Cinematic). Deterministico.
+- **Ricetta** (`AutoRoll.look`): esposizione verso mediana ~0,47 (max ±0,35), lift dei neri da
+  pellicola, vignetta 0,25. Dipende solo dalle statistiche (non da Vision), così riaprendo la
+  foto si ricalcola identica. Grana aggiunta solo se il filtro ne ha poca (0,15 ritratti,
+  0,22 normale, 0,35 luce bassa), e mai se l'utente ne aveva già impostata.
+- **UI**: il pulsante resta "Vintage". Primo tocco: analisi in background (pulsante disattivato
+  intanto) e primo candidato; tocchi successivi: 2/3, 3/3; poi si spegne e tornano filtro e
+  grana di prima. Didascalia breve sotto la barra ("Kodak Ektar · luce calda 1/3"), annunciata
+  anche a VoiceOver; testi in 8 lingue (`auto_*`).
+- **Tolto**: tutto il vecchio motore `SmartVintageEngine` (~820 righe: famiglie, ricette, analisi
+  min/max). Resta solo la struttura `SmartVintageLook` usata da stato, salvataggio e renderer.
+- **Test**: `AutoRollTests` (11, immagini sintetiche calda/fredda/scura/grigia: statistiche,
+  3 famiglie diverse, niente B/N su foto a colori, nessun calore in più su foto calde,
+  determinismo, esposizione, grana, etichette Vision, didascalie tradotte, ritratti).
+- **Provato nel simulatore** sulla foto della cascata: Kodak Ektar → Sicilian Mood 4 →
+  Cinematic 10 → spento (torna CineStill). Un primo giro proponeva Cinematic 16 (quasi B/N)
+  perché la soglia del B/N era troppo alta: corretta.
+- **Non fatto**: riga "Consigliati" nella barra filtri, slider d'intensità della ricetta,
+  personalizzazione (punto 7), EXIF (ora, ISO). Il nome "Vintage" resta.
 
 ### 14.4 Cosa si butta e cosa si tiene
 

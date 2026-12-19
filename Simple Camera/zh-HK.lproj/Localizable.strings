@@ -287,3 +287,22 @@
 "Errore durante la registrazione" = "錄影時發生錯誤";
 "Permessi foto necessari per salvare il video" = "儲存影片需要「照片」權限";
 "Errore nel salvare il video" = "無法儲存影片";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "人像";
+"auto_notte" = "夜景";
+"auto_tramonto" = "日落";
+"auto_mare" = "海邊";
+"auto_neve" = "雪景";
+"auto_cibo" = "美食";
+"auto_citta" = "城市";
+"auto_natura" = "自然";
+"auto_paesaggio" = "風景";
+"auto_luce_bassa" = "弱光";
+"auto_luce_calda" = "暖光";
+"auto_luce_fredda" = "冷光";
+"auto_scena_piatta" = "平淡場景";
+"auto_contrasto_forte" = "強對比";
+"auto_colori_spenti" = "柔和色彩";
+"auto_colori_vivaci" = "鮮艷色彩";
+"auto_spento" = "復古已關閉";

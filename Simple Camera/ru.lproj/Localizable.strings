@@ -277,3 +277,22 @@
 "Errore durante la registrazione" = "Ошибка во время записи";
 "Permessi foto necessari per salvare il video" = "Для сохранения видео нужно разрешение на Фото";
 "Errore nel salvare il video" = "Не удалось сохранить видео";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "портрет";
+"auto_notte" = "ночь";
+"auto_tramonto" = "закат";
+"auto_mare" = "море";
+"auto_neve" = "снег";
+"auto_cibo" = "еда";
+"auto_citta" = "город";
+"auto_natura" = "природа";
+"auto_paesaggio" = "пейзаж";
+"auto_luce_bassa" = "мало света";
+"auto_luce_calda" = "тёплый свет";
+"auto_luce_fredda" = "холодный свет";
+"auto_scena_piatta" = "плоская сцена";
+"auto_contrasto_forte" = "сильный контраст";
+"auto_colori_spenti" = "приглушённые цвета";
+"auto_colori_vivaci" = "яркие цвета";
+"auto_spento" = "Винтаж выключен";
