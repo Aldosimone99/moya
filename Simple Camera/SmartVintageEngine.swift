@@ -3,7 +3,7 @@ import CoreImage
 import Vision
 import ImageIO
 
-struct SmartVintageLook {
+struct SmartVintageLook: Equatable {
     let brightness: CGFloat
     let contrast: CGFloat
     let saturation: CGFloat

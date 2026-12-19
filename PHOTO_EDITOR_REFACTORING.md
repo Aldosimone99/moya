@@ -327,7 +327,13 @@ Ogni fase compila, si prova e si committa da sola.
    `print` fuori dal percorso di render e il codice morto in `HomeViewController` (B8).
    Nessun cambio di comportamento. Obiettivo: controller sotto le 3.000 righe.
 4. **`PhotoEditState`** + migrazione da `UserDefaults` (chiavi `filterAI*`/`smartVintage*`)
-   + load/save/reset/unsaved basati sullo stato.
+   + load/save/reset/unsaved basati sullo stato. ✅ *Fatto il 19/12/2026.*
+   `PhotoEditState` (struct Equatable) contiene filtro, strumenti, effetti e Vintage; il controller
+   ha un solo `state` + `initialState` e le vecchie proprietà ne sono inoltri. Load, save e
+   "modifiche non salvate" (ora confronto con lo stato iniziale: una foto riaperta e non toccata
+   non chiede più di salvare) passano dallo stato. Si leggono sia `filterAI*` sia i vecchi
+   `smartVintage*`; si scrivono solo `filterAI*`. **Formato su disco invariato** (dizionario in
+   `UserDefaults`): il passaggio a JSON accanto all'immagine (S3) resta per la fase 6.
 5. **`PhotoEditRenderer`**: regolazioni ed effetti (tono, fade, lift, blur, vignetta, grana)
    in un unico grafo `CIImage` con un solo `CIContext` e coda di render con cancellazione
    (P1, P2). Il filtro resta una chiamata a `FilterManager.applyFilter` com'è oggi.

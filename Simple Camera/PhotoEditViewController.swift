@@ -42,7 +42,6 @@ class PhotoEditViewController: UIViewController {
     }
     
     private var currentEditMode: EditMode = .filters
-    private var selectedFilterIndex = 0
     private let filterManager = FilterManager.shared
     private var filters: [String] { filterManager.filters }
     
@@ -78,13 +77,10 @@ class PhotoEditViewController: UIViewController {
     // MARK: - New Film Grain System (VSCO-style)
     
     /// Nuove proprietà per il sistema Film Grain VSCO con controlli Intensità e Dimensione
-    private var filmGrainIntensity: CGFloat = 0.0
-    private var filmGrainSize: CGFloat = CleanGrainConfig.defaultSize
     private var isFilmGrainControlsVisible = false
     private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
     
     // Proprietà per l'effetto blur vintage
-    private var blurIntensity: CGFloat = 0.0
     private var isShowingBlurMode = false
     private var blurIntensityBarHostingController: UIHostingController<BlurIntensityBarView>?
     private var isBlurIntensityBarVisible = false
@@ -98,13 +94,22 @@ class PhotoEditViewController: UIViewController {
     private var effectsPillContainer: UIView!
     
     // Proprietà per gli strumenti di editing
-    private var brightness: CGFloat = 0.0
-    private var contrast: CGFloat = 1.0
-    private var saturation: CGFloat = 1.0
-    private var exposure: CGFloat = 0.0
-    var highlights: CGFloat = 0.0
-    var shadows: CGFloat = 0.0
-    var filterFade: CGFloat = 0.0
+    // Tutti i parametri modificabili vivono in `state`; le proprietà qui sotto lo inoltrano.
+    private var state = PhotoEditState()
+    /// Stato con cui l'editor è stato aperto: serve per capire se ci sono modifiche non salvate
+    private var initialState = PhotoEditState()
+
+    private var selectedFilterIndex: Int { get { state.filterIndex } set { state.filterIndex = newValue } }
+    private var brightness: CGFloat { get { state.brightness } set { state.brightness = newValue } }
+    private var contrast: CGFloat { get { state.contrast } set { state.contrast = newValue } }
+    private var saturation: CGFloat { get { state.saturation } set { state.saturation = newValue } }
+    private var exposure: CGFloat { get { state.exposure } set { state.exposure = newValue } }
+    var highlights: CGFloat { get { state.highlights } set { state.highlights = newValue } }
+    var shadows: CGFloat { get { state.shadows } set { state.shadows = newValue } }
+    var filterFade: CGFloat { get { state.filterFade } set { state.filterFade = newValue } }
+    private var blurIntensity: CGFloat { get { state.blurIntensity } set { state.blurIntensity = newValue } }
+    private var filmGrainIntensity: CGFloat { get { state.filmGrainIntensity } set { state.filmGrainIntensity = newValue } }
+    private var filmGrainSize: CGFloat { get { state.filmGrainSize } set { state.filmGrainSize = newValue } }
     
     // Context condiviso per migliorare le performance
     private let ciContext = CIContext(options: [
@@ -173,9 +178,8 @@ class PhotoEditViewController: UIViewController {
     private var editingScale: CGFloat = 1.0
 
     // Smart vintage look basato su analisi on-device
-    private var smartVintageEnabled = false
-    private var filterAIIntensity: CGFloat = 0.0
-    private var smartVintageLook = SmartVintageLook.neutral
+    private var smartVintageEnabled: Bool { get { state.vintageEnabled } set { state.vintageEnabled = newValue } }
+    private var smartVintageLook: SmartVintageLook { get { state.vintageLook } set { state.vintageLook = newValue } }
     private var hasLoadedSmartVintageLook = false
     /// Risultato dell'analisi Vintage sull'immagine base, calcolato al primo uso
     private var analyzedSmartVintageLook: SmartVintageLook?
@@ -458,93 +462,13 @@ class PhotoEditViewController: UIViewController {
         // Se abbiamo già caricato l'originale nel costruttore, saltiamo questo step
         print("🔍 DEBUG: Controllo se devo ricaricare l'immagine originale...")
         
-        // 2. CARICA I PARAMETRI SALVATI
-        print("🔍 Caricamento parametri salvati...")
+        // 2. CARICA I PARAMETRI SALVATI (un solo stato, stesso formato di sempre)
         let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: identifier)
-        
-        var hasModifications = false
-        
-        // 3. CARICA FILTRO
-        if filterIndex > 0 {
-            print("🎯 Filtro trovato: indice \(filterIndex)")
-            self.selectedFilterIndex = filterIndex
-            hasModifications = true
-            print("✅ selectedFilterIndex aggiornato a: \(self.selectedFilterIndex)")
-        } else {
-            print("ℹ️ Nessun filtro salvato (indice: \(filterIndex))")
-        }
-        
-        // 4. CARICA REGOLAZIONI
-        if let adjustments = adjustments {
-            print("🔧 Regolazioni trovate: \(adjustments.count) parametri")
-            self.brightness = adjustments["brightness"] as? CGFloat ?? 0.0
-            self.contrast = adjustments["contrast"] as? CGFloat ?? 1.0
-            self.saturation = adjustments["saturation"] as? CGFloat ?? 1.0
-            self.exposure = adjustments["exposure"] as? CGFloat ?? 0.0
-            self.shadows = adjustments["shadows"] as? CGFloat ?? 0.0
-            self.highlights = adjustments["highlights"] as? CGFloat ?? 0.0
-            self.filterFade = adjustments["filterFade"] as? CGFloat ?? 0.0
-            
-            // Old grain loading removed
-            
-            // Carica blur
-            if let savedBlurIntensity = adjustments["blurIntensity"] as? CGFloat {
-                self.blurIntensity = savedBlurIntensity
-                print("🌫️ Blur caricato con intensità: \(savedBlurIntensity)")
-            }
-            
-            // Carica parametri del nuovo sistema Film Grain VSCO
-            if let savedFilmGrainIntensity = adjustments["filmGrainIntensity"] as? CGFloat {
-                self.filmGrainIntensity = savedFilmGrainIntensity
-                print("🎞️ Film Grain VSCO intensità caricata: \(savedFilmGrainIntensity)")
-            }
-            if let savedFilmGrainSize = adjustments["filmGrainSize"] as? CGFloat {
-                self.filmGrainSize = clamp(savedFilmGrainSize, min: 0.38, max: 0.75)
-                print("🎞️ Film Grain VSCO dimensione caricata: \(savedFilmGrainSize)")
-            }
-
-            let savedFilterAIEnabled = (adjustments["filterAIEnabled"] as? Bool) ?? (adjustments["smartVintageEnabled"] as? Bool)
-
-            if let savedFilterAIEnabled {
-                self.smartVintageEnabled = savedFilterAIEnabled
-                self.filterAIIntensity = savedFilterAIEnabled ? 1.0 : 0.0
-                if savedFilterAIEnabled {
-                    self.smartVintageLook = SmartVintageLook(
-                        brightness: (adjustments["filterAIBrightness"] as? CGFloat) ?? (adjustments["smartVintageBrightness"] as? CGFloat) ?? 0.0,
-                        contrast: (adjustments["filterAIContrast"] as? CGFloat) ?? (adjustments["smartVintageContrast"] as? CGFloat) ?? 1.0,
-                        saturation: (adjustments["filterAISaturation"] as? CGFloat) ?? (adjustments["smartVintageSaturation"] as? CGFloat) ?? 1.0,
-                        exposure: (adjustments["filterAIExposure"] as? CGFloat) ?? (adjustments["smartVintageExposure"] as? CGFloat) ?? 0.0,
-                        shadows: (adjustments["filterAIShadows"] as? CGFloat) ?? (adjustments["smartVintageShadows"] as? CGFloat) ?? 0.0,
-                        fade: (adjustments["filterAIFade"] as? CGFloat) ?? (adjustments["smartVintageFade"] as? CGFloat) ?? 0.0,
-                        blackLift: (adjustments["filterAIBlackLift"] as? CGFloat) ?? (adjustments["smartVintageBlackLift"] as? CGFloat) ?? 0.0,
-                        coolTint: (adjustments["filterAICoolTint"] as? CGFloat) ?? (adjustments["smartVintageCoolTint"] as? CGFloat) ?? 0.0,
-                        vignetteIntensity: (adjustments["filterAIVignette"] as? CGFloat) ?? (adjustments["smartVintageVignette"] as? CGFloat) ?? 0.0,
-                        blurIntensity: (adjustments["filterAIBlur"] as? CGFloat) ?? (adjustments["smartVintageBlur"] as? CGFloat) ?? 0.0,
-                        filmGrainIntensity: (adjustments["filterAIFilmGrainIntensity"] as? CGFloat) ?? (adjustments["smartVintageFilmGrainIntensity"] as? CGFloat) ?? 0.0,
-                        filmGrainSize: (adjustments["filterAIFilmGrainSize"] as? CGFloat) ?? (adjustments["smartVintageFilmGrainSize"] as? CGFloat) ?? 1.0
-                    )
-                    self.hasLoadedSmartVintageLook = false
-                } else {
-                    self.clearSmartVintageLook()
-                }
-            } else {
-                self.smartVintageEnabled = false
-                self.filterAIIntensity = 0.0
-                self.clearSmartVintageLook()
-            }
-            
-            if self.brightness != 0.0 || self.contrast != 1.0 || self.saturation != 1.0 || self.exposure != 0.0 || self.shadows != 0.0 || self.highlights != 0.0 || self.blurIntensity > 0.0 || self.filmGrainIntensity > 0.0 || self.isFilterAIActive {
-                hasModifications = true
-                print("✅ Regolazioni caricate - brightness: \(self.brightness), contrast: \(self.contrast), blur: \(self.blurIntensity), filmGrain: \(self.filmGrainIntensity)")
-            }
-        } else {
-            print("ℹ️ Nessuna regolazione salvata")
-            if filterIndex > 0 {
-                self.smartVintageEnabled = false
-                self.filterAIIntensity = 0.0
-                self.clearSmartVintageLook()
-            }
-        }
+        let loaded = PhotoEditState(filterIndex: filterIndex, adjustments: adjustments)
+        state = loaded
+        initialState = loaded
+        hasLoadedSmartVintageLook = false
+        let hasModifications = !loaded.isIdentity
 
         // 5. APPLICA IMMEDIATAMENTE LE MODIFICHE SE PRESENTI
         if hasModifications {
@@ -1818,41 +1742,8 @@ class PhotoEditViewController: UIViewController {
     
     private func hasUnsavedChanges() -> Bool {
         // Se l'immagine è stata già salvata, non ci sono modifiche non salvate
-        if hasBeenSaved {
-            return false
-        }
-        
-        // Controlla se ci sono filtri applicati (qualsiasi filtro diverso da "Normale")
-        let hasFilterChanges = selectedFilterIndex > 0
-        
-        // Controlla se ci sono regolazioni degli strumenti (valori diversi da quelli predefiniti)
-        let hasToolAdjustments = brightness != 0.0 || 
-                                  contrast != 1.0 || 
-                                  saturation != 1.0 || 
-                                  exposure != 0.0 || 
-                                  shadows != 0.0 || 
-                                  highlights != 0.0 ||
-                                  filterFade != 0.0
-        
-        // Controlla se ci sono modifiche della grana (new system only)
-        let hasGrainChanges = filmGrainIntensity > 0.0
-        
-        // Controlla se ci sono modifiche del blur
-        let hasBlurChanges = blurIntensity > 0.0
-        let hasFilterAIChanges = isFilterAIActive
-
-        let hasChanges = hasFilterChanges || hasToolAdjustments || hasGrainChanges || hasBlurChanges || hasFilterAIChanges
-        
-        print("🔍 Controllo modifiche non salvate:")
-        print("   - Immagine già salvata: \(hasBeenSaved)")
-        print("   - Filtri applicati: \(hasFilterChanges) (indice: \(selectedFilterIndex))")
-        print("   - Regolazioni strumenti: \(hasToolAdjustments)")
-        print("   - Grana modificata: \(hasGrainChanges) (film grain intensità: \(filmGrainIntensity))")
-        print("   - Blur modificato: \(hasBlurChanges) (intensità: \(blurIntensity))")
-        print("   - FilterAI attiva: \(hasFilterAIChanges) (intensità: \(filterAIIntensity))")
-        print("   - Risultato finale: \(hasChanges)")
-        
-        return hasChanges
+        if hasBeenSaved { return false }
+        return state.hasChanges(from: initialState)
     }
     
     private func showSaveChangesAlert() {
@@ -2736,95 +2627,14 @@ class PhotoEditViewController: UIViewController {
         }
         
         // Salva tutti i parametri di editing per permettere la modifica successiva
-        var adjustments: [String: Any] = [:]
-        if brightness != 0.0 {
-            adjustments["brightness"] = brightness
-        }
-        if contrast != 1.0 {
-            adjustments["contrast"] = contrast
-        }
-        if saturation != 1.0 {
-            adjustments["saturation"] = saturation
-        }
-        if exposure != 0.0 {
-            adjustments["exposure"] = exposure
-        }
-        if shadows != 0.0 {
-            adjustments["shadows"] = shadows
-        }
-        if highlights != 0.0 {
-            adjustments["highlights"] = highlights
-        }
-        if self.filterFade != 0.0 {
-            adjustments["filterFade"] = self.filterFade
-        }
-
-        if blurIntensity > 0.0 {
-            adjustments["blurIntensity"] = blurIntensity
-            print("💾 Salvando blur con intensità: \(blurIntensity)")
-        }
-        
-        // Salva i parametri del nuovo sistema Film Grain VSCO
-        if filmGrainIntensity > 0.0 {
-            adjustments["filmGrainIntensity"] = filmGrainIntensity
-            print("💾 Salvando Film Grain VSCO intensità: \(filmGrainIntensity)")
-        }
-        if filmGrainSize != CleanGrainConfig.defaultSize {
-            adjustments["filmGrainSize"] = filmGrainSize
-            print("💾 Salvando Film Grain VSCO dimensione: \(filmGrainSize)")
-        }
-
-        let hasOtherEdits = selectedFilterIndex > 0 ||
-            brightness != 0.0 ||
-            contrast != 1.0 ||
-            saturation != 1.0 ||
-            exposure != 0.0 ||
-            shadows != 0.0 ||
-            highlights != 0.0 ||
-            filterFade != 0.0 ||
-            blurIntensity > 0.0 ||
-            filmGrainIntensity > 0.0 ||
-            filmGrainSize != CleanGrainConfig.defaultSize
-
-        if isFilterAIActive || hasOtherEdits {
-            adjustments["filterAIEnabled"] = smartVintageEnabled
-            adjustments["filterAIIntensity"] = filterAIIntensity
-            adjustments["smartVintageEnabled"] = smartVintageEnabled
-        }
-
-        if isFilterAIActive && hasLoadedSmartVintageLook {
-            adjustments["filterAIBrightness"] = smartVintageLook.brightness
-            adjustments["filterAIContrast"] = smartVintageLook.contrast
-            adjustments["filterAISaturation"] = smartVintageLook.saturation
-            adjustments["filterAIExposure"] = smartVintageLook.exposure
-            adjustments["filterAIShadows"] = smartVintageLook.shadows
-            adjustments["filterAIFade"] = smartVintageLook.fade
-            adjustments["filterAIBlackLift"] = smartVintageLook.blackLift
-            adjustments["filterAICoolTint"] = smartVintageLook.coolTint
-            adjustments["filterAIVignette"] = smartVintageLook.vignetteIntensity
-            adjustments["filterAIBlur"] = smartVintageLook.blurIntensity
-            adjustments["filterAIFilmGrainIntensity"] = smartVintageLook.filmGrainIntensity
-            adjustments["filterAIFilmGrainSize"] = smartVintageLook.filmGrainSize
-            adjustments["smartVintageBrightness"] = smartVintageLook.brightness
-            adjustments["smartVintageContrast"] = smartVintageLook.contrast
-            adjustments["smartVintageSaturation"] = smartVintageLook.saturation
-            adjustments["smartVintageExposure"] = smartVintageLook.exposure
-            adjustments["smartVintageShadows"] = smartVintageLook.shadows
-            adjustments["smartVintageFade"] = smartVintageLook.fade
-            adjustments["smartVintageBlackLift"] = smartVintageLook.blackLift
-            adjustments["smartVintageCoolTint"] = smartVintageLook.coolTint
-            adjustments["smartVintageVignette"] = smartVintageLook.vignetteIntensity
-            adjustments["smartVintageBlur"] = smartVintageLook.blurIntensity
-            adjustments["smartVintageFilmGrainIntensity"] = smartVintageLook.filmGrainIntensity
-            adjustments["smartVintageFilmGrainSize"] = smartVintageLook.filmGrainSize
-        }
+        let adjustments = state.adjustmentsDictionary(includeVintageLook: hasLoadedSmartVintageLook)
         
         let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil
         filterManager.saveFilterState(
             identifier: identifier,
             filterName: filterName,
             intensity: 1.0,
-            adjustments: adjustments.isEmpty ? nil : adjustments
+            adjustments: adjustments
         )
         
         print("💾 Parametri di editing salvati per foto \(identifier)")
@@ -3057,7 +2867,6 @@ extension PhotoEditViewController {
     @objc private func filterAIButtonTapped() {
 
         smartVintageEnabled.toggle()
-        filterAIIntensity = smartVintageEnabled ? 1.0 : 0.0
         hasLoadedSmartVintageLook = false
 
         if smartVintageEnabled {
