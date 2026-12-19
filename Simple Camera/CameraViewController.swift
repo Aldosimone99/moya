@@ -6,65 +6,12 @@ import Darwin.Mach
 import Photos
 
 
-// MARK: - PortraitNavController
-/// Navigation controller che propaga l’orientamento “portrait‑only” del suo topViewController (CameraViewController).
-/// Usalo così quando presenti la camera:
-/// ```
-/// let cameraVC = CameraViewController()
-/// let nav = PortraitNavController(rootViewController: cameraVC)
-/// nav.modalPresentationStyle = .fullScreen
-/// present(nav, animated: true)
-/// ```
-class PortraitNavController: UINavigationController {
-    override var shouldAutorotate: Bool {
-        return false
-    }
-
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        return .portrait
-    }
-
-    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
-        return .portrait
-    }
-}
-
 // Nuovo protocollo per comunicare le foto scattate alla HomeViewController
 protocol CameraViewControllerDelegate: AnyObject {
     func didCaptureImage(_ image: UIImage)
 }
 
-// Add this extension at the top of the file, before the class definition
-extension CGFloat {
-    var clean: String {
-        let intVal = Int(self)
-        if self == CGFloat(intVal) { return "\(intVal)" }
-        return String(format: "%.1f", self)
-    }
-}
-
-// Utility per crop 3:2
-extension UIImage {
-    func croppedToAspect(_ aspect: CGFloat) -> UIImage? {
-        let imgAspect = size.width / size.height
-        var rect: CGRect
-        if imgAspect > aspect {
-            // troppo largo → taglia i lati
-            let newW = size.height * aspect
-            let x = (size.width - newW) / 2
-            rect = CGRect(x: x, y: 0, width: newW, height: size.height)
-        } else {
-            // troppo alto → taglia sopra/sotto
-            let newH = size.width / aspect
-            let y = (size.height - newH) / 2
-            rect = CGRect(x: 0, y: y, width: size.width, height: newH)
-        }
-        guard let cg = cgImage?.cropping(to: rect) else { return nil }
-        return UIImage(cgImage: cg, scale: scale, orientation: imageOrientation)
-    }
-}
-
-class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIScrollViewDelegate, AVCaptureFileOutputRecordingDelegate {
+class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIScrollViewDelegate {
     /// Aggiorna l'UI della pillola zoom (centralizzato)
     func updateZoomButtonsLayout(force: Bool = false) {
         // Assicurati che il metodo sia eseguito sul main thread
@@ -331,21 +278,40 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     // Aggiungi il delegato
     weak var delegate: CameraViewControllerDelegate?
     
-    var captureSession: AVCaptureSession!
-    var videoOutput: AVCaptureVideoDataOutput!
-    var photoOutput: AVCapturePhotoOutput!
-    
-    var previewLayer: AVCaptureVideoPreviewLayer!
-    private let cameraConfigurationQueue = DispatchQueue(label: "simplecamera.camera.configuration", qos: .userInitiated)
-    
-    var cameraView: UIImageView?
+    /// Sessione, input/output e dispositivo: li possiede `CameraService`.
+    private let cameraService = CameraService()
+    #if targetEnvironment(simulator)
+    /// Nel simulatore non c'è una fotocamera: i frame arrivano da un servizio di prova.
+    private let simulatorService = SimulatorCameraService()
+    #endif
+
+    var captureSession: AVCaptureSession { cameraService.session }
+
+    /// Vero se arrivano frame (sessione reale in esecuzione, o frame di prova nel simulatore).
+    private var isCameraRunning: Bool {
+        #if targetEnvironment(simulator)
+        if simulatorService.isRunning { return true }
+        #endif
+        return cameraService.isRunning
+    }
+    var photoOutput: AVCapturePhotoOutput? { cameraService.photoOutput }
+
+    /// Preview Metal: i frame filtrati vengono resi direttamente nella drawable.
+    var cameraView: CameraPreviewView? {
+        didSet {
+            previewTargetLock.lock()
+            previewTarget = cameraView
+            previewTargetLock.unlock()
+        }
+    }
+
+    /// Copia di `cameraView` leggibile dalla coda dei frame.
+    private let previewTargetLock = NSLock()
+    private var previewTarget: CameraPreviewView?
     
     // CIContext ottimizzato per la massima qualità delle foto
     /// Applica i filtri della fotocamera senza render intermedi (preview, foto e video).
     private let framePipeline = FramePipeline()
-
-    /// Ultimo valore di `previewLayer.isHidden` inviato al main (letto/scritto sulla coda video).
-    private var lastPreviewLayerHidden: Bool?
 
     lazy var ciContext: CIContext = {
         let options: [CIContextOption: Any] = [
@@ -412,6 +378,7 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     
     // NUOVO: Variabile per prevenire scatti multipli simultanei
     private var isCapturingPhoto = false
+    private var photoProcessingIndicator: UIActivityIndicatorView?
     
     // NUOVO: Timestamp dell'ultimo scatto per implementare debounce aggressivo
     private var lastCaptureTime: Date = Date.distantPast
@@ -421,23 +388,26 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         didSet {
             // Limita l'intervallo tra 0.5 e 3.0 secondi per ragioni di usabilità
             minimumCaptureInterval = max(0.5, min(minimumCaptureInterval, 3.0))
-            print("📷 Intervallo minimo scatti aggiornato a \(minimumCaptureInterval)s")
+            camLog("📷 Intervallo minimo scatti aggiornato a \(minimumCaptureInterval)s")
         }
     }
 
     // MARK: - Video Recording Properties
-    var movieOutput: AVCaptureMovieFileOutput?
-    private var isRecordingVideo = false
+    private var isRecordingVideo = false {
+        didSet { if isViewLoaded { configureAccessibility() } }
+    }
     private var videoRecordingStartTime: Date?
     private var recordingTimer: Timer?
     
-    // NUOVO: Properties per registrazione video con filtri
-    private var assetWriter: AVAssetWriter?
-    private var assetWriterVideoInput: AVAssetWriterInput?
-    private var assetWriterInputPixelBufferAdaptor: AVAssetWriterInputPixelBufferAdaptor?
-    private var videoWritingQueue = DispatchQueue(label: "videoWritingQueue", qos: .userInitiated)
-    private var currentVideoURL: URL?
-    
+    /// Registratore attivo (video + audio con `AVAssetWriter`). Scritto sul main,
+    /// letto anche dalla coda dei frame: sempre tramite `videoRecorderLock`.
+    private let videoRecorderLock = NSLock()
+    private var _videoRecorder: VideoRecorder?
+    private var videoRecorder: VideoRecorder? {
+        get { videoRecorderLock.lock(); defer { videoRecorderLock.unlock() }; return _videoRecorder }
+        set { videoRecorderLock.lock(); _videoRecorder = newValue; videoRecorderLock.unlock() }
+    }
+
     // MARK: - Camera Mode Properties
     enum CameraMode {
         case photo
@@ -450,14 +420,8 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         }
     }
 
-    /// Input del microfono: presente nella sessione solo in modalità Video.
-    private var audioInput: AVCaptureDeviceInput?
-
     /// Elaborazione della foto ancora in corso (es. grana): finché non è nil "Salva" è disabilitato.
     private var pendingPhotoProcessingID: UUID?
-
-    /// La sessione è stata fermata perché la schermata non è più visibile.
-    private var sessionStoppedForDisappearance = false
 
     /// Vista mostrata sopra la preview quando la fotocamera è interrotta.
     private var cameraInterruptionView: UIView?
@@ -693,7 +657,11 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         // Begin listening for device orientation changes so we can rotate only the buttons
         // L'observer dell'orientamento si registra in viewWillAppear (e si rimuove in
         // viewWillDisappear), così funziona anche dopo ogni ritorno sulla schermata.
-        registerCaptureSessionObservers()
+        cameraService.delegate = self
+
+        // In background il file video va chiuso, altrimenti resta incompleto
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
         
         // Cambiamo lo sfondo per un colore più scuro
         view.backgroundColor = UIColor.black
@@ -1189,12 +1157,12 @@ func handleCameraFilterSelected(_ index: Int, _ filterName: String?) {
 
 // Helper per mostrare/nascondere i controlli della camera quando la barra filtri è aperta/chiusa
 private func updateCameraControlsVisibility(hide: Bool) {
-    print("🎞️ [DEBUG] updateCameraControlsVisibility called with hide: \(hide)")
-    print("🎞️ [DEBUG] isFilmGrainControlsVisible: \(isFilmGrainControlsVisible)")
+    camLog("🎞️ [DEBUG] updateCameraControlsVisibility called with hide: \(hide)")
+    camLog("🎞️ [DEBUG] isFilmGrainControlsVisible: \(isFilmGrainControlsVisible)")
     
     // IMPORTANTE: Se i controlli film grain sono visibili e stiamo tentando di mostrare i controlli, ignora
     if !hide && isFilmGrainControlsVisible {
-        print("🎞️ [DEBUG] IGNORING show controls - film grain controls are visible")
+        camLog("🎞️ [DEBUG] IGNORING show controls - film grain controls are visible")
         return
     }
     
@@ -1202,12 +1170,12 @@ private func updateCameraControlsVisibility(hide: Bool) {
     DispatchQueue.main.async { [weak self] in
         guard let self = self else { return }
         
-        print("🎞️ [DEBUG] Before hiding - captureButton.isHidden: \(self.captureButton?.isHidden ?? true)")
-        print("🎞️ [DEBUG] Before hiding - zoomContainerView.isHidden: \(self.zoomContainerView?.isHidden ?? true)")
+        camLog("🎞️ [DEBUG] Before hiding - captureButton.isHidden: \(self.captureButton?.isHidden ?? true)")
+        camLog("🎞️ [DEBUG] Before hiding - zoomContainerView.isHidden: \(self.zoomContainerView?.isHidden ?? true)")
         
         // NUOVO: Nascondi SEMPRE il bottone di scatto e la pillola delle fotocamere quando hide = true
         if hide {
-            print("🎞️ [DEBUG] Hiding all camera controls")
+            camLog("🎞️ [DEBUG] Hiding all camera controls")
             self.captureButton?.isHidden = true
             self.switchCameraButton?.isHidden = true
             self.showFiltersButton?.isHidden = true
@@ -1217,7 +1185,7 @@ private func updateCameraControlsVisibility(hide: Bool) {
             // MARK: - NEW Film Grain System Integration
             self.grainButton?.isHidden = true
         } else {
-            print("🎞️ [DEBUG] Showing camera controls")
+            camLog("🎞️ [DEBUG] Showing camera controls")
             // Mostra i controlli solo se non siamo in modalità grana
             self.captureButton?.isHidden = false
             self.switchCameraButton?.isHidden = false
@@ -1238,9 +1206,9 @@ private func updateCameraControlsVisibility(hide: Bool) {
             }
         }
         
-        print("🎞️ [DEBUG] After hiding - captureButton.isHidden: \(self.captureButton?.isHidden ?? true)")
-        print("🎞️ [DEBUG] After hiding - zoomContainerView.isHidden: \(self.zoomContainerView?.isHidden ?? true)")
-        print("🎞️ [DEBUG] After hiding - grainButton.isHidden: \(self.grainButton?.isHidden ?? true)")
+        camLog("🎞️ [DEBUG] After hiding - captureButton.isHidden: \(self.captureButton?.isHidden ?? true)")
+        camLog("🎞️ [DEBUG] After hiding - zoomContainerView.isHidden: \(self.zoomContainerView?.isHidden ?? true)")
+        camLog("🎞️ [DEBUG] After hiding - grainButton.isHidden: \(self.grainButton?.isHidden ?? true)")
     }
 }
 
@@ -1311,8 +1279,28 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
 }
 
     // Forza il device in portrait quando la camera appare
+    /// Etichette VoiceOver dei controlli principali (i pulsanti sono creati in punti diversi).
+    func configureAccessibility() {
+        backButton?.accessibilityLabel = "Chiudi".loc
+        menuButton?.accessibilityLabel = "Menu".loc
+        showFiltersButton?.accessibilityLabel = "Filtri".loc
+        switchCameraButton?.accessibilityLabel = "Cambia fotocamera".loc
+        grainButton?.accessibilityLabel = "Effetti".loc
+        photoModeButton?.accessibilityLabel = "Foto".loc
+        videoModeButton?.accessibilityLabel = "Video".loc
+        let isVideo = currentCameraMode == .video
+        captureButton?.accessibilityLabel = isVideo
+            ? (isRecordingVideo ? "Ferma registrazione".loc : "Registra video".loc)
+            : "Scatta foto".loc
+        for button in zoomButtons {
+            let title = button.title(for: .normal) ?? ""
+            button.accessibilityLabel = String(format: "Zoom %@".loc, title)
+        }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        configureAccessibility()
 
         // Orientamento: osserva i cambi del dispositivo solo mentre la schermata è visibile
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
@@ -1327,7 +1315,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         if let windowScene = view.window?.windowScene {
             let geometryRequest = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: .portrait)
             windowScene.requestGeometryUpdate(geometryRequest) { error in
-                print("⚠️ Errore forzatura orientamento: \(error)")
+                camLog("⚠️ Errore forzatura orientamento: \(error)")
             }
         }
 
@@ -1446,7 +1434,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     private func animateCameraControlsVisibility(show: Bool) {
         // IMPORTANTE: Se i controlli film grain sono visibili e stiamo tentando di mostrare i controlli, ignora
         if show && isFilmGrainControlsVisible {
-            print("🎞️ [DEBUG] IGNORING animateCameraControlsVisibility(show: true) - film grain controls are visible")
+            camLog("🎞️ [DEBUG] IGNORING animateCameraControlsVisibility(show: true) - film grain controls are visible")
             return
         }
 
@@ -1481,7 +1469,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     private func setupControlsForShowAnimation() {
         // IMPORTANTE: Se i controlli film grain sono visibili, non configurare nessun controllo
         if isFilmGrainControlsVisible {
-            print("🎞️ [DEBUG] IGNORING setupControlsForShowAnimation - film grain controls are visible")
+            camLog("🎞️ [DEBUG] IGNORING setupControlsForShowAnimation - film grain controls are visible")
             return
         }
         
@@ -1613,599 +1601,128 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     }
 
     func setupCamera() {
-        // NUOVO: Controlla prima i permessi della camera
-        let cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
-        
-        switch cameraStatus {
-        case .notDetermined:
-            // Richiedi il permesso se non è mai stato richiesto
-            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                DispatchQueue.main.async {
-                    if granted {
-                        self?.setupCameraSession()
-                    } else {
-                        self?.showCameraPermissionAlert()
-                    }
-                }
+        CameraService.requestVideoAccess { [weak self] state in
+            guard let self = self else { return }
+            if state == .authorized {
+                self.setupCameraSession()
+            } else {
+                self.showCameraPermissionAlert()
             }
-            return
-        case .denied, .restricted:
-            // Permesso negato o limitato
-            showCameraPermissionAlert()
-            return
-        case .authorized:
-            // Permesso già concesso, procedi con la configurazione
-            setupCameraSession()
-        @unknown default:
-            print("⚠️ Stato autorizzazione camera sconosciuto")
-            showCameraPermissionAlert()
-            return
         }
     }
-    
+
     private func setupCameraSession() {
-        captureSession = AVCaptureSession()
-        
+        cameraService.delegate = self
+
         // Preset fisso in base al formato (come in applyResolutionChange):
         // 3:4 → .photo, 9:16 → 1080p. Non dipende più dalla memoria libera.
         let desiredPreset: AVCaptureSession.Preset = currentResolutionIndex == 1 ? .hd1920x1080 : .photo
-        if captureSession.canSetSessionPreset(desiredPreset) {
-            captureSession.sessionPreset = desiredPreset
-        } else if captureSession.canSetSessionPreset(.high) {
-            captureSession.sessionPreset = .high
-        }
-
-        // Determina la posizione desiderata della fotocamera (frontale o posteriore)
         let position: AVCaptureDevice.Position = isFrontCamera ? .front : .back
+        availableCameras = CameraService.discoverCameras(position: position)
 
-        // Prima cerca se il dispositivo ha una camera "virtuale" (triple / dual)
-        var deviceTypes: [AVCaptureDevice.DeviceType] = []
-        
-        // CORREZIONE IPHONE 16: Aggiungi supporto per i nuovi tipi di camera dell'iPhone 16
-        if #available(iOS 17.0, *) {
-            // iPhone 16 Pro ha nuovi tipi di camera
-            deviceTypes.append(contentsOf: [.builtInTripleCamera, .builtInDualWideCamera])
-        }
-        if #available(iOS 13.0, *) {
-            deviceTypes.append(contentsOf: [.builtInTripleCamera, .builtInDualWideCamera])
-        }
-        deviceTypes.append(contentsOf: [.builtInDualCamera,           // vecchi iPhone dual
-                                        .builtInWideAngleCamera,
-                                        .builtInUltraWideCamera,      // IMPORTANTE: includi ultra-wide
-                                        .builtInTelephotoCamera])
-
-        let discoverySession = AVCaptureDevice.DiscoverySession(
-            deviceTypes: deviceTypes,
-            mediaType: .video,
-            position: position
-        )
-
-        // Ottieni le fotocamere disponibili
-        availableCameras = discoverySession.devices
-        
-        // NUOVO: Gestione specifica per iPhone 16 - verifica che le camere siano effettivamente utilizzabili
-        availableCameras = availableCameras.filter { device in
-            // Verifica che il dispositivo sia configurabile
-            do {
-                let input = try AVCaptureDeviceInput(device: device)
-                return true
-            } catch {
-                print("⚠️ Camera \(device.deviceType.rawValue) non utilizzabile: \(error.localizedDescription)")
-                return false
-            }
-        }
-        
-        // SIMULATORE: Aggiungi fotocamere fittizie se non ci sono fotocamere reali
         #if targetEnvironment(simulator)
         if availableCameras.isEmpty {
-            // Crea array di fotocamere fittizie per il simulatore
-            // Per il simulatore, creiamo un array di zoom factors fittizi
-            if !isFrontCamera {
-                availableZoomFactors = [0.5, 1.0, 2.0, 5.0] // Camera posteriore: ultra-wide, wide, tele, super-tele
-            } else {
-                availableZoomFactors = [1.0] // Camera frontale: solo wide
-            }
-            
-            // Forza la creazione dell'interfaccia zoom anche senza fotocamere reali
-            DispatchQueue.main.async {
-                let screenHeight = UIScreen.main.bounds.height
-                let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
-                let zoomButtonsY = self.calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
-                let zoomButtonsWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
-                self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
-            }
-            
-            // Crea una preview fittizia per il simulatore
-            self.createSimulatorPreview()
+            setupSimulatorCamera()
             return
         }
         #endif
-        
-        // DEBUG: Stampa le camere disponibili
-        print("📱 Camere disponibili:")
-        for (index, camera) in availableCameras.enumerated() {
-            print("  \(index): \(camera.deviceType.rawValue)")
-        }
-
-        // Se è la prima volta, forza la wide camera (1×) come default
-        if !isFrontCamera {
-            if let wideIndex = availableCameras.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) {
-                currentCameraIndex = wideIndex
-            }
-        }
 
         guard !availableCameras.isEmpty else {
-            print("⚠️ No camera available at position: \(position)")
-            // Fallback: crea una cameraView vuota per evitare crash nel simulatore
-            let previewAspect: CGFloat = 4.0 / 3.0   // width / height
-            let screenHeightLocal = UIScreen.main.bounds.height
-            var previewWidth  = view.bounds.width * 0.9   // default: 90 % larghezza schermo
-            var previewYOffset: CGFloat = isMaxDevice ? 120 : 90 // default offset
-            // Solo per dispositivi con tasto Home (es. SE, 8, 7, 6s)
-            if screenHeightLocal <= 667 {
-                previewWidth = view.bounds.width * 0.78 // più stretta
-                previewYOffset = 150 // ancora più in basso
-            }
-            let previewHeight = previewWidth / previewAspect
-            let previewY = view.safeAreaLayoutGuide.layoutFrame.minY + previewYOffset
-            let previewFrame = CGRect(x: (view.bounds.width - previewWidth) / 2,
-                                      y: previewY,
-                                      width: previewWidth,
-                                      height: previewHeight)
-            cameraView = UIImageView(frame: previewFrame)
-            cameraView?.contentMode = .scaleAspectFill
-            cameraView?.isUserInteractionEnabled = true
-            cameraView?.transform = .identity
-            cameraView?.layer.cornerRadius = 20
-            cameraView?.layer.masksToBounds = true
-            cameraView?.layer.borderWidth = 2
-            cameraView?.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
-            if let cameraView = cameraView {
-                view.addSubview(cameraView)
-                view.sendSubviewToBack(cameraView)
-            }
-
-            // Fallback: simula le lenti in base al modello simulato
-            // Usa UIDevice.current.model, UIDevice.current.name, oppure dimensioni schermo per dedurre il modello
-            let screenWidth = UIScreen.main.bounds.width
-            // Esempio: iPhone 14 Pro Max (simulatore) ha screenHeight ~932, screenWidth ~430 (pt)
-            // Puoi aggiungere altri modelli se vuoi
-            if screenHeightLocal >= 926 { // iPhone 14/15 Pro Max
-                availableZoomFactors = [0.5, 1.0, 5.0]
-                print("📱 Simulatore: pillola 0.5x, 1x, 5x (Pro Max)")
-            } else if screenHeightLocal >= 844 { // iPhone 14/15 Pro
-                availableZoomFactors = [0.5, 1.0, 3.0]
-                print("📱 Simulatore: pillola 0.5x, 1x, 3x (Pro)")
-            } else if screenHeightLocal >= 812 { // iPhone 11/12/13/14
-                availableZoomFactors = [0.5, 1.0]
-                print("📱 Simulatore: pillola 0.5x, 1x (Dual Wide)")
-            } else if screenHeightLocal >= 736 { // iPhone 8 Plus
-                availableZoomFactors = [1.0, 2.0]
-                print("📱 Simulatore: pillola 1x, 2x (Wide + Tele)")
-            } else {
-                availableZoomFactors = [1.0]
-                print("📱 Simulatore: pillola 1x (Solo Wide)")
-            }
-            currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
-            let zoomButtonsHeight: CGFloat = max(40, min(screenHeightLocal * 0.08, 60))
-            let zoomButtonsY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
-            // CORRETTO: Usa calcolo dinamico anche nel simulatore
-            let zoomButtonsWidth = calculateOptimalPillWidth(for: zoomButtonsHeight)
-            createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
-            // Forza la visibilità della pillola zoom nel simulatore
-            zoomContainerView?.isHidden = false
-            for zoomButton in zoomButtons { zoomButton.isHidden = false }
+            showCameraInterruption(message: "Fotocamera non disponibile".loc)
             return
         }
-        
-        let backCamera = availableCameras[currentCameraIndex]
-        self.backCamera = backCamera
 
-        // --- Determina i fattori di zoom disponibili basati sulle lenti fisiche ---
+        // Prima volta: la wide camera (1×) è il default
+        if !isFrontCamera, let wideIndex = availableCameras.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) {
+            currentCameraIndex = wideIndex
+        }
+        currentCameraIndex = min(currentCameraIndex, availableCameras.count - 1)
+
+        let device = availableCameras[currentCameraIndex]
+        backCamera = device
+
+        // Fattori di zoom dalle lenti fisiche
         availableZoomFactors = computedAvailableZoomLevels()
         currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
-        print("📱 Fattori zoom finali: \(availableZoomFactors)")
-        
-        // Aggiorna il testo del bottone zoom
         if let zoomButton = zoomSwitchButton {
             zoomButton.setTitle("\(availableZoomFactors[currentZoomIndex].clean)x", for: .normal)
             zoomButton.isEnabled = !isFrontCamera && availableZoomFactors.count > 1
         }
 
-        // --- Rimuovi la preview precedente se presente ---
+        // La cameraView viene (ri)creata da updatePreviewForAspectRatio() con le misure giuste
         cameraView?.removeFromSuperview()
+        if let focusView = focusView { view.bringSubviewToFront(focusView) }
 
-        // NUOVO: Non creare più la cameraView qui - verrà creata in updatePreviewForAspectRatio()
-        // con dimensioni corrette quando view.bounds è disponibile
-        print("📸 Setup camera completato - cameraView verrà creata in applyResolutionChange()")
-        
-        do {
-            // Rimuovi input/output precedenti se presenti
-            for input in captureSession.inputs { captureSession.removeInput(input) }
-            for output in captureSession.outputs { captureSession.removeOutput(output) }
-            let input = try AVCaptureDeviceInput(device: backCamera)
-            if captureSession.canAddInput(input) { captureSession.addInput(input) }
-            
-            // NUOVO: Configura framerate camera a 60fps per video fluidi
-            configureCamera30FPS(backCamera)
-            
-            videoOutput = AVCaptureVideoDataOutput()
-            videoOutput.setSampleBufferDelegate(self, queue: DispatchQueue(label: "videoQueue"))
-            if captureSession.canAddOutput(videoOutput) { captureSession.addOutput(videoOutput) }
-            
-            // NUOVO: Configurazione rapida per iPhone 16 (ottimizzata per velocità)
-            photoOutput = AVCapturePhotoOutput()
-            
-            if captureSession.canAddOutput(photoOutput) {
-                captureSession.addOutput(photoOutput)
-                
-                // NUOVO: Configurazione qualità differita per non rallentare l'avvio
-                DispatchQueue.global(qos: .utility).async { [weak self] in
-                    guard let self = self else { return }
-                    if #available(iOS 13.0, *) {
-                        // Imposta la qualità massima solo se non è già impostata a un valore valido
-                        let currentMaxQuality = self.photoOutput.maxPhotoQualityPrioritization
-                        if currentMaxQuality != .quality {
-                            self.photoOutput.maxPhotoQualityPrioritization = .quality
-                            print("✅ Priorità qualità massima impostata a .quality (era \(currentMaxQuality.rawValue), ora \(self.photoOutput.maxPhotoQualityPrioritization.rawValue)) (differita)")
-                        } else {
-                            print("✅ Priorità qualità massima già impostata correttamente (differita)")
-                        }
-                    }
-                    
-                    if #available(iOS 16.0, *) {
-                        // iOS 16+: Configura maxPhotoDimensions in modo sicuro
-                        if let camera = self.backCamera {
-                            let supportedDimensions = camera.activeFormat.supportedMaxPhotoDimensions
-                            if let maxDimensions = supportedDimensions.max(by: { $0.width * $0.height < $1.width * $1.height }) {
-                                // Verifica che le dimensioni siano valide prima di impostarle
-                                if maxDimensions.width > 0 && maxDimensions.height > 0 {
-                                    self.photoOutput.maxPhotoDimensions = maxDimensions
-                                    print("✅ Dimensioni foto massime impostate: \(maxDimensions.width)x\(maxDimensions.height) (differito)")
-                                } else {
-                                    print("⚠️ Dimensioni massime non valide: \(maxDimensions.width)x\(maxDimensions.height)")
-                                }
-                            } else {
-                                print("⚠️ Nessuna dimensione massima supportata trovata")
-                            }
-                        }
-                    } else {
-                        // iOS 15 e precedenti: Usa il metodo deprecato
-                        if self.photoOutput.isHighResolutionCaptureEnabled {
-                            self.photoOutput.isHighResolutionCaptureEnabled = true
-                            print("✅ Cattura ad alta risoluzione abilitata")
-                        }
-                    }
-                }
+        let initialZoom = availableZoomFactors[currentZoomIndex]
+        cameraService.configure(device: device, preset: desiredPreset) { [weak self] error in
+            guard let self = self else { return }
+            if let error = error {
+                camLog("⚠️ Errore avvio fotocamera: \(error.localizedDescription)")
+                self.handleCameraStartupFailure()
+                return
             }
-            
-            // NUOVO: Configurazione Movie Output per registrazione video
-            movieOutput = AVCaptureMovieFileOutput()
-            if captureSession.canAddOutput(movieOutput!) {
-                captureSession.addOutput(movieOutput!)
-                
-                // L'input audio NON si aggiunge qui: in modalità Foto il microfono deve restare
-                // spento. Lo gestisce updateAudioInputForCurrentMode() quando si passa a Video.
-
-                // Configurazione qualità video
-                if let connection = movieOutput!.connection(with: .video) {
-                    if connection.isVideoOrientationSupported {
-                        connection.videoOrientation = .portrait
-                    }
-                    if connection.isVideoStabilizationSupported {
-                        connection.preferredVideoStabilizationMode = .auto
-                    }
-                }
-                
-                print("✅ Movie output configurato per registrazione video")
-            } else {
-                print("⚠️ Impossibile aggiungere movie output")
-            }
-            
-            // RIMUOVERE: Non ricreare la cameraView qui, è già stata creata sopra con placeholder
-            // La cameraView già esiste con le dimensioni corrette e placeholder nero
-
-            // Porta la focusView sempre in primo piano sopra la cameraView (NON crearla qui!)
-            if let focusView = self.focusView {
-                view.bringSubviewToFront(focusView)
-            }
-
-            // Imposta l'orientamento della connessione video in portrait
-            if let connection = videoOutput.connection(with: .video) {
-                if connection.isVideoOrientationSupported {
-                    connection.videoOrientation = .portrait
-                }
-            }
-
-            // Applica lo zoom appropriato (differito per non rallentare l'avvio)
-            DispatchQueue.global(qos: .utility).async { [weak self] in
-                guard let self = self else { return }
-                self.applyZoomFactor(self.availableZoomFactors[self.currentZoomIndex])
-            }
-
-            // NUOVO: Avvio della sessione ottimizzato per massima velocità
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self, let session = self.captureSession else { return }
-                
-                // Avvio immediato della sessione per ridurre il delay
-                session.startRunning()
-                
-                // Verifica rapida che la sessione sia effettivamente attiva (tempo ridotto)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    if !session.isRunning {
-                        print("❌ La sessione camera non si è avviata correttamente")
-                        // Secondo tentativo con configurazione ridotta
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            session.sessionPreset = .medium
-                            session.startRunning()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                print(session.isRunning ? "✅ Camera avviata con preset ridotto" : "❌ Errore critico camera")
-                            }
-                        }
-                    } else {
-                        print("✅ Camera avviata velocemente")
-                        // NUOVO: Rileva le capacità del dispositivo e configura i megapixel
-                        DispatchQueue.main.async { [weak self] in
-                            self?.detectAndConfigureDeviceCapabilities()
-                            self?.updatePhotoOutputForCurrentMegapixelSetting()
-                        }
-                    }
-                }
-            }
-        } catch {
-            print("⚠️ Error setting up camera: \(error.localizedDescription)")
-            handleCameraStartupFailure()
+            self.cameraService.setZoom(initialZoom, style: .jump)
+            self.detectAndConfigureDeviceCapabilities()
+            self.updatePhotoOutputForCurrentMegapixelSetting()
         }
 
-            // Aggiorna l'UI della pillola zoom
-            self.updateZoomButtonsLayout()
+        updateZoomButtonsLayout()
     }
 
-    /// Ri‑configura la `captureSession` sostituendo l'input video con quello della fotocamera corrente (`isFrontCamera`)
-    private func reconfigureSessionForCurrentCamera() {
-        guard let session = captureSession else { return }
+    #if targetEnvironment(simulator)
+    /// Simulatore: lenti fittizie e frame animati di prova, così preview, filtri e grana
+    /// funzionano senza fotocamera.
+    private func setupSimulatorCamera() {
+        availableZoomFactors = isFrontCamera ? [1.0] : [0.5, 1.0, 2.0, 5.0]
+        currentZoomIndex = availableZoomFactors.firstIndex(of: 1.0) ?? 0
+        DispatchQueue.main.async {
+            let zoomButtonsHeight: CGFloat = max(40, min(self.view.bounds.height * 0.08, 60))
+            let zoomButtonsY = self.calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
+            let zoomButtonsWidth = self.calculateOptimalPillWidth(for: zoomButtonsHeight)
+            self.createMainZoomButton(y: zoomButtonsY, height: zoomButtonsHeight, width: zoomButtonsWidth)
+        }
+        simulatorService.delegate = self
+        simulatorService.start()
+    }
+    #endif
 
-        // Trova il nuovo dispositivo
+    /// Cambio camera frontale/posteriore (`isFrontCamera` è già aggiornato).
+    private func reconfigureSessionForCurrentCamera() {
         let position: AVCaptureDevice.Position = isFrontCamera ? .front : .back
         guard let newDevice = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position) else {
-            print("❌ Impossibile trovare camera \(position.rawValue)")
+            camLog("❌ Impossibile trovare camera \(position.rawValue)")
             return
         }
-        backCamera = newDevice
-        
-        do {
-            let newInput = try AVCaptureDeviceInput(device: newDevice)
-            
-            session.beginConfiguration()
-            // Rimuovi tutti gli input video esistenti
-            for input in session.inputs where (input as? AVCaptureDeviceInput)?.device.hasMediaType(.video) == true {
-                session.removeInput(input)
-            }
-            // Aggiungi il nuovo input se possibile
-            if session.canAddInput(newInput) {
-                session.addInput(newInput)
-                
-                // NUOVO: Configura 30fps per la nuova camera
-                configureCamera30FPS(newDevice)
-                
-                // NUOVO: Aggiorna le dimensioni massime supportate per la nuova fotocamera
-                updatePhotoOutputMaxDimensions(for: newDevice)
-            } else {
-                print("❌ Impossibile aggiungere il nuovo input camera")
-            }
-            session.commitConfiguration()
-            
-            // Aggiorna l'orientamento della connessione video
-            if let connection = videoOutput.connection(with: .video),
-               connection.isVideoOrientationSupported {
-                connection.videoOrientation = .portrait
-            }
-        } catch {
-            print("❌ Errore creando nuovo input camera: \(error)")
-        }
+        switchVideoDevice(to: newDevice)
     }
 
     /// Sostituisce l'input video con `newDevice` senza fermare la sessione.
     private func reconfigureSession(to newDevice: AVCaptureDevice) {
-        guard let session = captureSession else { return }
-        do {
-            let newInput = try AVCaptureDeviceInput(device: newDevice)
+        switchVideoDevice(to: newDevice)
+    }
 
-            session.beginConfiguration()
-            // Rimuovi l'input video corrente
-            for input in session.inputs where (input as? AVCaptureDeviceInput)?.device.hasMediaType(.video) == true {
-                session.removeInput(input)
-            }
-            // Aggiungi il nuovo input se possibile
-            if session.canAddInput(newInput) {
-                session.addInput(newInput)
-                backCamera = newDevice
-                print("✅ Camera cambiata a: \(newDevice.deviceType.rawValue)")
-                
-                // NUOVO: Configura 30fps per la nuova camera
-                configureCamera30FPS(newDevice)
-                
-                // NUOVO: Aggiorna le dimensioni massime supportate per la nuova fotocamera
-                updatePhotoOutputMaxDimensions(for: newDevice)
-                
-                // NUOVO: Rileva le capacità della nuova camera e riapplica le impostazioni
-                DispatchQueue.main.async { [weak self] in
-                    self?.detectAndConfigureDeviceCapabilities()
-                    self?.updatePhotoOutputForCurrentMegapixelSetting()
-                }
-            } else {
-                print("❌ Impossibile aggiungere nuovo input video")
-            }
-            session.commitConfiguration()
+    private func switchVideoDevice(to newDevice: AVCaptureDevice) {
+        // Subito: i controlli di zoom e il confronto con `uniqueID` usano `backCamera`
+        backCamera = newDevice
+        cameraService.switchVideoDevice(to: newDevice) { [weak self] success in
+            guard success else { return }
+            self?.detectAndConfigureDeviceCapabilities()
+            self?.updatePhotoOutputForCurrentMegapixelSetting()
+        }
+    }
 
-            // Mantieni orientamento
-            if let connection = videoOutput.connection(with: .video),
-               connection.isVideoOrientationSupported {
-                connection.videoOrientation = .portrait
-            }
-        } catch {
-            print("❌ Errore switch input camera: \(error)")
-        }
-    }
-    
-    /// NUOVO: Aggiorna le dimensioni massime del photoOutput per il dispositivo corrente
-    private func updatePhotoOutputMaxDimensions(for device: AVCaptureDevice) {
-        if #available(iOS 16.0, *) {
-            // Trova le dimensioni massime supportate dal formato attivo della nuova fotocamera
-            let supportedDimensions = device.activeFormat.supportedMaxPhotoDimensions
-            guard !supportedDimensions.isEmpty else {
-                print("⚠️ Nessuna dimensione supportata per \(device.deviceType.rawValue)")
-                return
-            }
-            
-            if let maxDimensions = supportedDimensions.max(by: { $0.width * $0.height < $1.width * $1.height }) {
-                // Configura sempre per la massima qualità possibile
-                photoOutput.maxPhotoDimensions = maxDimensions
-                photoOutput.maxPhotoQualityPrioritization = .quality
-                
-                let maxMP = Double(maxDimensions.width * maxDimensions.height) / 1_000_000
-                print("✅ Camera configurata per QUALITÀ MASSIMA: \(maxDimensions.width)x\(maxDimensions.height) (\(String(format: "%.1f", maxMP))MP)")
-            } else {
-                print("⚠️ Nessuna dimensione massima trovata per \(device.deviceType.rawValue)")
-            }
-        }
-    }
-    
-    // NUOVO: Crea preview fittizia per il simulatore
-    /// NUOVO: Crea una preview per il simulatore con informazioni sul dispositivo
-    private func createSimulatorPreview() {
-        // Rimuovi la preview precedente se presente
-        cameraView?.removeFromSuperview()
-        
-        // Crea una UIImageView fittizia con un'immagine di placeholder
-        let simulatorImageView = UIImageView()
-        simulatorImageView.backgroundColor = UIColor.systemGray5
-        simulatorImageView.contentMode = .scaleAspectFill
-        simulatorImageView.clipsToBounds = true
-        
-        // Aggiungi testo di placeholder con informazioni dispositivo
-        let deviceName = UIDevice.current.name
-        let screenSize = UIScreen.main.bounds
-        let placeholderLabel = UILabel()
-        
-        // Mostra informazioni del dispositivo simulato
-        let placeholderText = """
-        📷 SIMULATORE
-        \(deviceName)
-        
-        🎯 Megapixel disponibili:
-        \(availableMegapixels.joined(separator: ", "))
-        
-        📱 Risoluzione schermo:
-        \(Int(screenSize.width)) x \(Int(screenSize.height))
-        
-        ✅ Opzioni semplificate:
-        12MP + 48MP (24MP rimosso)
-        """
-        
-        placeholderLabel.text = placeholderText
-        placeholderLabel.textAlignment = .center
-        placeholderLabel.numberOfLines = 0
-        placeholderLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        placeholderLabel.textColor = UIColor.systemGray
-        placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
-        simulatorImageView.addSubview(placeholderLabel)
-        
-        // Centra il testo
-        NSLayoutConstraint.activate([
-            placeholderLabel.centerXAnchor.constraint(equalTo: simulatorImageView.centerXAnchor),
-            placeholderLabel.centerYAnchor.constraint(equalTo: simulatorImageView.centerYAnchor)
-        ])
-        
-        // Posiziona la preview fittizia con le stesse dimensioni della preview reale
-        // SIMULATORE: Applica il formato corrente (default 3:4)
-        let currentAspectRatio: CGFloat = 4.0 / 3.0   // default 3:4
-        let screenWidthLocal = view.bounds.width
-        let screenHeightLocal = view.bounds.height
-        let safeAreaTop = view.safeAreaLayoutGuide.layoutFrame.minY
-        
-        var previewWidth: CGFloat
-        var previewHeight: CGFloat
-        var previewYOffset: CGFloat
-        
-        // Usa la stessa logica della preview reale
-        if currentResolutionIndex == 1 { // 9:16
-            let isMax = self.isMaxDevice
-            let maxWidth = isMax ? screenWidthLocal * 0.9 * 0.95 : screenWidthLocal * 0.9 * 0.95 // RIDOTTO sui Max
-            let maxHeight = isMax ? screenHeightLocal * 0.58 : screenHeightLocal * 0.6 // RIDOTTO sui Max
-            previewWidth = maxWidth
-            previewHeight = maxWidth / (9.0/16.0)
-            if previewHeight > maxHeight {
-                previewHeight = maxHeight
-                previewWidth = previewHeight * (9.0/16.0)
-            }
-            // SIMULATORE: Stesso offset della preview reale
-            previewYOffset = isMax ? 80 : 70 // SPOSTATA PIÙ IN BASSO (era 60/50)
-        } else { // 3:4
-            previewWidth = screenWidthLocal * 0.9
-            previewHeight = previewWidth / currentAspectRatio
-            previewYOffset = isMaxDevice ? 90 : 80
-        }
-        
-        // Adattamenti per dispositivi piccoli (iPhone SE, 8, 7, 6s con bottone Home)
-        if screenHeightLocal <= 667 {
-            if currentResolutionIndex == 1 { // 9:16 su dispositivi con bottone Home
-                // SIMULATORE: INGRANDISCI ANCORA DI PIÙ e SPOSTA PIÙ IN BASSO (come nella preview reale)
-                previewWidth *= 1.05  // MOLTO PIÙ GRANDE (era 0.98)
-                previewHeight *= 1.05  // MOLTO PIÙ GRANDE (era 0.98)
-                previewYOffset = 80  // SPOSTATO MOLTO PIÙ IN BASSO (era 60)
-            } else { // 3:4 su dispositivi con bottone Home
-                previewWidth *= 1.05  // INGRANDITO (era 0.92)
-                previewHeight *= 1.05  // INGRANDITO (era 0.92)
-                previewYOffset = 100  // SPOSTATO ANCORA PIÙ IN BASSO (era 70)
-            }
-        }
-        
-        let previewY = safeAreaTop + previewYOffset
-        let previewFrame = CGRect(x: (screenWidthLocal - previewWidth) / 2,
-                                  y: previewY,
-                                  width: previewWidth,
-                                  height: previewHeight)
-        simulatorImageView.frame = previewFrame
-        
-        view.addSubview(simulatorImageView)
-        self.cameraView = simulatorImageView
-        
-        // Aggiungi gesture per focus (simulato)
-        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapToFocus(_:)))
-        simulatorImageView.addGestureRecognizer(tapGesture)
-        simulatorImageView.isUserInteractionEnabled = true
-        
-        // NUOVO: Aggiungi gesture per controllo esposizione verticale
-        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleExposurePan(_:)))
-        panGesture.maximumNumberOfTouches = 1
-        simulatorImageView.addGestureRecognizer(panGesture)
-        
-        print("📱 SIMULATORE: Preview fittizia creata - Frame: \(previewFrame)")
-    }
-    
     // Sostituisci con riferimento al nuovo bottone toggle (se serve in futuro)
     var showFiltersButton: UIButton?
 
 
 
     // MARK: - Delegate frame live
-    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+    func cameraService(_ service: CameraServiceProtocol, didOutputFrame pixelBuffer: CVPixelBuffer, at time: CMTime) {
         autoreleasepool {
-            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
             let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
             
             var processedImage: CIImage = ciImage
 
-            // Aggiorna la visibilità del previewLayer solo quando cambia, non a ogni frame
-            let shouldHidePreviewLayer = isApplyingLUT
-            if shouldHidePreviewLayer != lastPreviewLayerHidden {
-                lastPreviewLayerHidden = shouldHidePreviewLayer
-                DispatchQueue.main.async { [weak self] in
-                    self?.previewLayer?.isHidden = shouldHidePreviewLayer
-                }
-            }
-            
             // Se la camera è frontale, applica SEMPRE il flip orizzontale per la preview (sia con che senza filtro)
             if isFrontCamera {
                 processedImage = processedImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -processedImage.extent.width, y: 0))
@@ -2225,19 +1742,14 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             // Salva una copia dell'immagine finale (con grana) per la registrazione video
             let imageForVideo = processedImage
             
-            // Se stiamo registrando video, scrivi il frame con grana già applicata
-            if isRecordingVideo && currentVideoURL != nil {
-                writeVideoFrame(processedImage: imageForVideo, originalSampleBuffer: sampleBuffer)
-            }
+            // Se stiamo registrando video, scrivi il frame (filtro e grana già applicati)
+            videoRecorder?.appendVideoFrame(imageForVideo, at: time)
 
-            autoreleasepool {
-                guard let cgImage = self.ciContext.createCGImage(processedImage, from: processedImage.extent) else { return }
-                let frameImage = UIImage(cgImage: cgImage)
-
-                DispatchQueue.main.async { [weak self] in
-                    self?.cameraView?.image = frameImage
-                }
-            }
+            // Preview: il frame va diretto alla GPU, senza CGImage/UIImage né main thread
+            previewTargetLock.lock()
+            let target = previewTarget
+            previewTargetLock.unlock()
+            target?.display(processedImage)
         }
     }
 
@@ -2254,7 +1766,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     private func applyFilterViaFilterManager(named filterName: String, to ciImage: CIImage) -> CIImage {
         let context = CIContext()
         guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else {
-            print("❌ Impossibile creare CGImage da CIImage per filtro \(filterName)")
+            camLog("❌ Impossibile creare CGImage da CIImage per filtro \(filterName)")
             return ciImage
         }
         let tempUIImage = UIImage(cgImage: cgImage)
@@ -2267,237 +1779,93 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         return outputImage
     }
 
-    // NUOVO: Metodo per scrivere frame video con filtri applicati
-    // MARK: - Video Frame Writing (Corrected)
-    private var lastVideoTimestamp: CMTime = CMTime.zero
-    private var videoFrameCount: Int64 = 0
-    private var videoRecordingStartTimestamp: CMTime = CMTime.zero
-    
-    private func writeVideoFrame(processedImage: CIImage, originalSampleBuffer: CMSampleBuffer) {
-        guard let assetWriter = assetWriter,
-              let assetWriterVideoInput = assetWriterVideoInput,
-              let pixelBufferAdaptor = assetWriterInputPixelBufferAdaptor,
-              assetWriter.status == .writing else {
-            return
-        }
-        
-        // CORREZIONE FPS COSTANTI: Forza timestamp perfettamente uniformi a 30fps
-        let timestamp = CMTime(value: Int64(videoFrameCount), timescale: 30)
-        
-        // Se è il primo frame, salva il timestamp di inizio per riferimento
-        if videoFrameCount == 0 {
-            let originalTimestamp = CMSampleBufferGetPresentationTimeStamp(originalSampleBuffer)
-            videoRecordingStartTimestamp = originalTimestamp
-        }
-        
-        videoFrameCount += 1
-        
-        videoWritingQueue.async { [weak self] in
-            guard let self = self else { return }
-            
-            if assetWriterVideoInput.isReadyForMoreMediaData {
-                // L'immagine arriva già con grana applicata se necessaria
-                let finalProcessedImage = processedImage
-                
-                // Crea pixel buffer
-                var pixelBuffer: CVPixelBuffer?
-                
-                guard let outputSettings = assetWriterVideoInput.outputSettings,
-                      let videoWidth = outputSettings[AVVideoWidthKey] as? Int,
-                      let videoHeight = outputSettings[AVVideoHeightKey] as? Int else {
-                    return
-                }
-                
-                let pixelBufferAttributes: [String: Any] = [
-                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                    kCVPixelBufferWidthKey as String: videoWidth,
-                    kCVPixelBufferHeightKey as String: videoHeight,
-                    kCVPixelBufferIOSurfacePropertiesKey as String: [:]
-                ]
-                
-                let result = CVPixelBufferCreate(
-                    kCFAllocatorDefault,
-                    videoWidth,
-                    videoHeight,
-                    kCVPixelFormatType_32BGRA,
-                    pixelBufferAttributes as CFDictionary,
-                    &pixelBuffer
-                )
-                
-                guard result == kCVReturnSuccess, let buffer = pixelBuffer else {
-                    return
-                }
-                
-                // Pulisci il buffer
-                CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags(rawValue: 0))
-                let bufferWidth = CVPixelBufferGetWidth(buffer)
-                let bufferHeight = CVPixelBufferGetHeight(buffer)
-                let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
-                
-                if let baseAddress = CVPixelBufferGetBaseAddress(buffer) {
-                    memset(baseAddress, 0, bytesPerRow * bufferHeight)
-                }
-                CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(rawValue: 0))
-                
-                // CORRETTO: Scala l'immagine mantenendo aspect ratio e cropping se necessario
-                let targetSize = CGSize(width: bufferWidth, height: bufferHeight)
-                let sourceSize = finalProcessedImage.extent.size
-                
-                // Calcola il crop per mantenere l'aspect ratio del video
-                let targetAspect = targetSize.width / targetSize.height
-                let sourceAspect = sourceSize.width / sourceSize.height
-                
-                let croppedImage: CIImage
-                if abs(sourceAspect - targetAspect) < 0.01 {
-                    // Aspect ratio già corretto
-                    croppedImage = finalProcessedImage
-                } else if sourceAspect > targetAspect {
-                    // Sorgente più larga, croppa ai lati
-                    let newWidth = sourceSize.height * targetAspect
-                    let offsetX = (sourceSize.width - newWidth) / 2
-                    let cropRect = CGRect(x: finalProcessedImage.extent.minX + offsetX, 
-                                        y: finalProcessedImage.extent.minY, 
-                                        width: newWidth, 
-                                        height: sourceSize.height)
-                    croppedImage = finalProcessedImage.cropped(to: cropRect)
-                } else {
-                    // Sorgente più alta, croppa sopra/sotto
-                    let newHeight = sourceSize.width / targetAspect
-                    let offsetY = (sourceSize.height - newHeight) / 2
-                    let cropRect = CGRect(x: finalProcessedImage.extent.minX, 
-                                        y: finalProcessedImage.extent.minY + offsetY, 
-                                        width: sourceSize.width, 
-                                        height: newHeight)
-                    croppedImage = finalProcessedImage.cropped(to: cropRect)
-                }
-                
-                // Scala al target size
-                let scaleX = targetSize.width / croppedImage.extent.width
-                let scaleY = targetSize.height / croppedImage.extent.height
-                
-                let transform = CGAffineTransform.identity
-                    .scaledBy(x: scaleX, y: scaleY)
-                    .translatedBy(x: -croppedImage.extent.minX, y: -croppedImage.extent.minY)
-                
-                let finalImage = croppedImage.transformed(by: transform)
-                
-                // Renderizza
-                let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-                let renderBounds = CGRect(origin: .zero, size: targetSize)
-                
-                self.ciContext.render(finalImage, to: buffer, bounds: renderBounds, colorSpace: colorSpace)
-                
-                // CORREZIONE: Scrivi con timestamp incrementale
-                let success = pixelBufferAdaptor.append(buffer, withPresentationTime: timestamp)
-                
-                if !success {
-                    print("❌ Errore scrittura frame \(self.videoFrameCount)")
-                }
-            }
-        }
-    }
-
     // MARK: - Capture photo  
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        Task { @MainActor in
-            // Converti a main thread usando Task moderna
-            
-            if let error = error {
-                print("❌ Errore catturando la foto: \(error)")
-                self.isCapturingPhoto = false
-                self.restoreCaptureButtonState()
-                return
-            }
-
-            guard let photoData = photo.fileDataRepresentation(),
-                  let uiImage = UIImage(data: photoData) else {
-                print("❌ Impossibile convertire i dati della foto")
-                self.isCapturingPhoto = false
-                self.restoreCaptureButtonState()
-                return
-            }
-
-            print("📷 DEBUG Foto catturata:")
-            print("   📐 Dimensioni originali: \(uiImage.size)")
-            print("   🔄 Orientamento originale: \(uiImage.imageOrientation.rawValue)")
-
-            var finalImage = uiImage
-
-            // CORRETTO: Gestione orientamento per entrambe le fotocamere
-            if self.isFrontCamera {
-            // Per la camera frontale, prima normalizza l'orientamento poi applica flip orizzontale
-            finalImage = normalizeImageOrientation(uiImage)
-            
-            if let cgImage = finalImage.cgImage {
-                let ciImage = CIImage(cgImage: cgImage)
-                // Flip orizzontale per effetto specchio
-                let flipped = ciImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -ciImage.extent.width, y: 0))
-                if let flippedCG = CIContext().createCGImage(flipped, from: flipped.extent) {
-                    finalImage = UIImage(cgImage: flippedCG, scale: finalImage.scale, orientation: .up)
-                }
-            }
-        } else {
-            // Per la camera posteriore, normalizza l'orientamento 
-            finalImage = normalizeImageOrientation(uiImage)
+        // Fuori dal main thread: qui si legge solo il file dello scatto
+        if let error = error {
+            camLog("❌ Errore catturando la foto: \(error)")
+            DispatchQueue.main.async { self.finishPhotoCaptureWithError() }
+            return
+        }
+        guard let photoData = photo.fileDataRepresentation() else {
+            camLog("❌ Impossibile leggere i dati della foto")
+            DispatchQueue.main.async { self.finishPhotoCaptureWithError() }
+            return
         }
 
-        // CORRETTO: Applica SOLO il crop per la risoluzione selezionata
-        finalImage = cropPhotoForCurrentResolution(finalImage)
-        
-        print("📷 DEBUG Dopo elaborazione:")
-        print("   📐 Dimensioni finali: \(finalImage.size)")
-        print("   🔄 Orientamento finale: \(finalImage.imageOrientation.rawValue)")
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
 
-        // Applica il filtro solo se il nome filtro è valido
-        if self.isApplyingLUT, let filterName = self.cameraSelectedFilterName, !filterName.isEmpty {
-            guard let ciImage = CIImage(image: finalImage) else {
-                self.capturedPhotoImage = finalImage
-                self.isCapturingPhoto = false
-                self.restoreCaptureButtonState()
-                self.showPhotoPreviewOverlay()
-                return
-            }
-            let filteredCIImage = self.applyFilter(named: filterName, to: ciImage)
-            if let cgImage = self.ciContext.createCGImage(filteredCIImage, from: filteredCIImage.extent) {
-                finalImage = UIImage(cgImage: cgImage, scale: finalImage.scale, orientation: finalImage.imageOrientation)
-            }
-        }
+            // Le impostazioni si leggono sul main thread, poi tutto il lavoro pesante va in background
+            let filterName = self.cameraSelectedFilterName
+            let filter: ((CIImage) -> CIImage)? = {
+                guard self.isApplyingLUT, let name = filterName, !name.isEmpty else { return nil }
+                return { [weak self] image in self?.applyFilter(named: name, to: image) ?? image }
+            }()
+            let grain: CleanGrainConfig? = self.filmGrainIntensity > 0.01
+                ? CleanGrainConfig(intensity: self.filmGrainIntensity, size: self.filmGrainSize,
+                                   shadowBias: 0.35, blend: .softLight)
+                : nil
+            let request = PhotoCaptureRequest(
+                data: photoData,
+                mirror: self.isFrontCamera,
+                targetAspect: self.currentResolutionIndex == 1 ? 9.0 / 16.0 : 3.0 / 4.0,
+                filter: filter,
+                grain: grain)
 
-        // OPTIMIZED: Processing in background per ridurre ritardo dell'UI
-        if self.filmGrainIntensity > 0.01 {
-            // Mostra subito il preview senza grana per responsività,
-            // ma "Salva" resta disabilitato finché la grana non è applicata.
-            let processingID = UUID()
-            self.pendingPhotoProcessingID = processingID
-            self.capturedPhotoImage = finalImage
-            self.isCapturingPhoto = false
-            self.restoreCaptureButtonState()
-            self.showPhotoPreviewOverlay()
-            self.savePhotoActionButton?.isEnabled = false
-            
-            // Applica la grana in background
-            DispatchQueue.global(qos: .userInitiated).async {
-                let grainedImage = self.applyFilmGrainToPhoto(finalImage)
-                DispatchQueue.main.async {
-                    // Ignora il risultato se nel frattempo la foto è stata scartata o salvata
-                    guard self.pendingPhotoProcessingID == processingID else { return }
+            self.setPhotoProcessingIndicator(visible: true)
+            PhotoCaptureProcessor.shared.process(request) { [weak self] result in
+                guard let self = self else { return }
+                self.setPhotoProcessingIndicator(visible: false)
+                switch result {
+                case .success(let image):
+                    camLog("📷 Foto elaborata: \(Int(image.size.width))x\(Int(image.size.height))")
                     self.pendingPhotoProcessingID = nil
-                    self.capturedPhotoImage = grainedImage
-                    self.photoPreviewImageView?.image = grainedImage
-                    self.savePhotoActionButton?.isEnabled = true
+                    self.capturedPhotoImage = image
+                    self.isCapturingPhoto = false
+                    self.restoreCaptureButtonState()
+                    self.showPhotoPreviewOverlay()
+                case .failure(let error):
+                    camLog("❌ Elaborazione foto fallita: \(error)")
+                    self.finishPhotoCaptureWithError()
                 }
             }
-        } else {
-            // Nessuna grana - mostra immediatamente
-            self.pendingPhotoProcessingID = nil
-            self.capturedPhotoImage = finalImage
-            self.isCapturingPhoto = false
-            self.restoreCaptureButtonState()
-            self.showPhotoPreviewOverlay()
-        }
         }
     }
-    
+
+    /// Chiude uno scatto fallito: ripristina il pulsante e avvisa l'utente.
+    private func finishPhotoCaptureWithError() {
+        isCapturingPhoto = false
+        setPhotoProcessingIndicator(visible: false)
+        restoreCaptureButtonState()
+        let alert = UIAlertController(title: nil, message: "Impossibile completare lo scatto.".loc, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+
+    /// Indicatore mostrato mentre la foto viene elaborata a piena risoluzione.
+    private func setPhotoProcessingIndicator(visible: Bool) {
+        if visible {
+            if photoProcessingIndicator == nil {
+                let indicator = UIActivityIndicatorView(style: .large)
+                indicator.color = .white
+                indicator.hidesWhenStopped = true
+                indicator.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(indicator)
+                NSLayoutConstraint.activate([
+                    indicator.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                    indicator.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+                ])
+                photoProcessingIndicator = indicator
+            }
+            view.bringSubviewToFront(photoProcessingIndicator!)
+            photoProcessingIndicator?.startAnimating()
+            captureButton?.isUserInteractionEnabled = false
+        } else {
+            photoProcessingIndicator?.stopAnimating()
+        }
+    }
+
     // NUOVO: Helper per ripristinare lo stato del bottone di scatto
     private func restoreCaptureButtonState() {
         // Animazione fluida per ripristinare lo stato del bottone
@@ -2550,7 +1918,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             scrollViewFrame = cameraFrame
             targetSize = (cameraFrame.width, cameraFrame.height)
             
-            print("📸 Preview foto formato 9:16 - Dimensioni camera: \(Int(targetSize.w))x\(Int(targetSize.h))")
+            camLog("📸 Preview foto formato 9:16 - Dimensioni camera: \(Int(targetSize.w))x\(Int(targetSize.h))")
         } else {
             // Usa il layout tradizionale per altri formati
             let maxWidth  = view.bounds.width  * 0.9
@@ -2775,12 +2143,11 @@ func scrollViewDidZoom(_ scrollView: UIScrollView) {
             y: min(max(tapLocation.y / bounds.height, 0), 1)
         )
 
-        guard let imageView = previewView as? UIImageView,
-              let image = imageView.image else {
+        guard let preview = previewView as? CameraPreviewView else {
             return defaultPoint
         }
 
-        let imageSize = image.size
+        let imageSize = preview.contentSize
         guard imageSize.width > 0, imageSize.height > 0 else {
             return defaultPoint
         }
@@ -2788,15 +2155,8 @@ func scrollViewDidZoom(_ scrollView: UIScrollView) {
         let widthScale = bounds.width / imageSize.width
         let heightScale = bounds.height / imageSize.height
 
-        let scale: CGFloat
-        switch imageView.contentMode {
-        case .scaleAspectFit:
-            scale = min(widthScale, heightScale)
-        case .scaleAspectFill:
-            scale = max(widthScale, heightScale)
-        default:
-            return defaultPoint
-        }
+        // La preview riempie la vista (aspect fill)
+        let scale = max(widthScale, heightScale)
 
         let scaledImageWidth = imageSize.width * scale
         let scaledImageHeight = imageSize.height * scale
@@ -2814,14 +2174,6 @@ func scrollViewDidZoom(_ scrollView: UIScrollView) {
             x: min(max(normalizedX, 0), 1),
             y: min(max(normalizedY, 0), 1)
         )
-    }
-
-    private func currentCaptureDevice() -> AVCaptureDevice? {
-        let videoInput = captureSession?.inputs
-            .compactMap { $0 as? AVCaptureDeviceInput }
-            .first { $0.device.hasMediaType(.video) }
-
-        return videoInput?.device ?? backCamera
     }
 
     // Helper per mantenere l'immagine nei limiti visibili
@@ -2896,90 +2248,25 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             cropRect = CGRect(x: 0, y: cropY, width: imageSize.width, height: targetHeight)
         }
         
-        print("🔍 DEBUG Crop: Applicando solo crop aspetto 4:3, crop: \(cropRect)")
+        camLog("🔍 DEBUG Crop: Applicando solo crop aspetto 4:3, crop: \(cropRect)")
         
         // Applica il crop finale
         guard let cgImage = image.cgImage?.cropping(to: cropRect) else {
-            print("⚠️ Impossibile applicare crop alla foto")
+            camLog("⚠️ Impossibile applicare crop alla foto")
             return image
         }
         
         let croppedImage = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-        print("✅ Foto croppata per corrispondere alla preview (solo aspetto 3:4)")
+        camLog("✅ Foto croppata per corrispondere alla preview (solo aspetto 3:4)")
         return croppedImage
     }
 
     // NUOVO: Metodo per croppare la foto in base alla risoluzione selezionata con ottimizzazione qualità
-    private func cropPhotoForCurrentResolution(_ image: UIImage) -> UIImage {
-        let imageSize = image.size
-        let imageAspect = imageSize.width / imageSize.height
-        
-        var targetAspect: CGFloat
-        var cropRect: CGRect
-        var resolutionLabel: String
-        
-        // Determina l'aspect ratio target e la strategia di crop per massima risoluzione
-        switch currentResolutionIndex {
-        case 0: // 3:4 (12MP) - Portrait format
-            targetAspect = 3.0 / 4.0  // 0.75 - più alto che largo (portrait)
-            resolutionLabel = "3:4 (12MP)"
-        case 1: // 9:16 - Portrait video format (OTTIMIZZATO per massima risoluzione)
-            targetAspect = 9.0 / 16.0 // 0.5625 - molto più alto che largo (portrait)
-            resolutionLabel = "9:16 (Max Quality)"
-        default:
-            targetAspect = 3.0 / 4.0
-            resolutionLabel = "3:4 (12MP)"
-        }
-        
-        // CORREZIONE: Usa una tolleranza per evitare crop inutili su aspect ratio molto simili
-        let tolerance: CGFloat = 0.01
-        if abs(imageAspect - targetAspect) < tolerance {
-            print("🔍 DEBUG Crop: Aspect ratio già corretto (diff: \(abs(imageAspect - targetAspect)))")
-            return image
-        }
-        
-        // Calcola il crop necessario ottimizzando per massima risoluzione
-        if imageAspect > targetAspect {
-            // L'immagine è più larga del target - croppa i lati mantenendo massima altezza
-            let targetWidth = imageSize.height * targetAspect
-            let cropX = (imageSize.width - targetWidth) / 2
-            cropRect = CGRect(x: cropX, y: 0, width: targetWidth, height: imageSize.height)
-        } else {
-            // L'immagine è più alta del target - croppa sopra e sotto mantenendo massima larghezza
-            let targetHeight = imageSize.width / targetAspect
-            let cropY = (imageSize.height - targetHeight) / 2
-            cropRect = CGRect(x: 0, y: cropY, width: imageSize.width, height: targetHeight)
-        }
-        
-        // NUOVO: Calcola la risoluzione finale in megapixel
-        let finalWidth = cropRect.width
-        let finalHeight = cropRect.height
-        let finalMegapixels = (finalWidth * finalHeight) / 1_000_000
-        let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
-        
-        print("🔍 DEBUG Crop \(resolutionLabel) (\(selectedMegapixel)):")
-        print("   📐 Originale: \(Int(imageSize.width))x\(Int(imageSize.height)) (\(String(format: "%.1f", (imageSize.width * imageSize.height) / 1_000_000))MP)")
-        print("   📐 Finale: \(Int(finalWidth))x\(Int(finalHeight)) (\(String(format: "%.1f", finalMegapixels))MP)")
-        print("   🎯 AspectRatio: \(String(format: "%.3f", imageAspect)) → \(String(format: "%.3f", targetAspect))")
-        print("   📍 CropRect: \(cropRect)")
-        
-        // Applica il crop
-        guard let cgImage = image.cgImage?.cropping(to: cropRect) else {
-            print("⚠️ Impossibile applicare crop alla foto per risoluzione")
-            return image
-        }
-        
-        let croppedImage = UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-        print("✅ Foto croppata per \(resolutionLabel) - Risoluzione finale: \(String(format: "%.1f", finalMegapixels))MP")
-        return croppedImage
-    }
 
     @objc func handleTapToFocus(_ gesture: UITapGestureRecognizer) {
         guard let tappedView = gesture.view else { return }
         let localPoint = gesture.location(in: tappedView)
         let convertedPoint = tappedView.convert(localPoint, to: self.view)
-        guard let device = currentCaptureDevice() else { return }
-
         let focusPoint = normalizedFocusPoint(for: localPoint, in: tappedView)
 
         // Mostra il quadrato giallo
@@ -3009,50 +2296,16 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         focusActiveTimer?.invalidate()
         focusActiveTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
             self?.isFocusActive = false
-            print("📸 Focus disattivato - controllo esposizione non più disponibile")
+            camLog("📸 Focus disattivato - controllo esposizione non più disponibile")
         }
 
-        cameraConfigurationQueue.async { [weak self] in
-            guard let self = self else { return }
-
-            do {
-                try device.lockForConfiguration()
-
-                if device.isFocusPointOfInterestSupported {
-                    device.focusPointOfInterest = focusPoint
-                    if device.isFocusModeSupported(.autoFocus) {
-                        device.focusMode = .autoFocus
-                    } else if device.isFocusModeSupported(.continuousAutoFocus) {
-                        device.focusMode = .continuousAutoFocus
-                    }
-                }
-
-                if device.isExposurePointOfInterestSupported {
-                    device.exposurePointOfInterest = focusPoint
-                    if device.isExposureModeSupported(.continuousAutoExposure) {
-                        device.exposureMode = .continuousAutoExposure
-                    } else if device.isExposureModeSupported(.autoExpose) {
-                        device.exposureMode = .autoExpose
-                    }
-                }
-
-                device.isSubjectAreaChangeMonitoringEnabled = true
-                device.unlockForConfiguration()
-            } catch {
-                // Errore nella configurazione focus/exposure - fail silently
-            }
-
-            print("📸 Focus attivato su punto: \(localPoint) -> normalized: \(focusPoint) - Controllo esposizione disponibile per 3 secondi")
-        }
-
+        cameraService.focusAndExpose(at: focusPoint)
     }
 
     @objc func handleExposurePan(_ gesture: UIPanGestureRecognizer) {
-        guard let device = backCamera else { return }
-        
         // NUOVO: Verifica che il focus sia attivo prima di permettere il controllo esposizione
         guard isFocusActive else { 
-            print("📸 Controllo esposizione ignorato - devi prima toccare per il focus")
+            camLog("📸 Controllo esposizione ignorato - devi prima toccare per il focus")
             return 
         }
         
@@ -3065,7 +2318,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             guard abs(velocity.y) > abs(velocity.x) * 1.5 else { return } // Solo se movimento verticale
             
             // CORRETTO: Converte l'esposizione reale della camera al valore dello slider (0-10) con inversione
-            let realExposure = device.exposureTargetBias
+            let realExposure = backCamera?.exposureTargetBias ?? lastExposureTargetBias
             let sliderValue = (realExposure + 2.0) * 2.5 // Converte da [-2,2] a [0,10]
             exposurePanStartValue = 10.0 - sliderValue // Inverti per corrispondere alla logica dello slider
             
@@ -3119,14 +2372,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             
             exposureSlider?.value = newSliderValue
             
-            do {
-                try device.lockForConfiguration()
-                device.setExposureTargetBias(realExposureValue, completionHandler: nil)
-                lastExposureTargetBias = realExposureValue
-                device.unlockForConfiguration()
-            } catch {
-                print("❌ Impossibile regolare esposizione: \(error)")
-            }
+            cameraService.setExposureBias(realExposureValue)
+            lastExposureTargetBias = realExposureValue
             updateExposureUI()
             
         case .ended, .cancelled, .failed:
@@ -3146,29 +2393,20 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
 
     @objc func exposureSliderChanged(_ sender: UISlider) {
-        guard let device = backCamera else { return }
-        // CORRETTO: Inverti la direzione per comportamento intuitivo (su = più luminoso, giù = più scuro)
+        // Inverti la direzione per comportamento intuitivo (su = più luminoso, giù = più scuro)
         let invertedValue = 10.0 - sender.value
-        // Converte dal range dello slider (0-10) al range reale (-2.0 a +2.0)
-        let realExposureValue = (invertedValue - 5.0) / 2.5 // Converte da [0,10] a [-2,2]
-        do {
-            try device.lockForConfiguration()
-            device.setExposureTargetBias(realExposureValue, completionHandler: nil)
-            lastExposureTargetBias = realExposureValue
-            device.unlockForConfiguration()
-            
-            // Feedback haptico molto leggero per regolazione esposizione
-            let generator = UISelectionFeedbackGenerator()
-            generator.selectionChanged()
-            
-            // Non mostrare più numeri nella label
-            exposureValueLabel?.text = ""
-            updateExposureUI()
-            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
-            self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
-        } catch {
-            print("❌ Impossibile regolare esposizione: \(error)")
-        }
+        // Dal range dello slider (0-10) al range reale (-2.0 a +2.0)
+        let realExposureValue = (invertedValue - 5.0) / 2.5
+        cameraService.setExposureBias(realExposureValue)
+        lastExposureTargetBias = realExposureValue
+
+        // Feedback haptico molto leggero per regolazione esposizione
+        UISelectionFeedbackGenerator().selectionChanged()
+
+        exposureValueLabel?.text = ""
+        updateExposureUI()
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideExposureSlider), object: nil)
+        self.perform(#selector(hideExposureSlider), with: nil, afterDelay: 3.0)
     }
 
     @objc func hideExposureSlider() {
@@ -3187,7 +2425,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
     @objc func savePhoto() {
         guard let imageToSave = processedImage else {
-            print("❌ Nessuna immagine da salvare.")
+            camLog("❌ Nessuna immagine da salvare.")
             return
         }
         
@@ -3196,67 +2434,41 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         generator.notificationOccurred(.success)
         
         UIImageWriteToSavedPhotosAlbum(imageToSave, nil, nil, nil)
-        print("✅ Foto salvata con successo!")
+        camLog("✅ Foto salvata con successo!")
         savePhotoButton?.isHidden = true // Hide the save button after saving
     }
 
     @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
-        guard let device = backCamera else { return }
-        
+        guard let device = cameraService.videoDevice ?? backCamera else { return }
+
         switch gesture.state {
         case .began:
             currentZoomFactor = device.videoZoomFactor
             gesture.scale = 1.0 // Reset per evitare accumuli
-            
+
         case .changed:
-            // MIGLIORATO: Zoom super fluido con calcoli ultra-ottimizzati
-            let scaleFactor = gesture.scale
-            var newZoom = currentZoomFactor * scaleFactor
-            
-            // Limita lo zoom tra 1.0 e il massimo supportato dal dispositivo
-            let maxZoom = min(device.activeFormat.videoMaxZoomFactor, 10.0) // Ridotto a 10x per fluidità
-            newZoom = max(1.0, min(newZoom, maxZoom))
-            
-            // ULTRA-MIGLIORATO: Zoom istantaneo con controllo frequenza
-            let currentTime = CACurrentMediaTime()
-            let currentZoom = device.videoZoomFactor
-            
-            // Limita aggiornamenti a 60fps per performance ottimali
-            if abs(newZoom - currentZoom) > 0.005 && (currentTime - lastZoomUpdateTime) > 0.016 {
-                do {
-                    try device.lockForConfiguration()
-                    // ISTANTANEO: Assegnazione diretta senza ramp per fluidità totale
-                    device.videoZoomFactor = newZoom
-                    device.unlockForConfiguration()
-                    lastZoomUpdateTime = currentTime
-                } catch {
-                    // Errore nello zoom - fail silently
-                }
+            // Zoom tra 1.0 e il massimo del dispositivo (max 10x per fluidità)
+            let maxZoom = min(device.activeFormat.videoMaxZoomFactor, 10.0)
+            let newZoom = max(1.0, min(currentZoomFactor * gesture.scale, maxZoom))
+
+            // Al massimo 60 aggiornamenti al secondo
+            let now = CACurrentMediaTime()
+            if abs(newZoom - device.videoZoomFactor) > 0.005 && (now - lastZoomUpdateTime) > 0.016 {
+                cameraService.setZoom(newZoom, style: .instant)
+                lastZoomUpdateTime = now
             }
-            
+
         case .ended, .cancelled:
-            // MIGLIORATO: Snap più preciso con tolleranza ridotta
+            // Snap ai fattori "interi" vicini
             let currentZoom = device.videoZoomFactor
-            let snapThreshold: CGFloat = 0.1 // Ridotto da 0.15 a 0.1
-            
-            // Punti di snap ottimizzati
-            let snapPoints: [CGFloat] = [1.0, 2.0, 3.0, 5.0]
-            
-            for snapPoint in snapPoints {
-                if abs(currentZoom - snapPoint) < snapThreshold && snapPoint <= device.activeFormat.videoMaxZoomFactor {
-                    do {
-                        try device.lockForConfiguration()
-                        device.ramp(toVideoZoomFactor: snapPoint, withRate: 8.0) // Rate più alto per snap veloce
-                        device.unlockForConfiguration()
-                    } catch {
-                        // Errore nello snap zoom - fail silently
-                    }
+            for snapPoint in [1.0, 2.0, 3.0, 5.0] as [CGFloat] {
+                if abs(currentZoom - snapPoint) < 0.1 && snapPoint <= device.activeFormat.videoMaxZoomFactor {
+                    cameraService.rampZoom(to: snapPoint, rate: 8.0)
                     break
                 }
             }
-            // Reset gesture scale per il prossimo ciclo
             gesture.scale = 1.0
-            
+
         default:
             break
         }
@@ -3285,7 +2497,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             
             // NUOVO: Aggiorna la pillola zoom con la logica centralizzata
             DispatchQueue.main.async {
-                print("🔄 DEBUG: Cambio camera, isFrontCamera = \(self.isFrontCamera)")
+                camLog("🔄 DEBUG: Cambio camera, isFrontCamera = \(self.isFrontCamera)")
                 self.updateZoomButtonsLayout(force: true)
             }
             
@@ -3300,64 +2512,23 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             }
         }
         
-        print("Cambio camera: \(isFrontCamera ? "frontale" : "posteriore")")
+        camLog("Cambio camera: \(isFrontCamera ? "frontale" : "posteriore")")
     }
 
-    // RINOMINATO: da setZoomFactor a applyZoomFactor
+    /// Zoom diretto (ramp veloce sui salti grandi, per il cambio lente).
     func applyZoomFactor(_ zoom: CGFloat) {
-        guard let device = backCamera else { return }
-        do {
-            try device.lockForConfiguration()
-            
-            // MASSIMA REATTIVITÀ: Approccio ibrido per eliminare il delay
-            let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
-            let currentZoom = device.videoZoomFactor
-            let zoomDifference = abs(validZoom - currentZoom)
-            
-            if zoomDifference < 1.5 {
-                // Piccoli aggiustamenti: assegnazione diretta istantanea
-                device.videoZoomFactor = validZoom
-            } else {
-                // Grandi salti: ramp ultra veloce per evitare disorientamento
-                device.ramp(toVideoZoomFactor: validZoom, withRate: 40.0) // Rate massimo
-            }
-            
-            device.unlockForConfiguration()
-        } catch {
-            // Errore nello zoom - fail silently
-        }
+        cameraService.setZoom(zoom, style: .jump)
     }
 
     private func applyZoomFactorSmoothly(_ zoom: CGFloat) {
-        guard let device = backCamera else { return }
-
-        do {
-            try device.lockForConfiguration()
-
-            let validZoom = min(max(zoom, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
-            device.cancelVideoZoomRamp()
-
-            let currentZoom = device.videoZoomFactor
-            let zoomDifference = abs(validZoom - currentZoom)
-
-            if zoomDifference < 0.08 {
-                device.videoZoomFactor = validZoom
-            } else {
-                let rampRate: Float = zoomDifference > 1.2 ? 10.0 : 16.0
-                device.ramp(toVideoZoomFactor: validZoom, withRate: rampRate)
-            }
-
-            device.unlockForConfiguration()
-        } catch {
-            // Errore nello zoom - fail silently
-        }
+        cameraService.setZoom(zoom, style: .smooth)
     }
 
     // RINOMINATO: Metodo per toggle della barra filtri
     @objc func toggleCameraFilterBar() {
         // NUOVO: Blocca l'apertura della barra filtri durante la registrazione video
         if isRecordingVideo {
-            print("⚠️ Impossibile aprire barra filtri durante registrazione video")
+            camLog("⚠️ Impossibile aprire barra filtri durante registrazione video")
             // Feedback haptico per indicare che l'azione non è permessa
             let generator = UINotificationFeedbackGenerator()
             generator.notificationOccurred(.warning)
@@ -3423,7 +2594,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         // Aggiorna l'aspetto del bottone di scatto
         updateCaptureButtonForCurrentMode()
         
-        print("📱 Modalità camera cambiata a: \(currentCameraMode)")
+        camLog("📱 Modalità camera cambiata a: \(currentCameraMode)")
     }
     
     @objc func selectPhotoMode() {
@@ -3459,7 +2630,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     }
                 }
                 
-                print("📱 Crop ripristinato a \(self.availableResolutions[self.currentResolutionIndex]) per modalità foto")
+                camLog("📱 Crop ripristinato a \(self.availableResolutions[self.currentResolutionIndex]) per modalità foto")
             } else {
                 // NUOVO: Anche senza cambio crop, riposiziona la pillola per la modalità foto
                 self.updateZoomButtonsLayout(force: true)
@@ -3473,7 +2644,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
             
-            print("📸 Modalità foto selezionata")
+            camLog("📸 Modalità foto selezionata")
         }
     }
     
@@ -3506,7 +2677,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     }
                 }
                 
-                print("📱 Crop automaticamente impostato su 9:16 per modalità video (precedente: \(self.availableResolutions[self.previousResolutionIndex]))")
+                camLog("📱 Crop automaticamente impostato su 9:16 per modalità video (precedente: \(self.availableResolutions[self.previousResolutionIndex]))")
             } else {
                 // NUOVO: Anche senza cambio crop, riposiziona la pillola per la modalità video
                 self.updateZoomButtonsLayout(force: true)
@@ -3520,7 +2691,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
             
-            print("🎥 Modalità video selezionata")
+            camLog("🎥 Modalità video selezionata")
         }
     }
     
@@ -3632,24 +2803,25 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     // MARK: - Debug Layer Validation
     private func validateLayerHierarchy() {
         guard let captureButton = captureButton else {
-            print("⚠️ CaptureButton è nil")
+            camLog("⚠️ CaptureButton è nil")
             return
         }
         
-        print("🔍 Validazione Layer Hierarchy:")
-        print("   📐 Button frame: \(captureButton.frame)")
-        print("   🔢 Layer count: \(captureButton.layer.sublayers?.count ?? 0)")
+        camLog("🔍 Validazione Layer Hierarchy:")
+        camLog("   📐 Button frame: \(captureButton.frame)")
+        camLog("   🔢 Layer count: \(captureButton.layer.sublayers?.count ?? 0)")
         
         if let sublayers = captureButton.layer.sublayers {
             for (index, layer) in sublayers.enumerated() {
                 let type = String(describing: type(of: layer))
                 let name = layer.name ?? "unnamed"
-                print("   🎭 Layer \(index): \(type) - '\(name)'")
+                camLog("   🎭 Layer \(index): \(type) - '\(name)'")
             }
         }
     }
 
     private func updateCaptureButtonForCurrentMode() {
+        configureAccessibility()
         safelyManageCaptureButtonLayers { [weak self] in
             guard let self = self, let captureButton = self.captureButton else { return }
             
@@ -3811,7 +2983,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // DEBUG: Confronto tra larghezza passata e calcolata localmente
         if abs(width - minContainerWidth) > 5 {
-            print("⚠️ DEBUG: Differenza larghezza - Passata: \(width.clean), Calcolata: \(minContainerWidth.clean), Usata: \(containerWidth.clean)")
+            camLog("⚠️ DEBUG: Differenza larghezza - Passata: \(width.clean), Calcolata: \(minContainerWidth.clean), Usata: \(containerWidth.clean)")
         }
         let containerFrame = CGRect(
             x: (view.bounds.width - containerWidth) / 2,
@@ -3924,7 +3096,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             button.titleLabel?.textAlignment = .center
             
             // DEBUG: Stampa dettagli per ogni bottone creato
-            print("📸 DEBUG CREATE: Bottone \(zoom)x creato - isSelected: \(isSelected), colore: \(isSelected ? "GIALLO" : "BIANCO"), currentZoomIndex: \(currentZoomIndex), zoom corrente: \(availableZoomFactors[currentZoomIndex])x")
+            camLog("📸 DEBUG CREATE: Bottone \(zoom)x creato - isSelected: \(isSelected), colore: \(isSelected ? "GIALLO" : "BIANCO"), currentZoomIndex: \(currentZoomIndex), zoom corrente: \(availableZoomFactors[currentZoomIndex])x")
             
             // Aggiungi ombra per migliorare la visibilità
             button.layer.shadowColor = UIColor.black.cgColor
@@ -3953,6 +3125,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             
             container.addSubview(button)
             zoomButtons.append(button)
+            button.accessibilityLabel = String(format: "Zoom %@".loc, button.title(for: .normal) ?? "")
             
             // CORRETTO: Avanza usando la spaziatura calcolata uniformemente
             currentX += selectedButtonSize + buttonSpacing
@@ -3969,7 +3142,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             }
         }
         
-        print("📸 DEBUG: Creati \(zoomButtons.count) bottoni zoom per: \(displayZooms)")
+        camLog("📸 DEBUG: Creati \(zoomButtons.count) bottoni zoom per: \(displayZooms)")
     }
 
     // NUOVO: Metodo per aggiungere due pallini al bottone 1x
@@ -4004,7 +3177,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
     // Nuovo metodo per aggiornare l'aspetto visivo di tutti i bottoni zoom
     private func updateAllZoomButtonsAppearance() {
-        print("📸 DEBUG: updateAllZoomButtonsAppearance chiamato - currentZoomIndex: \(currentZoomIndex), zoom corrente: \(availableZoomFactors.count > currentZoomIndex ? availableZoomFactors[currentZoomIndex] : -1)x")
+        camLog("📸 DEBUG: updateAllZoomButtonsAppearance chiamato - currentZoomIndex: \(currentZoomIndex), zoom corrente: \(availableZoomFactors.count > currentZoomIndex ? availableZoomFactors[currentZoomIndex] : -1)x")
         
         let displayZooms = displayZoomLevels(from: availableZoomFactors)
         let currentZoom = availableZoomFactors[currentZoomIndex]
@@ -4088,7 +3261,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 button.setTitle("\(zoom.clean)×", for: .normal)
             }
             
-            print("📸 DEBUG: Aggiornato bottone \(zoom)x - selezionato: \(isSelected), colore: \(isSelected ? "GIALLO" : "BIANCO"), frame: \(button.frame)")
+            camLog("📸 DEBUG: Aggiornato bottone \(zoom)x - selezionato: \(isSelected), colore: \(isSelected ? "GIALLO" : "BIANCO"), frame: \(button.frame)")
         }
     }
 
@@ -4692,31 +3865,21 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     
     private func applyResolutionChange() {
         // Qui implementiamo il cambio effettivo della risoluzione e dimensioni preview
-        print("📸 Risoluzione cambiata a: \(availableResolutions[currentResolutionIndex])")
-        
-        guard let session = captureSession else { return }
-        
-        session.beginConfiguration()
+        camLog("📸 Risoluzione cambiata a: \(availableResolutions[currentResolutionIndex])")
         
         // Cambia il preset della sessione in base alla risoluzione selezionata
         switch currentResolutionIndex {
         case 0: // 3:4 (12MP) - Portrait format
-            if session.canSetSessionPreset(.photo) {
-                session.sessionPreset = .photo
-            }
+            cameraService.setSessionPreset(.photo)
             updatePreviewForAspectRatio(3.0/4.0, label: "3:4")
-            
+
         case 1: // 9:16 (9MP) - Portrait video format
-            if session.canSetSessionPreset(.hd1920x1080) {
-                session.sessionPreset = .hd1920x1080
-            }
+            cameraService.setSessionPreset(.hd1920x1080)
             updatePreviewForAspectRatio(9.0/16.0, label: "9:16")
-            
+
         default:
             break
         }
-        
-        session.commitConfiguration()
     }
     
     // NUOVO: Funzione helper per calcolare le coordinate della cameraView
@@ -4748,7 +3911,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 // Posiziona più in alto per massimizzare la preview
                 newY = safeAreaTop + (isMax ? 40 : 35)
                 
-                print("📱 Layout video applicato per formato 9:16 - Modalità: \(currentCameraMode == .video ? "Video" : "Foto 9:16")")
+                camLog("📱 Layout video applicato per formato 9:16 - Modalità: \(currentCameraMode == .video ? "Video" : "Foto 9:16")")
             } else {
                 // MODALITÀ FOTO (non dovrebbe mai arrivare qui con aspectRatio < 0.7)
                 let maxWidth = isMax ? screenWidth * 0.9 : screenWidth * 0.9
@@ -4830,21 +3993,18 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                               abs(currentFrame.height - newFrame.height)
             
             if frameDistance <= 1.0 && sizeDistance <= 1.0 {
-                print("📸 Preview già in posizione corretta per \(label) - Nessuna operazione necessaria")
-                // Aggiorna solo il previewLayer senza animazioni
-                if let previewLayer = self.previewLayer {
-                    previewLayer.frame = cameraView.bounds
-                    previewLayer.videoGravity = .resizeAspect
-                }
+                camLog("📸 Preview già in posizione corretta per \(label) - Nessuna operazione necessaria")
                 return
             }
         }
         
         // NUOVO: Crea cameraView se non esiste (quando non c'era placeholder)
         if cameraView == nil {
-            cameraView = UIImageView(frame: newFrame)
-            cameraView?.backgroundColor = UIColor.black
-            cameraView?.contentMode = .scaleAspectFill
+            guard let previewView = CameraPreviewView(previewFrame: newFrame) else {
+                camLog("❌ Metal non disponibile: preview non creata")
+                return
+            }
+            cameraView = previewView
             cameraView?.layer.masksToBounds = true
             cameraView?.layer.borderWidth = 2
             cameraView?.layer.borderColor = UIColor.white.withAlphaComponent(0.1).cgColor
@@ -4873,7 +4033,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 cameraView.addGestureRecognizer(pinchGesture)
             }
             
-            print("📸 CameraView creata per \(label): \(Int(newFrame.width))x\(Int(newFrame.height)) (ratio: \(String(format: "%.2f", aspectRatio))), Y: \(Int(newFrame.minY))")
+            camLog("📸 CameraView creata per \(label): \(Int(newFrame.width))x\(Int(newFrame.height)) (ratio: \(String(format: "%.2f", aspectRatio))), Y: \(Int(newFrame.minY))")
             return
         }
         
@@ -4881,12 +4041,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // CORRETTO: Non animare mai durante la configurazione iniziale
         if !isCameraFullyConfigured {
-            print("📸 Configurazione iniziale - Posiziona preview senza animazione: \(label)")
+            camLog("📸 Configurazione iniziale - Posiziona preview senza animazione: \(label)")
             cameraView.frame = newFrame
-            if let previewLayer = self.previewLayer {
-                previewLayer.frame = cameraView.bounds
-                previewLayer.videoGravity = .resizeAspect
-            }
             return
         }
         
@@ -4897,17 +4053,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                           abs(cameraView.frame.height - newFrame.height)
         
         if frameDistance > 1.0 || sizeDistance > 1.0 {
-            print("📸 Animazione preview necessaria - Distanza: \(frameDistance.rounded())pt, Differenza size: \(sizeDistance.rounded())pt")
+            camLog("📸 Animazione preview necessaria - Distanza: \(frameDistance.rounded())pt, Differenza size: \(sizeDistance.rounded())pt")
             UIView.animate(withDuration: 0.3, animations: {
                 cameraView.frame = newFrame
                 
-                // CORREZIONE: Configura il previewLayer per mostrare esattamente quello che verrà salvato
-                if let previewLayer = self.previewLayer {
-                    previewLayer.frame = cameraView.bounds
-                    // IMPORTANTE: Usa resizeAspect per vedere esattamente la porzione che verrà croppata
-                    // Questo significa che vedrai delle bande nere, ma quello che vedi è quello che otterrai
-                    previewLayer.videoGravity = .resizeAspect
-                }
                 
                 // Ricrea la griglia se è attiva per adattarla alle nuove dimensioni
                 if self.isGridEnabled {
@@ -4915,15 +4064,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 }
             })
         } else {
-            print("📸 Preview già in posizione corretta - Nessuna animazione")
-            // Se il frame è già corretto, aggiorna solo il previewLayer senza animazioni
-            if let previewLayer = self.previewLayer {
-                previewLayer.frame = cameraView.bounds
-                previewLayer.videoGravity = .resizeAspect
-            }
+            camLog("📸 Preview già in posizione corretta - Nessuna animazione")
         }
         
-        print("📸 Preview aggiornata per \(label): \(Int(newFrame.width))x\(Int(newFrame.height)) (ratio: \(String(format: "%.2f", aspectRatio))), Y: \(Int(newFrame.minY))")
+        camLog("📸 Preview aggiornata per \(label): \(Int(newFrame.width))x\(Int(newFrame.height)) (ratio: \(String(format: "%.2f", aspectRatio))), Y: \(Int(newFrame.minY))")
     }
 
     private func repositionZoomPill() {
@@ -4971,7 +4115,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // OPTIMIZED: Controllo semplificato per ridurre ritardo
         guard !isCapturingPhoto else {
-            print("⚠️ Scatto già in corso")
+            camLog("⚠️ Scatto già in corso")
             return
         }
         
@@ -4986,119 +4130,26 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let settings = AVCapturePhotoSettings()
         settings.flashMode = currentFlashMode
         
-        // NUOVO: Configura le dimensioni in base alla selezione megapixel
+        // Simulatore: nessuna fotocamera da cui scattare
+        guard let photoOutput = cameraService.photoOutput else {
+            isCapturingPhoto = false
+            return
+        }
+
+        // Dimensione scelta dall'utente (12MP / 48MP)
         let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
-        
-        if #available(iOS 16.0, *) {
-            // SEMPRE usa la massima risoluzione disponibile per qualità ottimale
-            guard let currentDevice = (isFrontCamera ? availableCameras.first(where: { $0.position == .front }) : backCamera) else {
-                print("❌ Nessun dispositivo camera disponibile")
-                return
-            }
-            
-            // Ottieni le dimensioni supportate dal formato attivo corrente
-            let supportedDimensions = currentDevice.activeFormat.supportedMaxPhotoDimensions
-            guard !supportedDimensions.isEmpty else {
-                print("❌ Nessuna dimensione supportata dal formato attivo")
-                return
-            }
-            
-            // FIXED: Usa la stessa logica migliorata per la selezione delle dimensioni
-            print("🎯 DEBUG CATTURA: Target richiesto \(selectedMegapixel)")
-            print("📱 Dimensioni supportate dal dispositivo:")
-            for (i, dim) in supportedDimensions.enumerated() {
-                let mp = Double(dim.width * dim.height) / 1_000_000
-                print("   [\(i)] \(dim.width)x\(dim.height) = \(String(format: "%.1f", mp))MP")
-            }
-            
-            // FIXED: Usa la stessa logica di updatePhotoOutputForCurrentMegapixelSetting
-            let targetDimensions: CMVideoDimensions
-            
-            switch selectedMegapixel {
-            case "12MP":
-                // Per 12MP, cerca la dimensione più piccola che sia >= 10MP
-                targetDimensions = supportedDimensions.filter { dim in
-                    let mp = Double(dim.width * dim.height) / 1_000_000
-                    return mp >= 10.0
-                }.min { dim1, dim2 in
-                    let mp1 = Double(dim1.width * dim1.height) / 1_000_000
-                    let mp2 = Double(dim2.width * dim2.height) / 1_000_000
-                    return mp1 < mp2
-                } ?? supportedDimensions.first!
-                
-            case "24MP":
-                // Per 24MP, cerca la dimensione tra 20-30MP, preferendo quella più vicina a 24
-                let candidates = supportedDimensions.filter { dim in
-                    let mp = Double(dim.width * dim.height) / 1_000_000
-                    return mp >= 20.0 && mp <= 30.0
-                }
-                
-                if !candidates.isEmpty {
-                    targetDimensions = candidates.min { dim1, dim2 in
-                        let mp1 = Double(dim1.width * dim1.height) / 1_000_000
-                        let mp2 = Double(dim2.width * dim2.height) / 1_000_000
-                        let diff1 = abs(mp1 - 24.0)
-                        let diff2 = abs(mp2 - 24.0)
-                        return diff1 < diff2
-                    }!
-                } else {
-                    // Fallback: se non ci sono dimensioni nel range 20-30MP, prendi quella intermedia
-                    let sortedByMP = supportedDimensions.sorted { dim1, dim2 in
-                        let mp1 = Double(dim1.width * dim1.height) / 1_000_000
-                        let mp2 = Double(dim2.width * dim2.height) / 1_000_000
-                        return mp1 < mp2
-                    }
-                    let middleIndex = sortedByMP.count > 1 ? 1 : 0
-                    targetDimensions = sortedByMP[middleIndex]
-                }
-                
-            case "48MP":
-                // Per 48MP, usa la dimensione massima
-                targetDimensions = supportedDimensions.max { dim1, dim2 in
-                    let mp1 = Double(dim1.width * dim1.height) / 1_000_000
-                    let mp2 = Double(dim2.width * dim2.height) / 1_000_000
-                    return mp1 < mp2
-                }!
-                
-            default:
-                targetDimensions = supportedDimensions.first!
-            }
-            
-            // Imposta le dimensioni scelte dall'utente
-            settings.maxPhotoDimensions = targetDimensions
-            
-            let actualMP = Double(targetDimensions.width * targetDimensions.height) / 1_000_000
-            print("📷 ✅ SCATTO \(selectedMegapixel): \(targetDimensions.width)x\(targetDimensions.height) (\(String(format: "%.1f", actualMP))MP)")
-            print("🎯 Impostazione richiesta: \(selectedMegapixel), Effettivo: \(String(format: "%.1f", actualMP))MP")
-        } else {
-            // Per iOS 15-, abilita sempre alta risoluzione se disponibile
-            if photoOutput.isHighResolutionCaptureEnabled {
-                settings.isHighResolutionPhotoEnabled = true
-                print("📷 ✅ Alta risoluzione abilitata (iOS 15-)")
-            }
+        if #available(iOS 16.0, *),
+           let device = cameraService.videoDevice,
+           let target = CameraService.photoDimensions(for: selectedMegapixel, device: device) {
+            settings.maxPhotoDimensions = target
         }
-        
-        // Prioritizza la qualità sulla velocità (con controllo di sicurezza)
-        if #available(iOS 13.0, *) {
-            // Verifica che il photoOutput supporti la qualità richiesta
-            let maxSupportedQuality = photoOutput.maxPhotoQualityPrioritization
-            let desiredQuality: AVCapturePhotoOutput.QualityPrioritization = .quality
-            
-            // Usa il livello più alto supportato senza superare il massimo
-            if desiredQuality.rawValue <= maxSupportedQuality.rawValue {
-                settings.photoQualityPrioritization = desiredQuality
-                print("📷 DEBUG: Qualità impostata a \(desiredQuality.rawValue) (max supportato: \(maxSupportedQuality.rawValue))")
-            } else {
-                settings.photoQualityPrioritization = maxSupportedQuality
-                print("⚠️ Qualità richiesta (\(desiredQuality.rawValue)) superiore al massimo supportato (\(maxSupportedQuality.rawValue)), uso massimo supportato")
-            }
-        }
-        
-        // OPTIMIZED: Scatto immediato senza controlli pesanti
-        print("📷 🚀 SCATTO RAPIDO \(selectedMegapixel)")
-        
-        // Scatta immediatamente
-        photoOutput.capturePhoto(with: settings, delegate: self)
+
+        // Qualità massima, senza superare quella supportata dall'output
+        let maxQuality = photoOutput.maxPhotoQualityPrioritization
+        settings.photoQualityPrioritization = AVCapturePhotoOutput.QualityPrioritization.quality.rawValue <= maxQuality.rawValue
+            ? .quality : maxQuality
+
+        cameraService.capturePhoto(with: settings, delegate: self)
     }
 
     // MARK: - Menu Button Appearance
@@ -5160,19 +4211,17 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     // NUOVO: Helper per nascondere completamente la camera live durante la preview
     private func hideCameraLiveView() {
         cameraView?.isHidden = true
-        previewLayer?.isHidden = true
     }
     
     // NUOVO: Helper per ripristinare la camera live dopo la preview
     private func showCameraLiveView() {
         cameraView?.isHidden = false
-        previewLayer?.isHidden = false
     }
 
     // NUOVO: Metodo per mostrare preview video con dimensioni maggiori come la camera preview
     private func showVideoPreviewOverlay(videoURL: URL, thumbnail: UIImage?) {
         guard let thumbnail = thumbnail else {
-            print("❌ Errore: Nessuna thumbnail disponibile per il video")
+            camLog("❌ Errore: Nessuna thumbnail disponibile per il video")
             return
         }
         
@@ -5222,7 +4271,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     @objc private func playVideoFromPreview() {
         guard let videoURL = self.videoURL else { return }
         
-        print("🎥 Riproduzione video direttamente nella preview")
+        camLog("🎥 Riproduzione video direttamente nella preview")
         
         // Se c'è già un player attivo, fermalo
         if let existingPlayer = self.videoPlayer {
@@ -5236,7 +4285,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // Trova l'imageView della preview per sovrapporre il player
         guard let imageView = self.photoPreviewImageView else {
-            print("❌ Errore: ImageView non trovato")
+            camLog("❌ Errore: ImageView non trovato")
             return
         }
         
@@ -5254,21 +4303,21 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         self.videoPlayerLayer = playerLayer
         
         // Nascondi elegantemente il play button con animazione MOYA
-        print("🔍 Debug: Iniziando ricerca del play button...")
+        camLog("🔍 Debug: Iniziando ricerca del play button...")
         
         // Metodo 1: Ricerca diretta tramite tag
         var playButton: UIButton?
         if let overlay = view.subviews.first(where: { $0.tag == 8888 }) {
-            print("✅ Overlay trovato!")
+            camLog("✅ Overlay trovato!")
             playButton = overlay.subviews.first(where: { $0.tag == 9988 }) as? UIButton
             if playButton != nil {
-                print("✅ Play button trovato tramite tag!")
+                camLog("✅ Play button trovato tramite tag!")
             }
         }
         
         // Metodo 2: Fallback - ricerca in tutta la view hierarchy
         if playButton == nil {
-            print("⚠️ Fallback: Ricerca del play button in tutta la hierarchy...")
+            camLog("⚠️ Fallback: Ricerca del play button in tutta la hierarchy...")
             func findPlayButton(in view: UIView) -> UIButton? {
                 for subview in view.subviews {
                     if let button = subview as? UIButton,
@@ -5288,16 +4337,16 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // Nascondi il play button se trovato
         if let button = playButton {
-            print("✅ Play button trovato! Nascondendo...")
+            camLog("✅ Play button trovato! Nascondendo...")
             UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut], animations: {
                 button.alpha = 0
                 button.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
             }, completion: { _ in
                 button.isHidden = true
-                print("✅ Play button nascosto completamente")
+                camLog("✅ Play button nascosto completamente")
             })
         } else {
-            print("❌ Play button NON trovato!")
+            camLog("❌ Play button NON trovato!")
         }
         
         // Observer per fine riproduzione - torna al thumbnail
@@ -5347,14 +4396,14 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     button.alpha = 1.0
                     button.transform = CGAffineTransform.identity
                 })
-                print("✅ Play button ripristinato alla fine del video")
+                camLog("✅ Play button ripristinato alla fine del video")
             }
         }
         
         // RIPRODUZIONE AUTOMATICA: Il video parte immediatamente
         player.play()
         
-        print("✅ Video in riproduzione automatica nella preview con dimensioni maggiori")
+        camLog("✅ Video in riproduzione automatica nella preview con dimensioni maggiori")
     }
     
     // NUOVO: Metodo specifico per mostrare la preview con dimensioni maggiori (foto o video)
@@ -5394,7 +4443,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let previewHeight = cameraFrame.height
         let previewY = cameraFrame.minY
         
-        print("🎥 Preview video GRANDI dimensioni: \(Int(previewWidth))x\(Int(previewHeight)) (aspect: \(String(format: "%.2f", aspectRatio)))")
+        camLog("🎥 Preview video GRANDI dimensioni: \(Int(previewWidth))x\(Int(previewHeight)) (aspect: \(String(format: "%.2f", aspectRatio)))")
         
         // Posiziona il ScrollView usando le dimensioni ESATTE della camera preview
         scrollView.frame = cameraFrame
@@ -5543,13 +4592,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                 button.alpha = 1.0
                 button.transform = CGAffineTransform.identity
             })
-            print("✅ Play button ripristinato manualmente")
+            camLog("✅ Play button ripristinato manualmente")
         }
         
         // Rimuovi observer
         NotificationCenter.default.removeObserver(self, name: .AVPlayerItemDidPlayToEndTime, object: nil)
         
-        print("✅ Video player chiuso, tornato al thumbnail")
+        camLog("✅ Video player chiuso, tornato al thumbnail")
     }
     
     // NUOVO: Azione per salvare il video dalla preview
@@ -5621,13 +4670,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             // Copia il video nella directory dell'app
             try FileManager.default.copyItem(at: videoURL, to: destinationURL)
             
-            print("✅ Video salvato nell'app: \(destinationURL.path)")
+            camLog("✅ Video salvato nell'app: \(destinationURL.path)")
             
             // Genera thumbnail per il video
             generateVideoThumbnailForApp(from: destinationURL) { [weak self] thumbnail in
                 DispatchQueue.main.async {
                     guard let self = self, let thumbnail = thumbnail else {
-                        print("❌ Errore nella generazione del thumbnail per l'app")
+                        camLog("❌ Errore nella generazione del thumbnail per l'app")
                         return
                     }
                     
@@ -5651,7 +4700,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             try? FileManager.default.removeItem(at: videoURL)
             
         } catch {
-            print("❌ Errore nel salvare il video nell'app: \(error.localizedDescription)")
+            camLog("❌ Errore nel salvare il video nell'app: \(error.localizedDescription)")
             showVideoSaveError("Errore nel salvare il video nell'app")
         }
     }
@@ -5725,16 +4774,16 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         // Gestisci sia foto che video
         if let image = capturedPhotoImage {
             // Salva foto
-            print("📷 DEBUG savePhotoFromPreview:")
-            print("   📐 Dimensioni: \(image.size)")
-            print("   🔄 Orientamento: \(image.imageOrientation.rawValue)")
+            camLog("📷 DEBUG savePhotoFromPreview:")
+            camLog("   📐 Dimensioni: \(image.size)")
+            camLog("   🔄 Orientamento: \(image.imageOrientation.rawValue)")
 
             delegate?.didCaptureImage(image)
-            print("✅ Foto salvata nell'app con successo!")
+            camLog("✅ Foto salvata nell'app con successo!")
         } else if let videoURL = videoURL {
             // Salva video
-            print("🎬 DEBUG saveVideoFromPreview:")
-            print("   📁 URL: \(videoURL)")
+            camLog("🎬 DEBUG saveVideoFromPreview:")
+            camLog("   📁 URL: \(videoURL)")
             
             // Salva il video nella galleria
             PHPhotoLibrary.shared().performChanges({
@@ -5742,9 +4791,9 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             }) { [weak self] success, error in
                 DispatchQueue.main.async {
                     if success {
-                        print("✅ Video salvato nella galleria con successo!")
+                        camLog("✅ Video salvato nella galleria con successo!")
                     } else {
-                        print("❌ Errore nel salvataggio del video: \(error?.localizedDescription ?? "Unknown")")
+                        camLog("❌ Errore nel salvataggio del video: \(error?.localizedDescription ?? "Unknown")")
                     }
                 }
             }
@@ -5781,21 +4830,11 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
     
     // Metodo helper per normalizzare l'orientamento dell'immagine
-    private func normalizeImageOrientation(_ image: UIImage) -> UIImage {
-        guard image.imageOrientation != .up else { return image }
-        
-        UIGraphicsBeginImageContextWithOptions(image.size, false, image.scale)
-        image.draw(in: CGRect(origin: .zero, size: image.size))
-        let normalizedImage = UIGraphicsGetImageFromCurrentImageContext() ?? image
-        UIGraphicsEndImageContext()
-        
-        return normalizedImage
-    }
 
     private func showAllCameraControls(animated: Bool) {
         // IMPORTANTE: Se i controlli film grain sono visibili, NON mostrar i controlli camera
         if isFilmGrainControlsVisible {
-            print("🎞️ [DEBUG] showAllCameraControls called but film grain controls are visible - ignoring")
+            camLog("🎞️ [DEBUG] showAllCameraControls called but film grain controls are visible - ignoring")
             return
         }
         
@@ -5846,7 +4885,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             
             let newIndex = (currentZoomIndex == index1x) ? index35mm : index1x
             
-            print("📸 DEBUG: Toggle 1x/35mm - da \(availableZoomFactors[currentZoomIndex])x a \(availableZoomFactors[newIndex])x")
+            camLog("📸 DEBUG: Toggle 1x/35mm - da \(availableZoomFactors[currentZoomIndex])x a \(availableZoomFactors[newIndex])x")
             
             // CORRETTO: Usa switchToZoom per gestire correttamente il cambio camera
             switchToZoom(at: newIndex)
@@ -5864,7 +4903,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
         guard let nextZoomIndex = availableZoomFactors.firstIndex(of: nextZoom) else { return }
 
-        print("📸 DEBUG: Toggle tele - da \(currentZoom)x a \(nextZoom)x")
+        camLog("📸 DEBUG: Toggle tele - da \(currentZoom)x a \(nextZoom)x")
         switchToZoom(at: nextZoomIndex)
     }
 
@@ -5880,7 +4919,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         // Trova l'indice reale nell'array availableZoomFactors
         guard let realIndex = availableZoomFactors.firstIndex(of: targetZoom) else { return }
         
-        print("📸 DEBUG: Bottone \(buttonIndex) premuto, zoom \(targetZoom)x, indice reale \(realIndex)")
+        camLog("📸 DEBUG: Bottone \(buttonIndex) premuto, zoom \(targetZoom)x, indice reale \(realIndex)")
         
         // Usa il metodo switchToZoom che gestisce correttamente il cambio camera
         switchToZoom(at: realIndex)
@@ -5932,13 +4971,13 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
     private func switchToZoom(at index: Int) {
         guard index < availableZoomFactors.count else { 
-            print("❌ Indice zoom non valido: \(index), disponibili: \(availableZoomFactors.count)")
+            camLog("❌ Indice zoom non valido: \(index), disponibili: \(availableZoomFactors.count)")
             return 
         }
         let targetZoom = availableZoomFactors[index]
         currentZoomIndex = index
         
-        print("📸 DEBUG: Switching to zoom \(targetZoom)x (indice \(index))")
+        camLog("📸 DEBUG: Switching to zoom \(targetZoom)x (indice \(index))")
         
         // IMMEDIATO: Aggiorna subito l'aspetto dei bottoni per feedback visivo istantaneo
         updateAllZoomButtonsAppearance()
@@ -5956,52 +4995,52 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             case 0.5:
                 // CORRETTO: Cerca specificamente la camera ultra-wide
                 if let ultraCamera = self.availableCameras.first(where: { $0.deviceType == .builtInUltraWideCamera }) {
-                    print("📸 DEBUG: Trovata camera ultra-wide: \(ultraCamera.deviceType.rawValue)")
+                    camLog("📸 DEBUG: Trovata camera ultra-wide: \(ultraCamera.deviceType.rawValue)")
                     if self.backCamera?.uniqueID != ultraCamera.uniqueID {
                         self.reconfigureSession(to: ultraCamera)
                         self.applyZoomAfterLensSwitch(1.0)
                     } else {
                         self.applyZoomFactorSmoothly(1.0)
                     }
-                    print("✅ Passato a camera ultra-wide per 0.5x")
+                    camLog("✅ Passato a camera ultra-wide per 0.5x")
                 } else if self.isVirtualBackCamera {
                     // Se è una virtual camera, usa lo zoom digitale
-                    print("📸 DEBUG: Virtual camera, usando zoom digitale 0.5x")
+                    camLog("📸 DEBUG: Virtual camera, usando zoom digitale 0.5x")
                     self.applyZoomFactorSmoothly(0.5)
-                    print("✅ Usato zoom digitale 0.5x su virtual camera")
+                    camLog("✅ Usato zoom digitale 0.5x su virtual camera")
                 } else {
-                    print("❌ Camera ultra-wide non disponibile e non è virtual camera")
+                    camLog("❌ Camera ultra-wide non disponibile e non è virtual camera")
                     // Prova comunque lo zoom digitale
                     self.applyZoomFactorSmoothly(0.5)
                 }
             case 1.0, 1.5:
                 // Per la camera frontale, usa solo lo zoom digitale
                 if self.isFrontCamera {
-                    print("📸 DEBUG: Camera frontale, usando zoom digitale \(targetZoom)x")
+                    camLog("📸 DEBUG: Camera frontale, usando zoom digitale \(targetZoom)x")
                     self.applyZoomFactorSmoothly(targetZoom)
-                    print("✅ Usato zoom digitale \(targetZoom)x su camera frontale")
+                    camLog("✅ Usato zoom digitale \(targetZoom)x su camera frontale")
                 } else {
                     // Per la camera posteriore, assicurati di usare la camera wide principale
                     if let wideCamera = self.availableCameras.first(where: { $0.deviceType == .builtInWideAngleCamera }) {
-                        print("📸 DEBUG: Passando a camera wide per \(targetZoom)x")
+                        camLog("📸 DEBUG: Passando a camera wide per \(targetZoom)x")
                         if self.backCamera?.uniqueID != wideCamera.uniqueID {
                             self.reconfigureSession(to: wideCamera)
                             self.applyZoomAfterLensSwitch(targetZoom)
                         } else {
                             self.applyZoomFactorSmoothly(targetZoom)
                         }
-                        print("✅ Passato a camera wide per \(targetZoom)x")
+                        camLog("✅ Passato a camera wide per \(targetZoom)x")
                     } else {
-                        print("📸 DEBUG: Camera wide non trovata, usando zoom digitale")
+                        camLog("📸 DEBUG: Camera wide non trovata, usando zoom digitale")
                         self.applyZoomFactorSmoothly(targetZoom)
-                        print("✅ Usato zoom digitale \(targetZoom)x")
+                        camLog("✅ Usato zoom digitale \(targetZoom)x")
                     }
                 }
             default:
                 if let teleNativeZoom = self.computedTelephotoNativeEquivalent(),
                    let telephotoCamera = self.telephotoCamera() {
                     if targetZoom >= teleNativeZoom {
-                        print("📸 DEBUG: Passando a camera telephoto per \(targetZoom)x")
+                        camLog("📸 DEBUG: Passando a camera telephoto per \(targetZoom)x")
                         let teleRelativeZoom = max(1.0, targetZoom / teleNativeZoom)
                         if self.backCamera?.uniqueID != telephotoCamera.uniqueID {
                             self.reconfigureSession(to: telephotoCamera)
@@ -6009,25 +5048,25 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                         } else {
                             self.applyZoomFactorSmoothly(teleRelativeZoom)
                         }
-                        print("✅ Passato a camera telephoto per \(targetZoom)x con zoom relativo \(teleRelativeZoom)x")
+                        camLog("✅ Passato a camera telephoto per \(targetZoom)x con zoom relativo \(teleRelativeZoom)x")
                     } else if let wideCamera = self.primaryWideCamera() {
-                        print("📸 DEBUG: Uso camera wide per \(targetZoom)x")
+                        camLog("📸 DEBUG: Uso camera wide per \(targetZoom)x")
                         if self.backCamera?.uniqueID != wideCamera.uniqueID {
                             self.reconfigureSession(to: wideCamera)
                             self.applyZoomAfterLensSwitch(targetZoom)
                         } else {
                             self.applyZoomFactorSmoothly(targetZoom)
                         }
-                        print("✅ Applicato \(targetZoom)x su camera wide")
+                        camLog("✅ Applicato \(targetZoom)x su camera wide")
                     } else {
-                        print("📸 DEBUG: Zoom custom \(targetZoom)x")
+                        camLog("📸 DEBUG: Zoom custom \(targetZoom)x")
                         self.applyZoomFactorSmoothly(targetZoom)
-                        print("✅ Applicato zoom \(targetZoom)x")
+                        camLog("✅ Applicato zoom \(targetZoom)x")
                     }
                 } else {
-                    print("📸 DEBUG: Zoom custom \(targetZoom)x")
+                    camLog("📸 DEBUG: Zoom custom \(targetZoom)x")
                     self.applyZoomFactorSmoothly(targetZoom)
-                    print("✅ Applicato zoom \(targetZoom)x")
+                    camLog("✅ Applicato zoom \(targetZoom)x")
                 }
             }
         }
@@ -6046,7 +5085,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 private func createBlendedImage(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage? {
     return autoreleasepool { () -> CIImage? in
         guard let blendFilter = CIFilter(name: "CIBlendWithAlphaMask") else {
-            print("⚠️ Impossibile creare filtro blend")
+            camLog("⚠️ Impossibile creare filtro blend")
             return nil
         }
         
@@ -6128,9 +5167,13 @@ extension CameraViewController {
         NSLayoutConstraint.activate([
             grainButton.widthAnchor.constraint(equalToConstant: buttonSize),
             grainButton.heightAnchor.constraint(equalToConstant: buttonSize),
-            grainButton.centerXAnchor.constraint(equalTo: showFiltersButton?.centerXAnchor ?? view.leadingAnchor, constant: -40),
-            grainButton.bottomAnchor.constraint(equalTo: showFiltersButton?.topAnchor ?? view.safeAreaLayoutGuide.bottomAnchor, constant: 0)
+            grainButton.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            grainButton.centerYAnchor.constraint(equalTo: showFiltersButton?.centerYAnchor ?? view.safeAreaLayoutGuide.bottomAnchor)
         ])
+        // Sulla stessa riga dei filtri, a sinistra: non copre più la pillola dello zoom
+        let grainCenterX = grainButton.centerXAnchor.constraint(equalTo: showFiltersButton?.centerXAnchor ?? view.leadingAnchor, constant: -(buttonSize + 12))
+        grainCenterX.priority = UILayoutPriority(999)
+        grainCenterX.isActive = true
         
         // Inizializza l'aspetto del bottone
         updateFilmGrainButtonAppearance()
@@ -6142,15 +5185,15 @@ extension CameraViewController {
             initialIntensity: filmGrainIntensity,
             initialSize: filmGrainSize,
             onIntensityChanged: { [weak self] newIntensity in
-                print("🎛️ BINDING: onIntensityChanged chiamato con valore: \(newIntensity)")
+                camLog("🎛️ BINDING: onIntensityChanged chiamato con valore: \(newIntensity)")
                 self?.updateFilmGrainIntensity(newIntensity)
             },
             onSizeChanged: { [weak self] newSize in
-                print("🎛️ BINDING: onSizeChanged chiamato con valore: \(newSize)")
+                camLog("🎛️ BINDING: onSizeChanged chiamato con valore: \(newSize)")
                 self?.updateFilmGrainSize(newSize)
             },
             onClose: { [weak self] in
-                print("🎞️ Film Grain controls close button tapped")
+                camLog("🎞️ Film Grain controls close button tapped")
                 self?.hideFilmGrainControls()
             }
         )
@@ -6174,7 +5217,7 @@ extension CameraViewController {
     
     /// Azione del bottone grana cinematografica
     @objc func filmGrainButtonTapped() {
-        print("🎞️ Film Grain button tapped")
+        camLog("🎞️ Film Grain button tapped")
         
         // Trigger haptic feedback
         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
@@ -6190,41 +5233,41 @@ extension CameraViewController {
     /// Mostra i controlli Film Grain
     private func showFilmGrainControls() {
         guard let controlsView = filmGrainControlsHostingController?.view else { 
-            print("❌ [DEBUG] Film grain controls view is nil")
+            camLog("❌ [DEBUG] Film grain controls view is nil")
             return 
         }
         
-        print("🎞️ [DEBUG] Showing film grain controls - START")
+        camLog("🎞️ [DEBUG] Showing film grain controls - START")
         isFilmGrainControlsVisible = true
         updateFilmGrainButtonAppearance()
         
         // Controlla che i controlli esistano prima di tentare di nasconderli
-        print("🎞️ [DEBUG] Control states BEFORE hiding:")
-        print("  captureButton exists: \(captureButton != nil)")
-        print("  switchCameraButton exists: \(switchCameraButton != nil)")
-        print("  zoomContainerView exists: \(zoomContainerView != nil)")
+        camLog("🎞️ [DEBUG] Control states BEFORE hiding:")
+        camLog("  captureButton exists: \(captureButton != nil)")
+        camLog("  switchCameraButton exists: \(switchCameraButton != nil)")
+        camLog("  zoomContainerView exists: \(zoomContainerView != nil)")
         
         if let captureBtn = captureButton {
-            print("  captureButton isHidden: \(captureBtn.isHidden)")
+            camLog("  captureButton isHidden: \(captureBtn.isHidden)")
         }
         if let zoomView = zoomContainerView {
-            print("  zoomContainerView isHidden: \(zoomView.isHidden)")
+            camLog("  zoomContainerView isHidden: \(zoomView.isHidden)")
         }
         
         // Nascondi altri controlli che potrebbero essere in conflitto
         hideCameraFilterBar()
         
         // PRIMO: Nascondi immediatamente i controlli prima dell'animazione
-        print("🎞️ [DEBUG] Calling updateCameraControlsVisibility(hide: true)")
+        camLog("🎞️ [DEBUG] Calling updateCameraControlsVisibility(hide: true)")
         updateCameraControlsVisibility(hide: true)
         
         // Controlla che i controlli siano effettivamente nascosti
-        print("🎞️ [DEBUG] Control states AFTER hiding:")
+        camLog("🎞️ [DEBUG] Control states AFTER hiding:")
         if let captureBtn = captureButton {
-            print("  captureButton isHidden: \(captureBtn.isHidden)")
+            camLog("  captureButton isHidden: \(captureBtn.isHidden)")
         }
         if let zoomView = zoomContainerView {
-            print("  zoomContainerView isHidden: \(zoomView.isHidden)")
+            camLog("  zoomContainerView isHidden: \(zoomView.isHidden)")
         }
         
         controlsView.isHidden = false
@@ -6236,7 +5279,7 @@ extension CameraViewController {
             controlsView.transform = .identity
         }
         
-        print("🎞️ [DEBUG] Showing film grain controls - END")
+        camLog("🎞️ [DEBUG] Showing film grain controls - END")
     }
     
     /// Nascondi i controlli Film Grain
@@ -6262,12 +5305,12 @@ extension CameraViewController {
     private func updateFilmGrainIntensity(_ newIntensity: CGFloat) {
         let oldIntensity = filmGrainIntensity
         filmGrainIntensity = max(0.0, min(2.0, newIntensity))  // Aumentato da 1.0 a 2.0
-        print("🎞️ Film Grain intensity updated: \(oldIntensity) → \(filmGrainIntensity)")
+        camLog("🎞️ Film Grain intensity updated: \(oldIntensity) → \(filmGrainIntensity)")
         updateFilmGrainButtonAppearance()
         
         // IMPORTANTE: Forza aggiornamento immediato del preview se la grana è attiva
         if filmGrainIntensity != oldIntensity {
-            print("🔄 Forzando aggiornamento preview per nuova intensità grana")
+            camLog("🔄 Forzando aggiornamento preview per nuova intensità grana")
             // Il frame corrente verrà aggiornato automaticamente dal captureOutput
         }
     }
@@ -6275,7 +5318,7 @@ extension CameraViewController {
     /// Aggiorna la dimensione della grana cinematografica
     private func updateFilmGrainSize(_ newSize: CGFloat) {
         filmGrainSize = max(0.1, min(2.0, newSize))  // Ridotto da 0.1...5.0 a 0.1...2.0
-        print("🎞️ Film Grain size updated: \(filmGrainSize)")
+        camLog("🎞️ Film Grain size updated: \(filmGrainSize)")
     }
     
     /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
@@ -6327,45 +5370,6 @@ extension CameraViewController {
     }
     
     /// Applica la grana cinematografica alla foto ad alta risoluzione
-    private func applyFilmGrainToPhoto(_ image: UIImage) -> UIImage {
-        guard filmGrainIntensity > 0.01 else { return image }
-        
-        let originalSize = image.size
-        let originalScale = image.scale
-        let realPixelSize = CGSize(width: originalSize.width * originalScale, height: originalSize.height * originalScale)
-        
-        print("📸 Applicando grana ALTA QUALITÀ alla foto")
-        print("   🖼️ Dimensioni logiche: \(originalSize)")
-        print("   📱 Scala dispositivo: \(originalScale)x")
-        print("   🔍 Pixel reali: \(realPixelSize)")
-        print("   🎞️ Intensità grana: \(filmGrainIntensity)")
-        print("   📏 Dimensione grana: \(filmGrainSize)")
-        
-        // Configurazione ottimizzata per foto ad alta risoluzione
-        let grainConfig = CleanGrainConfig(
-            intensity: filmGrainIntensity,
-            size: filmGrainSize,
-            shadowBias: 0.35, // Valore tipico VSCO per ombre naturali
-            blend: .softLight // Blend mode morbido per effetto professionale
-        )
-        
-        print("📊 CONFIG FOTO: intensità=\(filmGrainIntensity), size=\(filmGrainSize), shadowBias=0.35, blend=softLight")
-        
-        // Applica la grana usando CleanGrainProcessor ottimizzato
-        guard let grainedImage = CleanGrainProcessor.shared.apply(to: image, config: grainConfig) else {
-            print("⚠️ Fallback: impossibile applicare grana cinematografica")
-            return image
-        }
-        
-        // Verifica che la qualità sia stata preservata
-        let finalSize = grainedImage.size
-        let finalScale = grainedImage.scale
-        print("✅ Grana applicata - Qualità preservata:")
-        print("   📐 Dimensioni finali: \(finalSize) (scala: \(finalScale)x)")
-        print("   🎯 Pixel finali: \(CGSize(width: finalSize.width * finalScale, height: finalSize.height * finalScale))")
-        
-        return grainedImage
-    }
     
     /// Metodo pubblico per nascondere i controlli grana da altri controller
     func hideFilmGrainControlsIfVisible() {
@@ -6409,7 +5413,7 @@ extension CameraViewController {
             
             // Mostra un messaggio di errore dopo un tentativo fallito
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                if self.captureSession?.isRunning != true {
+                if !self.cameraService.isRunning {
                     let alert = UIAlertController(
                         title: "Errore fotocamera",
                         message: "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app.",
@@ -6432,580 +5436,112 @@ extension CameraViewController {
     
     // NUOVO: Riprova con qualità inferiore per dispositivi con poca memoria
     private func retryWithLowerQuality() {
-        guard let session = captureSession else { return }
-        
-        session.beginConfiguration()
-        
-        // Prova con preset progressivamente più bassi
-        let fallbackPresets: [AVCaptureSession.Preset] = [
-            .high,
-            .medium,
-            .low,
-            .cif352x288
-        ]
-        
-        for preset in fallbackPresets {
-            if session.canSetSessionPreset(preset) {
-                session.sessionPreset = preset
-                print("⚠️ Fallback a preset: \(preset.rawValue)")
-                break
-            }
-        }
-        
-        session.commitConfiguration()
-        
-        // Prova ad avviare con il nuovo preset
-        if !session.isRunning {
-            DispatchQueue.global(qos: .userInitiated).async {
-                session.startRunning()
-            }
-        }
-    }
-    
-    // MARK: - Premium Features Control
-    private func showPremiumRequiredAlert() {
-        UserDefaults.standard.set(true, forKey: "isPremiumUser")
-    }
-    
-    private func showPremiumFromCamera() {
-        UserDefaults.standard.set(true, forKey: "isPremiumUser")
-    }
-    
-    private func showPremiumRequiredForFoldersAlert() {
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
-        // Backdrop con blur
-        let backdrop = UIView(frame: view.bounds)
-        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        backdrop.alpha = 0
-        
-        // Blur effect
-        let blurEffect = UIBlurEffect(style: ThemeManager.shared.isDarkMode ? .systemMaterialDark : .systemMaterial)
-        let blurView = UIVisualEffectView(effect: blurEffect)
-        blurView.frame = backdrop.bounds
-        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        backdrop.addSubview(blurView)
-        
-        view.addSubview(backdrop)
-        
-        // Container del popup
-        let popupContainer = UIView()
-        popupContainer.backgroundColor = MOYAColors.texture
-        popupContainer.layer.cornerRadius = 20
-        popupContainer.layer.shadowColor = UIColor.black.cgColor
-        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 10)
-        popupContainer.layer.shadowRadius = 20
-        popupContainer.layer.shadowOpacity = 0.3
-        popupContainer.translatesAutoresizingMaskIntoConstraints = false
-        backdrop.addSubview(popupContainer)
-        
-        // Icona premium
-        let premiumIcon = UILabel()
-        premiumIcon.text = "🗂️"
-        premiumIcon.font = UIFont.systemFont(ofSize: 40)
-        premiumIcon.textAlignment = .center
-        premiumIcon.translatesAutoresizingMaskIntoConstraints = false
-        popupContainer.addSubview(premiumIcon)
-        
-        // Titolo
-        let titleLabel = UILabel()
-        titleLabel.text = "Premium Richiesto".loc
-        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 24) {
-            titleLabel.font = playfairFont
-        } else {
-            titleLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
-        }
-        titleLabel.textColor = MOYAColors.titleText
-        titleLabel.textAlignment = .center
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        popupContainer.addSubview(titleLabel)
-        
-        // Messaggio
-        let messageLabel = UILabel()
-        messageLabel.text = "Le cartelle dei filtri sono una funzionalità premium. Sblocca l'accesso a tutte le collezioni di filtri professionali.".loc
-        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        messageLabel.textColor = MOYAColors.uiElements
-        messageLabel.textAlignment = .center
-        messageLabel.numberOfLines = 0
-        messageLabel.translatesAutoresizingMaskIntoConstraints = false
-        popupContainer.addSubview(messageLabel)
-        
-        // Bottone Scopri Premium
-        let premiumButton = createPremiumButton(
-            title: "🌟 " + "Discover Premium".loc,
-            subtitle: nil,
-            isHighlighted: true
-        )
-        premiumButton.addTarget(self, action: #selector(premiumFoldersButtonTapped(_:)), for: .touchUpInside)
-        popupContainer.addSubview(premiumButton)
-        
-        // Bottone Annulla
-        let cancelButton = UIButton(type: .system)
-        cancelButton.setTitle("Annulla".loc, for: .normal)
-        cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
-        cancelButton.setTitleColor(MOYAColors.uiElements.withAlphaComponent(0.7), for: .normal)
-        cancelButton.translatesAutoresizingMaskIntoConstraints = false
-        cancelButton.addTarget(self, action: #selector(dismissPremiumFoldersPopup(_:)), for: .touchUpInside)
-        popupContainer.addSubview(cancelButton)
-        
-        // Layout constraints
-        NSLayoutConstraint.activate([
-            // Popup container
-            popupContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
-            popupContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
-            popupContainer.widthAnchor.constraint(equalToConstant: 320),
-            
-            // Premium icon
-            premiumIcon.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
-            premiumIcon.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
-            
-            // Title
-            titleLabel.topAnchor.constraint(equalTo: premiumIcon.bottomAnchor, constant: 8),
-            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
-            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            
-            // Message
-            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
-            messageLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
-            messageLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            
-            // Premium button
-            premiumButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 24),
-            premiumButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
-            premiumButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            premiumButton.heightAnchor.constraint(equalToConstant: 56),
-            
-            // Cancel button
-            cancelButton.topAnchor.constraint(equalTo: premiumButton.bottomAnchor, constant: 16),
-            cancelButton.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
-            cancelButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20),
-            cancelButton.heightAnchor.constraint(equalToConstant: 44)
-        ])
-        
-        // Animazione di entrata
-        popupContainer.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
-            backdrop.alpha = 1
-            popupContainer.transform = .identity
-        }
-        
-        // Salva il riferimento per la dismissione
-        backdrop.tag = 1001
-        
-        // Tap per chiudere
-        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissPremiumFoldersPopupGesture))
-        backdrop.addGestureRecognizer(tapGesture)
-    }
-    
-    // MARK: - Premium Folders Popup Support Methods
-    
-    private func createPremiumButton(title: String, subtitle: String?, isHighlighted: Bool) -> UIButton {
-        let button = UIButton(type: .custom)
-        button.backgroundColor = isHighlighted ? MOYAColors.buttons : MOYAColors.background
-        button.layer.cornerRadius = 16
-        button.layer.borderWidth = isHighlighted ? 0 : 1.5
-        button.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.3).cgColor
-        button.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Container principale per tutto il contenuto
-        let mainContainer = UIView()
-        mainContainer.isUserInteractionEnabled = false
-        mainContainer.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(mainContainer)
-        
-        // Container per emoji e testo (orizzontale)
-        let contentContainer = UIStackView()
-        contentContainer.axis = .horizontal
-        contentContainer.spacing = 8
-        contentContainer.alignment = .center
-        contentContainer.translatesAutoresizingMaskIntoConstraints = false
-        mainContainer.addSubview(contentContainer)
-        
-        // Emoji separata (se presente nel titolo)
-        if title.contains("🌟") || title.contains("📱") || title.contains("🔄") {
-            let emojiLabel = UILabel()
-            let emoji = title.contains("🌟") ? "🌟" : (title.contains("📱") ? "📱" : "🔄")
-            emojiLabel.text = emoji
-            emojiLabel.font = UIFont.systemFont(ofSize: 20)
-            emojiLabel.translatesAutoresizingMaskIntoConstraints = false
-            emojiLabel.widthAnchor.constraint(equalToConstant: 24).isActive = true
-            contentContainer.addArrangedSubview(emojiLabel)
-        }
-        
-        // Container per il testo (verticale)
-        let textStack = UIStackView()
-        textStack.axis = .vertical
-        textStack.spacing = 2
-        textStack.alignment = .leading
-        textStack.translatesAutoresizingMaskIntoConstraints = false
-        contentContainer.addArrangedSubview(textStack)
-        
-        // Titolo principale (senza emoji)
-        let titleLabel = UILabel()
-        let cleanTitle = title.replacingOccurrences(of: "🌟 ", with: "").replacingOccurrences(of: "📱 ", with: "").replacingOccurrences(of: "🔄 ", with: "")
-        titleLabel.text = cleanTitle
-        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        titleLabel.textColor = isHighlighted ? .white : MOYAColors.uiElements
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        textStack.addArrangedSubview(titleLabel)
-        
-        // Sottotitolo se presente
-        if let subtitle = subtitle {
-            let subtitleLabel = UILabel()
-            subtitleLabel.text = subtitle
-            subtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
-            subtitleLabel.textColor = isHighlighted ? UIColor.white.withAlphaComponent(0.9) : MOYAColors.buttons
-            subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-            textStack.addArrangedSubview(subtitleLabel)
-        }
-        
-        // Layout constraints
-        NSLayoutConstraint.activate([
-            mainContainer.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-            mainContainer.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-            contentContainer.topAnchor.constraint(equalTo: mainContainer.topAnchor),
-            contentContainer.leadingAnchor.constraint(equalTo: mainContainer.leadingAnchor),
-            contentContainer.trailingAnchor.constraint(equalTo: mainContainer.trailingAnchor),
-            contentContainer.bottomAnchor.constraint(equalTo: mainContainer.bottomAnchor)
-        ])
-        
-        // Effetto di feedback al tocco
-        button.addTarget(self, action: #selector(buttonTouchDown(_:)), for: .touchDown)
-        button.addTarget(self, action: #selector(buttonTouchUp(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        
-        return button
-    }
-    
-    @objc private func buttonTouchDown(_ sender: UIButton) {
-        UIView.animate(withDuration: 0.1) {
-            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
-        }
-    }
-    
-    @objc private func buttonTouchUp(_ sender: UIButton) {
-        UIView.animate(withDuration: 0.1) {
-            sender.transform = .identity
-        }
-    }
-    
-    @objc private func premiumFoldersButtonTapped(_ sender: UIButton) {
-        dismissPremiumFoldersPopupByTag()
-        showPremiumFromCamera()
-    }
-    
-    @objc private func dismissPremiumFoldersPopup(_ sender: UIButton) {
-        dismissPremiumFoldersPopupByTag()
-    }
-    
-    @objc private func dismissPremiumFoldersPopupGesture() {
-        dismissPremiumFoldersPopupByTag()
-    }
-    
-    private func dismissPremiumFoldersPopupByTag() {
-        guard let backdrop = view.subviews.first(where: { $0.tag == 1001 }) else { return }
-        
-        UIView.animate(withDuration: 0.25, animations: {
-            backdrop.alpha = 0
-            backdrop.subviews.last?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        }) { _ in
-            backdrop.removeFromSuperview()
-        }
+        cameraService.retryWithLowerPreset()
     }
     
     // MARK: - Video Recording Methods
     
     private func startVideoRecording() {
-        // NUOVO: Chiudi automaticamente la barra filtri se aperta
+        // Chiudi automaticamente la barra filtri se aperta
         if let hostingController = cameraFiltersBarHostingController, !hostingController.view.isHidden {
             hideCameraFilterBar()
         }
-        
-        // Verifica che la sessione sia in esecuzione
-        guard let captureSession = captureSession, captureSession.isRunning else {
-            print("❌ Sessione camera non attiva")
+
+        guard isCameraRunning else {
+            camLog("❌ Sessione camera non attiva")
             showVideoError("Sessione camera non attiva")
             return
         }
-        
-        guard !isRecordingVideo else {
-            print("⚠️ Registrazione già in corso")
-            return
-        }
-        
-        // Verifica permessi microfono
-        AVCaptureDevice.requestAccess(for: .audio) { granted in
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                if granted {
-                    // Il microfono entra nella sessione solo in modalità Video: assicurati che
-                    // sia configurato (serve se il permesso è stato appena concesso) e poi registra.
-                    self.updateAudioInputForCurrentMode { [weak self] in
-                        guard let self = self, !self.isRecordingVideo else { return }
-                        // NOTA: con la sola grana (senza filtro) si usa ancora MovieOutput, che non
-                        // registra la grana. Passare ad AVAssetWriter oggi farebbe perdere l'audio:
-                        // si sistema nella Fase 5 (registratore unico con audio).
-                        if (self.isApplyingLUT && self.cameraSelectedFilterName != nil) {
-                            self.startVideoRecordingWithFilters()
-                        } else {
-                            self.proceedWithVideoRecording()
-                        }
-                    }
-                } else {
-                    self.showVideoError("Permessi microfono necessari per registrare video")
-                }
+        guard !isRecordingVideo else { return }
+
+        // L'audio fa parte del video: serve il permesso del microfono
+        CameraService.requestAudioAccess { [weak self] state in
+            guard let self = self else { return }
+            guard state == .authorized else {
+                self.showVideoError("Permessi microfono necessari per registrare video")
+                return
+            }
+            // Il microfono entra nella sessione solo in modalità Video: assicurati che sia
+            // configurato (serve se il permesso è stato appena concesso), poi registra.
+            self.updateAudioInputForCurrentMode { [weak self] in
+                guard let self = self, !self.isRecordingVideo else { return }
+                self.beginVideoRecording()
             }
         }
     }
-    
-    private func proceedWithVideoRecording() {
-        guard let movieOutput = movieOutput else { return }
-        
-        // Feedback haptico per inizio registrazione
-        let generator = UIImpactFeedbackGenerator(style: .heavy)
-        generator.impactOccurred()
-        
-        // Crea URL temporaneo per il video
-        let documentsPath = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0]
-        let videoPath = documentsPath + "/temp_video_\(Int(Date().timeIntervalSince1970)).mov"
-        let videoURL = URL(fileURLWithPath: videoPath)
-        
-        // Verifica che l'output sia connesso
-        guard movieOutput.connections.count > 0 else {
-            print("❌ Movie output non ha connessioni")
-            showVideoError("Configurazione video non valida")
-            return
-        }
-        
-        // Inizia la registrazione
-        movieOutput.startRecording(to: videoURL, recordingDelegate: self)
-        
-        isRecordingVideo = true
-        videoRecordingStartTime = Date()
-        
-        // Aggiorna UI
-        updateCaptureButtonForRecording(isRecording: true)
-        showRecordingTimer()
-        
-        print("🎥 Inizio registrazione video: \(videoURL.lastPathComponent)")
-    }
-    
+
     private func showVideoError(_ message: String) {
         let alert = UIAlertController(title: "Errore Video", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)
     }
-    
-    // NUOVO: Metodo per registrazione video con filtri usando AVAssetWriter
-    private func startVideoRecordingWithFilters() {
-        // Reset contatori per nuova registrazione
-        videoFrameCount = 0
-        lastVideoTimestamp = CMTime.zero
-        
-        // Feedback haptico per inizio registrazione
-        let generator = UIImpactFeedbackGenerator(style: .heavy)
-        generator.impactOccurred()
-        
-        // Crea URL temporaneo per il video
-        let documentsPath = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0]
-        let videoPath = documentsPath + "/filtered_video_\(Int(Date().timeIntervalSince1970)).mov"
-        let videoURL = URL(fileURLWithPath: videoPath)
-        currentVideoURL = videoURL
-        
-        // CORRETTO: Usa la risoluzione video selezionata dall'utente
-        let videoDimensions: CGSize
-        let aspectRatio: CGFloat = currentResolutionIndex == 0 ? (3.0/4.0) : (9.0/16.0)
-        
-        // Determina la risoluzione video in base alla selezione dell'utente
-        let baseWidth: CGFloat
-        let selectedVideoResolution = availableVideoResolutions[currentVideoResolutionIndex]
-        
-        switch selectedVideoResolution {
-        case "720p":
-            baseWidth = 1280
-            print("📹 DEBUG: Usando risoluzione 720p @ 60fps per video (utente)")
-        case "1080p":
-            baseWidth = 1920
-            print("📹 DEBUG: Usando risoluzione 1080p @ 60fps per video (utente)")
-        default:
-            baseWidth = 1920  // Default a 1080p
-            print("📹 DEBUG: Risoluzione sconosciuta, usando 1080p @ 60fps")
-        }
-        
-        let baseHeight = baseWidth / aspectRatio
-        videoDimensions = CGSize(width: baseWidth, height: baseHeight)
-        print("📹 DEBUG: Dimensioni video finali: \(videoDimensions) (ratio: \(aspectRatio))")
-        
-        // Assicurati che le dimensioni siano divisibili per 16 (requirement H.264)
-        let alignedWidth = Int(videoDimensions.width / 16) * 16
-        let alignedHeight = Int(videoDimensions.height / 16) * 16
-        let finalDimensions = CGSize(width: alignedWidth, height: alignedHeight)
-        
-        print("📹 DEBUG: Dimensioni finali allineate: \(finalDimensions)")
-        
-        // Configura AVAssetWriter
-        do {
-            assetWriter = try AVAssetWriter(outputURL: videoURL, fileType: .mov)
-            
-            // Configura input video con qualità ottimizzata per risoluzione @ 60fps
-            let videoBitRate: Int
-            if finalDimensions.width >= 1920 {
-                videoBitRate = 15000000 // 15 Mbps per 1080p @ 60fps
-            } else {
-                videoBitRate = 8000000  // 8 Mbps per 720p @ 60fps
-            }
-            
-            let videoSettings: [String: Any] = [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: Int(finalDimensions.width),
-                AVVideoHeightKey: Int(finalDimensions.height),
-                AVVideoCompressionPropertiesKey: [
-                    AVVideoAverageBitRateKey: videoBitRate,
-                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-                    AVVideoExpectedSourceFrameRateKey: 30,  // CORRETTO: Specifica 30fps per stabilità
-                    AVVideoMaxKeyFrameIntervalKey: 30        // Keyframe ogni secondo a 30fps
-                ]
-            ]
-            
-            assetWriterVideoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
-            assetWriterVideoInput?.expectsMediaDataInRealTime = true
-            
-            // Configura pixel buffer adaptor con dimensioni reali
-            let pixelBufferAttributes: [String: Any] = [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: Int(finalDimensions.width),
-                kCVPixelBufferHeightKey as String: Int(finalDimensions.height)
-            ]
-            
-            assetWriterInputPixelBufferAdaptor = AVAssetWriterInputPixelBufferAdaptor(
-                assetWriterInput: assetWriterVideoInput!,
-                sourcePixelBufferAttributes: pixelBufferAttributes
-            )
-            
-            // Aggiungi input all'asset writer
-            if assetWriter!.canAdd(assetWriterVideoInput!) {
-                assetWriter!.add(assetWriterVideoInput!)
-            }
-            
-            // Avvia la sessione di scrittura
-            if assetWriter!.startWriting() {
-                assetWriter!.startSession(atSourceTime: CMTime.zero)
-                
-                // Aggiorna stato
-                isRecordingVideo = true
-                videoRecordingStartTime = Date()
-                updateCaptureButtonForRecording(isRecording: true)
-                showRecordingTimer()
-                
-                print("🎬 Registrazione video con filtri avviata: \(videoURL.lastPathComponent)")
-                print("📹 Aspect ratio video: \(finalDimensions.width / finalDimensions.height)")
-            } else {
-                print("❌ Errore avvio AVAssetWriter: \(assetWriter?.error?.localizedDescription ?? "Unknown")")
-                showVideoError("Errore configurazione registrazione")
-                resetVideoRecordingState()
-            }
-            
-        } catch {
-            print("❌ Errore creazione AVAssetWriter: \(error.localizedDescription)")
-            showVideoError("Errore configurazione registrazione")
-            resetVideoRecordingState()
-        }
-    }
-    
-    // NUOVO: Metodo per resettare lo stato di registrazione
-    private func resetVideoRecordingState() {
-        assetWriter = nil
-        assetWriterVideoInput = nil
-        assetWriterInputPixelBufferAdaptor = nil
-        currentVideoURL = nil
-        
-        // Reset contatori video
-        videoFrameCount = 0
-        lastVideoTimestamp = CMTime.zero
-        videoRecordingStartTimestamp = CMTime.zero
-        
-        isRecordingVideo = false
-        videoRecordingStartTime = nil
-        recordingTimer?.invalidate()
-        recordingTimer = nil
-    }
-    
-    private func stopVideoRecording() {
-        guard isRecordingVideo else {
-            print("⚠️ Nessuna registrazione in corso")
+
+    /// Crea il registratore con dimensioni ricavate dal frame reale e il formato scelto,
+    /// poi inizia a scrivere i frame che arrivano dalla pipeline.
+    private func beginVideoRecording() {
+        let frameSize = cameraView?.contentSize ?? .zero
+        let aspect: CGFloat = currentResolutionIndex == 0 ? (3.0 / 4.0) : (9.0 / 16.0)
+        let maxShortSide: CGFloat = availableVideoResolutions[currentVideoResolutionIndex] == "720p" ? 720 : 1080
+        let size = VideoRecorder.outputSize(frame: frameSize, aspect: aspect, maxShortSide: maxShortSide)
+        guard size != .zero else {
+            showVideoError("Fotocamera non pronta, riprova")
             return
         }
-        
-        // Feedback haptico per fine registrazione
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
-        // NUOVO: Decide quale metodo di stop usare
-        if currentVideoURL != nil && assetWriter != nil {
-            // Ferma registrazione con AVAssetWriter (con filtri)
-            stopVideoRecordingWithFilters()
-        } else if let movieOutput = movieOutput {
-            // Ferma registrazione standard
-            movieOutput.stopRecording()
+
+        let documentsPath = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0]
+        let url = URL(fileURLWithPath: documentsPath + "/temp_video_\(Int(Date().timeIntervalSince1970)).mov")
+
+        do {
+            let recorder = try VideoRecorder(outputURL: url, size: size, withAudio: cameraService.hasAudioInput)
+            UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+
+            videoRecorder = recorder
+            isRecordingVideo = true
+            videoRecordingStartTime = Date()
+            updateCaptureButtonForRecording(isRecording: true)
+            showRecordingTimer()
+            camLog("🎬 Registrazione avviata: \(url.lastPathComponent) \(Int(size.width))x\(Int(size.height))")
+        } catch {
+            camLog("❌ Errore creazione registratore: \(error)")
+            showVideoError("Errore configurazione registrazione")
         }
-        
-        // Aggiorna UI comune
+    }
+
+    /// Ferma la registrazione e chiude il file (anche in caso di interruzione).
+    private func stopVideoRecording() {
+        guard isRecordingVideo else { return }
+
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+
+        // Da qui in poi i frame non vanno più al registratore
+        let recorder = videoRecorder
+        videoRecorder = nil
+
         isRecordingVideo = false
         videoRecordingStartTime = nil
         updateCaptureButtonForRecording(isRecording: false)
         hideRecordingTimer()
-        
-        print("🎥 Fine registrazione video")
-    }
-    
-    // NUOVO: Metodo per fermare registrazione con filtri
-    private func stopVideoRecordingWithFilters() {
-        guard let assetWriter = assetWriter,
-              let assetWriterVideoInput = assetWriterVideoInput else {
-            return
-        }
-        
-        videoWritingQueue.async { [weak self] in
-            guard let self = self else { return }
-            
-            // Marca la fine dell'input
-            assetWriterVideoInput.markAsFinished()
-            
-            // Finalizza la scrittura
-            assetWriter.finishWriting { [weak self] in
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    
-                    if assetWriter.status == .completed {
-                        print("✅ Registrazione video con filtri completata")
-                        if let videoURL = self.currentVideoURL {
-                            // Simula il callback del delegate
-                            self.handleVideoRecordingCompletion(videoURL: videoURL)
-                        }
-                    } else {
-                        print("❌ Errore finalizzazione video: \(assetWriter.error?.localizedDescription ?? "Unknown")")
-                        self.showVideoError("Errore salvataggio video")
-                    }
-                    
-                    // Reset stato
-                    self.resetVideoRecordingState()
-                }
+
+        recorder?.finish { [weak self] result in
+            switch result {
+            case .success(let url):
+                self?.handleVideoRecordingCompletion(videoURL: url)
+            case .failure(let error):
+                camLog("❌ Errore chiusura video: \(error)")
+                self?.showVideoSaveError("Errore durante la registrazione")
             }
         }
     }
-    
-    // NUOVO: Handler unificato per completamento registrazione video
+
+    /// Handler unico per la fine della registrazione.
     private func handleVideoRecordingCompletion(videoURL: URL) {
-        // Genera thumbnail del video
         generateVideoThumbnail(from: AVAsset(url: videoURL)) { [weak self] thumbnail in
             DispatchQueue.main.async {
-                guard let self = self else { return }
-                // Usa la stessa interfaccia di preview delle foto ma per video
-                self.showVideoPreviewOverlay(videoURL: videoURL, thumbnail: thumbnail)
+                self?.showVideoPreviewOverlay(videoURL: videoURL, thumbnail: thumbnail)
             }
         }
     }
-    
+
     private func updateCaptureButtonForRecording(isRecording: Bool) {
         guard let captureButton = captureButton else { return }
         
@@ -7170,29 +5706,6 @@ extension CameraViewController {
         recordingTimeLabel.layer.removeAnimation(forKey: "borderPulse")
     }
     
-    // MARK: - AVCaptureFileOutputRecordingDelegate
-    
-    func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
-        print("✅ Registrazione video iniziata: \(fileURL.lastPathComponent)")
-    }
-    
-    func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
-        if let error = error {
-            print("❌ Errore durante registrazione video: \(error.localizedDescription)")
-            DispatchQueue.main.async {
-                self.showVideoSaveError("Errore durante la registrazione")
-            }
-            return
-        }
-        
-        print("✅ Registrazione video completata: \(outputFileURL.lastPathComponent)")
-        
-        // Usa il nuovo handler unificato
-        DispatchQueue.main.async {
-            self.handleVideoRecordingCompletion(videoURL: outputFileURL)
-        }
-    }
-    
     // MARK: - Video Thumbnail Generation
     private func generateVideoThumbnail(from asset: AVAsset, completion: @escaping (UIImage?) -> Void) {
         let imageGenerator = AVAssetImageGenerator(asset: asset)
@@ -7226,7 +5739,7 @@ extension CameraViewController {
             }) { success, error in
                 DispatchQueue.main.async {
                     if success {
-                        print("✅ Video salvato nel rullino fotografico")
+                        camLog("✅ Video salvato nel rullino fotografico")
                         
                         // Feedback haptico di successo
                         let generator = UINotificationFeedbackGenerator()
@@ -7235,7 +5748,7 @@ extension CameraViewController {
                         // Animazione di conferma
                         self.showVideoSaveSuccess(message: "Video salvato in Galleria".loc)
                     } else {
-                        print("❌ Errore nel salvare il video: \(error?.localizedDescription ?? "Sconosciuto")")
+                        camLog("❌ Errore nel salvare il video: \(error?.localizedDescription ?? "Sconosciuto")")
                         self.showVideoSaveError("Errore nel salvare il video")
                     }
                     
@@ -7351,52 +5864,11 @@ extension CameraViewController {
     }
     
     // NUOVO: Configura la camera per registrare a 30fps
-    private func configureCamera30FPS(_ device: AVCaptureDevice) {
-        do {
-            try device.lockForConfiguration()
-            
-            // Cerca un formato che supporti 30fps
-            for format in device.formats {
-                // Cerca un formato con risoluzione adeguata
-                let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-                let width = Int(dimensions.width)
-                let height = Int(dimensions.height)
-                
-                // Considera formati 1080p o superiori
-                if width >= 1920 && height >= 1080 {
-                    // Controlla se il formato supporta 30fps
-                    for range in format.videoSupportedFrameRateRanges {
-                        if range.maxFrameRate >= 30.0 {
-                            device.activeFormat = format
-                            device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
-                            device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
-                            print("✅ Camera configurata a 30fps con formato \(width)x\(height)")
-                            device.unlockForConfiguration()
-                            return
-                        }
-                    }
-                }
-            }
-            
-            // Se non trova un formato adeguato, usa 30fps o il massimo disponibile
-            if let firstRange = device.activeFormat.videoSupportedFrameRateRanges.first {
-                let maxFPS = min(firstRange.maxFrameRate, 30.0)
-                device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: Int32(maxFPS))
-                device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: Int32(maxFPS))
-                print("✅ Camera configurata a \(maxFPS)fps (massimo disponibile)")
-            }
-            
-            device.unlockForConfiguration()
-        } catch {
-            print("❌ Errore configurazione camera 30fps: \(error.localizedDescription)")
-        }
-    }
-    
     // MARK: - Film Grain Methods
     
     /// Configura il bottone per la grana nella camera
     private func setupGrainButtonForCamera() {
-        print("🎞️ [Debug] Setting up grain button for camera...")
+        camLog("🎞️ [Debug] Setting up grain button for camera...")
         
         // grainButton removed = UIButton(type: .custom)
         // grainButton removed?.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
@@ -7433,14 +5905,14 @@ extension CameraViewController {
 //             // Assicurati che il bottone sia sopra tutti gli altri elementi
 //             view.bringSubviewToFront(// grainButton removed)
 //             
-//             print("✅ [Debug] Grain button created and positioned")
+//             camLog("✅ [Debug] Grain button created and positioned")
 //         } else {
-//             print("❌ [Debug] Failed to create grain button")
+//             camLog("❌ [Debug] Failed to create grain button")
 //         }
     }
     
     @objc private func grainButtonTappedForCamera() {
-        print("🎞️ [Camera] Grain button tapped - deprecated")
+        camLog("🎞️ [Camera] Grain button tapped - deprecated")
         
         // Feedback aptico
         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
@@ -7479,7 +5951,7 @@ extension CameraViewController {
     }
     
     private func showGrainIntensityBarForCamera() {
-        print("🎞️ [Camera] Showing grain intensity bar - Grain system removed")
+        camLog("🎞️ [Camera] Showing grain intensity bar - Grain system removed")
         return // Grain system removed
         
         // Grain system removed - animation disabled
@@ -7507,7 +5979,7 @@ extension CameraViewController {
     }
     
     private func hideGrainIntensityBarForCamera() {
-        print("🎞️ [Camera] Hiding grain intensity bar - Grain system removed")
+        camLog("🎞️ [Camera] Hiding grain intensity bar - Grain system removed")
         // Grain system removed - function disabled
         /*
         // Nascondi con animazione fade coerente con i controlli camera
@@ -7531,12 +6003,12 @@ extension CameraViewController {
         }
         */
         
-        print("🎞️ [Camera] Grain intensity bar hiding with animation")
+        camLog("🎞️ [Camera] Grain intensity bar hiding with animation")
     }
     
     /// Ricrea completamente la barra dell'intensità per forzare l'aggiornamento del binding
     private func recreateGrainIntensityBarForCamera() {
-        print("🎞️ [Camera] Recreate grain intensity bar - Grain system removed")
+        camLog("🎞️ [Camera] Recreate grain intensity bar - Grain system removed")
         // Grain system removed - function disabled
         /*
         // Rimuovi la barra esistente
@@ -7550,11 +6022,11 @@ extension CameraViewController {
             intensity: Binding(
                 get: { [weak self] in 
                     let value = 0.5 // self?.grainIntensity ?? 0.5
-                    print("🎞️ [Camera] Grain intensity getter: \(value)")
+                    camLog("🎞️ [Camera] Grain intensity getter: \(value)")
                     return value
                 },
                 set: { [weak self] newValue in 
-                    print("🎞️ [Camera] Grain intensity setter: \(newValue)")
+                    camLog("🎞️ [Camera] Grain intensity setter: \(newValue)")
                     // self?.grainIntensity = newValue
                     self?.updateGrainIntensityForCamera(newValue)
                 }
@@ -7564,7 +6036,7 @@ extension CameraViewController {
                 set: { [weak self] _ in }
             )
         ) { [weak self] newIntensity in
-            print("🎞️ [Camera] Grain intensity callback: \(newIntensity)")
+            camLog("🎞️ [Camera] Grain intensity callback: \(newIntensity)")
             self?.updateGrainIntensityForCamera(newIntensity)
         }
         */
@@ -7573,8 +6045,8 @@ extension CameraViewController {
         // hostingController.view.backgroundColor = UIColor.clear
         // grainIntensityBarHostingController = hostingController
         
-        // print("🔄 [Camera] Barra intensità grana ricreata con intensità: \(grainIntensity)")
-        print("🔄 [Camera] Barra intensità grana ricreata - Grain system removed")
+        // camLog("🔄 [Camera] Barra intensità grana ricreata con intensità: \(grainIntensity)")
+        camLog("🔄 [Camera] Barra intensità grana ricreata - Grain system removed")
     }
     
     /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
@@ -7589,196 +6061,28 @@ extension CameraViewController {
         return image
     }
     
-    /// NUOVO: Configura il photoOutput per la massima risoluzione possibile
+    /// Applica al photoOutput la dimensione scelta (12MP / 48MP).
     private func updatePhotoOutputForCurrentMegapixelSetting() {
-        guard #available(iOS 16.0, *), let currentDevice = (isFrontCamera ? availableCameras.first(where: { $0.position == .front }) : backCamera) else {
-            print("⚠️ Impossibile aggiornare photoOutput: dispositivo non disponibile")
-            return
-        }
-        
-        let supportedDimensions = currentDevice.activeFormat.supportedMaxPhotoDimensions
-        guard !supportedDimensions.isEmpty else {
-            print("⚠️ Nessuna dimensione supportata per aggiornamento megapixel")
-            return
-        }
-        
-        let selectedMegapixel = availableMegapixels[currentMegapixelIndex]
-        
-        // DEBUG: Mostra tutte le dimensioni supportate con identificazione dispositivo
-        print("🔍 === DEBUG DIMENSIONI SUPPORTATE ===")
-        print("📱 Dispositivo: \(currentDevice.deviceType.rawValue)")
-        print("📱 Modello: \(UIDevice.current.name)")
-        print("📱 Risoluzione schermo: \(UIScreen.main.bounds.size)")
-        print("🎯 Impostazione richiesta: \(selectedMegapixel)")
-        print("📐 Dimensioni supportate:")
-        for (i, dim) in supportedDimensions.enumerated() {
-            let mp = Double(dim.width * dim.height) / 1_000_000
-            print("   [\(i)] \(dim.width)x\(dim.height) = \(String(format: "%.1f", mp))MP")
-        }
-        
-        // NUOVO: Rilevamento dispositivo specifico per iPhone 15 Pro Max
-        let isModernProDevice = supportedDimensions.contains { dim in
-            let mp = Double(dim.width * dim.height) / 1_000_000
-            return mp >= 24.0
-        }
-        print("📱 Dispositivo moderno Pro (24MP+): \(isModernProDevice)")
-        
-        // NUOVO: Mostra il formato attivo della camera
-        print("📷 Formato attivo camera: \(currentDevice.activeFormat)")
-        print("📷 Zoom massimo supportato: \(currentDevice.activeFormat.videoMaxZoomFactor)")
-        print("🔍 === FINE DEBUG ===")
-        print("")
-        
-        // FIXED: Logica più robusta per la selezione delle dimensioni
-        let targetDimensions: CMVideoDimensions
-        
-        switch selectedMegapixel {
-        case "12MP":
-            // Per 12MP, cerca la dimensione più piccola che sia >= 10MP
-            targetDimensions = supportedDimensions.filter { dim in
-                let mp = Double(dim.width * dim.height) / 1_000_000
-                return mp >= 10.0
-            }.min { dim1, dim2 in
-                let mp1 = Double(dim1.width * dim1.height) / 1_000_000
-                let mp2 = Double(dim2.width * dim2.height) / 1_000_000
-                return mp1 < mp2
-            } ?? supportedDimensions.first!
-            
-
-            
-        case "48MP":
-            // Per 48MP, usa la dimensione massima
-            targetDimensions = supportedDimensions.max { dim1, dim2 in
-                let mp1 = Double(dim1.width * dim1.height) / 1_000_000
-                let mp2 = Double(dim2.width * dim2.height) / 1_000_000
-                return mp1 < mp2
-            }!
-            
-        default:
-            targetDimensions = supportedDimensions.first!
-        }
-        
-        // Aggiorna il photoOutput in modo thread-safe
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            
-            self.captureSession.beginConfiguration()
-            
-            // FIXED: Usa la dimensione scelta dall'utente
-            self.photoOutput.maxPhotoDimensions = targetDimensions
-            
-            // Configura per la qualità massima
-            self.photoOutput.maxPhotoQualityPrioritization = .quality
-            
-            self.captureSession.commitConfiguration()
-            
-            let actualMP = Double(targetDimensions.width * targetDimensions.height) / 1_000_000
-            print("📷 ✅ PhotoOutput configurato per \(selectedMegapixel): \(targetDimensions.width)x\(targetDimensions.height) (\(String(format: "%.1f", actualMP))MP)")
-            print("🎯 Impostazione richiesta: \(selectedMegapixel), Configurato: \(String(format: "%.1f", actualMP))MP")
-        }
+        guard availableMegapixels.indices.contains(currentMegapixelIndex) else { return }
+        cameraService.setPhotoDimensions(megapixel: availableMegapixels[currentMegapixelIndex])
     }
-    
-    /// NUOVO: Rileva le capacità megapixel del dispositivo e aggiorna le opzioni disponibili
+
+    /// Rileva le opzioni megapixel del dispositivo corrente (default: la prima, 12MP).
     private func detectAndConfigureDeviceCapabilities() {
-        guard #available(iOS 16.0, *), 
-              let currentDevice = (isFrontCamera ? availableCameras.first(where: { $0.position == .front }) : backCamera) else {
-            // Fallback per dispositivi più vecchi
-            availableMegapixels = ["12MP"]
-            currentMegapixelIndex = 0
-            print("📱 Dispositivo legacy: solo 12MP disponibili")
-            return
-        }
-        
-        let supportedDimensions = currentDevice.activeFormat.supportedMaxPhotoDimensions
-        var detectedOptions: [String] = []
-        
-        // Analizza le dimensioni supportate per determinare i megapixel disponibili
-        let maxMP = supportedDimensions.map { dim in
-            Double(dim.width * dim.height) / 1_000_000
-        }.max() ?? 0.0
-        
-        print("📱 Risoluzione massima rilevata: \(String(format: "%.1f", maxMP))MP")
-        
-        // Aggiungi 12MP (sempre disponibile)
-        detectedOptions.append("12MP")
-        
-        // Verifica se supporta 48MP (per iPhone 14 Pro Max e successivi)
-        if maxMP >= 48.0 {
-            detectedOptions.append("48MP")
-        }
-        
-        // Aggiorna le opzioni disponibili
-        availableMegapixels = detectedOptions
-        
-        // Imposta il default su 12MP
+        availableMegapixels = CameraService.availableMegapixelOptions(for: cameraService.videoDevice ?? backCamera)
         currentMegapixelIndex = 0
-        
-        print("📱 Opzioni megapixel rilevate: \(detectedOptions)")
-        print("📱 Impostazione default: \(availableMegapixels[currentMegapixelIndex])")
-    }
-
-    /// Debug della configurazione foto corrente
-    private func debugCurrentPhotoConfiguration() {
-        guard #available(iOS 16.0, *) else { return }
-        
-        let maxDimensions = photoOutput.maxPhotoDimensions
-        let maxMP = Double(maxDimensions.width * maxDimensions.height) / 1_000_000
-        let currentDevice = isFrontCamera ? availableCameras.first(where: { $0.position == .front }) : backCamera
-        let deviceName = currentDevice?.deviceType.rawValue ?? "Unknown"
-        
-        print("🔍 === DEBUG CONFIGURAZIONE FOTO ===")
-        print("📱 Dispositivo: \(deviceName)")
-        print("📐 PhotoOutput Max: \(maxDimensions.width)x\(maxDimensions.height)")
-        print("🔢 Megapixel Max: \(String(format: "%.1f", maxMP))MP")
-        print("🎯 Impostazione: \(availableMegapixels[currentMegapixelIndex])")
-        print("🏆 Qualità: \(photoOutput.maxPhotoQualityPrioritization.rawValue)")
-        print("📷 Session Preset: \(captureSession.sessionPreset.rawValue)")
-        print("=====================================")
     }
 }
 
-// MARK: - Sessione: microfono, ciclo di vita, interruzioni (refactoring Fase 1)
+// MARK: - Sessione: microfono, ciclo di vita, interruzioni
 
 extension CameraViewController {
 
-    // MARK: Microfono
-
-    /// Aggiunge il microfono alla sessione in modalità Video (se il permesso è già concesso)
-    /// e lo toglie in modalità Foto, così l'indicatore del microfono non compare in Foto.
-    /// `audioInput` viene letto e scritto solo su `cameraConfigurationQueue`.
+    /// Il microfono sta nella sessione solo in modalità Video, così in Foto l'indicatore
+    /// del microfono non compare.
     func updateAudioInputForCurrentMode(completion: (() -> Void)? = nil) {
-        let wantsAudio = currentCameraMode == .video
-            && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        guard let session = captureSession else {
-            completion?()
-            return
-        }
-
-        cameraConfigurationQueue.async { [weak self] in
-            guard let self = self else { return }
-            let hasAudio = self.audioInput.map { session.inputs.contains($0) } ?? false
-
-            if wantsAudio && !hasAudio, let device = AVCaptureDevice.default(for: .audio) {
-                session.beginConfiguration()
-                if let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) {
-                    session.addInput(input)
-                    self.audioInput = input
-                }
-                session.commitConfiguration()
-            } else if !wantsAudio, hasAudio, let input = self.audioInput {
-                session.beginConfiguration()
-                session.removeInput(input)
-                session.commitConfiguration()
-                self.audioInput = nil
-            }
-
-            if let completion = completion {
-                DispatchQueue.main.async(execute: completion)
-            }
-        }
+        cameraService.setAudioEnabled(currentCameraMode == .video, completion: completion)
     }
-
-    // MARK: Ciclo di vita della sessione
 
     /// Ferma la fotocamera quando la schermata non è più visibile
     /// (chiusura, o un'altra schermata a tutto schermo sopra).
@@ -7786,106 +6090,60 @@ extension CameraViewController {
         if isRecordingVideo {
             stopVideoRecording()
         }
-        guard let session = captureSession, session.isRunning else { return }
-        sessionStoppedForDisappearance = true
-        cameraConfigurationQueue.async {
-            session.stopRunning()
-        }
+        cameraService.pauseForDisappearance()
+        #if targetEnvironment(simulator)
+        simulatorService.stop()
+        #endif
     }
 
     /// Riavvia la sessione fermata da `stopSessionForDisappearance()`.
     /// Al primo avvio non fa nulla: la sessione la avvia `setupCameraSession()`.
     func restartSessionAfterDisappearanceIfNeeded() {
-        guard sessionStoppedForDisappearance, let session = captureSession else { return }
-        sessionStoppedForDisappearance = false
-        cameraConfigurationQueue.async {
-            if !session.isRunning {
-                session.startRunning()
-            }
+        cameraService.resumeIfPausedForDisappearance()
+        #if targetEnvironment(simulator)
+        if cameraService.videoDevice == nil, !simulatorService.isRunning, isViewLoaded {
+            simulatorService.start()
         }
+        #endif
     }
 
-    // MARK: Interruzioni ed errori
-
-    /// Si registra una sola volta (viewDidLoad). Gli observer basati su selector vengono
-    /// rimossi automaticamente quando il controller viene deallocato.
-    func registerCaptureSessionObservers() {
-        let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(captureSessionWasInterrupted(_:)),
-                           name: AVCaptureSession.wasInterruptedNotification, object: nil)
-        center.addObserver(self, selector: #selector(captureSessionInterruptionEnded(_:)),
-                           name: AVCaptureSession.interruptionEndedNotification, object: nil)
-        center.addObserver(self, selector: #selector(captureSessionRuntimeError(_:)),
-                           name: AVCaptureSession.runtimeErrorNotification, object: nil)
+    @objc private func appDidEnterBackground() {
+        if isRecordingVideo { stopVideoRecording() }
     }
 
-    @objc private func captureSessionWasInterrupted(_ notification: Notification) {
-        let reasonValue = notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int
-        let reason = reasonValue.flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
+    // MARK: CameraServiceDelegate (interruzioni ed errori)
 
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self,
-                  notification.object as? AVCaptureSession === self.captureSession else { return }
-
-            // Una registrazione interrotta va chiusa, altrimenti il file resta incompleto
-            if self.isRecordingVideo {
-                self.stopVideoRecording()
-            }
-
-            let message: String
-            switch reason {
-            case .videoDeviceNotAvailableInBackground:
-                return // l'app è in background: la sessione riprende da sola al ritorno
-            case .videoDeviceInUseByAnotherClient, .audioDeviceInUseByAnotherClient:
-                message = "Fotocamera in uso da un'altra app".loc
-            case .videoDeviceNotAvailableWithMultipleForegroundApps:
-                message = "Fotocamera non disponibile con più app aperte".loc
-            case .videoDeviceNotAvailableDueToSystemPressure:
-                message = "Fotocamera in pausa: il dispositivo è troppo caldo".loc
-            default:
-                message = "Fotocamera non disponibile".loc
-            }
-            self.showCameraInterruption(message: message)
+    func cameraService(_ service: CameraServiceProtocol, wasInterrupted reason: CameraInterruption) {
+        // Una registrazione interrotta va chiusa, altrimenti il file resta incompleto
+        if isRecordingVideo {
+            stopVideoRecording()
         }
-    }
-
-    @objc private func captureSessionInterruptionEnded(_ notification: Notification) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self,
-                  notification.object as? AVCaptureSession === self.captureSession else { return }
-            self.hideCameraInterruption()
+        let message: String
+        switch reason {
+        case .inUseByAnotherApp: message = "Fotocamera in uso da un'altra app".loc
+        case .multipleForegroundApps: message = "Fotocamera non disponibile con più app aperte".loc
+        case .systemPressure: message = "Fotocamera in pausa: il dispositivo è troppo caldo".loc
+        case .unavailable: message = "Fotocamera non disponibile".loc
         }
+        showCameraInterruption(message: message)
     }
 
-    @objc private func captureSessionRuntimeError(_ notification: Notification) {
-        let error = notification.userInfo?[AVCaptureSessionErrorKey] as? AVError
-        print("❌ Errore sessione fotocamera: \(String(describing: error))")
+    func cameraService(_ service: CameraServiceProtocol, didOutputAudio sampleBuffer: CMSampleBuffer) {
+        videoRecorder?.appendAudio(sampleBuffer)
+    }
 
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self,
-                  let session = self.captureSession,
-                  notification.object as? AVCaptureSession === session else { return }
+    func cameraServiceInterruptionEnded(_ service: CameraServiceProtocol) {
+        hideCameraInterruption()
+    }
 
-            if self.isRecordingVideo {
-                self.stopVideoRecording()
-            }
-            // Non riavviare se la schermata non è visibile: ci pensa viewWillAppear
-            guard !self.sessionStoppedForDisappearance else { return }
-
-            // Prova a riavviare la sessione (es. dopo il reset dei media services)
-            self.cameraConfigurationQueue.async { [weak self] in
-                if !session.isRunning {
-                    session.startRunning()
-                }
-                let isRunning = session.isRunning
-                DispatchQueue.main.async {
-                    if isRunning {
-                        self?.hideCameraInterruption()
-                    } else {
-                        self?.showCameraInterruption(message: "Fotocamera non disponibile".loc)
-                    }
-                }
-            }
+    func cameraService(_ service: CameraServiceProtocol, runtimeErrorRecovered recovered: Bool) {
+        if isRecordingVideo {
+            stopVideoRecording()
+        }
+        if recovered {
+            hideCameraInterruption()
+        } else {
+            showCameraInterruption(message: "Fotocamera non disponibile".loc)
         }
     }
 

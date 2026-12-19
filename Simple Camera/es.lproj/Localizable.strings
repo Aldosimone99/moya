@@ -264,3 +264,14 @@
 "Fotocamera non disponibile con più app aperte" = "Cámara no disponible con varias apps abiertas";
 "Fotocamera in pausa: il dispositivo è troppo caldo" = "Cámara en pausa: el dispositivo está demasiado caliente";
 "Fotocamera non disponibile" = "Cámara no disponible";
+
+/* Fotocamera: accessibilità e errori */
+"Chiudi" = "Cerrar";
+"Menu" = "Menú";
+"Effetti" = "Efectos";
+"Cambia fotocamera" = "Cambiar de cámara";
+"Scatta foto" = "Hacer foto";
+"Registra video" = "Grabar vídeo";
+"Ferma registrazione" = "Detener grabación";
+"Zoom %@" = "Zoom %@";
+"Impossibile completare lo scatto." = "No se pudo completar la foto.";

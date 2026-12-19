@@ -36,9 +36,12 @@ xcodebuild -project "Simple Camera.xcodeproj" -scheme "Simple Camera" \
 
 Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bundle
 Debug pesa ~234 MB: quasi tutto sono le 64 LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
-`FramePipelineTests` (pipeline filtri della fotocamera confrontata col vecchio percorso);
+`FramePipelineTests` (pipeline filtri della fotocamera confrontata col vecchio percorso) e
+`VideoRecorderTests` (dimensioni e file prodotto dal registratore video) e
+`PhotoCaptureProcessorTests` (orientamento, mirror, crop, filtro e grana dello scatto);
 si lanciano con `xcodebuild test ... -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`. La fotocamera reale richiede un dispositivo:
-nel simulatore si possono provare galleria ed editing.
+nel simulatore la camera mostra una scena animata di prova (`SimulatorCameraService`) con filtri, grana e
+registrazione video funzionanti; lo scatto foto, l'audio e le lenti reali vanno provati su dispositivo.
 
 ## Struttura
 
@@ -51,8 +54,8 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   # Schermate (view controller molto grandi)
   HomeViewController.swift     # ~4.000 righe: griglia galleria interna, import (PHPicker),
                                #   apertura camera/editor, gestione file video, tema scuro
-  CameraViewController.swift   # ~7.700 righe: AVCaptureSession, preview filtrata live,
-                               #   foto, registrazione video (AVAssetWriter), zoom, flash
+  CameraViewController.swift   # ~7.500 righe: UI della camera; usa CameraService (sessione),
+                               #   CameraPreviewView (preview Metal) e VideoRecorder (video)
   PhotoEditViewController.swift# ~5.400 righe: editor foto
   VideoEditViewController.swift# ~4.300 righe: editor video
   GalleryViewController.swift  # galleria/import dal rullino Foto
@@ -70,8 +73,16 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   # Filtri
   FilterManager.swift          # elenco nomi filtri (stringhe) + switch che smista
                                #   al singleton del filtro giusto
-  Camera/                      # pipeline filtri della fotocamera: LUTFilterCache,
-                               #   CameraFilmLook (ricette CIImage), FramePipeline
+  Camera/                      # tutto ciò che sta sotto la fotocamera:
+                               #   CameraService (AVCaptureSession, coda sessione, permessi, zoom,
+                               #   fuoco, interruzioni; avvisa il controller via CameraServiceDelegate),
+                               #   SimulatorCameraService (frame di prova nel simulatore),
+                               #   CameraPreviewView (MTKView, riceve CIImage, 2 frame in volo),
+                               #   VideoRecorder (AVAssetWriter unico, H.264 + audio AAC, dimensioni
+                               #   dal frame reale), LUTFilterCache, CameraFilmLook (ricette CIImage),
+                               #   FramePipeline (filtro + intensità su CIImage, un solo render)
+                               #   PhotoCaptureProcessor (foto in background a piena risoluzione),
+                               #   CameraLog (`camLog`, os.Logger solo Debug: usalo al posto di print)
   Freefilters/                 # Kodak Ektar/Gold/Portra, CineStill 800T, Ilford HP5,
                                #   Fuji Velvia, MonoChrome (+ file .cube)
   Sicilianmood/                # Sicilian Mood 1–10

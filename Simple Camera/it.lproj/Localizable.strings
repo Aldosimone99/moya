@@ -304,3 +304,14 @@
 "Fotocamera non disponibile con più app aperte" = "Fotocamera non disponibile con più app aperte";
 "Fotocamera in pausa: il dispositivo è troppo caldo" = "Fotocamera in pausa: il dispositivo è troppo caldo";
 "Fotocamera non disponibile" = "Fotocamera non disponibile";
+
+/* Fotocamera: accessibilità e errori */
+"Chiudi" = "Chiudi";
+"Menu" = "Menu";
+"Effetti" = "Effetti";
+"Cambia fotocamera" = "Cambia fotocamera";
+"Scatta foto" = "Scatta foto";
+"Registra video" = "Registra video";
+"Ferma registrazione" = "Ferma registrazione";
+"Zoom %@" = "Zoom %@";
+"Impossibile completare lo scatto." = "Impossibile completare lo scatto.";

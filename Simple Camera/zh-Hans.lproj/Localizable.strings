@@ -259,3 +259,14 @@
 "Fotocamera non disponibile con più app aperte" = "打开多个应用时相机不可用";
 "Fotocamera in pausa: il dispositivo è troppo caldo" = "相机已暂停：设备温度过高";
 "Fotocamera non disponibile" = "相机不可用";
+
+/* Fotocamera: accessibilità e errori */
+"Chiudi" = "关闭";
+"Menu" = "菜单";
+"Effetti" = "效果";
+"Cambia fotocamera" = "切换相机";
+"Scatta foto" = "拍照";
+"Registra video" = "录制视频";
+"Ferma registrazione" = "停止录制";
+"Zoom %@" = "变焦 %@";
+"Impossibile completare lo scatto." = "无法完成拍摄。";

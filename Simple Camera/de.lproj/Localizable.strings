@@ -274,3 +274,14 @@
 "Fotocamera non disponibile con più app aperte" = "Kamera bei mehreren geöffneten Apps nicht verfügbar";
 "Fotocamera in pausa: il dispositivo è troppo caldo" = "Kamera pausiert: Das Gerät ist zu heiß";
 "Fotocamera non disponibile" = "Kamera nicht verfügbar";
+
+/* Fotocamera: accessibilità e errori */
+"Chiudi" = "Schließen";
+"Menu" = "Menü";
+"Effetti" = "Effekte";
+"Cambia fotocamera" = "Kamera wechseln";
+"Scatta foto" = "Foto aufnehmen";
+"Registra video" = "Video aufnehmen";
+"Ferma registrazione" = "Aufnahme beenden";
+"Zoom %@" = "Zoom %@";
+"Impossibile completare lo scatto." = "Aufnahme konnte nicht abgeschlossen werden.";
