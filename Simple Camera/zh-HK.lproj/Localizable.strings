@@ -275,3 +275,15 @@
 "Ferma registrazione" = "停止錄影";
 "Zoom %@" = "變焦 %@";
 "Impossibile completare lo scatto." = "無法完成拍攝。";
+"Foto scattata" = "已拍攝的相片";
+"Riprova" = "重試";
+"Errore Video" = "影片錯誤";
+"Accesso alla fotocamera richiesto" = "需要相機權限";
+"L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni." = "App 需要相機權限才能使用。你可以在「設定」中開啟。";
+"Errore fotocamera" = "相機錯誤";
+"Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "無法啟動相機。可能是裝置記憶體不足，請嘗試關閉其他 App。";
+"Permessi microfono necessari per registrare video" = "錄影需要麥克風權限";
+"Errore nel salvare il video nell'app" = "無法將影片儲存到 App";
+"Errore durante la registrazione" = "錄影時發生錯誤";
+"Permessi foto necessari per salvare il video" = "儲存影片需要「照片」權限";
+"Errore nel salvare il video" = "無法儲存影片";

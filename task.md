@@ -233,47 +233,74 @@ Regole:
 - [x] Test: `VideoRecorderTests` (dimensioni, file riproducibile, nessun frame).
 - [ ] Verificare su dispositivo: audio presente e sincronizzato, durata e orientamento.
 
-### Fase 6 — Foto (parziale ✅)
-- [x] `PhotoCaptureProcessor` (`Camera/PhotoCaptureProcessor.swift`) in background:
-      orientamento EXIF, mirror, crop del formato, `FramePipeline` e grana nello stesso
-      grafo `CIImage` a piena risoluzione, un solo render (prima fino a 4 render e
-      conversioni `UIImage` sul main thread). Test: `PhotoCaptureProcessorTests`.
-- [x] Indicatore di elaborazione (spinner) e pulsante di scatto bloccato finché la foto
-      non è pronta; errore con alert localizzato.
-- [x] Rimossi `cropPhotoForCurrentResolution`, `normalizeImageOrientation`,
-      `applyFilmGrainToPhoto` (non servivano più).
-- [ ] Conservare metadati EXIF e profilo colore, HEIC: oggi la foto arriva alla Home come
-      `UIImage` (`didCaptureImage`) e viene salvata come JPEG; serve cambiare il
-      salvataggio della Home per passare i dati, non solo la camera. Il profilo è
-      Display P3.
-- [ ] Unificare il delegate in `didCapture(_ result: CaptureResult)` (tocca `HomeViewController`).
+### Fase 6 — Foto ✅ (HEIC escluso)
+- [x] `PhotoCaptureProcessor` in background: orientamento EXIF, mirror, crop del formato,
+      `FramePipeline` e grana nello stesso grafo `CIImage` a piena risoluzione, un solo
+      render. Test: `PhotoCaptureProcessorTests`.
+- [x] Metadati dello scatto (EXIF, GPS, TIFF) e profilo Display P3 conservati: il JPEG
+      codificato dal processore (`CaptureResult.jpegData`) va su disco così com'è
+      (orientamento riportato a 1, dimensioni aggiornate). Verificato nel simulatore:
+      1080×1440, Display P3, e con un test sui metadati.
+- [x] Spinner di elaborazione, pulsante bloccato, errore con alert localizzato.
+- [x] Delegate unificato: `CameraViewControllerDelegate.didCapture(_ result: CaptureResult)`
+      (la Home salva i dati già codificati). Il video resta salvato nella libreria Foto
+      dalla camera, come prima.
+- [ ] HEIC: non fatto di proposito. Tutta l'app (galleria, editor, miniature, esportazione)
+      assume file `.jpg` nei Documents; passare a HEIC va fatto insieme a quelle schermate.
 - [ ] Verificare su dispositivo: 12 MP e 48 MP, tempo di elaborazione, memoria.
 
-### Fase 7 — UI e design (parziale ✅)
-- [x] Pulsante Effetti spostato sulla riga filtri · scatto · cambio camera: non copre più
-      la pillola dello zoom.
-- [x] Etichette VoiceOver: scatta/registra/ferma, chiudi, menu, filtri, effetti, foto/video,
-      cambia fotocamera, zoom ("Zoom 2×"). Nuove stringhe in tutte le 8 lingue.
-- [ ] Layout interamente in Auto Layout con safe area (restano 9 `UIScreen.main.bounds` e
-      32 `isMaxDevice` nel controller: la schermata è ancora a frame).
-- [ ] Sistema di stile unico (un solo accento per modalità/zoom/scatto) e stati attivi
-      visibili (flash, griglia, formato, nome del filtro).
-- [ ] Target minimi 44 pt e Dynamic Type sulle etichette.
-- [ ] Localizzare gli altri testi del controller.
-- [ ] Spostare l'anteprima post-scatto in `PhotoReviewViewController`.
-  Motivo: sono rifacimenti grafici di una schermata da 5.800 righe; vanno fatti guardando
-  il risultato su dispositivo, non alla cieca.
+### Fase 7 — UI e design ✅ (Auto Layout solo in parte)
+- [x] Pulsante Effetti sulla riga filtri · scatto · cambio camera (niente sovrapposizione).
+- [x] Etichette VoiceOver su tutti i controlli principali, tradotte in 8 lingue.
+- [x] Accento unico `MOYAColors.cameraAccent` (giallo) per stato attivo; il rosso resta solo
+      per la registrazione in corso.
+- [x] Stati attivi visibili: chip sulla preview con flash, griglia, formato 9:16, dimensione
+      foto e nome del filtro; menu in giallo se c'è qualcosa di attivo.
+- [x] Target da 44 pt (pillola Foto/Video portata a 52 pt) e Dynamic Type con tetto sulle
+      etichette Foto/Video e sul chip.
+- [x] Alert e messaggi della camera localizzati in tutte le lingue.
+- [x] Anteprima post-scatto in `PhotoReviewViewController` (Auto Layout, safe area, zoom a
+      pizzico e doppio tap, etichette VoiceOver). Verificata nel simulatore con scatto
+      simulato → anteprima → salva → Home.
+- [x] Niente più `UIScreen.main` né `isMaxDevice`: `screenSize` dalla view e `metric(_:large:)`
+      che interpola le misure tra iPhone compatti e Max/Plus.
+- [ ] Layout della schermata camera interamente in Auto Layout: la barra superiore è già a
+      vincoli; zoom, riga inferiore, anelli dello scatto e barra filtri restano a frame/offset.
+      Riscriverli senza vedere il risultato su più modelli è rischioso.
+- [ ] Anteprima video ancora nel vecchio overlay (non è nella Fase 7).
 
-### Fase 8 — Pulizia (parziale ✅)
-- [x] Rimosso dal controller il popup "premium cartelle" e i metodi collegati (codice morto).
-- [x] Eliminato `PortraitNavController` (mai usato); `CGFloat.clean` spostata in
-      `CGFloat+Clean.swift`, `UIImage.croppedToAspect` cancellata (mai usata).
-- [x] `print` → `camLog` (`Camera/CameraLog.swift`, `os.Logger` categoria `camera`, solo
-      in Debug) in `CameraViewController` e nei file di `Camera/`.
-- [ ] Impostazioni persistite in `CameraSettings` (oggi `UserDefaults` sparso).
-- [ ] Sostituire le notifiche "MoyaGrain…" con binding diretti.
-- [x] CLAUDE.md aggiornato con la nuova struttura.
-- [ ] Il resto dei `print` dell'app (altri file) e il codice premium inerte fuori dal controller.
+### Fase 8 — Pulizia ✅
+- [x] Codice premium morto rimosso dal controller; `PortraitNavController` eliminato;
+      `CGFloat.clean` in file proprio; `croppedToAspect` cancellata.
+- [x] `print` → `camLog` (`os.Logger`, solo Debug) nel controller e nei file di `Camera/`;
+      nel resto dell'app `print` è silenziato in Release (`ReleaseLogSilence.swift`).
+- [x] `CameraSettings` (`Camera/CameraSettings.swift`): flash, griglia, formato foto, dimensione
+      foto, grana (intensità e dimensione) persistiti. Il filtro scelto NON viene ricordato:
+      la barra filtri parte sempre da "Normale".
+- [x] Notifiche "MoyaGrain…": nessuno le ascoltava più (osservatori già commentati);
+      rimosse le post e il codice commentato.
+- [x] CLAUDE.md aggiornato.
+- [ ] Codice StoreKit/premium inerte fuori dalla camera (PremiumConfig, StoreKitManager,
+      AdManager…): non toccato, è un lavoro a parte.
+
+### Fase 7b — Riprogettazione grafica adattiva ✅ (verifica visiva parziale)
+Critica di design (skill `design-critique`): misure e posizioni dipendevano da soglie per
+modello e da quattro punti di codice che si pestavano.
+- [x] `Camera/CameraLayout.swift`: un solo modello (dimensione + safe area → rettangoli) per
+      barra, preview 3:4 e 9:16, pillola zoom, otturatore e riga comandi. Il controller non usa
+      più calcoli propri per preview, zoom e otturatore.
+- [x] Preview 3:4 sotto la barra e centrata nello spazio libero (più grande di prima: quasi a
+      tutta larghezza); su telefoni bassi (SE, 8) lo zoom si appoggia sul fondo della preview.
+- [x] 9:16 a tutto schermo con sfumature scure dietro barra e comandi (contrasto).
+- [x] Pillola zoom più compatta (54 pt, bottoni ≥ 44 pt), otturatore e riga comandi ancorati alla
+      safe area; pulsanti laterali 56 pt (64 pt sui Max) con distanza dall'otturatore calcolata.
+- [x] `CameraLayoutTests`: 8 iPhone (SE/8, 8 Plus, 13 mini, 14, 15 Pro, 17 Pro, 14 Pro Max,
+      17 Pro Max): otturatore dentro la safe area, comandi dentro i margini, preview nello spazio
+      giusto con rapporto esatto, zoom sopra l'otturatore.
+- [x] Verificato a schermo su iPhone 17 Pro (3:4 e 9:16).
+- [ ] Verifica a schermo su SE e Pro Max: non avevo il permesso per usare quei simulatori;
+      da provare a mano (SE 3ª gen., 17 Pro Max).
+- [ ] Barra filtri e pannello grana usano ancora altezze fisse proprie.
 
 ---
 

@@ -264,41 +264,6 @@ class VideoEditViewController: UIViewController {
             object: nil
         )
         
-        // Add grain notification observers
-        // OLD GRAIN SYSTEM OBSERVERS REMOVED
-        /*
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(grainIntensityChanged),
-            name: Notification.Name("MoyaGrainIntensityChanged"),
-            object: nil
-        )
-        
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(grainTypeChanged),
-            name: Notification.Name("MoyaGrainTypeChanged"),
-            object: nil
-        )
-        
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(grainEditingChanged),
-            name: Notification.Name("MoyaGrainEditingChanged"),
-            object: nil
-        )
-        */
-        
-        // All old grain system observers removed
-        /*
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(onGrainDragChanged),
-            name: Notification.Name("MoyaGrainDragChanged"),
-            object: nil
-        )
-        */
-        
         print("🎯 Video edit interface ready")
     }
     

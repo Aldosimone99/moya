@@ -8,7 +8,7 @@ import Photos
 
 // Nuovo protocollo per comunicare le foto scattate alla HomeViewController
 protocol CameraViewControllerDelegate: AnyObject {
-    func didCaptureImage(_ image: UIImage)
+    func didCapture(_ result: CaptureResult)
 }
 
 class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePhotoCaptureDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIScrollViewDelegate {
@@ -24,8 +24,8 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            let screenHeight = UIScreen.main.bounds.height
-            let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+            let screenHeight = screenSize.height
+            let zoomButtonsHeight: CGFloat = cameraLayout.zoomPillHeight
             let zoomButtonsY = self.calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
             for btn in self.zoomButtons { btn.removeFromSuperview() }
             self.zoomButtons.removeAll()
@@ -66,34 +66,18 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     private var zoomPillCenterX: CGFloat? = nil
     // Funzione per calcolare la posizione Y della pillola zoom in modo coerente
     private func calculateZoomButtonsY(zoomButtonsHeight: CGFloat) -> CGFloat {
-        // FISSO: Mantieni sempre la stessa posizione sopra il bottone di scatto
-        // indipendentemente dalla modalità foto/video
-        guard let captureButton = self.captureButton else {
-            // Fallback se il bottone di scatto non esiste ancora - usa dimensioni schermo sicure
-            let screenHeight = UIScreen.main.bounds.height
-            let buttonDiameter: CGFloat = isMaxDevice ? 100 : 80
-            let buttonY = screenHeight - buttonDiameter - 40
-            let spacing: CGFloat = isMaxDevice ? 25 : 20
-            return buttonY - zoomButtonsHeight - spacing
-        }
-        
-        let captureButtonTop = captureButton.frame.minY
-        let spacing: CGFloat = isMaxDevice ? 25 : 20
-        
-        return captureButtonTop - zoomButtonsHeight - spacing
+        cameraLayout.zoomPillY
     }
 
-    // NUOVO: Funzione per calcolare la larghezza ottimale della pillola in base al numero di telecamere
     private func calculateOptimalPillWidth(for height: CGFloat) -> CGFloat {
         let availableZooms = computedAvailableZoomLevels()
         let displayZooms = displayZoomLevels(from: availableZooms)
         let buttonsCount = displayZooms.count
         
         // Calcola dimensioni dei bottoni (stessa logica di createMainZoomButton)
-        let isMax = self.isMaxDevice
-        let containerPadding: CGFloat = isMax ? 10 : 6
+        let containerPadding: CGFloat = metric(6, large: 10)
         let selectedButtonSize: CGFloat = height
-        let spacing: CGFloat = isMax ? 15 : 10
+        let spacing: CGFloat = metric(10, large: 15)
         
         // Calcola larghezza necessaria: bottoni + spaziature + padding
         let totalButtonsWidth = CGFloat(buttonsCount) * selectedButtonSize
@@ -238,13 +222,17 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         let icon = UIImage(systemName: systemImageName, withConfiguration: iconConfig)
 
         button.setImage(icon, for: .normal)
-        button.setTitle(title, for: .normal)
+        button.setTitle(title.loc, for: .normal)
         button.setTitleColor(.white, for: .normal)
         button.tintColor = .white
         button.backgroundColor = .clear
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        // Dynamic Type con tetto: la pillola ha larghezza fissa
+        button.titleLabel?.font = UIFontMetrics(forTextStyle: .footnote)
+            .scaledFont(for: .systemFont(ofSize: 13, weight: .semibold), maximumPointSize: 17)
+        button.titleLabel?.adjustsFontForContentSizeCategory = true
         button.titleLabel?.lineBreakMode = .byClipping
-        button.titleLabel?.adjustsFontSizeToFitWidth = false
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.titleLabel?.minimumScaleFactor = 0.75
         button.semanticContentAttribute = .forceLeftToRight
         button.contentHorizontalAlignment = .center
         button.contentVerticalAlignment = .center
@@ -258,10 +246,25 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     private func isUsingTelephotoLens() -> Bool {
         backCamera?.deviceType == .builtInTelephotoCamera
     }
-    // Helper per rilevare se il dispositivo è un iPhone Max (es: 14 Pro Max, 15 Pro Max, ecc.)
-    private var isMaxDevice: Bool {
-        // iPhone Max hanno larghezza schermo ≥ 428pt in portrait (include 12/13/14/15 Pro Max)
-        return UIScreen.main.bounds.width >= 428
+    /// Dimensione della schermata (la camera è sempre a tutto schermo, in portrait).
+    /// Non usa `UIScreen.main`, deprecato con le scene.
+    /// Modello di layout unico (vedi `CameraLayout`): tutte le posizioni arrivano da qui.
+    private var cameraLayout: CameraLayout {
+        CameraLayout(size: screenSize, safeInsets: view.safeAreaInsets)
+    }
+
+    private var screenSize: CGSize {
+        if view.bounds.width > 0 && view.bounds.height > 0 { return view.bounds.size }
+        let scene = view.window?.windowScene
+            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.screen.bounds.size ?? CGSize(width: 390, height: 844)
+    }
+
+    /// Misura che cresce con la larghezza: `compact` fino a 402 pt (iPhone fino al 17 Pro),
+    /// `large` da 428 pt (modelli Max/Plus), valori intermedi in mezzo. Sostituisce `isMaxDevice`.
+    private func metric(_ compact: CGFloat, large: CGFloat) -> CGFloat {
+        let t = max(0, min(1, (screenSize.width - 402) / 26))
+        return compact + (large - compact) * t
     }
     // MARK: - Debug Mode
     private let isDebugLayoutMode = false // 🔧 DEBUG: Disabilitato - Non mostra più il contorno della pillola
@@ -323,7 +326,9 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         return CIContext(options: options)
     }()
     
-    var isApplyingLUT = false  // 🔥 Stato: filtro attivo o no?
+    var isApplyingLUT = false {  // 🔥 Stato: filtro attivo o no?
+        didSet { refreshStatusChip() }
+    }
     
     // MARK: - Video Preview Properties
     private var videoPreviewOverlay: UIView?
@@ -379,6 +384,14 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     // NUOVO: Variabile per prevenire scatti multipli simultanei
     private var isCapturingPhoto = false
     private var photoProcessingIndicator: UIActivityIndicatorView?
+    private var statusChipView: UIView?
+    private var topScrim: GradientScrimView?
+    private var bottomScrim: GradientScrimView?
+    private var statusChipLabel: UILabel?
+    #if targetEnvironment(simulator)
+    private let simulatorFrameLock = NSLock()
+    private var lastSimulatorFrame: CVPixelBuffer?
+    #endif
     
     // NUOVO: Timestamp dell'ultimo scatto per implementare debounce aggressivo
     private var lastCaptureTime: Date = Date.distantPast
@@ -417,6 +430,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     private var currentCameraMode: CameraMode = .photo {
         didSet {
             if oldValue != currentCameraMode { updateAudioInputForCurrentMode() }
+            refreshStatusChip()
         }
     }
 
@@ -466,15 +480,32 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
 
     // NUOVO: Proprietà per il menu camera
     var menuButton: UIButton?
-    var currentFlashMode: AVCaptureDevice.FlashMode = .off
-    var isGridEnabled: Bool = false
-    var currentResolutionIndex: Int = 0
+    var currentFlashMode: AVCaptureDevice.FlashMode = CameraSettings.flashMode {
+        didSet { CameraSettings.flashMode = currentFlashMode; refreshStatusChip() }
+    }
+    var isGridEnabled: Bool = CameraSettings.isGridEnabled {
+        didSet { CameraSettings.isGridEnabled = isGridEnabled; refreshStatusChip() }
+    }
+    var currentResolutionIndex: Int = CameraSettings.resolutionIndex {
+        // Il 9:16 imposto dalla modalità video non va ricordato: conta solo il formato foto
+        didSet {
+            if currentCameraMode == .photo { CameraSettings.resolutionIndex = currentResolutionIndex }
+            refreshStatusChip()
+        }
+    }
     
     // NUOVO: Memorizza il crop precedente per ripristinarlo quando si esce dalla modalità video
     private var previousResolutionIndex: Int = 0
     
     // NUOVO: Gestione megapixel dinamica
-    var currentMegapixelIndex: Int = 0 // Default al primo disponibile
+    var currentMegapixelIndex: Int = 0 { // Default al primo disponibile
+        didSet {
+            if availableMegapixels.indices.contains(currentMegapixelIndex) {
+                CameraSettings.megapixel = availableMegapixels[currentMegapixelIndex]
+            }
+            refreshStatusChip()
+        }
+    }
     var availableMegapixels: [String] = ["12MP"] // Verrà popolato dinamicamente
     private let baseMegapixelOptions = ["12MP", "48MP"]
     
@@ -504,6 +535,8 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     var savePhotoActionButton: UIButton?
     var discardPhotoButton: UIButton?
     var capturedPhotoImage: UIImage?
+    /// JPEG già codificato (con metadati) della foto in anteprima; coincide con `capturedPhotoImage`.
+    private var capturedPhotoJPEG: Data?
 
     // Overlay ri‑utilizzabile per il blur durante le transizioni
     private var blurOverlayView: UIVisualEffectView = {
@@ -522,7 +555,9 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     
     // SOSTITUITO: FiltersBar specifico per CameraViewController
     private var cameraFiltersBarHostingController: UIHostingController<AnyView>?
-    private var cameraSelectedFilterName: String? = nil
+    private var cameraSelectedFilterName: String? = nil {
+        didSet { refreshStatusChip() }
+    }
     private var cameraFilterIntensity: CGFloat = 1.0
     
     // NUOVO: Flag per evitare animazioni durante la configurazione iniziale
@@ -542,8 +577,8 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     // MARK: - NEW Film Grain VSCO System Properties
     
     /// Nuove proprietà per il sistema Film Grain VSCO con controlli Intensità e Dimensione
-    private var filmGrainIntensity: CGFloat = 0.0  // Grana disattivata di default
-    private var filmGrainSize: CGFloat = 1.0
+    private var filmGrainIntensity: CGFloat = CGFloat(CameraSettings.grainIntensity) // 0 = grana disattivata
+    private var filmGrainSize: CGFloat = CGFloat(CameraSettings.grainSize)
     private var isFilmGrainControlsVisible = false
     private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
     
@@ -586,7 +621,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         // --- AGGIUNGI: focusView per indicatore di focus ---
         let focusSize: CGFloat = 70
         let focus = UIView(frame: CGRect(x: 0, y: 0, width: focusSize, height: focusSize))
-        focus.layer.borderColor = UIColor.systemYellow.cgColor
+        focus.layer.borderColor = MOYAColors.cameraAccent.cgColor
         focus.layer.borderWidth = 2
         focus.layer.cornerRadius = 8
         focus.backgroundColor = .clear
@@ -602,7 +637,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         let exposureBar = UIView(frame: CGRect(x: 0, y: 0, width: barWidth, height: barHeight))
         exposureBar.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.9)
         exposureBar.layer.cornerRadius = 25
-        exposureBar.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.4).cgColor
+        exposureBar.layer.borderColor = MOYAColors.cameraAccent.withAlphaComponent(0.4).cgColor
         exposureBar.layer.borderWidth = 1.5
         exposureBar.isHidden = true
         // Aggiungi ombra per profondità
@@ -615,7 +650,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
 
         // Aggiungi linea gialla verticale per il percorso dello slider - dimensioni originali
         let trackLine = UIView(frame: CGRect(x: (barWidth - 2) / 2, y: 35, width: 2, height: 80))  // Torna alle dimensioni originali
-        trackLine.backgroundColor = UIColor.systemYellow.withAlphaComponent(0.6)
+        trackLine.backgroundColor = MOYAColors.cameraAccent.withAlphaComponent(0.6)
         trackLine.layer.cornerRadius = 1
         exposureBar.addSubview(trackLine)
 
@@ -626,14 +661,14 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         exposureSlider.value = 5.0  // 5.0 = centro (0 di esposizione reale)
         exposureSlider.minimumTrackTintColor = .clear
         exposureSlider.maximumTrackTintColor = .clear
-        exposureSlider.thumbTintColor = .systemYellow
+        exposureSlider.thumbTintColor = MOYAColors.cameraAccent
         exposureSlider.addTarget(self, action: #selector(exposureSliderChanged(_:)), for: .valueChanged)
         exposureBar.addSubview(exposureSlider)
         self.exposureSlider = exposureSlider
 
         let exposureValueLabel = UILabel(frame: CGRect(x: 0, y: barHeight - 25, width: barWidth, height: 18))
         exposureValueLabel.textAlignment = .center
-        exposureValueLabel.textColor = .systemYellow
+        exposureValueLabel.textColor = MOYAColors.cameraAccent
         exposureValueLabel.font = UIFont.systemFont(ofSize: 12, weight: .bold)
         exposureValueLabel.text = ""  // Nascosto
         exposureValueLabel.isHidden = true  // Completamente nascosto
@@ -642,7 +677,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
 
         let exposureIcon = UIImageView(frame: CGRect(x: 0, y: 8, width: barWidth, height: 18))
         exposureIcon.image = UIImage(systemName: "sun.max.fill")
-        exposureIcon.tintColor = .systemYellow
+        exposureIcon.tintColor = MOYAColors.cameraAccent
         exposureIcon.contentMode = .scaleAspectFit
         exposureBar.addSubview(exposureIcon)
         self.exposureIcon = exposureIcon
@@ -650,7 +685,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         // Aggiungi icona luna nella parte inferiore della barra
         let moonIcon = UIImageView(frame: CGRect(x: 0, y: barHeight - 26, width: barWidth, height: 18))
         moonIcon.image = UIImage(systemName: "moon.fill")
-        moonIcon.tintColor = .systemYellow
+        moonIcon.tintColor = MOYAColors.cameraAccent
         moonIcon.contentMode = .scaleAspectFit
         exposureBar.addSubview(moonIcon)
 
@@ -733,7 +768,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         let modeTogglePill = UIView()
         modeTogglePill.translatesAutoresizingMaskIntoConstraints = false
         modeTogglePill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.18)
-        modeTogglePill.layer.cornerRadius = 25
+        modeTogglePill.layer.cornerRadius = 26
         modeTogglePill.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
         modeTogglePill.layer.borderWidth = 1
         modeTogglePill.layer.shadowColor = UIColor.black.cgColor
@@ -748,7 +783,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
         blur.tag = 8888
         blur.clipsToBounds = true
-        blur.layer.cornerRadius = 25
+        blur.layer.cornerRadius = 26
         blur.isUserInteractionEnabled = false
         blur.translatesAutoresizingMaskIntoConstraints = false
         modeTogglePill.insertSubview(blur, at: 0)
@@ -792,7 +827,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         NSLayoutConstraint.activate([
             modeTogglePill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             modeTogglePill.topAnchor.constraint(equalTo: backButton.topAnchor),
-            modeTogglePill.heightAnchor.constraint(equalToConstant: 50),
+            modeTogglePill.heightAnchor.constraint(equalToConstant: 52), // bottoni interni 44 pt
             modeTogglePill.widthAnchor.constraint(equalToConstant: 192),
             
             // Bottone FOTO a sinistra
@@ -879,7 +914,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         showFiltersButton.translatesAutoresizingMaskIntoConstraints = false
 
         // RIPRISTINATO: Colore MOYA
-        let sideButtonSize: CGFloat = isMaxDevice ? 70 : 56
+        let sideButtonSize: CGFloat = cameraLayout.sideButtonSize
         showFiltersButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
         // Rendi il bottone perfettamente rotondo in base alla dimensione
         showFiltersButton.layer.cornerRadius = sideButtonSize / 2
@@ -908,13 +943,9 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
 
     // Bottone per scattare foto: stile MOYA ripristinato
     // Usa dimensioni diverse per dispositivi non Max
-    let buttonDiameter: CGFloat = isMaxDevice ? 100 : 80
-    let screenBounds = UIScreen.main.bounds
-    let viewBounds = view.bounds.width > 0 && view.bounds.height > 0 ? view.bounds : screenBounds
-    let buttonY = max(screenBounds.height, viewBounds.height) - buttonDiameter - 40
-    let buttonX = (max(screenBounds.width, viewBounds.width) - buttonDiameter) / 2
+    let buttonDiameter: CGFloat = cameraLayout.shutterDiameter
     let captureButton = UIButton(type: .custom)
-    captureButton.frame = CGRect(x: buttonX, y: buttonY, width: buttonDiameter, height: buttonDiameter)
+    captureButton.frame = cameraLayout.shutterFrame
     // RIPRISTINATO: Colore MOYA
     captureButton.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.25)
     captureButton.layer.cornerRadius = buttonDiameter / 2
@@ -936,7 +967,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     // ———  Inner yellow ring  ———
     let innerRing = CAShapeLayer()
     innerRing.name = "photoInnerRing"
-    let innerRadius: CGFloat = buttonDiameter / 2 - (isMaxDevice ? 10 : 8)
+    let innerRadius: CGFloat = buttonDiameter / 2 - (metric(8, large: 10))
     let center = CGPoint(x: buttonDiameter/2, y: buttonDiameter/2)
     let innerPath = UIBezierPath(arcCenter: center,
                                  radius: innerRadius,
@@ -944,15 +975,15 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
                                  endAngle: .pi*2,
                                  clockwise: true)
     innerRing.path = innerPath.cgPath
-    innerRing.strokeColor = UIColor.systemYellow.cgColor
+    innerRing.strokeColor = MOYAColors.cameraAccent.cgColor
     innerRing.fillColor = UIColor.clear.cgColor
-    innerRing.lineWidth = isMaxDevice ? 6 : 4
+    innerRing.lineWidth = metric(4, large: 6)
     captureButton.layer.addSublayer(innerRing)
 
     // ———  Outer dashed ring  ———
     let outerRing = CAShapeLayer()
     outerRing.name = "photoOuterRing"
-    let outerRadius: CGFloat = innerRadius + (isMaxDevice ? 8 : 6)
+    let outerRadius: CGFloat = innerRadius + (metric(6, large: 8))
     let outerPath = UIBezierPath(arcCenter: center,
                                  radius: outerRadius,
                                  startAngle: 0,
@@ -961,7 +992,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     outerRing.path = outerPath.cgPath
     outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
     outerRing.fillColor = UIColor.clear.cgColor
-    outerRing.lineWidth = isMaxDevice ? 4 : 3
+    outerRing.lineWidth = metric(3, large: 4)
     outerRing.lineDashPattern = [2, 4]   // 2 pt dash, 4 pt gap
     captureButton.layer.addSublayer(outerRing)
 
@@ -986,8 +1017,8 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
 
         // --- CREA: Container per i bottoni di zoom con stile MOYA (DOPO aver creato captureButton) ---
         // Calcola dimensioni proporzionate per la pillola zoom
-        let screenHeight = UIScreen.main.bounds.height
-        let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+        let screenHeight = screenSize.height
+        let zoomButtonsHeight: CGFloat = cameraLayout.zoomPillHeight
         let zoomButtonsY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
         // CORRETTO: Calcola larghezza dinamicamente in base al numero di telecamere
         let zoomButtonsWidth = calculateOptimalPillWidth(for: zoomButtonsHeight)
@@ -995,7 +1026,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
 
         // SPOSTO QUI: Posiziona il bottone filtri DOPO aver creato il bottone di scatto
         // MODIFICATO: Posiziona a sinistra del bottone di scatto con Auto Layout
-        let sideButtonSpacing: CGFloat = isMaxDevice ? -30 : -18
+        let sideButtonSpacing: CGFloat = -cameraLayout.sideGap
         NSLayoutConstraint.activate([
             showFiltersButton.widthAnchor.constraint(equalToConstant: sideButtonSize),
             showFiltersButton.heightAnchor.constraint(equalToConstant: sideButtonSize),
@@ -1010,9 +1041,9 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
         switchButton.layer.cornerRadius = sideButtonSize / 2
         switchButton.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
         switchButton.layer.borderWidth = 1
-        let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: isMaxDevice ? 20 : 16, weight: .semibold)) ??
-                        UIImage(systemName: "arrow.2.circlepath.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: isMaxDevice ? 20 : 16, weight: .semibold)) ??
-                        UIImage(systemName: "camera.rotate", withConfiguration: UIImage.SymbolConfiguration(pointSize: isMaxDevice ? 20 : 16, weight: .semibold)) ??
+        let switchIcon = UIImage(systemName: "arrow.triangle.2.circlepath.camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: metric(16, large: 20), weight: .semibold)) ??
+                        UIImage(systemName: "arrow.2.circlepath.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: metric(16, large: 20), weight: .semibold)) ??
+                        UIImage(systemName: "camera.rotate", withConfiguration: UIImage.SymbolConfiguration(pointSize: metric(16, large: 20), weight: .semibold)) ??
                         UIImage()
         switchButton.setImage(switchIcon, for: .normal)
         switchButton.tintColor = .white
@@ -1097,15 +1128,15 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         view.addSubview(hostingController.view)
         
         // CORRETTO: Ridefinisci screenHeightLocal per la configurazione filtri
-        let screenHeightLocal = UIScreen.main.bounds.height
+        let screenHeightLocal = screenSize.height
         var barHeightFilterBar: CGFloat
         var filterBarBottom: CGFloat
         if screenHeightLocal <= 667 {
             barHeightFilterBar = 228
             filterBarBottom = -6
         } else {
-            barHeightFilterBar = isMaxDevice ? 278 : 248
-            filterBarBottom = isMaxDevice ? -10 : -8
+            barHeightFilterBar = metric(248, large: 278)
+            filterBarBottom = metric(-8, large: -10)
         }
         NSLayoutConstraint.activate([
             hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -1279,6 +1310,114 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
 }
 
     // Forza il device in portrait quando la camera appare
+    // MARK: - Stati attivi sulla preview
+    /// Riepilogo delle impostazioni attive (flash, griglia, formato, dimensione, filtro),
+    /// così non serve aprire il menu per sapere cosa è acceso.
+    private func refreshStatusChip() {
+        guard isViewLoaded else { return }
+        var parts: [String] = []
+        switch currentFlashMode {
+        case .on: parts.append("⚡︎ " + "Flash".loc)
+        case .auto: parts.append("⚡︎ " + "Flash".loc + " " + "Auto".loc)
+        default: break
+        }
+        if isGridEnabled { parts.append("Griglia".loc) }
+        if currentCameraMode == .photo {
+            if currentResolutionIndex == 1 { parts.append("9:16") }
+            if currentMegapixelIndex > 0, availableMegapixels.indices.contains(currentMegapixelIndex) {
+                parts.append(availableMegapixels[currentMegapixelIndex])
+            }
+        }
+        if isApplyingLUT, let name = cameraSelectedFilterName, !name.isEmpty { parts.append(name) }
+
+        if parts.isEmpty {
+            statusChipView?.isHidden = true
+            return
+        }
+        if statusChipView == nil {
+            let pill = UIView()
+            pill.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+            pill.layer.cornerRadius = 12
+            pill.isUserInteractionEnabled = false
+            let label = UILabel()
+            label.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 11, weight: .semibold))
+            label.adjustsFontForContentSizeCategory = true
+            label.textColor = MOYAColors.cameraAccent
+            label.numberOfLines = 1
+            label.translatesAutoresizingMaskIntoConstraints = false
+            pill.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 10),
+                label.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -10),
+                label.topAnchor.constraint(equalTo: pill.topAnchor, constant: 4),
+                label.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -4)
+            ])
+            view.addSubview(pill)
+            statusChipView = pill
+            statusChipLabel = label
+        }
+        statusChipLabel?.text = parts.joined(separator: "  ·  ")
+        statusChipLabel?.accessibilityLabel = parts.joined(separator: ", ")
+        statusChipView?.isHidden = false
+        layoutStatusChip()
+    }
+
+    /// Sotto la barra superiore, centrato, dentro la preview.
+    private func layoutStatusChip() {
+        guard let pill = statusChipView, !pill.isHidden else { return }
+        let size = pill.systemLayoutSizeFitting(CGSize(width: view.bounds.width - 32, height: 40),
+                                               withHorizontalFittingPriority: .fittingSizeLevel,
+                                               verticalFittingPriority: .fittingSizeLevel)
+        let previewTop = cameraView?.frame.minY ?? 0
+        let y = max(previewTop + 8, view.safeAreaInsets.top + 70)
+        pill.frame = CGRect(x: (view.bounds.width - size.width) / 2, y: y,
+                            width: size.width, height: size.height)
+        view.bringSubviewToFront(pill)
+    }
+
+    /// Sfumature scure dietro barra alta e comandi quando la preview è a tutto schermo (9:16),
+    /// così icone e testo restano leggibili anche su scene chiare.
+    private func updateScrims() {
+        guard let preview = cameraView else { return }
+        let isFullScreen = preview.frame.width >= view.bounds.width - 1 && preview.frame.height > preview.frame.width * 1.6
+        if topScrim == nil {
+            topScrim = GradientScrimView(fromTop: true)
+            bottomScrim = GradientScrimView(fromTop: false)
+        }
+        guard let top = topScrim, let bottom = bottomScrim else { return }
+        for scrim in [top, bottom] {
+            scrim.isHidden = !isFullScreen
+            if scrim.superview !== view || view.subviews.firstIndex(of: scrim)! < view.subviews.firstIndex(of: preview)! {
+                view.insertSubview(scrim, aboveSubview: preview)
+            }
+        }
+        guard isFullScreen else { return }
+        let layout = cameraLayout
+        top.frame = CGRect(x: 0, y: preview.frame.minY, width: view.bounds.width, height: layout.topBarBottom + 24 - preview.frame.minY)
+        let bottomHeight = preview.frame.maxY - (layout.zoomPillY - 24)
+        bottom.frame = CGRect(x: 0, y: preview.frame.maxY - max(bottomHeight, 0), width: view.bounds.width, height: max(bottomHeight, 0))
+    }
+
+    /// Riporta l'otturatore e la preview sul modello di layout quando cambiano dimensione o safe area.
+    private var lastLayoutKey: String?
+    private func syncShutterWithLayout() {
+        let layout = cameraLayout
+        let key = "\(layout.size)-\(layout.safeInsets)"
+        guard key != lastLayoutKey else { return }
+        lastLayoutKey = key
+        if let shutter = captureButton, shutter.transform == .identity, !isRecordingVideo,
+           shutter.frame != layout.shutterFrame {
+            shutter.frame = layout.shutterFrame
+        }
+        // La safe area è nota solo dopo il primo layout: ricalcola preview e zoom una volta
+        if cameraView != nil {
+            DispatchQueue.main.async { [weak self] in
+                self?.applyResolutionChange()
+                self?.updateZoomButtonsLayout(force: true)
+            }
+        }
+    }
+
     /// Etichette VoiceOver dei controlli principali (i pulsanti sono creati in punti diversi).
     func configureAccessibility() {
         backButton?.accessibilityLabel = "Chiudi".loc
@@ -1301,6 +1440,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         configureAccessibility()
+        refreshStatusChip()
 
         // Orientamento: osserva i cambi del dispositivo solo mentre la schermata è visibile
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
@@ -1336,6 +1476,9 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        syncShutterWithLayout()
+        updateScrims()
+        layoutStatusChip()
         
         // Ridisegna la griglia solo se è cambiata la dimensione della preview
         if isGridEnabled, let cameraView = cameraView, cameraView.bounds != gridOverlayBounds {
@@ -1424,10 +1567,10 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
 
         button.backgroundColor = MOYAColors.uiElements.withAlphaComponent(isFilterBarVisible ? 0.45 : 0.25)
         button.layer.borderColor = (isFilterBarVisible
-            ? UIColor.systemYellow.withAlphaComponent(0.5)
+            ? MOYAColors.cameraAccent.withAlphaComponent(0.5)
             : UIColor.white.withAlphaComponent(0.25)
         ).cgColor
-        button.tintColor = isFilterBarVisible ? .systemYellow : .white
+        button.tintColor = isFilterBarVisible ? MOYAColors.cameraAccent : .white
     }
     
     // NUOVO: Metodo per animare la ricomparsa dei controlli camera
@@ -1718,6 +1861,9 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
 
     // MARK: - Delegate frame live
     func cameraService(_ service: CameraServiceProtocol, didOutputFrame pixelBuffer: CVPixelBuffer, at time: CMTime) {
+        #if targetEnvironment(simulator)
+        simulatorFrameLock.lock(); lastSimulatorFrame = pixelBuffer; simulatorFrameLock.unlock()
+        #endif
         autoreleasepool {
             let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
             
@@ -1794,8 +1940,13 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         }
 
         DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
+            self?.handleCapturedPhotoData(photoData)
+        }
+    }
 
+    /// Dai dati grezzi dello scatto alla foto finale (in background) e all'anteprima.
+    /// Chiamata dal delegate dello scatto e, nel simulatore, dallo scatto simulato.
+    private func handleCapturedPhotoData(_ photoData: Data) {
             // Le impostazioni si leggono sul main thread, poi tutto il lavoro pesante va in background
             let filterName = self.cameraSelectedFilterName
             let filter: ((CIImage) -> CIImage)? = {
@@ -1818,7 +1969,9 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
                 guard let self = self else { return }
                 self.setPhotoProcessingIndicator(visible: false)
                 switch result {
-                case .success(let image):
+                case .success(let captured):
+                    let image = captured.image
+                    self.capturedPhotoJPEG = captured.jpegData
                     camLog("📷 Foto elaborata: \(Int(image.size.width))x\(Int(image.size.height))")
                     self.pendingPhotoProcessingID = nil
                     self.capturedPhotoImage = image
@@ -1830,7 +1983,6 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
                     self.finishPhotoCaptureWithError()
                 }
             }
-        }
     }
 
     /// Chiude uno scatto fallito: ripristina il pulsante e avvisa l'utente.
@@ -1839,7 +1991,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         setPhotoProcessingIndicator(visible: false)
         restoreCaptureButtonState()
         let alert = UIAlertController(title: nil, message: "Impossibile completare lo scatto.".loc, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
         present(alert, animated: true)
     }
 
@@ -1876,187 +2028,34 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         }
     }
     
-    // 2️⃣: Sostituisci *tutta* la tua showPhotoPreviewOverlay() con questa
+    /// Mostra la foto appena scattata in `PhotoReviewViewController` (schermo intero).
     private func showPhotoPreviewOverlay() {
-        guard let capturedImage = capturedPhotoImage else { return }
+        guard let capturedImage = capturedPhotoImage, presentedViewController == nil else { return }
+        guard !isCapturingPhoto else { return }
 
-        // NUOVO: Nascondi completamente la camera live per evitare interferenze visive
-        hideCameraLiveView()
-
-        // Overlay sfondo - COMPLETAMENTE OPACO per nascondere la camera live
-        let overlay = UIView(frame: view.bounds)
-        overlay.backgroundColor = UIColor.black // CORRETTO: Completamente opaco
-        overlay.alpha = 0
-        overlay.tag = 8888 // Tag per identificare l'overlay
-        view.addSubview(overlay)
-        photoPreviewOverlay = overlay
-
-        // NUOVO: Usa UIScrollView per zoom naturale come nell'app Foto di iOS
-        let scrollView = UIScrollView()
-        scrollView.delegate = self
-        scrollView.minimumZoomScale = 1.0
-        scrollView.maximumZoomScale = 4.0
-        scrollView.zoomScale = 1.0
-        scrollView.showsHorizontalScrollIndicator = false
-        scrollView.showsVerticalScrollIndicator = false
-        scrollView.backgroundColor = UIColor.clear
-        scrollView.layer.cornerRadius = 20
-        scrollView.clipsToBounds = true
-        scrollView.layer.borderWidth = 2
-        scrollView.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
-
-        // NUOVO: Se siamo in formato 9:16, usa le stesse dimensioni della camera preview (come nei video)
-        let is916Format = currentResolutionIndex == 1
-        
-        let scrollViewFrame: CGRect
-        let targetSize: (w: CGFloat, h: CGFloat)
-        
-        if is916Format {
-            // Usa la stessa logica di calculateCameraViewFrame per dimensioni identiche alla camera preview
-            let aspectRatio: CGFloat = 9.0/16.0
-            let cameraFrame = calculateCameraViewFrame(for: aspectRatio)
-            scrollViewFrame = cameraFrame
-            targetSize = (cameraFrame.width, cameraFrame.height)
-            
-            camLog("📸 Preview foto formato 9:16 - Dimensioni camera: \(Int(targetSize.w))x\(Int(targetSize.h))")
-        } else {
-            // Usa il layout tradizionale per altri formati
-            let maxWidth  = view.bounds.width  * 0.9
-            let maxHeight = view.bounds.height * 0.6
-            let aspectImg = capturedImage.size.width / capturedImage.size.height
-
-            let calculatedSize: (w: CGFloat, h: CGFloat) = {
-                if aspectImg > maxWidth / maxHeight {          // troppo larga
-                    let w = maxWidth
-                    return (w, w / aspectImg)
-                } else {                                      // troppo alta
-                    let h = maxHeight
-                    return (h * aspectImg, h)
+        let review = PhotoReviewViewController(image: capturedImage)
+        review.onDiscard = { [weak self] in
+            self?.dismiss(animated: true) { self?.clearCapturedPhoto() }
+        }
+        review.onSave = { [weak self] in
+            guard let self = self else { return }
+            let jpeg = self.capturedPhotoJPEG ?? capturedImage.jpegData(compressionQuality: 0.98)
+            self.dismiss(animated: false) {
+                if let jpeg = jpeg {
+                    self.delegate?.didCapture(CaptureResult(image: capturedImage, jpegData: jpeg))
                 }
-            }()
-
-            // Posiziona il ScrollView con layout tradizionale
-            let isMax = self.isMaxDevice
-            let previewYOffset: CGFloat = isMax ? -60 : -50
-            scrollViewFrame = CGRect(
-                x: (view.bounds.width  - calculatedSize.w) / 2,
-                y: (view.bounds.height - calculatedSize.h) / 2 + previewYOffset,
-                width:  calculatedSize.w,
-                height: calculatedSize.h
-            )
-            targetSize = calculatedSize
+                self.clearCapturedPhoto()
+                self.dismissCamera() // dopo il salvataggio si torna alla home
+            }
         }
-
-        // Posiziona il ScrollView
-        scrollView.frame = scrollViewFrame
-
-        // ImageView che va dentro il ScrollView
-        let imageView = UIImageView(frame: CGRect(x: 0, y: 0, width: targetSize.w, height: targetSize.h))
-        imageView.image = capturedImage
-        
-        // NUOVO: Usa scaleAspectFill per formato 9:16 (come camera preview), scaleAspectFit per altri
-        if is916Format {
-            imageView.contentMode = .scaleAspectFill  // Usa scaleAspectFill come la camera preview
-            imageView.clipsToBounds = true
-        } else {
-            imageView.contentMode = .scaleAspectFit   // Layout tradizionale
-        }
-        
-        imageView.isUserInteractionEnabled = true
-        
-        // Aggiungi l'ImageView al ScrollView
-        scrollView.addSubview(imageView)
-        scrollView.contentSize = imageView.frame.size
-        
-        // Aggiungi il ScrollView all'overlay
-        overlay.addSubview(scrollView)
-        
-        // Salva i riferimenti
-        photoPreviewImageView = imageView
-        previewInitialCenter = scrollView.center
-        previewCurrentZoom = 1.0
-
-        // NUOVO: Aggiungi doppio tap al ScrollView per zoom automatico
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleScrollViewDoubleTap(_:)))
-        doubleTap.numberOfTapsRequired = 2
-        scrollView.addGestureRecognizer(doubleTap)
-
-        // --- Bottoni circolari ---
-        let buttonSize: CGFloat = 80
-        let buttonsY = view.bounds.height - 150
-        let spacing  = view.bounds.width * 0.25
-
-        // Scarta
-        let discardButton = UIButton(type: .system)
-        discardButton.frame = CGRect(
-            x: (view.bounds.width / 2) - spacing - (buttonSize / 2),
-            y: buttonsY,
-            width: buttonSize,
-            height: buttonSize
-        )
-        configureCircularButton(discardButton,
-                            iconName: "xmark",
-                            selector: #selector(discardPhotoFromPreview))
-        discardButton.transform = CGAffineTransform(translationX: 0, y: 100)
-        overlay.addSubview(discardButton)
-        self.discardPhotoButton = discardButton
-
-        // Salva
-        let saveButton = UIButton(type: .system)
-        saveButton.frame = CGRect(
-            x: (view.bounds.width / 2) + spacing - (buttonSize / 2),
-            y: buttonsY,
-            width: buttonSize,
-            height: buttonSize
-        )
-        configureCircularButton(saveButton,
-                            iconName: "checkmark",
-                            selector: #selector(savePhotoFromPreview))
-    saveButton.transform = CGAffineTransform(translationX: 0, y: 100)
-    overlay.addSubview(saveButton)
-    self.savePhotoActionButton = saveButton
-
-    // Animazione di entrata
-    UIView.animate(withDuration: 0.3,
-                   delay: 0,
-                   options: [.curveEaseOut],
-                   animations: {
-        overlay.alpha = 1
-        imageView.transform = .identity
-        saveButton.transform = .identity
-        discardButton.transform = .identity
-    }) { _ in
-        // allinea preview & bottoni all’orientamento attuale
-        self.deviceOrientationDidChange()
+        present(review, animated: true)
     }
 
-    // Nascondi altri controlli
-    self.captureButton?.isHidden = true
-    self.switchCameraButton?.isHidden = true
-    self.backButton?.isHidden = true
-    self.menuButton?.isHidden = true
-    self.zoomContainerView?.isHidden = true
-    self.showFiltersButton?.isHidden = true
-    self.recordingTimePill?.isHidden = true
-    
-    // NUOVO: Nascondi anche la barra dei filtri se è visibile
-    if let filtersBarView = self.cameraFiltersBarHostingController?.view, !filtersBarView.isHidden {
-        hideCameraFilterBar()
-    }
-    
-    // MARK: - NEW Film Grain System Integration
-    // Nascondi i controlli Film Grain se sono visibili
-    if isFilmGrainControlsVisible {
-        hideFilmGrainControls()
-    }
-    
-    // OLD GRAIN SYSTEM: Hide grain indicators removed
-    /*
-    if let grainContainer = grainContainer, !grainContainer.isHidden {
-        grainContainer.isHidden = true
-        grainContainer.alpha = 0.0
-    }
-    */
+    private func clearCapturedPhoto() {
+        capturedPhotoImage = nil
+        capturedPhotoJPEG = nil
+        pendingPhotoProcessingID = nil
+        restoreCaptureButtonState()
     }
 
 // 3️⃣: Helper per configurare i bottoni
@@ -2841,7 +2840,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     // Ring esterno con dashes
                     let outerRing = CAShapeLayer()
                     outerRing.name = "videoOuterRing"
-                    let outerRadius: CGFloat = buttonDiameter/2 - (self.isMaxDevice ? 10 : 8)
+                    let outerRadius: CGFloat = buttonDiameter/2 - (self.metric(8, large: 10))
                     let outerPath = UIBezierPath(arcCenter: center,
                                                radius: outerRadius,
                                                startAngle: 0,
@@ -2850,14 +2849,14 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     outerRing.path = outerPath.cgPath
                     outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
                     outerRing.fillColor = UIColor.clear.cgColor
-                    outerRing.lineWidth = self.isMaxDevice ? 4 : 3
+                    outerRing.lineWidth = self.metric(3, large: 4)
                     outerRing.lineDashPattern = [2, 4]
                     captureButton.layer.addSublayer(outerRing)
                     
                     // Cerchio interno rosso
                     let innerCircle = CAShapeLayer()
                     innerCircle.name = "videoInnerCircle"
-                    let innerRadius: CGFloat = self.isMaxDevice ? 30 : 24
+                    let innerRadius: CGFloat = self.metric(24, large: 30)
                     let innerPath = UIBezierPath(arcCenter: center,
                                                radius: innerRadius,
                                                startAngle: 0,
@@ -2875,22 +2874,22 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     // Inner yellow ring
                     let innerRing = CAShapeLayer()
                     innerRing.name = "photoInnerRing"
-                    let innerRadius: CGFloat = buttonDiameter / 2 - (self.isMaxDevice ? 10 : 8)
+                    let innerRadius: CGFloat = buttonDiameter / 2 - (self.metric(8, large: 10))
                     let innerPath = UIBezierPath(arcCenter: center,
                                                  radius: innerRadius,
                                                  startAngle: 0,
                                                  endAngle: .pi*2,
                                                  clockwise: true)
                     innerRing.path = innerPath.cgPath
-                    innerRing.strokeColor = UIColor.systemYellow.cgColor
+                    innerRing.strokeColor = MOYAColors.cameraAccent.cgColor
                     innerRing.fillColor = UIColor.clear.cgColor
-                    innerRing.lineWidth = self.isMaxDevice ? 6 : 4
+                    innerRing.lineWidth = self.metric(4, large: 6)
                     captureButton.layer.addSublayer(innerRing)
 
                     // Outer dashed ring
                     let outerRing = CAShapeLayer()
                     outerRing.name = "photoOuterRing"
-                    let outerRadius: CGFloat = innerRadius + (self.isMaxDevice ? 8 : 6)
+                    let outerRadius: CGFloat = innerRadius + (self.metric(6, large: 8))
                     let outerPath = UIBezierPath(arcCenter: center,
                                                  radius: outerRadius,
                                                  startAngle: 0,
@@ -2899,7 +2898,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
                     outerRing.path = outerPath.cgPath
                     outerRing.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
                     outerRing.fillColor = UIColor.clear.cgColor
-                    outerRing.lineWidth = self.isMaxDevice ? 4 : 3
+                    outerRing.lineWidth = self.metric(3, large: 4)
                     outerRing.lineDashPattern = [2, 4]
                     captureButton.layer.addSublayer(outerRing)
                 }
@@ -2968,11 +2967,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
 
         // --- Crea il contenitore pill con spaziatura uniforme ---
         // Dimensioni pillola e bottoni: più piccola solo su dispositivi non max
-        let isMax = self.isMaxDevice
-        let containerPadding: CGFloat = isMax ? 10 : 6
-        let baseButtonSize: CGFloat = isMax ? height : height * 0.82
+        let containerPadding: CGFloat = metric(6, large: 10)
+        let baseButtonSize: CGFloat = metric(height * 0.82, large: height)
         let selectedButtonSize: CGFloat = height
-        let spacing: CGFloat = isMax ? 15 : 10
+        let spacing: CGFloat = metric(10, large: 15)
         let containerHeight = selectedButtonSize + containerPadding * 2
 
         // Calcola la larghezza minima necessaria per contenere tutti i bottoni e la spaziatura
@@ -3091,7 +3089,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             
             button.setTitle(title, for: .normal)
             // RIPRISTINATO: Dimensioni font variabili - più grandi per i bottoni selezionati
-            button.setTitleColor(isSelected ? UIColor.systemYellow : .white, for: .normal)
+            button.setTitleColor(isSelected ? MOYAColors.cameraAccent : .white, for: .normal)
             button.titleLabel?.font = UIFont.systemFont(ofSize: isSelected ? 18 : 15, weight: .semibold)
             button.titleLabel?.textAlignment = .center
             
@@ -3183,13 +3181,12 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let currentZoom = availableZoomFactors[currentZoomIndex]
         
         // CORRETTO: Usa le stesse dimensioni dinamiche del metodo createMainZoomButton
-        let screenHeight = UIScreen.main.bounds.height
+        let screenHeight = screenSize.height
         let height: CGFloat = max(40, min(screenHeight * 0.08, 60))
-        let isMax = self.isMaxDevice
-        let containerPadding: CGFloat = isMax ? 10 : 6
-        let baseButtonSize: CGFloat = isMax ? height : height * 0.82
+        let containerPadding: CGFloat = metric(6, large: 10)
+        let baseButtonSize: CGFloat = metric(height * 0.82, large: height)
         let selectedButtonSize: CGFloat = height
-        let spacing: CGFloat = isMax ? 15 : 10
+        let spacing: CGFloat = metric(10, large: 15)
         
         for (index, button) in zoomButtons.enumerated() {
             guard index < displayZooms.count else { continue }
@@ -3581,11 +3578,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         view.addSubview(overlay)
         menuOverlay = overlay
         
-        let isMax = self.isMaxDevice
-        let pillHeight: CGFloat = isMax ? 108 : 96
-        let horizontalInset: CGFloat = isMax ? 58 : 46
-        let totalWidth = min(view.bounds.width - (horizontalInset * 2), isMax ? 316 : 284)
-        let pillY = calculateZoomButtonsY(zoomButtonsHeight: pillHeight) - (isMax ? 28 : 24)
+        let pillHeight: CGFloat = metric(96, large: 108)
+        let horizontalInset: CGFloat = metric(46, large: 58)
+        let totalWidth = min(view.bounds.width - (horizontalInset * 2), metric(284, large: 316))
+        let pillY = calculateZoomButtonsY(zoomButtonsHeight: pillHeight) - (metric(24, large: 28))
         
         let menuPill = UIView()
         menuPill.tag = 9999 // Tag per identificarlo
@@ -3884,100 +3880,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     
     // NUOVO: Funzione helper per calcolare le coordinate della cameraView
     private func calculateCameraViewFrame(for aspectRatio: CGFloat) -> CGRect {
-        let screenWidth = view.bounds.width
-        let screenHeight = view.bounds.height
-        let isMax = self.isMaxDevice
-        let safeAreaTop = view.safeAreaLayoutGuide.layoutFrame.minY
-        let isVideoMode = currentCameraMode == .video
-        // NUOVO: Tratta il formato 9:16 in modalità foto come se fosse in modalità video
-        let shouldUseVideoLayout = isVideoMode || (currentCameraMode == .photo && aspectRatio < 0.7)
-        
-        var newWidth: CGFloat
-        var newHeight: CGFloat
-        var newY: CGFloat
-        
-        if aspectRatio < 0.7 {
-            // FORMATO 9:16 - Usa layout video sia per modalità video che per foto 9:16
-            if shouldUseVideoLayout {
-                // LAYOUT VIDEO/9:16 FOTO: Preview più grande che va fino alla pillola zoom
-                let maxWidth = screenWidth * 0.98 // Quasi a schermo intero
-                let maxHeight = screenHeight * 0.72 // Più alto, lascia spazio per pillola e controlli
-                newWidth = maxWidth
-                newHeight = maxWidth / aspectRatio
-                if newHeight > maxHeight {
-                    newHeight = maxHeight
-                    newWidth = newHeight * aspectRatio
-                }
-                // Posiziona più in alto per massimizzare la preview
-                newY = safeAreaTop + (isMax ? 40 : 35)
-                
-                camLog("📱 Layout video applicato per formato 9:16 - Modalità: \(currentCameraMode == .video ? "Video" : "Foto 9:16")")
-            } else {
-                // MODALITÀ FOTO (non dovrebbe mai arrivare qui con aspectRatio < 0.7)
-                let maxWidth = isMax ? screenWidth * 0.9 : screenWidth * 0.9
-                let maxHeight = isMax ? screenHeight * 0.58 : screenHeight * 0.6
-                newWidth = maxWidth
-                newHeight = maxWidth / aspectRatio
-                if newHeight > maxHeight {
-                    newHeight = maxHeight
-                    newWidth = newHeight * aspectRatio
-                }
-                newY = safeAreaTop + (isMax ? 80 : 70)
-            }
-            
-        } else {
-            // FORMATO 3:4 - Layout standard basato sulla modalità
-            if shouldUseVideoLayout {
-                // In modalità video con formato 3:4, mantieni dimensioni generose
-                newWidth = screenWidth * 0.95
-                newHeight = newWidth / aspectRatio
-                let maxHeight = screenHeight * 0.65
-                if newHeight > maxHeight {
-                    newHeight = maxHeight
-                    newWidth = newHeight * aspectRatio
-                }
-                newY = safeAreaTop + (isMax ? 50 : 45)
-            } else {
-                // MODALITÀ FOTO: Dimensioni normali
-                newWidth = screenWidth * 0.9
-                newHeight = newWidth / aspectRatio
-                let maxHeight = screenHeight * 0.55
-                if newHeight > maxHeight {
-                    newHeight = maxHeight
-                    newWidth = newHeight * aspectRatio
-                }
-                newY = safeAreaTop + (isMax ? 90 : 80)
-            }
-        }
-        
-        // Adattamenti per dispositivi piccoli
-        let screenHeightLocal = UIScreen.main.bounds.height
-        if screenHeightLocal <= 667 {
-            if aspectRatio < 0.7 {
-                if shouldUseVideoLayout {
-                    newWidth *= 1.1  // Più grande in layout video/9:16 foto
-                    newHeight *= 1.1
-                    newY = safeAreaTop + 60  // Più in alto
-                } else {
-                    newWidth *= 1.05
-                    newHeight *= 1.05
-                    newY = safeAreaTop + 80
-                }
-            } else {
-                if shouldUseVideoLayout {
-                    newWidth *= 1.08
-                    newHeight *= 1.08
-                    newY = safeAreaTop + 80
-                } else {
-                    newWidth *= 1.05
-                    newHeight *= 1.05
-                    newY = safeAreaTop + 100
-                }
-            }
-        }
-        
-        let newX = (view.bounds.width - newWidth) / 2
-        return CGRect(x: newX, y: newY, width: newWidth, height: newHeight)
+        cameraLayout.previewFrame(for: aspectRatio < 0.7 ? .nineSixteen : .threeFour)
     }
 
     private func updatePreviewForAspectRatio(_ aspectRatio: CGFloat, label: String) {
@@ -4067,6 +3970,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             camLog("📸 Preview già in posizione corretta - Nessuna animazione")
         }
         
+        updateScrims()
+        layoutStatusChip()
         camLog("📸 Preview aggiornata per \(label): \(Int(newFrame.width))x\(Int(newFrame.height)) (ratio: \(String(format: "%.2f", aspectRatio))), Y: \(Int(newFrame.minY))")
     }
 
@@ -4075,8 +3980,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         guard let cameraView = self.cameraView,
               let zoomContainer = self.zoomContainerView else { return }
         
-        let screenHeight = UIScreen.main.bounds.height
-        let zoomButtonsHeight: CGFloat = max(40, min(screenHeight * 0.08, 60))
+        let screenHeight = screenSize.height
+        let zoomButtonsHeight: CGFloat = cameraLayout.zoomPillHeight
         let newY = calculateZoomButtonsY(zoomButtonsHeight: zoomButtonsHeight)
         
         UIView.animate(withDuration: 0.3) {
@@ -4128,10 +4033,24 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         generator.impactOccurred()
         
         let settings = AVCapturePhotoSettings()
-        settings.flashMode = currentFlashMode
+        // Il flash ricordato può non esistere su questa camera (frontale): solo se supportato
+        if cameraService.photoOutput?.supportedFlashModes.contains(currentFlashMode) == true {
+            settings.flashMode = currentFlashMode
+        }
         
-        // Simulatore: nessuna fotocamera da cui scattare
+        // Simulatore: nessuna fotocamera, si "scatta" l'ultimo frame della scena di prova
         guard let photoOutput = cameraService.photoOutput else {
+            #if targetEnvironment(simulator)
+            simulatorFrameLock.lock()
+            let frame = lastSimulatorFrame
+            simulatorFrameLock.unlock()
+            if let frame = frame,
+               let jpeg = CIContext().jpegRepresentation(of: CIImage(cvPixelBuffer: frame),
+                                                         colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) {
+                handleCapturedPhotoData(jpeg)
+                return
+            }
+            #endif
             isCapturingPhoto = false
             return
         }
@@ -4159,7 +4078,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         // Il bottone menu mantiene sempre lo stesso aspetto
         // ma può cambiare colore se ci sono impostazioni attive
         let hasActiveSettings = currentFlashMode != .off || isGridEnabled
-        let tintColor: UIColor = hasActiveSettings ? .systemYellow : .white
+        let tintColor: UIColor = hasActiveSettings ? MOYAColors.cameraAccent : .white
         
         let menuIcon = UIImage(systemName: "ellipsis.circle")
         button.setImage(menuIcon, for: .normal)
@@ -4748,6 +4667,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             self.savePhotoActionButton = nil
             self.discardPhotoButton = nil
             self.capturedPhotoImage = nil
+            self.capturedPhotoJPEG = nil
             self.pendingPhotoProcessingID = nil
             self.videoURL = nil
             
@@ -4778,7 +4698,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             camLog("   📐 Dimensioni: \(image.size)")
             camLog("   🔄 Orientamento: \(image.imageOrientation.rawValue)")
 
-            delegate?.didCaptureImage(image)
+            let jpeg = capturedPhotoJPEG ?? image.jpegData(compressionQuality: 0.98)
+            if let jpeg = jpeg {
+                delegate?.didCapture(CaptureResult(image: image, jpegData: jpeg))
+            }
             camLog("✅ Foto salvata nell'app con successo!")
         } else if let videoURL = videoURL {
             // Salva video
@@ -4810,6 +4733,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             self.savePhotoActionButton = nil
             self.discardPhotoButton = nil
             self.capturedPhotoImage = nil
+            self.capturedPhotoJPEG = nil
             self.pendingPhotoProcessingID = nil
             self.videoURL = nil
             
@@ -5304,6 +5228,7 @@ extension CameraViewController {
     /// Aggiorna l'intensità della grana cinematografica
     private func updateFilmGrainIntensity(_ newIntensity: CGFloat) {
         let oldIntensity = filmGrainIntensity
+        defer { CameraSettings.grainIntensity = Double(filmGrainIntensity) }
         filmGrainIntensity = max(0.0, min(2.0, newIntensity))  // Aumentato da 1.0 a 2.0
         camLog("🎞️ Film Grain intensity updated: \(oldIntensity) → \(filmGrainIntensity)")
         updateFilmGrainButtonAppearance()
@@ -5317,6 +5242,7 @@ extension CameraViewController {
     
     /// Aggiorna la dimensione della grana cinematografica
     private func updateFilmGrainSize(_ newSize: CGFloat) {
+        defer { CameraSettings.grainSize = Double(filmGrainSize) }
         filmGrainSize = max(0.1, min(2.0, newSize))  // Ridotto da 0.1...5.0 a 0.1...2.0
         camLog("🎞️ Film Grain size updated: \(filmGrainSize)")
     }
@@ -5384,18 +5310,18 @@ extension CameraViewController {
     private func showCameraPermissionAlert() {
         DispatchQueue.main.async { [weak self] in
             let alert = UIAlertController(
-                title: "Accesso alla fotocamera richiesto",
-                message: "L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni.",
+                title: "Accesso alla fotocamera richiesto".loc,
+                message: "L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni.".loc,
                 preferredStyle: .alert
             )
             
-            alert.addAction(UIAlertAction(title: "Impostazioni", style: .default) { _ in
+            alert.addAction(UIAlertAction(title: "Impostazioni".loc, style: .default) { _ in
                 if let settingsUrl = URL(string: UIApplication.openSettingsURLString) {
                     UIApplication.shared.open(settingsUrl)
                 }
             })
             
-            alert.addAction(UIAlertAction(title: "Annulla", style: .cancel) { _ in
+            alert.addAction(UIAlertAction(title: "Annulla".loc, style: .cancel) { _ in
                 self?.dismiss(animated: true)
             })
             
@@ -5415,16 +5341,16 @@ extension CameraViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                 if !self.cameraService.isRunning {
                     let alert = UIAlertController(
-                        title: "Errore fotocamera",
-                        message: "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app.",
+                        title: "Errore fotocamera".loc,
+                        message: "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app.".loc,
                         preferredStyle: .alert
                     )
                     
-                    alert.addAction(UIAlertAction(title: "Riprova", style: .default) { _ in
+                    alert.addAction(UIAlertAction(title: "Riprova".loc, style: .default) { _ in
                         self.setupCamera()
                     })
                     
-                    alert.addAction(UIAlertAction(title: "Chiudi", style: .cancel) { _ in
+                    alert.addAction(UIAlertAction(title: "Chiudi".loc, style: .cancel) { _ in
                         self.dismiss(animated: true)
                     })
                     
@@ -5471,8 +5397,8 @@ extension CameraViewController {
     }
 
     private func showVideoError(_ message: String) {
-        let alert = UIAlertController(title: "Errore Video", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        let alert = UIAlertController(title: "Errore Video".loc, message: message.loc, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
         present(alert, animated: true)
     }
 
@@ -5563,7 +5489,7 @@ extension CameraViewController {
                     // Ring esterno con dashes
                     let outerRing = CAShapeLayer()
                     outerRing.name = "recordingOuterRing"
-                    let outerRadius: CGFloat = buttonDiameter/2 - (self.isMaxDevice ? 10 : 8)
+                    let outerRadius: CGFloat = buttonDiameter/2 - (metric(8, large: 10))
                     let outerPath = UIBezierPath(arcCenter: center,
                                                radius: outerRadius,
                                                startAngle: 0,
@@ -5572,12 +5498,12 @@ extension CameraViewController {
                     outerRing.path = outerPath.cgPath
                     outerRing.strokeColor = UIColor.red.withAlphaComponent(0.8).cgColor
                     outerRing.fillColor = UIColor.clear.cgColor
-                    outerRing.lineWidth = self.isMaxDevice ? 4 : 3
+                    outerRing.lineWidth = metric(3, large: 4)
                     outerRing.lineDashPattern = [2, 4]
                     captureButton.layer.addSublayer(outerRing)
                     
                     // Quadrato interno rosso
-                    let squareSize: CGFloat = self.isMaxDevice ? 32 : 26
+                    let squareSize: CGFloat = metric(26, large: 32)
                     let squareLayer = CAShapeLayer()
                     squareLayer.name = "recordingSquare"
                     let squareRect = CGRect(x: center.x - squareSize/2,
@@ -5858,8 +5784,8 @@ extension CameraViewController {
     }
     
     private func showVideoSaveError(_ message: String) {
-        let alert = UIAlertController(title: "Errore", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        let alert = UIAlertController(title: "Errore".loc, message: message.loc, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
         present(alert, animated: true)
     }
     
@@ -6070,7 +5996,8 @@ extension CameraViewController {
     /// Rileva le opzioni megapixel del dispositivo corrente (default: la prima, 12MP).
     private func detectAndConfigureDeviceCapabilities() {
         availableMegapixels = CameraService.availableMegapixelOptions(for: cameraService.videoDevice ?? backCamera)
-        currentMegapixelIndex = 0
+        // Riprende l'ultima dimensione scelta se questo dispositivo la offre
+        currentMegapixelIndex = CameraSettings.megapixel.flatMap { availableMegapixels.firstIndex(of: $0) } ?? 0
     }
 }
 
@@ -6188,4 +6115,20 @@ extension CameraViewController {
             interruptionView.removeFromSuperview()
         })
     }
+}
+
+
+/// Sfumatura nera verso trasparente, non interattiva.
+final class GradientScrimView: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+
+    init(fromTop: Bool) {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        let gradient = layer as! CAGradientLayer
+        let colors = [UIColor.black.withAlphaComponent(0.5).cgColor, UIColor.black.withAlphaComponent(0).cgColor]
+        gradient.colors = fromTop ? colors : colors.reversed()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) non supportato") }
 }

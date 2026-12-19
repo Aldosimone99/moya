@@ -265,3 +265,15 @@
 "Ferma registrazione" = "Остановить запись";
 "Zoom %@" = "Зум %@";
 "Impossibile completare lo scatto." = "Не удалось завершить снимок.";
+"Foto scattata" = "Сделанное фото";
+"Riprova" = "Повторить";
+"Errore Video" = "Ошибка видео";
+"Accesso alla fotocamera richiesto" = "Требуется доступ к камере";
+"L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni." = "Для работы приложению нужен доступ к камере. Его можно включить в Настройках.";
+"Errore fotocamera" = "Ошибка камеры";
+"Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "Не удалось запустить камеру. Возможно, не хватает памяти устройства. Закройте другие приложения.";
+"Permessi microfono necessari per registrare video" = "Для записи видео нужно разрешение на микрофон";
+"Errore nel salvare il video nell'app" = "Не удалось сохранить видео в приложении";
+"Errore durante la registrazione" = "Ошибка во время записи";
+"Permessi foto necessari per salvare il video" = "Для сохранения видео нужно разрешение на Фото";
+"Errore nel salvare il video" = "Не удалось сохранить видео";

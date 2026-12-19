@@ -28,6 +28,10 @@ extension Notification.Name {
 
 // Colori della palette MOYA con supporto per Dark Mode
 public struct MOYAColors {
+    /// Unico accento della fotocamera: stato attivo di zoom, filtri, flash, griglia, messa a fuoco.
+    /// (Il rosso resta solo per la registrazione in corso.)
+    static let cameraAccent = UIColor.systemYellow
+
     // Light Mode Colors
     private static let lightBackground = UIColor(red: 244/255, green: 226/255, blue: 207/255, alpha: 1.0) // Beige chiaro
     private static let lightUIElements = UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 1.0) // Marrone caldo
@@ -332,7 +336,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
         
         // Inizializzatore per immagini
-        init(image: UIImage, savePath: String? = nil, originalIdentifier: String? = nil, skipCompression: Bool = false) {
+        init(image: UIImage, savePath: String? = nil, originalIdentifier: String? = nil, skipCompression: Bool = false, encodedData: Data? = nil) {
             self.aspectRatio = image.size.width / image.size.height
             self.originalIdentifier = originalIdentifier
             self.mediaType = .image
@@ -347,7 +351,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             self.imagePath = fileName
             
             // 🔧 MAXIMUM QUALITY: Salva sempre con la massima qualità possibile
-            if skipCompression {
+            if let encodedData = encodedData {
+                try? encodedData.write(to: fileURL)
+            } else if skipCompression {
                 // Salva l'immagine originale con qualità massima (quasi lossless)
                 if let data = image.jpegData(compressionQuality: 0.98) {
                     try? data.write(to: fileURL)
@@ -2890,9 +2896,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     // Implementazione del metodo del delegato CameraViewControllerDelegate
-    func didCaptureImage(_ image: UIImage) {
-        // FIXED: Crea un nuovo ImageItem SENZA compressione per preservare la qualità massima
-        let imageItem = ImageItem(image: image, skipCompression: true)
+    func didCapture(_ result: CaptureResult) {
+        // Il JPEG dello scatto (metadati e profilo colore inclusi) va su disco così com'è
+        let imageItem = ImageItem(image: result.image, encodedData: result.jpegData)
         
         // Aggiungi la nuova immagine all'INIZIO dell'array (in alto nella collection)
         selectedImages.insert(imageItem, at: 0)

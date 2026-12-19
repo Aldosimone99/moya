@@ -275,3 +275,15 @@
 "Ferma registrazione" = "Detener grabación";
 "Zoom %@" = "Zoom %@";
 "Impossibile completare lo scatto." = "No se pudo completar la foto.";
+"Foto scattata" = "Foto tomada";
+"Riprova" = "Reintentar";
+"Errore Video" = "Error de vídeo";
+"Accesso alla fotocamera richiesto" = "Se requiere acceso a la cámara";
+"L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni." = "La app necesita acceso a la cámara para funcionar. Puedes activarlo en Ajustes.";
+"Errore fotocamera" = "Error de cámara";
+"Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "No se pudo iniciar la cámara. Puede deberse a la poca memoria del dispositivo. Prueba a cerrar otras apps.";
+"Permessi microfono necessari per registrare video" = "Se necesita permiso del micrófono para grabar vídeo";
+"Errore nel salvare il video nell'app" = "No se pudo guardar el vídeo en la app";
+"Errore durante la registrazione" = "Error durante la grabación";
+"Permessi foto necessari per salvare il video" = "Se necesita permiso de Fotos para guardar el vídeo";
+"Errore nel salvare il video" = "No se pudo guardar el vídeo";

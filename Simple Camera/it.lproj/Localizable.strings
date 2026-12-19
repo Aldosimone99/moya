@@ -315,3 +315,15 @@
 "Ferma registrazione" = "Ferma registrazione";
 "Zoom %@" = "Zoom %@";
 "Impossibile completare lo scatto." = "Impossibile completare lo scatto.";
+"Foto scattata" = "Foto scattata";
+"Riprova" = "Riprova";
+"Errore Video" = "Errore Video";
+"Accesso alla fotocamera richiesto" = "Accesso alla fotocamera richiesto";
+"L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni." = "L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni.";
+"Errore fotocamera" = "Errore fotocamera";
+"Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app.";
+"Permessi microfono necessari per registrare video" = "Permessi microfono necessari per registrare video";
+"Errore nel salvare il video nell'app" = "Errore nel salvare il video nell'app";
+"Errore durante la registrazione" = "Errore durante la registrazione";
+"Permessi foto necessari per salvare il video" = "Permessi foto necessari per salvare il video";
+"Errore nel salvare il video" = "Errore nel salvare il video";

@@ -38,7 +38,8 @@ Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bund
 Debug pesa ~234 MB: quasi tutto sono le 64 LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
 `FramePipelineTests` (pipeline filtri della fotocamera confrontata col vecchio percorso) e
 `VideoRecorderTests` (dimensioni e file prodotto dal registratore video) e
-`PhotoCaptureProcessorTests` (orientamento, mirror, crop, filtro e grana dello scatto);
+`PhotoCaptureProcessorTests` (orientamento, mirror, crop, filtro e grana dello scatto) e
+`CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956);
 si lanciano con `xcodebuild test ... -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`. La fotocamera reale richiede un dispositivo:
 nel simulatore la camera mostra una scena animata di prova (`SimulatorCameraService`) con filtri, grana e
 registrazione video funzionanti; lo scatto foto, l'audio e le lenti reali vanno provati su dispositivo.
@@ -59,7 +60,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   PhotoEditViewController.swift# ~5.400 righe: editor foto
   VideoEditViewController.swift# ~4.300 righe: editor video
   GalleryViewController.swift  # galleria/import dal rullino Foto
-  FullScreenImageViewController, PhotoPreviewViewController
+  FullScreenImageViewController, PhotoPreviewViewController, PhotoReviewViewController (anteprima foto appena scattata)
   SettingsViewController.swift # impostazioni (~1.900 righe)
   LanguageSelectionViewController.swift
 
@@ -83,6 +84,10 @@ Simple Camera/                 # sorgenti dell'app (target principale)
                                #   FramePipeline (filtro + intensità su CIImage, un solo render)
                                #   PhotoCaptureProcessor (foto in background a piena risoluzione),
                                #   CameraLog (`camLog`, os.Logger solo Debug: usalo al posto di print)
+                               #   CameraSettings (impostazioni camera persistite in UserDefaults)
+                               #   CameraLayout (modello puro: schermo + safe area → rettangoli di preview,
+                               #   otturatore, zoom; testato con le misure di 8 iPhone. Per spostare
+                               #   un controllo si cambia qui, non con soglie per modello)
   Freefilters/                 # Kodak Ektar/Gold/Portra, CineStill 800T, Ilford HP5,
                                #   Fuji Velvia, MonoChrome (+ file .cube)
   Sicilianmood/                # Sicilian Mood 1–10
