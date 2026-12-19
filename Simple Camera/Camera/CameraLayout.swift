@@ -62,6 +62,23 @@ struct CameraLayout {
 
     var zoomPillY: CGFloat { shutterFrame.minY - zoomGap - zoomPillHeight }
 
+    // MARK: Pannelli sopra la riga comandi
+
+    /// Menu impostazioni (flash, griglia, formato, qualità): 2×2, appoggiato sopra l'otturatore.
+    var menuTileHeight: CGFloat { 60 }
+    var menuFrame: CGRect {
+        let w = min(size.width - 2 * Self.margin, 360)
+        let h = menuTileHeight * 2 + 8 + 20
+        return CGRect(x: (size.width - w) / 2, y: shutterFrame.minY - zoomGap - h, width: w, height: h)
+    }
+
+    /// Pannello grana: occupa la zona dei comandi, con il fondo allineato all'otturatore.
+    var grainPanelHeight: CGFloat { 140 }
+    var grainPanelFrame: CGRect {
+        let w = min(size.width - 2 * Self.margin, 420)
+        return CGRect(x: (size.width - w) / 2, y: shutterFrame.maxY - grainPanelHeight, width: w, height: grainPanelHeight)
+    }
+
     /// Bordo sinistro del pulsante più a sinistra della riga comandi (effetti).
     var leftmostControlEdge: CGFloat {
         let filtersCenter = shutterFrame.minX - sideGap - sideButtonSize / 2

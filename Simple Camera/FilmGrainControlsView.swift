@@ -18,6 +18,7 @@ struct FilmGrainControlsView: View {
     let onIntensityChanged: (CGFloat) -> Void
     let onSizeChanged: (CGFloat) -> Void
     let onEditingChanged: ((Bool) -> Void)?
+    var onClose: (() -> Void)? = nil
     
     @State private var isDraggingIntensity = false
     @State private var isDraggingSize = false
@@ -43,8 +44,10 @@ struct FilmGrainControlsView: View {
         isVisible: Binding<Bool>,
         onIntensityChanged: @escaping (CGFloat) -> Void,
         onSizeChanged: @escaping (CGFloat) -> Void,
-        onEditingChanged: ((Bool) -> Void)? = nil
+        onEditingChanged: ((Bool) -> Void)? = nil,
+        onClose: (() -> Void)? = nil
     ) {
+        self.onClose = onClose
         self._intensity = intensity
         self._grainSize = grainSize
         self._isVisible = isVisible
@@ -64,16 +67,39 @@ struct FilmGrainControlsView: View {
     }
     
     private var grainControlsContent: some View {
-        PhotoEditControlPanel(horizontalPadding: 18, verticalPadding: 14) {
-            VStack(spacing: 16) {
-                controlTypeSelector
+        PhotoEditControlPanel(horizontalPadding: 16, verticalPadding: 14) {
+            VStack(spacing: 14) {
+                // Intestazione unica: indietro · scelta controllo · valore corrente
+                ZStack {
+                    controlTypeSelector
+                    HStack {
+                        if let onClose = onClose {
+                            CloseButtonView(action: onClose)
+                                .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
+                        }
+                        Spacer(minLength: 0)
+                        Text(currentValueText)
+                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundColor(PhotoEditControlPalette.accent)
+                    }
+                }
                 currentSliderView
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
     
+    private var currentValueText: String {
+        switch selectedControl {
+        case .intensity:
+            return "\(Int(intensity * 100))%"
+        case .size:
+            // La dimensione va da fine (0%) a grossa (100%), come lo slider
+            return "\(Int(((0.75 - grainSize) / 0.37) * 100))%"
+        }
+    }
+
     @ViewBuilder
     private var controlTypeSelector: some View {
         HStack(spacing: 4) {
@@ -135,12 +161,6 @@ struct FilmGrainControlsView: View {
     @ViewBuilder
     private var intensitySliderView: some View {
         VStack(spacing: 12) {
-            PhotoEditControlHeader(
-                icon: "dial.low",
-                title: "Intensità".loc,
-                value: "\(Int(intensity * 100))%"
-            )
-            
             PhotoEditValueSlider(
                 value: $intensity,
                 range: 0.0...1.0,
@@ -162,12 +182,6 @@ struct FilmGrainControlsView: View {
     @ViewBuilder
     private var sizeSliderView: some View {
         VStack(spacing: 12) {
-            PhotoEditControlHeader(
-                icon: "circle.dotted",
-                title: "Dimensione".loc,
-                value: ""
-            )
-            
             PhotoEditValueSlider(
                 value: Binding(
                 get: { 1.13 - grainSize },  // Inverte: sinistra=grossa(0.75), destra=fine(0.38)
@@ -322,36 +336,15 @@ struct FilmGrainControlsViewWrapper: View {
     }
     
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Controlli principali come sfondo
-            VStack(spacing: 0) {
-                // Spazio per il bottone di chiusura
-                if onClose != nil {
-                    Rectangle()
-                        .fill(Color.clear)
-                        .frame(height: CloseButtonView.reservedHeight)
-                }
-                
-                // Controlli principali
-                FilmGrainControlsView(
-                    intensity: $intensity,
-                    grainSize: $grainSize,
-                    isVisible: $isVisible,
-                    onIntensityChanged: onIntensityChanged,
-                    onSizeChanged: onSizeChanged,
-                    onEditingChanged: onEditingChanged
-                )
-            }
-            
-            // Bottone di chiusura in primo piano
-            if let onClose = onClose {
-                CloseButtonView(action: onClose)
-                    .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
-                    .padding(.top, CloseButtonView.topInset)
-                    .padding(.leading, CloseButtonView.leadingInset)
-                    .zIndex(1000) // Portalo in primo piano
-            }
-        }
+        FilmGrainControlsView(
+            intensity: $intensity,
+            grainSize: $grainSize,
+            isVisible: $isVisible,
+            onIntensityChanged: onIntensityChanged,
+            onSizeChanged: onSizeChanged,
+            onEditingChanged: onEditingChanged,
+            onClose: onClose
+        )
     }
 }
 

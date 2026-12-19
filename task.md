@@ -300,7 +300,10 @@ modello e da quattro punti di codice che si pestavano.
 - [x] Verificato a schermo su iPhone 17 Pro (3:4 e 9:16).
 - [ ] Verifica a schermo su SE e Pro Max: non avevo il permesso per usare quei simulatori;
       da provare a mano (SE 3ª gen., 17 Pro Max).
-- [ ] Barra filtri e pannello grana usano ancora altezze fisse proprie.
+- [x] Menu impostazioni (2×2, sopra l'otturatore, accento solo sulle voci attive) e pannello grana
+      (intestazione unica: indietro · Intensità/Dimensione · valore) con frame da `CameraLayout`;
+      verificati a schermo su 17 Pro Max.
+- [ ] Barra filtri ancora con altezze fisse proprie.
 
 ---
 

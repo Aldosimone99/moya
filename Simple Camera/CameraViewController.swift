@@ -580,6 +580,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     private var filmGrainIntensity: CGFloat = CGFloat(CameraSettings.grainIntensity) // 0 = grana disattivata
     private var filmGrainSize: CGFloat = CGFloat(CameraSettings.grainSize)
     private var isFilmGrainControlsVisible = false
+    private var grainBottomConstraint: NSLayoutConstraint?
     private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
     
     // Bottone per attivare/disattivare la grana
@@ -1405,6 +1406,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         let key = "\(layout.size)-\(layout.safeInsets)"
         guard key != lastLayoutKey else { return }
         lastLayoutKey = key
+        grainBottomConstraint?.constant = -(view.bounds.height - layout.grainPanelFrame.maxY)
         if let shutter = captureButton, shutter.transform == .identity, !isRecordingVideo,
            shutter.frame != layout.shutterFrame {
             shutter.frame = layout.shutterFrame
@@ -3424,54 +3426,28 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
 
     private func cameraMenuAccentColor(for item: CameraMenuItem) -> UIColor {
+        isMenuItemActive(item) ? MOYAColors.cameraAccent : UIColor.white.withAlphaComponent(0.92)
+    }
+
+    /// Un'impostazione è "attiva" quando è diversa dal valore di base: solo allora prende l'accento.
+    private func isMenuItemActive(_ item: CameraMenuItem) -> Bool {
         switch item {
-        case .flash:
-            return currentFlashMode == .off
-                ? UIColor.white.withAlphaComponent(0.92)
-                : UIColor(red: 0.95, green: 0.82, blue: 0.59, alpha: 1.0)
-        case .grid:
-            return isGridEnabled
-                ? UIColor(red: 0.94, green: 0.80, blue: 0.56, alpha: 1.0)
-                : UIColor.white.withAlphaComponent(0.92)
-        case .resolution:
-            return UIColor(red: 0.92, green: 0.76, blue: 0.52, alpha: 1.0)
-        case .megapixel:
-            return UIColor(red: 0.97, green: 0.86, blue: 0.66, alpha: 1.0)
+        case .flash: return currentFlashMode != .off
+        case .grid: return isGridEnabled
+        case .resolution, .megapixel: return false
         }
     }
 
     private func cameraMenuButtonBackgroundColor(for item: CameraMenuItem) -> UIColor {
-        switch item {
-        case .flash:
-            return currentFlashMode == .off
-                ? UIColor.white.withAlphaComponent(0.045)
-                : UIColor(red: 0.95, green: 0.82, blue: 0.59, alpha: 0.10)
-        case .grid:
-            return isGridEnabled
-                ? UIColor(red: 0.94, green: 0.80, blue: 0.56, alpha: 0.10)
-                : UIColor.white.withAlphaComponent(0.045)
-        case .resolution:
-            return UIColor(red: 0.92, green: 0.76, blue: 0.52, alpha: 0.08)
-        case .megapixel:
-            return UIColor(red: 0.97, green: 0.86, blue: 0.66, alpha: 0.09)
-        }
+        isMenuItemActive(item)
+            ? MOYAColors.cameraAccent.withAlphaComponent(0.18)
+            : UIColor.white.withAlphaComponent(0.09)
     }
 
     private func cameraMenuButtonBorderColor(for item: CameraMenuItem) -> UIColor {
-        switch item {
-        case .flash:
-            return currentFlashMode == .off
-                ? UIColor.white.withAlphaComponent(0.08)
-                : UIColor(red: 0.95, green: 0.82, blue: 0.59, alpha: 0.20)
-        case .grid:
-            return isGridEnabled
-                ? UIColor(red: 0.94, green: 0.80, blue: 0.56, alpha: 0.20)
-                : UIColor.white.withAlphaComponent(0.08)
-        case .resolution:
-            return UIColor(red: 0.92, green: 0.76, blue: 0.52, alpha: 0.16)
-        case .megapixel:
-            return UIColor(red: 0.97, green: 0.86, blue: 0.66, alpha: 0.18)
-        }
+        isMenuItemActive(item)
+            ? MOYAColors.cameraAccent.withAlphaComponent(0.55)
+            : UIColor.white.withAlphaComponent(0.10)
     }
 
     private func makeCameraMenuButton(item: CameraMenuItem, action: Selector) -> UIButton {
@@ -3480,7 +3456,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         button.addTarget(self, action: action, for: .touchUpInside)
         button.addTarget(self, action: #selector(menuPillButtonTouchDown(_:)), for: .touchDown)
         button.addTarget(self, action: #selector(menuPillButtonTouchUp(_:)), for: [.touchUpInside, .touchDragExit, .touchCancel])
-        button.layer.cornerRadius = 16
+        button.layer.cornerRadius = 20
+        button.layer.cornerCurve = .continuous
         button.clipsToBounds = true
         button.backgroundColor = cameraMenuButtonBackgroundColor(for: item)
         button.layer.borderWidth = 1
@@ -3495,7 +3472,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let valueLabel = UILabel()
         valueLabel.translatesAutoresizingMaskIntoConstraints = false
         valueLabel.tag = 9002
-        valueLabel.font = UIFont.systemFont(ofSize: 16, weight: .bold)
+        valueLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         valueLabel.textAlignment = .left
         valueLabel.numberOfLines = 1
         valueLabel.adjustsFontSizeToFitWidth = true
@@ -3505,7 +3482,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         let titleLabel = UILabel()
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.tag = 9003
-        titleLabel.font = UIFont.systemFont(ofSize: 10, weight: .medium)
+        titleLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
         titleLabel.textColor = UIColor.white.withAlphaComponent(0.56)
         titleLabel.textAlignment = .left
         titleLabel.numberOfLines = 1
@@ -3528,12 +3505,12 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         button.addSubview(contentStack)
 
         NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 12),
+            contentStack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 14),
             contentStack.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: -10),
             contentStack.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: -1),
 
-            iconView.widthAnchor.constraint(equalToConstant: 22),
-            iconView.heightAnchor.constraint(equalToConstant: 22)
+            iconView.widthAnchor.constraint(equalToConstant: 26),
+            iconView.heightAnchor.constraint(equalToConstant: 26)
         ])
 
         updateCameraMenuButtonContent(button, item: item)
@@ -3548,19 +3525,19 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         if let iconView = button.viewWithTag(9001) as? UIImageView {
             iconView.image = UIImage(
                 systemName: cameraMenuIcon(for: item),
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
             )
             iconView.tintColor = accentColor
         }
 
         if let valueLabel = button.viewWithTag(9002) as? UILabel {
             valueLabel.text = cameraMenuValue(for: item)
-            valueLabel.textColor = accentColor
+            valueLabel.textColor = isMenuItemActive(item) ? accentColor : .white
         }
 
         if let titleLabel = button.viewWithTag(9003) as? UILabel {
             titleLabel.text = cameraMenuTitle(for: item)
-            titleLabel.textColor = UIColor.white.withAlphaComponent(0.62)
+            titleLabel.textColor = UIColor.white.withAlphaComponent(0.66)
         }
     }
 
@@ -3578,21 +3555,11 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         view.addSubview(overlay)
         menuOverlay = overlay
         
-        let pillHeight: CGFloat = metric(96, large: 108)
-        let horizontalInset: CGFloat = metric(46, large: 58)
-        let totalWidth = min(view.bounds.width - (horizontalInset * 2), metric(284, large: 316))
-        let pillY = calculateZoomButtonsY(zoomButtonsHeight: pillHeight) - (metric(24, large: 28))
-        
         let menuPill = UIView()
         menuPill.tag = 9999 // Tag per identificarlo
-        menuPill.frame = CGRect(
-            x: (view.bounds.width - totalWidth) / 2,
-            y: pillY,
-            width: totalWidth,
-            height: pillHeight
-        )
-        menuPill.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.08)
-        menuPill.layer.cornerRadius = 24
+        menuPill.frame = cameraLayout.menuFrame
+        menuPill.backgroundColor = UIColor.black.withAlphaComponent(0.28)
+        menuPill.layer.cornerRadius = 28
         menuPill.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
         menuPill.layer.borderWidth = 1
         menuPill.layer.shadowColor = UIColor.black.cgColor
@@ -3602,10 +3569,10 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         overlay.addSubview(menuPill)
 
-        let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
+        let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
         blurView.frame = menuPill.bounds
         blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        blurView.layer.cornerRadius = 24
+        blurView.layer.cornerRadius = 28
         blurView.clipsToBounds = true
         blurView.isUserInteractionEnabled = false
         menuPill.insertSubview(blurView, at: 0)
@@ -5131,11 +5098,14 @@ extension CameraViewController {
         self.filmGrainControlsHostingController = hostingController
         
         // Posiziona i controlli nella parte inferiore dello schermo (più in basso)
+        let grainFrame = cameraLayout.grainPanelFrame
+        let bottomConstraint = hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -(view.bounds.height - grainFrame.maxY))
+        grainBottomConstraint = bottomConstraint
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 150)
+            hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            hostingController.view.widthAnchor.constraint(equalToConstant: grainFrame.width),
+            bottomConstraint,
+            hostingController.view.heightAnchor.constraint(equalToConstant: grainFrame.height)
         ])
     }
     
