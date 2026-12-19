@@ -27,9 +27,7 @@ class PhotoEditViewController: UIViewController {
     private var cancelButton: UIButton!
     private var smartVintageButton: UIButton!
     private var effectsToolsButton: UIButton!
-    private var grainButton: UIButton!
     private var modeButtons: [UIButton] = []
-    private var editModeSegmentedControl: UISegmentedControl!
     private var filtersBarHostingController: UIHostingController<AnyView>?
     private var toolsBarHostingController: UIHostingController<AnyView>?
     private var effectsToolsBarHostingController: UIHostingController<AnyView>?
@@ -44,7 +42,6 @@ class PhotoEditViewController: UIViewController {
     }
     
     private var currentEditMode: EditMode = .filters
-    private let context = CIContext()
     private var selectedFilterIndex = 0
     private let filterManager = FilterManager.shared
     private var filters: [String] { filterManager.filters }
@@ -55,22 +52,14 @@ class PhotoEditViewController: UIViewController {
     // Proprietà per l'identificatore univoco della foto
     private var photoIdentifier: String?
     
-    // Traccia se la foto corrente è stata sbloccata tramite pubblicità
-    private var isCurrentPhotoUnlocked: Bool = false
-    
     // Timer di debouncing
     private var adjustmentTimer: Timer?
     
     // Sistema di cancellazione per operazioni asincrone
-    private var currentFilterOperation: DispatchWorkItem?
-    private var currentAdjustmentOperation: DispatchWorkItem?
     
     // ID per tracciare le operazioni correnti
-    private var currentFilterOperationID = UUID()
-    private var currentAdjustmentOperationID = UUID()
     
     // Queue seriali per evitare race conditions
-    private let filterProcessingQueue = DispatchQueue(label: "com.simplecamera.filterProcessing", qos: .userInteractive)
     private let adjustmentProcessingQueue = DispatchQueue(label: "com.simplecamera.adjustmentProcessing", qos: .userInteractive)
     
     // Immagine con filtro applicato
@@ -78,13 +67,10 @@ class PhotoEditViewController: UIViewController {
     
     // Proprietà per lo zoom
     private var scrollView: UIScrollView!
-    private var currentZoomScale: CGFloat = 1.0
     private var minimumZoomScale: CGFloat = 1.0
     private var maximumZoomScale: CGFloat = 5.0
     
     // Proprietà per gestire il caricamento
-    private var isLoadingFilters = false
-    private var filtersLoadingIndicator: UIView!
     
     // MARK: - Old Grain System Properties (DEPRECATED) - Removed
     // The old grain system has been removed. Use filmGrainIntensity and filmGrainSize instead.
@@ -98,13 +84,10 @@ class PhotoEditViewController: UIViewController {
     private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
     
     // Proprietà per l'effetto blur vintage
-    private var blurButton: UIButton!
     private var blurIntensity: CGFloat = 0.0
     private var isShowingBlurMode = false
     private var blurIntensityBarHostingController: UIHostingController<BlurIntensityBarView>?
     private var isBlurIntensityBarVisible = false
-    private var filterAIIntensityBarHostingController: UIHostingController<FilterAIIntensityBarView>?
-    private var isFilterAIIntensityBarVisible = false
     private var exposureIntensityBarHostingController: UIHostingController<ExposureIntensityBarView>?
     private var isExposureIntensityBarVisible = false
     private var highlightsIntensityBarHostingController: UIHostingController<HighlightsIntensityBarView>?
@@ -121,10 +104,6 @@ class PhotoEditViewController: UIViewController {
     private var exposure: CGFloat = 0.0
     var highlights: CGFloat = 0.0
     var shadows: CGFloat = 0.0
-    var temperature: CGFloat = 0.0
-    var tint: CGFloat = 0.0
-    var gamma: CGFloat = 1.0
-    var filterGrain: CGFloat = 0.0
     var filterFade: CGFloat = 0.0
     
     // Context condiviso per migliorare le performance
@@ -136,50 +115,34 @@ class PhotoEditViewController: UIViewController {
     ])
     
     // CIImage dell'immagine originale per ottimizzazioni GPU
-    private var originalCIImage: CIImage?
-    private var currentCIImage: CIImage?
     
     // Cache GPU per performance massime
-    private var preloader: PhotoEditPreloader?
     
     // MARK: - Advanced Systems Integration
     
     // Smart cache manager per apprendimento patterns
-    private let smartCache = SmartCacheManager.shared
     
     // Background processor per preloading intelligente
-    private let backgroundProcessor = BackgroundProcessor.shared
     
     // Metal GPU manager per performance estreme
-    private var metalGPU: MetalGPUManager? = MetalGPUManager.shared
     
     // Memory manager avanzato
-    private let memoryManager = AdvancedMemoryManager.shared
     
     // Performance monitoring
-    private var performanceMetrics: [String: Double] = [:]
     
     // Proprietà per il prerendering low-res
     private var lowResImage: UIImage?
     private var isDraggingAdjustmentSlider = false
     
     // Add property for tracking low-quality preview mode
-    private var isLowQualityPreviewMode = false
     
     // Add property to cache the base image for faster adjustments
-    private var baseImageForAdjustment: CIImage?
     
     // Add property to store original image orientation
-    private var originalImageOrientation: UIImage.Orientation = .up
     
     // Add more properties for optimization
-    private var processingQueue = DispatchQueue(label: "com.editPhoto.processingQueue", qos: .userInteractive)
-    private var isCurrentlyProcessing = false
     
     // CRASH FIX: Aggiunti per prevenire crash su iPhone 13
-    private var isFilterOperationInProgress = false
-    private let filterOperationLock = NSLock()
-    private var lastFilterSelectionTime: TimeInterval = 0
     /// Un refresh del filtro è già in coda sul main thread
     private var isFilterRefreshPending = false
 
@@ -224,14 +187,12 @@ class PhotoEditViewController: UIViewController {
     private let floatingAdjustmentPanelHeight: CGFloat = 168
     
     // Constraint di bottom dell'imageView
-    private var imageViewBottomConstraint: NSLayoutConstraint!
     
     // Proprietà per tracciare se l'immagine è stata salvata
     private var hasBeenSaved = false
     
     // Haptic feedback generators
     private let selectionFeedback = UISelectionFeedbackGenerator()
-    private let notificationFeedback = UINotificationFeedbackGenerator()
 
     
     // Riferimento per l'alert controller corrente
@@ -294,17 +255,6 @@ class PhotoEditViewController: UIViewController {
         
         super.init(nibName: nil, bundle: nil)
         
-        self.originalImageOrientation = scaledImage.imageOrientation
-        
-        // Inizializza CIImage per GPU performance
-        self.originalCIImage = CIImage(image: scaledImage)
-        self.currentCIImage = self.originalCIImage
-        
-        if let cgImage = scaledImage.cgImage {
-            self.baseImageForAdjustment = CIImage(cgImage: cgImage)
-        }
-        
-        
         print("✅ PhotoEditViewController inizializzato con immagine ottimizzata")
         
         // Rimuovo temporaneamente per evitare crash - sarà chiamato in viewDidLoad
@@ -318,18 +268,9 @@ class PhotoEditViewController: UIViewController {
     deinit {
 
         NotificationCenter.default.removeObserver(self)
-        // Cancella tutte le operazioni in corso
-        cancelAllOperations()
         
         adjustmentTimer?.invalidate()
         
-        // CRASH FIX: Pulisci gli stati delle operazioni
-        filterOperationLock.lock()
-        isFilterOperationInProgress = false
-        isCurrentlyProcessing = false
-        filterOperationLock.unlock()
-        
-        performFinalCleanup()
         print("🗑️ PhotoEditViewController: Cleanup completo")
     }
     
@@ -367,12 +308,6 @@ class PhotoEditViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        // Pulisce i timestamp di sblocco scaduti
-        GlobalPremiumUnlockManager.cleanupExpiredUnlocks()
-        
-        // Controlla se l'accesso premium globale tramite pubblicità è ancora valido (3 minuti)
-        self.isCurrentPhotoUnlocked = GlobalPremiumUnlockManager.isPremiumUnlockedGlobally()
-        
         debugEditedPhotos()
         
         // SMART RESIZE: Mostra info se l'immagine è stata ottimizzata
@@ -387,8 +322,6 @@ class PhotoEditViewController: UIViewController {
         
         setupUI()
         
-        // 🚀 INIZIALIZZAZIONE SISTEMI AVANZATI
-        initializeAdvancedSystems()
         
         // ⚠️ IMPORTANTE: Carica le modifiche salvate DOPO aver configurato l'UI
         if let identifier = self.photoIdentifier {
@@ -406,57 +339,11 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - Advanced Systems Initialization
     
-    /// Inizializza tutti i sistemi avanzati per performance ottimali
-    private func initializeAdvancedSystems() {
-        print("🚀 ADVANCED SYSTEMS: Inizializzazione...")
-        
-        // 1. Registra uso memoria iniziale
-        let imageSize = originalImage.size
-        let estimatedMemory = Int(imageSize.width * imageSize.height * 4) // RGBA
-        memoryManager.registerCacheUsage(estimatedMemory, identifier: "original_image") { [weak self] in
-            self?.cleanupOriginalImageCache()
-        }
-        
-        // 2. Avvia Metal GPU se disponibile
-        if metalGPU != nil {
-            print("🔥 METAL: GPU disponibile per performance estreme")
-        } else {
-            print("⚠️ METAL: GPU non disponibile, usando Core Image")
-        }
-        
-        // 3. Prepara smart cache learning
-        if let photoId = photoIdentifier {
-            smartCache.recordFilterUsage(selectedFilterIndex)
-            print("🧠 SMART CACHE: Learning avviato per photo \(photoId)")
-        }
-        
-        
-        print("✅ ADVANCED SYSTEMS: Inizializzazione completata")
-    }
+
     
-    private func startPerformanceMonitoring() {
-        performanceMetrics["session_start"] = CFAbsoluteTimeGetCurrent()
-        
-        // Monitor ogni 10 secondi
-        Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
-            self?.logPerformanceMetrics()
-        }
-    }
     
-    private func logPerformanceMetrics() {
-        let memoryInfo = memoryManager.getMemoryInfo()
-        let cacheInfo = preloader?.getGPUCacheInfo() ?? PhotoEditPreloader.GPUCacheInfo(filtersCIImage: 0, intensitiesCIImage: 0, grainsCIImage: 0, totalMemoryMB: 0.0)
-        
-        print("📊 PERFORMANCE METRICS:")
-        print("   💾 Memory: \(memoryInfo.used/1024/1024)MB (\(memoryInfo.caches) caches)")
-        print("   🎯 Cache: \(cacheInfo.intensitiesCIImage) intensities, \(cacheInfo.grainsCIImage) grains")
-        print("   ⏱️ Session: \(Int(CFAbsoluteTimeGetCurrent() - (performanceMetrics["session_start"] ?? 0)))s")
-    }
     
-    private func cleanupOriginalImageCache() {
-        originalCIImage = nil
-        print("🗑️ CLEANUP: Original image cache cleared")
-    }
+
     
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -546,7 +433,6 @@ class PhotoEditViewController: UIViewController {
         super.viewWillDisappear(animated)
         
         // Cancella tutte le operazioni in corso quando il controller sta per scomparire
-        cancelAllOperations()
         
         // Reset zoom al minimo quando usciamo dalla vista
         if scrollView != nil && scrollView.zoomScale != scrollView.minimumZoomScale {
@@ -555,22 +441,7 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    /// Cleanup completo quando il controller viene deallocato
-    private func performFinalCleanup() {
-        // Stop background processing
-        backgroundProcessor.stopProcessing()
-        
-        // Cleanup memory
-        let imageSize = originalImage.size
-        let estimatedMemory = Int(imageSize.width * imageSize.height * 4)
-        memoryManager.unregisterCacheUsage(estimatedMemory, identifier: "original_image")
-        
-        // Final performance report
-        if let sessionStart = performanceMetrics["session_start"] {
-            let sessionDuration = CFAbsoluteTimeGetCurrent() - sessionStart
-            print("📊 SESSION SUMMARY: \(Int(sessionDuration))s total")
-        }
-    }
+
     
     // MARK: - Missing Methods
     
@@ -612,10 +483,6 @@ class PhotoEditViewController: UIViewController {
             self.exposure = adjustments["exposure"] as? CGFloat ?? 0.0
             self.shadows = adjustments["shadows"] as? CGFloat ?? 0.0
             self.highlights = adjustments["highlights"] as? CGFloat ?? 0.0
-            self.temperature = adjustments["temperature"] as? CGFloat ?? 0.0
-            self.tint = adjustments["tint"] as? CGFloat ?? 0.0
-            self.gamma = adjustments["gamma"] as? CGFloat ?? 1.0
-            self.filterGrain = adjustments["filterGrain"] as? CGFloat ?? 0.0
             self.filterFade = adjustments["filterFade"] as? CGFloat ?? 0.0
             
             // Old grain loading removed
@@ -704,7 +571,6 @@ class PhotoEditViewController: UIViewController {
     
     /// Applica tutte le modifiche caricate (filtro + regolazioni + grana) sull'immagine appropriata per l'editing
     private func applyAllModifications() {
-        print("🔄 applyAllModifications: ricomponendo immagine con tutte le modifiche")
 
         if isFilterAIActive && !hasLoadedSmartVintageLook {
             filterAI(forceReanalysis: true)
@@ -725,16 +591,13 @@ class PhotoEditViewController: UIViewController {
         DispatchQueue.main.async {
             if let imageView = self.imageView {
                 imageView.image = workingImage
-                print("🖼️ Immagine aggiornata nell'interfaccia")
             }
         }
         
-        print("🎯 applyAllModifications completato")
     }
     
     /// Applica tutte le modifiche all'immagine originale ad alta risoluzione (per il salvataggio finale)
     private func applyAllModificationsToOriginalImage() -> UIImage {
-        print("🔧 applyAllModificationsToOriginalImage: processing high-res version...")
 
         if isFilterAIActive && !hasLoadedSmartVintageLook {
             filterAI(forceReanalysis: true)
@@ -747,7 +610,6 @@ class PhotoEditViewController: UIViewController {
             highResolution: true
         )
         
-        print("🎯 applyAllModificationsToOriginalImage completato - risoluzione finale: \(workingImage.size)")
         return workingImage
     }
     
@@ -765,7 +627,6 @@ class PhotoEditViewController: UIViewController {
         // CRASH FIX: Verifica che l'immagine originale sia valida
         guard originalImage.size.width > 0 && originalImage.size.height > 0,
               originalImage.cgImage != nil else {
-            print("❌ Immagine originale non valida, usando immagine corrente come fallback")
             return currentImage
         }
         
@@ -776,7 +637,6 @@ class PhotoEditViewController: UIViewController {
             
             // CRASH FIX: Verifica divisione per zero
             guard originalPixels > 0 else {
-                print("❌ Dimensioni immagine non valide, usando originale")
                 return originalImage
             }
             
@@ -788,7 +648,6 @@ class PhotoEditViewController: UIViewController {
             
             // CRASH FIX: Verifica che le dimensioni target siano valide
             guard targetSize.width > 0 && targetSize.height > 0 else {
-                print("❌ Dimensioni target non valide, usando originale")
                 return originalImage
             }
             
@@ -843,16 +702,6 @@ class PhotoEditViewController: UIViewController {
         }
         hasLoadedSmartVintageLook = true
 
-        print("✨ filterAI ricalcolato su immagine base")
-        print("   exposure: \(smartVintageLook.exposure)")
-        print("   contrast: \(smartVintageLook.contrast)")
-        print("   saturation: \(smartVintageLook.saturation)")
-        print("   fade: \(smartVintageLook.fade)")
-        print("   blackLift: \(smartVintageLook.blackLift)")
-        print("   coolTint: \(smartVintageLook.coolTint)")
-        print("   vignette: \(smartVintageLook.vignetteIntensity)")
-        print("   grain: \(smartVintageLook.filmGrainIntensity)")
-        print("   blur: \(smartVintageLook.blurIntensity)")
 
         updateSmartVintageButtonAppearance()
     }
@@ -944,7 +793,7 @@ class PhotoEditViewController: UIViewController {
         let effectiveShadows = clamp(snapshot.shadows + smartLook.shadows, min: 0.0, max: 1.0)
         let effectiveHighlights = clamp(snapshot.highlights, min: 0.0, max: 1.0)
 
-        var workingImage = applyToneAdjustments(
+        let workingImage = applyToneAdjustments(
             to: baseImage,
             brightness: effectiveBrightness,
             contrast: effectiveContrast,
@@ -977,7 +826,6 @@ class PhotoEditViewController: UIViewController {
         )
         let effectiveBlurIntensity = clamp(snapshot.blurIntensity + smartLook.blurIntensity, min: 0.0, max: 1.0)
         let manualGrainIntensity = clamp(snapshot.filmGrainIntensity, min: 0.0, max: 1.0)
-        let aiGrainIntensity: CGFloat = 0.0
         let manualGrainSize = clamp(snapshot.filmGrainSize, min: 0.38, max: 0.75)
 
         var workingImage = baseImage
@@ -1122,46 +970,6 @@ class PhotoEditViewController: UIViewController {
         return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
     }
 
-    private func applyVintageColorCast(to image: UIImage, coolTint: CGFloat) -> UIImage? {
-        guard let ciImage = CIImage(image: image),
-              let colorFilter = CIFilter(name: "CIColorMatrix") else {
-            return image
-        }
-
-        let coolAmount = clamp(coolTint, min: -1.0, max: 1.0)
-        let coolComponent = max(0.0, coolAmount)
-        let warmComponent = max(0.0, -coolAmount)
-
-        colorFilter.setValue(ciImage, forKey: kCIInputImageKey)
-        colorFilter.setValue(
-            CIVector(x: 1.0 - (0.18 * coolComponent) + (0.10 * warmComponent), y: 0.0, z: 0.0, w: 0.0),
-            forKey: "inputRVector"
-        )
-        colorFilter.setValue(
-            CIVector(x: 0.0, y: 1.0 - (0.04 * coolComponent) + (0.03 * warmComponent), z: 0.0, w: 0.0),
-            forKey: "inputGVector"
-        )
-        colorFilter.setValue(
-            CIVector(x: 0.0, y: 0.0, z: 1.0 + (0.22 * coolComponent) - (0.10 * warmComponent), w: 0.0),
-            forKey: "inputBVector"
-        )
-        colorFilter.setValue(
-            CIVector(
-                x: (-0.020 * coolComponent) + (0.015 * warmComponent),
-                y: (-0.004 * coolComponent) + (0.004 * warmComponent),
-                z: (0.028 * coolComponent) - (0.012 * warmComponent),
-                w: 0.0
-            ),
-            forKey: "inputBiasVector"
-        )
-
-        guard let outputImage = colorFilter.outputImage,
-              let cgImage = ciContext.createCGImage(outputImage, from: outputImage.extent) else {
-            return image
-        }
-
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
-    }
 
     private func applyVintageVignetteEffect(to image: UIImage, intensity: CGFloat) -> UIImage? {
         guard let ciImage = CIImage(image: image),
@@ -1268,9 +1076,6 @@ class PhotoEditViewController: UIViewController {
         // Cerca sempre l'immagine ORIGINALE intatta
         let originalImageURL = documentsDirectory.appendingPathComponent("original_\(identifier).jpg")
         
-        print("🔍 DEBUG loadOriginalImageStatic:")
-        print("   🆔 Identifier: \(identifier)")
-        print("   📂 Cercando: \(originalImageURL.path)")
         
         if FileManager.default.fileExists(atPath: originalImageURL.path) {
             let loadedImage = UIImage(contentsOfFile: originalImageURL.path)
@@ -1318,138 +1123,6 @@ class PhotoEditViewController: UIViewController {
         return nil
     }
     
-    private func loadSavedEdits(identifier: String) {
-        print("🔍 Cercando modifiche salvate per identificatore: \(identifier)")
-
-        if let originalImageFromDisk = loadOriginalImage(withIdentifier: identifier) {
-            print("✅ Immagine originale caricata dal disco per l'editing")
-            self.originalImage = originalImageFromDisk
-            self.currentImage = originalImageFromDisk
-
-            if let imageView = self.imageView {
-                imageView.image = originalImageFromDisk
-            }
-        } else {
-            print("⚠️ Impossibile caricare l'immagine originale dal disco, uso quella in memoria")
-        }
-
-        let (filterIndex, _, adjustments) = filterManager.loadFilterState(identifier: identifier)
-
-        var hasFilter = false
-        var hasAdjustments = false
-
-        if filterIndex > 0 {
-            self.selectedFilterIndex = filterIndex
-            self.filteredImage = nil
-            hasFilter = true
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                self.updateFilterSelection(filterIndex)
-                if let filterName = self.filterManager.filterName(at: filterIndex) {
-                    print("🔄 UI filtri aggiornata per mostrare: \(filterName)")
-                }
-            }
-        }
-
-        if let adjustments = adjustments {
-            print("🔧 Regolazioni trovate nei dati salvati")
-
-            if let savedBrightness = adjustments["brightness"] as? CGFloat {
-                self.brightness = savedBrightness
-                print("☀️ Luminosità caricata: \(savedBrightness)")
-            }
-
-            if let savedContrast = adjustments["contrast"] as? CGFloat {
-                self.contrast = savedContrast
-                print("🔄 Contrasto caricato: \(savedContrast)")
-            }
-
-            if let savedSaturation = adjustments["saturation"] as? CGFloat {
-                self.saturation = savedSaturation
-                print("🎨 Saturazione caricata: \(savedSaturation)")
-            }
-
-            if let savedExposure = adjustments["exposure"] as? CGFloat {
-                self.exposure = savedExposure
-                print("📸 Esposizione caricata: \(savedExposure)")
-            }
-
-            if let savedShadows = adjustments["shadows"] as? CGFloat {
-                self.shadows = savedShadows
-                print("🌑 Ombre caricate: \(savedShadows)")
-            }
-
-            if let savedHighlights = adjustments["highlights"] as? CGFloat {
-                self.highlights = savedHighlights
-                print("☀️ Luci caricate: \(savedHighlights)")
-            }
-
-            if let savedGrain = adjustments["filterGrain"] as? CGFloat {
-                self.filterGrain = savedGrain
-                print("🌾 Grana caricata: \(savedGrain)")
-            }
-
-            if let savedFade = adjustments["filterFade"] as? CGFloat {
-                self.filterFade = savedFade
-                print("🌫️ Fade caricato: \(savedFade)")
-            }
-
-            let savedFilterAIEnabled = (adjustments["filterAIEnabled"] as? Bool) ?? (adjustments["smartVintageEnabled"] as? Bool)
-
-            if let savedFilterAIEnabled {
-                self.smartVintageEnabled = savedFilterAIEnabled
-                self.filterAIIntensity = savedFilterAIEnabled ? 1.0 : 0.0
-                if savedFilterAIEnabled {
-                    self.smartVintageLook = SmartVintageLook(
-                        brightness: (adjustments["filterAIBrightness"] as? CGFloat) ?? (adjustments["smartVintageBrightness"] as? CGFloat) ?? 0.0,
-                        contrast: (adjustments["filterAIContrast"] as? CGFloat) ?? (adjustments["smartVintageContrast"] as? CGFloat) ?? 1.0,
-                        saturation: (adjustments["filterAISaturation"] as? CGFloat) ?? (adjustments["smartVintageSaturation"] as? CGFloat) ?? 1.0,
-                        exposure: (adjustments["filterAIExposure"] as? CGFloat) ?? (adjustments["smartVintageExposure"] as? CGFloat) ?? 0.0,
-                        shadows: (adjustments["filterAIShadows"] as? CGFloat) ?? (adjustments["smartVintageShadows"] as? CGFloat) ?? 0.0,
-                        fade: (adjustments["filterAIFade"] as? CGFloat) ?? (adjustments["smartVintageFade"] as? CGFloat) ?? 0.0,
-                        blackLift: (adjustments["filterAIBlackLift"] as? CGFloat) ?? (adjustments["smartVintageBlackLift"] as? CGFloat) ?? 0.0,
-                        coolTint: (adjustments["filterAICoolTint"] as? CGFloat) ?? (adjustments["smartVintageCoolTint"] as? CGFloat) ?? 0.0,
-                        vignetteIntensity: (adjustments["filterAIVignette"] as? CGFloat) ?? (adjustments["smartVintageVignette"] as? CGFloat) ?? 0.0,
-                        blurIntensity: (adjustments["filterAIBlur"] as? CGFloat) ?? (adjustments["smartVintageBlur"] as? CGFloat) ?? 0.0,
-                        filmGrainIntensity: (adjustments["filterAIFilmGrainIntensity"] as? CGFloat) ?? (adjustments["smartVintageFilmGrainIntensity"] as? CGFloat) ?? 0.0,
-                        filmGrainSize: (adjustments["filterAIFilmGrainSize"] as? CGFloat) ?? (adjustments["smartVintageFilmGrainSize"] as? CGFloat) ?? 1.0
-                    )
-                    self.hasLoadedSmartVintageLook = false
-                } else {
-                    self.clearSmartVintageLook()
-                }
-            } else {
-                self.smartVintageEnabled = false
-                self.filterAIIntensity = 0.0
-                self.clearSmartVintageLook()
-            }
-            
-            // Old grain loading removed
-
-            hasAdjustments = true
-        } else if hasFilter {
-            self.smartVintageEnabled = false
-            self.filterAIIntensity = 0.0
-            self.clearSmartVintageLook()
-        }
-
-        // Applica subito filtri e regolazioni se presenti (sincrono, prima della UI)
-        if hasFilter || hasAdjustments {
-            if self.isFilterAIActive && !self.hasLoadedSmartVintageLook {
-                self.filterAI(forceReanalysis: true)
-            }
-
-            self.applyAllModifications()
-        } else {
-            // Nessun filtro/regolazione: mostra originale
-            self.currentImage = self.originalImage
-        }
-        
-        // IMPORTANTE: Aggiorna l'interfaccia per mostrare le selezioni caricate
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            self.updateUIAfterLoadingSavedEdits()
-        }
-    }
     
     /// Aggiorna l'interfaccia per mostrare correttamente le selezioni caricate (filtro, grana, ecc.)
     private func updateUIAfterLoadingSavedEdits() {
@@ -1526,237 +1199,17 @@ class PhotoEditViewController: UIViewController {
     
     // syncGrainUIWithLoadedValues method removed (old grain system)
     
-    /// Resetta tutte le modifiche e torna all'immagine originale
-    private func resetToOriginal() {
-        print("🔄 Reset completo a immagine originale (stile VSCO)")
-        
-        // Reset tutti i parametri ai valori di default
-        selectedFilterIndex = 0
-        brightness = 0.0
-        contrast = 1.0
-        saturation = 1.0
-        exposure = 0.0
-        shadows = 0.0
-        highlights = 0.0
-        temperature = 0.0
-        tint = 0.0
-        gamma = 1.0
-        filterGrain = 0.0
-        filterFade = 0.0
-        blurIntensity = 0.0
-        filmGrainIntensity = 0.0
-        filmGrainSize = CleanGrainConfig.defaultSize
-        filterAIIntensity = 0.0
-        smartVintageEnabled = false
-        clearSmartVintageLook()
-        // Old grain system reset removed
-        
-        // Reset immagini - usa l'immagine base pulita appropriata
-        let cleanBaseImage = getCleanBaseImageForEditing()
-        currentImage = cleanBaseImage
-        filteredImage = nil
-        imageView.image = cleanBaseImage
-        
-        print("🧹 Reset: usando immagine pulita (\(cleanBaseImage.size))")
-        
-        // Se esiste un'immagine modificata salvata, cancella i file per un reset completo
-        if let identifier = photoIdentifier {
-            let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            let editedImageURL = documentsDirectory.appendingPathComponent("edited_\(identifier).jpg")
-            
-            // Rimuovi l'immagine modificata salvata per permettere reset completo
-            if FileManager.default.fileExists(atPath: editedImageURL.path) {
-                do {
-                    try FileManager.default.removeItem(at: editedImageURL)
-                    print("🗑️ Immagine modificata cancellata per reset completo")
-                } catch {
-                    print("⚠️ Errore nella cancellazione dell'immagine modificata: \(error)")
-                }
-            }
-            
-            // Cancella anche i parametri salvati
-            filterManager.saveFilterState(
-                identifier: identifier,
-                filterName: nil,
-                intensity: 1.0,
-                adjustments: nil
-            )
-            print("🗑️ Parametri salvati cancellati per reset completo")
-        }
-        
-        // Feedback aptico per conferma reset
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-        
-        // Reset UI per riflettere i valori azzerati
-        refreshFiltersBarUI()
-        
-        // Aggiorna l'aspetto dei bottoni
-        updateSmartVintageButtonAppearance()
-        updateGrainButtonAppearance()
-        updateBlurButtonAppearance()
-        
-        // Se c'è la toolbar degli strumenti, la ricrea per mostrare i valori resettati
-        if let toolsBarHostingController = toolsBarHostingController {
-            toolsBarHostingController.view.removeFromSuperview()
-            toolsBarHostingController.removeFromParent()
-            self.toolsBarHostingController = nil
-            setupToolsBar()
-        }
-        
-        print("✅ Reset completo - tutti i parametri azzerati e UI aggiornata")
-    }
     
     // MARK: - VSCO-Style Reset & Parameter Control
     
-    /// Controlla se ci sono modifiche che possono essere resettate
-    private func hasResetableChanges() -> Bool {
-        return selectedFilterIndex > 0 || 
-               hasAnyAdjustments() || 
-               blurIntensity > 0.0 ||
-               filmGrainIntensity > 0.0 ||
-               isFilterAIActive
-    }
     
-    /// Mostra feedback visivo per il reset dei parametri (come VSCO)
-    private func showResetFeedback(for resetType: String) {
-        // Feedback aptico
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-        
-        // Toast rapido per confermare il reset
-        let label = UILabel()
-        label.text = "\(resetType) rimosso"
-        label.textColor = .white
-        label.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        label.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        label.textAlignment = .center
-        label.layer.cornerRadius = 16
-        label.clipsToBounds = true
-        label.alpha = 0.0
-        label.translatesAutoresizingMaskIntoConstraints = false
-        
-        view.addSubview(label)
-        
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -100),
-            label.widthAnchor.constraint(equalToConstant: 120),
-            label.heightAnchor.constraint(equalToConstant: 32)
-        ])
-        
-        // Animazione di fade in/out
-        UIView.animate(withDuration: 0.3, animations: {
-            label.alpha = 1.0
-        }) { _ in
-            UIView.animate(withDuration: 0.3, delay: 0.8, animations: {
-                label.alpha = 0.0
-            }) { _ in
-                label.removeFromSuperview()
-            }
-        }
-    }
     
     // MARK: - Public Reset Methods (VSCO-style)
     
-    /// Reset pubblico per permettere reset completo da UI esterna
-    func resetAllEditsToOriginal() {
-        resetToOriginal()
-    }
     
-    /// Reset solo del filtro corrente (mantiene altre modifiche)
-    func resetCurrentFilter() {
-        if selectedFilterIndex > 0 {
-            let oldFilterName = filterManager.filterName(at: selectedFilterIndex) ?? "Unknown"
-            selectedFilterIndex = 0
-            hasLoadedSmartVintageLook = false
-            if isFilterAIActive {
-                filterAI(forceReanalysis: true)
-            } else {
-                clearSmartVintageLook()
-            }
-            
-            // IMPORTANT: Ricomponi l'immagine senza filtri per evitare sovrapposizioni
-            refreshCurrentImage()
-            refreshFiltersBarUI()
-            updateSmartVintageButtonAppearance()
-            
-            showResetFeedback(for: "Filtro \(oldFilterName)")
-            print("🧹 Filtro '\(oldFilterName)' rimosso - immagine ricomposta senza filtri")
-        }
-    }
     
-    /// Reset solo degli strumenti (brightness, contrast, etc.)
-    func resetToolsAdjustments() {
-        let hadAdjustments = brightness != 0.0 ||
-            contrast != 1.0 ||
-            saturation != 1.0 ||
-            exposure != 0.0 ||
-            shadows != 0.0 ||
-            highlights != 0.0 ||
-            temperature != 0.0 ||
-            tint != 0.0 ||
-            gamma != 1.0
-        
-        if hadAdjustments {
-            brightness = 0.0
-            contrast = 1.0
-            saturation = 1.0
-            exposure = 0.0
-            shadows = 0.0
-            highlights = 0.0
-            temperature = 0.0
-            tint = 0.0
-            gamma = 1.0
-            
-            refreshCurrentImage()
-            
-            // Se c'è la toolbar degli strumenti, la ricrea
-            if let toolsBarHostingController = toolsBarHostingController {
-                toolsBarHostingController.view.removeFromSuperview()
-                toolsBarHostingController.removeFromParent()
-                self.toolsBarHostingController = nil
-                setupToolsBar()
-            }
-            
-            showResetFeedback(for: "Regolazioni")
-            print("🔄 Reset regolazioni strumenti completato")
-        }
-    }
     
-    /// Reset solo della grana (nuovo sistema VSCO)
-    func resetGrain() {
-        var wasGrainActive = false
-        
-        // Old grain system removed
-        
-        // Reset del nuovo sistema Film Grain VSCO
-        if filmGrainIntensity > 0.0 || filmGrainSize != CleanGrainConfig.defaultSize {
-            filmGrainIntensity = 0.0
-            filmGrainSize = CleanGrainConfig.defaultSize
-            wasGrainActive = true
-        }
-        
-        if wasGrainActive {
-            refreshCurrentImage()
-            updateGrainButtonAppearance()
-            
-            showResetFeedback(for: "Grana")
-            print("🔄 Reset grana completato (entrambi i sistemi)")
-        }
-    }
     
-    /// Reset solo del blur
-    func resetBlur() {
-        if blurIntensity > 0.0 {
-            blurIntensity = 0.0
-            refreshCurrentImage()
-            updateBlurButtonAppearance()
-            
-            showResetFeedback(for: "Blur")
-            print("🔄 Reset blur completato")
-        }
-    }
     
     /// Aggiorna l'aspetto del bottone grana per riflettere lo stato corrente
     private func updateGrainButtonAppearance() {
@@ -1970,13 +1423,6 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    private func applyFilterOnStartup(_ index: Int) {
-        if self.imageView != nil && index > 0 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                self.applyFilter(at: index)
-            }
-        }
-    }
     
     private func debugEditedPhotos() {
         let defaults = UserDefaults.standard
@@ -2082,7 +1528,7 @@ class PhotoEditViewController: UIViewController {
             reservedHeight = max(reservedHeight, floatingSelectionBarHeight)
         }
 
-        if isFilmGrainControlsVisible || isBlurIntensityBarVisible || isExposureIntensityBarVisible || isHighlightsIntensityBarVisible || isFilterAIIntensityBarVisible {
+        if isFilmGrainControlsVisible || isBlurIntensityBarVisible || isExposureIntensityBarVisible || isHighlightsIntensityBarVisible {
             reservedHeight = max(reservedHeight, floatingAdjustmentPanelHeight)
         }
 
@@ -2220,57 +1666,6 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    /// Calcola la posizione di riferimento per la barra della grana e i pallini
-    /// - Per foto 9:16 (verticali): usa la posizione reale dell'immagine
-    /// - Per foto 3:4 e orizzontali: simula sempre una posizione come foto 3:4
-    private func calculateGrainElementsReferencePosition() -> CGFloat {
-        guard let imageSize = imageView?.image?.size else { 
-            return scrollView.frame.maxY 
-        }
-        
-        let aspect = imageSize.width / imageSize.height
-        let isVertical916 = aspect <= (9.0/16.0 + 0.1) && aspect >= (9.0/16.0 - 0.1) // Tolleranza per 9:16
-        
-        if isVertical916 {
-            // Per foto 9:16, usa la posizione reale dell'immagine
-            print("📐 Grain UI: Foto 9:16 rilevata - usando posizione reale dell'immagine")
-            return scrollView.frame.maxY
-        } else {
-            // Per tutte le altre foto (3:4, orizzontali, ecc.), simula posizione fissa 3:4
-            print("📐 Grain UI: Foto non-9:16 rilevata (aspect: \(aspect)) - usando posizione fissa simulata 3:4")
-            
-            // Calcola dove sarebbe il bottom di una foto 3:4 nella stessa area disponibile
-            let safeTop = self.view.safeAreaInsets.top
-            let topReserved: CGFloat = safeTop + 6 + 50 + 6 // Stesso calcolo di setupInitialImageFrame
-            let safeBottom = self.view.safeAreaInsets.bottom
-            let hasFiltersBar = (self.filtersBarHostingController != nil)
-            let bottomReserved: CGFloat = safeBottom + 16 + (hasFiltersBar ? 100 : 0)
-            
-            // Area utile disponibile
-            let availableH = max(0, self.view.bounds.height - topReserved - bottomReserved)
-            let availableW = max(0, self.view.bounds.width - 24)
-            
-            // Simula dimensioni di una foto 3:4
-            let target34Aspect: CGFloat = 3.0/4.0
-            var simulatedWidth: CGFloat
-            var simulatedHeight: CGFloat
-            
-            if availableW / target34Aspect <= availableH {
-                simulatedWidth = availableW
-                simulatedHeight = availableW / target34Aspect
-            } else {
-                simulatedHeight = availableH
-                simulatedWidth = availableH * target34Aspect
-            }
-            
-            // Posizione Y dove finirebbe una foto 3:4
-            let simulatedY = topReserved + (availableH - simulatedHeight) / 2
-            let simulatedBottom = simulatedY + simulatedHeight
-            
-            print("📐 Simulazione 3:4: simulatedBottom=\(simulatedBottom), reale=\(scrollView.frame.maxY)")
-            return simulatedBottom
-        }
-    }
     
     private func updateImageViewFrame() {
         print("ℹ️ updateImageViewFrame chiamato - mantengo dimensioni esistenti")
@@ -2394,17 +1789,6 @@ class PhotoEditViewController: UIViewController {
             }
         }
         
-        if false { // NAVIGAZIONE GERARCHICA: Old grain mode navigation removed
-            // Update grain button appearance to neutral state
-            updateGrainButtonAppearance()
-            // Assicurati che la modalità corrente sia impostata su filtri
-            currentEditMode = .filters
-            // Piccolo delay per permettere alle animazioni di completarsi
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                self.updateUIForCurrentMode() // Questo si occuperà di mostrare la barra filtri
-            }
-            return
-        }
         
         if isShowingBlurMode || isBlurIntensityBarVisible {
             print("🔙 Uscita da modalità blur - ritorno ai filtri")
@@ -2538,11 +1922,6 @@ class PhotoEditViewController: UIViewController {
             print("   🔆 Intensità grana: \(0.0)")
             print("   🎨 Filtro attivo: \(selectedFilterIndex)")
             
-            // Se c'è grana ma l'immagine potrebbe non averla, riapplica tutto
-            if false {
-                print("🔄 Riapplicando modifiche finali prima del salvataggio...")
-                refreshCurrentImage()
-            }
             
             // Ottimizza l'immagine corrente per il salvataggio
             imageToSave = currentImage.optimizedForSaving()
@@ -2710,18 +2089,7 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - Helper Methods
     
-    // Cancella tutte le operazioni asincrone in corso
-    private func cancelAllOperations() {
-        currentFilterOperation?.cancel()
-        currentAdjustmentOperation?.cancel()
-        
-        currentFilterOperation = nil
-        currentAdjustmentOperation = nil
-        
-        // Genera nuovi ID per invalidare tutte le operazioni precedenti
-        currentFilterOperationID = UUID()
-        currentAdjustmentOperationID = UUID()
-    }
+
     
     private func calculateZoomRectForScale(_ scale: CGFloat, withCenter center: CGPoint) -> CGRect {
         // Converti il centro dall'immagine allo scroll view
@@ -2738,25 +2106,9 @@ class PhotoEditViewController: UIViewController {
         return CGRect(x: zoomX, y: zoomY, width: zoomWidth, height: zoomHeight)
     }
     
-    private func showToast(message: String) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        present(alert, animated: true)
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            alert.dismiss(animated: true)
-        }
-    }
 
-    private func updateFilterSelection(_ index: Int) {
-        selectedFilterIndex = index
-        print("✅ Filtro selezionato aggiornato all'indice: \(index)")
-        updateFiltersBarSelection()
-    }
 
-    private func hideFiltersLoadingIndicator() {
-        filtersLoadingIndicator?.removeFromSuperview()
-        filtersLoadingIndicator = nil
-    }
+
     
     // MARK: - Original Image Preview
     
@@ -2942,21 +2294,14 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - Edit Mode Management
     
-    @objc private func editModeChanged(_ sender: UISegmentedControl) {
-        guard let newMode = EditMode(rawValue: sender.selectedSegmentIndex) else { return }
-        currentEditMode = newMode
-        updateUIForCurrentMode()
-    }
     
     private func updateUIForCurrentMode() {
         print("🔄 updateUIForCurrentMode chiamato - modalità: \(currentEditMode)")
         
         // Cancella tutte le operazioni in corso quando si cambia modalità
-        cancelAllOperations()
         
         filtersBarHostingController?.view.isHidden = true
         toolsBarHostingController?.view.isHidden = true
-        hideFiltersLoadingIndicator()
         
         for (index, button) in modeButtons.enumerated() {
             if index == currentEditMode.rawValue {
@@ -3326,11 +2671,6 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    private func setupGrainView() {
-        // La modalità grana ora usa i pallini e gesture direttamente
-        // Non c'è più bisogno di una vista separata
-        print("✅ Modalità grana configurata con pallini e gesture")
-    }
     
     private func applyGrainEffect() {
         print("🎞️ applyGrainEffect: usando refreshCurrentImage per ricomporre")
@@ -3344,155 +2684,15 @@ class PhotoEditViewController: UIViewController {
     
     // MARK: - GPU Helper Methods
     
-    /// Blend grana con immagine usando GPU
-    private func blendGrainWithImageGPU(baseImage: CIImage, grainImage: CIImage) -> CIImage? {
-        guard let blendFilter = CIFilter(name: "CISoftLightBlendMode") else {
-            return baseImage
-        }
-        
-        blendFilter.setValue(baseImage, forKey: kCIInputImageKey)
-        blendFilter.setValue(grainImage, forKey: kCIInputBackgroundImageKey)
-        
-        return blendFilter.outputImage ?? baseImage
-    }
     
     // MARK: - Filter Application
     
-    /// Metodo avanzato di applicazione filtri con tutti i sistemi di ottimizzazione
-    private func applyFilterAdvanced(at index: Int) {
-        let startTime = CFAbsoluteTimeGetCurrent()
-        
-        // Cancella operazioni precedenti
-        currentFilterOperation?.cancel()
-        let operationID = UUID()
-        currentFilterOperationID = operationID
-        
-        guard !isCurrentlyProcessing else {
-            print("⚠️ Filter application already in progress, skipping")
-            return
-        }
-        
-        guard let _ = originalImage.cgImage else {
-            print("❌ " + "Immagine originale non valida, impossibile applicare filtro".loc)
-            return
-        }
-        
-        // Reset zoom
-        if scrollView.zoomScale != minimumZoomScale {
-            scrollView.setZoomScale(minimumZoomScale, animated: false)
-            scrollView.contentOffset = .zero
-        }
-        
-        // 🚀 STEP 1: Prova cache smart
-        if let cachedResult = trySmartCacheRetrieval(filterIndex: index) {
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self, self.currentFilterOperationID == operationID else { return }
-                self.displayResult(cachedResult)
-                let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
-                print("✅ SMART CACHE HIT: \(String(format: "%.2f", elapsed))ms")
-                self.performanceMetrics["last_operation_time"] = elapsed
-            }
-            return
-        }
-        
-        // 🚀 STEP 2: Prova preloader cache
-        if let preloader = preloader,
-           let cachedCIImage = preloader.getPreloadedFilterCIImage(at: index) {
-            
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self, self.currentFilterOperationID == operationID else { return }
-                
-                if let cgImage = self.ciContext.createCGImage(cachedCIImage, from: cachedCIImage.extent) {
-                    // PRESERVA L'ORIENTAMENTO ORIGINALE per evitare rotazioni indesiderate
-                    let finalImage = UIImage(cgImage: cgImage, scale: self.originalImage.scale, orientation: self.originalImage.imageOrientation)
-                    self.displayResult(finalImage)
-                    let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
-                    print("✅ PRELOADER CACHE HIT: \(String(format: "%.2f", elapsed))ms")
-                    self.performanceMetrics["last_operation_time"] = elapsed
-                }
-            }
-            return
-        }
-        
-        // 🚀 STEP 3: Elabora con Metal GPU (se disponibile)
-        applyFilterWithMetalGPU(at: index, operationID: operationID, startTime: startTime)
-    }
     
-    private func applyFilterWithMetalGPU(at index: Int, operationID: UUID, startTime: CFAbsoluteTime) {
-        filterProcessingQueue.async { [weak self] in
-            guard let self = self else { return }
-            
-            autoreleasepool {
-                guard self.currentFilterOperationID == operationID else { return }
-                
-                let filterName = self.filters[index]
-                
-                // 🔥 METAL: Prova Metal GPU prima
-                if let metalGPU = self.metalGPU,
-                   let originalCIImage = self.originalCIImage,
-                   let filteredCIImage = self.filterManager.applyCIFilter(named: filterName, to: originalCIImage, context: self.ciContext) {
-                    
-                    let finalCIImage: CIImage = filteredCIImage
-                    
-                    // Render finale
-                    if let cgImage = self.ciContext.createCGImage(finalCIImage, from: finalCIImage.extent) {
-                        // PRESERVA L'ORIENTAMENTO ORIGINALE per evitare rotazioni indesiderate
-                        let finalImage = UIImage(cgImage: cgImage, scale: self.originalImage.scale, orientation: self.originalImage.imageOrientation)
-                        
-                        DispatchQueue.main.async {
-                            guard self.currentFilterOperationID == operationID else { return }
-                            self.displayResult(finalImage)
-                            
-                            let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
-                            print("🔥 METAL GPU: \(String(format: "%.2f", elapsed))ms")
-                            self.performanceMetrics["last_operation_time"] = elapsed
-                            
-                            // Registra per smart cache
-                            self.smartCache.recordFilterUsage(self.selectedFilterIndex)
-                        }
-                        return
-                    }
-                }
-                
-                // Fallback al metodo originale se Metal fallisce
-                self.applyFilter(at: index)
-            }
-        }
-    }
     
-    private func trySmartCacheRetrieval(filterIndex: Int) -> UIImage? {
-        // Implementazione cache smart - per ora placeholder
-        // Qui potresti implementare una cache intelligente che salva risultati
-        return nil
-    }
     
-    /// Nuovo metodo per selezionare un filtro usando la logica di ricomposizione
-    func selectFilter(at index: Int) {
-        guard index >= 0 && index < filters.count else {
-            print("❌ Indice filtro non valido: \(index)")
-            return
-        }
-        
-        let filterName = filters[index]
-        print("🎯 Selezione filtro: \(filterName) (indice \(index))")
-        
-        // Aggiorna l'indice del filtro selezionato
-        selectedFilterIndex = index
-        filterAI(forceReanalysis: true)
-        
-        // Ricomponi l'immagine finale con tutti gli effetti
-        refreshCurrentImage()
-        
-        // Feedback aptico
-        let generator = UISelectionFeedbackGenerator()
-        generator.selectionChanged()
-        
-        print("✅ Filtro selezionato e applicato")
-    }
     
     /// CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
     private func applyFilterThreadSafe(at index: Int) {
-        currentFilterOperation?.cancel()
         selectedFilterIndex = index
 
         // Accorpa i tap rapidi: un solo refresh in coda, che usa l'ultimo indice scelto
@@ -3509,46 +2709,9 @@ class PhotoEditViewController: UIViewController {
         }
     }
     
-    /// Rilascia l'operazione filtro corrente (thread-safe)
-    private func releaseFilterOperation() {
-        filterOperationLock.lock()
-        isFilterOperationInProgress = false
-        filterOperationLock.unlock()
-    }
     
-    private func displayResult(_ image: UIImage) {
-        self.currentImage = image
-        self.imageView.image = image
-        self.isCurrentlyProcessing = false
-        
-        // Aggiorna filteredImage per altre operazioni
-        self.filteredImage = image
-    }
     
-    private func applyFilter(at index: Int) {
-        guard index >= 0 && index < filters.count else {
-            print("❌ Indice filtro non valido: \(index)")
-            return
-        }
 
-        if scrollView.zoomScale != minimumZoomScale {
-            scrollView.setZoomScale(minimumZoomScale, animated: false)
-            scrollView.contentOffset = .zero
-        }
-
-        isCurrentlyProcessing = true
-        selectedFilterIndex = index
-
-        if isFilterAIActive {
-            filterAI(forceReanalysis: true)
-        }
-
-        refreshCurrentImage()
-        isCurrentlyProcessing = false
-
-        let filterName = filters[index]
-        print("✅ Filtro applicato con pipeline AI -> filtro -> finitura: \(filterName)")
-    }
 
     private func applyAdjustments() {
         // Cancella il timer precedente se esiste
@@ -3592,9 +2755,6 @@ class PhotoEditViewController: UIViewController {
         if highlights != 0.0 {
             adjustments["highlights"] = highlights
         }
-        if self.filterGrain != 0.0 {
-            adjustments["filterGrain"] = self.filterGrain
-        }
         if self.filterFade != 0.0 {
             adjustments["filterFade"] = self.filterFade
         }
@@ -3621,7 +2781,6 @@ class PhotoEditViewController: UIViewController {
             exposure != 0.0 ||
             shadows != 0.0 ||
             highlights != 0.0 ||
-            filterGrain != 0.0 ||
             filterFade != 0.0 ||
             blurIntensity > 0.0 ||
             filmGrainIntensity > 0.0 ||
@@ -3672,44 +2831,12 @@ class PhotoEditViewController: UIViewController {
     }
     
     // MARK: - Tools Bar Visibility
-    /// Hides the photo edit tools bar view.
-    func hideToolsBar() {
-        toolsBarHostingController?.view.isHidden = true
-    }
 
-    /// Shows the photo edit tools bar view.
-    func showToolsBar() {
-        toolsBarHostingController?.view.isHidden = false
-    }
 // MARK: - Zoom & Chrome helpers
 }
 extension PhotoEditViewController {
-    private var filtersBarHeight: CGFloat { 100 }
-    private var filtersBarGap: CGFloat { 16 }
 
-    private func setFiltersBarHidden(_ hidden: Bool, animated: Bool = true) {
-        guard let bar = filtersBarHostingController?.view else { return }
-        
-        let changes = {
-            bar.alpha = hidden ? 0 : 1
-            bar.isUserInteractionEnabled = !hidden
-            // Quando la barra diventa visibile, assicurati che sia sopra tutto
-            if !hidden {
-                self.view.bringSubviewToFront(bar)
-            }
-        }
-        animated ? UIView.animate(withDuration: 0.2, animations: changes) : changes()
-    }
 
-    private func applyContentInsetsForChrome(hidden: Bool) {
-        guard let scrollView = scrollView else { return }
-        let safeB = view.safeAreaInsets.bottom
-        let bottom = hidden ? safeB : (safeB + filtersBarGap + filtersBarHeight)
-        var inset = scrollView.contentInset
-        inset.bottom = max(inset.top, bottom)
-        scrollView.contentInset = inset
-        scrollView.scrollIndicatorInsets = inset
-    }
 
     private func centerImageAfterZoom() {
         guard let scrollView = scrollView, let imageView = imageView else { return }
@@ -3877,15 +3004,6 @@ extension PhotoEditViewController {
                     return
                 }
 
-                // 🧠 SMART CACHE: Registra uso filtro per apprendimento (thread-safe)
-                DispatchQueue.global(qos: .utility).async {
-                    self.smartCache.recordFilterUsage(index)
-                }
-                
-                // 📊 PERFORMANCE: Monitora cambio filtro
-                let startTime = CFAbsoluteTimeGetCurrent()
-                self.performanceMetrics["filter_selection_start"] = startTime
-
                 // Aggiorna la selezione immediatamente per l'UI
                 self.selectedFilterIndex = index
                 
@@ -3898,10 +3016,9 @@ extension PhotoEditViewController {
                 // CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
                 self.applyFilterThreadSafe(at: index)
             },
-            onPremiumRequired: {
-                UserDefaults.standard.set(true, forKey: "isPremiumUser")
-            },
-            isCurrentPhotoUnlocked: self.isCurrentPhotoUnlocked
+            // Tutto sbloccato: i parametri premium della barra (condivisa con l'editor video) non servono
+            onPremiumRequired: nil,
+            isCurrentPhotoUnlocked: false
         )
     }
     
@@ -3932,125 +3049,12 @@ extension PhotoEditViewController {
         }
     }
     
-    private func setupFilterAIIntensityBar() {
-        guard filterAIIntensityBarHostingController == nil else { return }
 
-        let filterAIBarView = FilterAIIntensityBarView(
-            intensity: Binding(
-                get: { [weak self] in self?.filterAIIntensity ?? 0.0 },
-                set: { [weak self] newValue in self?.filterAIIntensity = newValue }
-            ),
-            isVisible: .constant(true)
-        ) { [weak self] newIntensity in
-            self?.handleFilterAIIntensityBarChange(newIntensity)
-        }
 
-        let hostingController = UIHostingController(rootView: filterAIBarView)
-        hostingController.view.backgroundColor = .clear
 
-        filterAIIntensityBarHostingController = hostingController
 
-        view.addSubview(hostingController.view)
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.isHidden = true
-
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
-            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
-        ])
-    }
-
-    private func showFilterAIIntensityBar() {
-        setupFilterAIIntensityBar()
-
-        guard let hostingController = filterAIIntensityBarHostingController else { return }
-
-        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
-                filtersBar.alpha = 0
-            } completion: { _ in
-                filtersBar.isHidden = true
-                filtersBar.alpha = 1
-            }
-        }
-
-        isFilterAIIntensityBarVisible = true
-        hostingController.view.isHidden = false
-        hostingController.view.alpha = 0
-        view.bringSubviewToFront(hostingController.view)
-
-        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
-            hostingController.view.alpha = 1
-        }
-
-        updateSmartVintageButtonAppearance()
-    }
-
-    private func hideFilterAIIntensityBar(showFiltersBar: Bool = true) {
-        guard let hostingController = filterAIIntensityBarHostingController else {
-            if showFiltersBar {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    self.filtersBarHostingController?.view.isHidden = false
-                    if let barView = self.filtersBarHostingController?.view {
-                        self.view.bringSubviewToFront(barView)
-                    }
-                }
-            }
-            isFilterAIIntensityBarVisible = false
-            updateSmartVintageButtonAppearance()
-            return
-        }
-
-        isFilterAIIntensityBarVisible = false
-
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
-            hostingController.view.alpha = 0
-        } completion: { _ in
-            hostingController.view.isHidden = true
-            hostingController.view.alpha = 1
-
-            if showFiltersBar {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    self.filtersBarHostingController?.view.isHidden = false
-                    self.filtersBarHostingController?.view.alpha = 0
-
-                    if let barView = self.filtersBarHostingController?.view {
-                        self.view.bringSubviewToFront(barView)
-                    }
-
-                    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-                        self.filtersBarHostingController?.view.alpha = 1
-                    }
-                }
-            }
-        }
-
-        updateSmartVintageButtonAppearance()
-    }
-
-    private func handleFilterAIIntensityBarChange(_ newIntensity: CGFloat) {
-        filterAIIntensity = newIntensity > 0.5 ? 1.0 : 0.0
-        smartVintageEnabled = filterAIIntensity > 0.0
-        hasLoadedSmartVintageLook = false
-
-        if smartVintageEnabled {
-            filterAI(forceReanalysis: true)
-        } else {
-            clearSmartVintageLook()
-        }
-
-        refreshCurrentImage()
-        updateSmartVintageButtonAppearance()
-    }
 
     @objc private func filterAIButtonTapped() {
-        if isFilterAIIntensityBarVisible {
-            hideFilterAIIntensityBar(showFiltersBar: true)
-        }
 
         smartVintageEnabled.toggle()
         filterAIIntensity = smartVintageEnabled ? 1.0 : 0.0
@@ -4067,9 +3071,6 @@ extension PhotoEditViewController {
     }
 
     @objc private func effectsToolsButtonTapped() {
-        if isFilterAIIntensityBarVisible {
-            hideFilterAIIntensityBar(showFiltersBar: false)
-        }
 
         if isFilmGrainControlsVisible {
             hideFilmGrainControls(showFiltersBar: false)
@@ -4109,10 +3110,6 @@ extension PhotoEditViewController {
         } else {
             // IMPORTANTE: Nascondi TUTTI gli altri controlli prima di mostrare la grana
             
-            // 1. Nascondi la vecchia barra dell'intensità grana se visibile
-            if false {
-                hideGrainIntensityBar(showFiltersBar: false)
-            }
             
             // 2. Nascondi la barra del blur se visibile (PRIORITÀ MASSIMA)
             if isBlurIntensityBarVisible {
@@ -4127,9 +3124,6 @@ extension PhotoEditViewController {
                 hideHighlightsIntensityBar(showFiltersBar: false)
             }
 
-            if isFilterAIIntensityBarVisible {
-                hideFilterAIIntensityBar(showFiltersBar: false)
-            }
 
             if isEffectsToolsBarVisible {
                 hideEffectsToolsBar(showFiltersBar: false)
@@ -4248,40 +3242,7 @@ extension PhotoEditViewController {
         applyAdjustments()
     }
     
-    /// Applica l'effetto Film Grain usando il nuovo sistema
-    private func applyFilmGrainEffect() {
-        guard let currentCIImage = currentCIImage else { return }
-        
-        // Usa il nuovo sistema FilmGrainProcessor per applicare l'effetto
-        let config = FilmGrainConfig(
-            intensity: filmGrainIntensity,
-            size: filmGrainSize,
-            blendMode: .overlay
-        )
-        
-        FilmGrainProcessor.shared.apply(
-            grain: config,
-            to: currentCIImage
-        ) { [weak self] result in
-            DispatchQueue.main.async {
-                switch result {
-                case .success(let processedImage):
-                    self?.updateImageView(with: processedImage)
-                case .failure(let error):
-                    print("❌ Errore applicazione Film Grain: \(error)")
-                }
-            }
-        }
-    }
     
-    /// Helper per aggiornare l'ImageView con CIImage
-    private func updateImageView(with ciImage: CIImage) {
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else { return }
-        let uiImage = UIImage(cgImage: cgImage)
-        imageView.image = uiImage
-        currentImage = uiImage
-    }
     
     @objc private func blurButtonTapped() {
         print("🎯 DEBUG: blurButtonTapped chiamato!")
@@ -4302,10 +3263,6 @@ extension PhotoEditViewController {
             
             // IMPORTANTE: Nascondi TUTTI i controlli della grana prima di mostrare il blur
             
-            // 1. Nascondi la vecchia barra dell'intensità grana se visibile
-            if false {
-                hideGrainIntensityBar(showFiltersBar: false)
-            }
             
             // 2. Nascondi i controlli Film Grain VSCO se visibili (PRIORITÀ MASSIMA)
             if isFilmGrainControlsVisible {
@@ -4321,9 +3278,6 @@ extension PhotoEditViewController {
                 hideHighlightsIntensityBar(showFiltersBar: false)
             }
 
-            if isFilterAIIntensityBarVisible {
-                hideFilterAIIntensityBar(showFiltersBar: false)
-            }
 
             if isEffectsToolsBarVisible {
                 hideEffectsToolsBar(showFiltersBar: false)
@@ -4359,52 +3313,22 @@ extension PhotoEditViewController {
         updateBlurButtonAppearance()
     }
     
-    @objc private func grainIndicatorTapped(_ gesture: UITapGestureRecognizer) {
-        // Grain system deprecated
-    }
     
     
-    private func showGrainTypeIndicator() {
-        // Grain system deprecated
-    }
     
     // MARK: - Grain Indicators
     
-    private func showGrainIndicators() {
-        // Grain system deprecated
-    }
     
-    private func hideGrainIndicators() {
-        // Grain system deprecated
-    }
     
-    private func updateGrainIndicators() {
-        // Grain system deprecated
-    }
     
     
     // MARK: - Grain Intensity Bar
     
-    /// Ricrea completamente la barra dell'intensità per forzare l'aggiornamento del binding
-    private func recreateGrainIntensityBar() {
-        // Grain system deprecated
-    }
     
-    private func setupGrainIntensityBar() {
-        // Grain system deprecated
-    }
     
-    private func showGrainIntensityBar() {
-        // Grain system deprecated
-    }
     
-    private func hideGrainIntensityBar(showFiltersBar: Bool = false) {
-        // Grain system deprecated
-    }
+
     
-    private func handleGrainIntensityBarChange(_ newIntensity: CGFloat) {
-        // Grain system deprecated
-    }
     
     // MARK: - Blur Intensity Bar
     
@@ -4737,547 +3661,3 @@ extension PhotoEditViewController {
         }
     }
 }
-
-// MARK: - Advanced Systems Debug & Cleanup
-
-extension PhotoEditViewController {
-    
-    /// Stampa report completo di tutti i sistemi avanzati
-    func printAdvancedSystemsReport() {
-        print("🚀 ADVANCED SYSTEMS REPORT:")
-        
-        // Smart Cache
-        smartCache.printAnalytics()
-        
-        // Memory Manager
-        memoryManager.printMemoryReport()
-        
-        // Preloader Cache
-        preloader?.printCacheReport()
-        
-        // Performance Metrics
-        print("📊 PERFORMANCE METRICS:")
-        for (metric, value) in performanceMetrics {
-            if metric.contains("time") {
-                print("   ⏱️ \(metric): \(String(format: "%.2f", value))ms")
-            } else {
-                print("   📈 \(metric): \(value)")
-            }
-        }
-        
-        // Metal GPU Status
-        if metalGPU != nil {
-            print("🔥 METAL GPU: ✅ Disponibile e attivo")
-        } else {
-            print("⚠️ METAL GPU: ❌ Non disponibile")
-        }
-    }
-    
-    // MARK: - Premium Folders Alert
-    
-    private func showPremiumRequiredForFoldersAlert() {
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-        
-        // Backdrop con blur
-        let backdrop = UIView(frame: view.bounds)
-        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        backdrop.alpha = 0
-        
-        // Blur effect
-        let blurEffect = UIBlurEffect(style: ThemeManager.shared.isDarkMode ? .systemMaterialDark : .systemMaterial)
-        let blurView = UIVisualEffectView(effect: blurEffect)
-        blurView.frame = backdrop.bounds
-        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        backdrop.addSubview(blurView)
-        
-        view.addSubview(backdrop)
-        
-        // Container del popup
-        let popupContainer = UIView()
-        popupContainer.backgroundColor = MOYAColors.texture
-        popupContainer.layer.cornerRadius = 20
-        popupContainer.layer.shadowColor = UIColor.black.cgColor
-        popupContainer.layer.shadowOffset = CGSize(width: 0, height: 10)
-        popupContainer.layer.shadowRadius = 20
-        popupContainer.layer.shadowOpacity = 0.3
-        popupContainer.translatesAutoresizingMaskIntoConstraints = false
-        backdrop.addSubview(popupContainer)
-        
-        // Icona premium
-        let premiumIcon = UILabel()
-        premiumIcon.text = "🗂️"
-        premiumIcon.font = UIFont.systemFont(ofSize: 40)
-        premiumIcon.textAlignment = .center
-        premiumIcon.translatesAutoresizingMaskIntoConstraints = false
-        popupContainer.addSubview(premiumIcon)
-        
-        // Titolo
-        let titleLabel = UILabel()
-        titleLabel.text = "Premium Richiesto".loc
-        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 24) {
-            titleLabel.font = playfairFont
-        } else {
-            titleLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
-        }
-        titleLabel.textColor = MOYAColors.titleText
-        titleLabel.textAlignment = .center
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        popupContainer.addSubview(titleLabel)
-        
-        // Messaggio
-        let messageLabel = UILabel()
-        messageLabel.text = "Folders Description".loc
-        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        messageLabel.textColor = MOYAColors.uiElements
-        messageLabel.textAlignment = .center
-        messageLabel.numberOfLines = 0
-        messageLabel.translatesAutoresizingMaskIntoConstraints = false
-        popupContainer.addSubview(messageLabel)
-        
-        // Bottone Scopri Premium
-        let premiumButton = createPremiumButton(
-            title: "🌟 " + "Discover Premium".loc,
-            subtitle: "Unlimited Access".loc,
-            isHighlighted: true
-        )
-        premiumButton.tag = 1 // Tag per identificare il bottone premium
-        premiumButton.addTarget(self, action: #selector(premiumFoldersButtonTapped(_:)), for: .touchUpInside)
-        popupContainer.addSubview(premiumButton)
-        
-        // Bottone Guarda Pubblicità
-        let adButton = createPremiumButton(
-            title: "📱 " + "Watch Ad".loc,
-            subtitle: "Unlock Premium for 3 Minutes".loc,  // New global unlock text
-            isHighlighted: false
-        )
-        adButton.tag = 2 // Tag per identificare il bottone pubblicità
-        adButton.addTarget(self, action: #selector(premiumFoldersButtonTapped(_:)), for: .touchUpInside)
-        popupContainer.addSubview(adButton)
-        
-        // Bottone Annulla
-        let cancelButton = UIButton(type: .system)
-        cancelButton.setTitle("Annulla".loc, for: .normal)
-        cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
-        cancelButton.setTitleColor(MOYAColors.uiElements.withAlphaComponent(0.7), for: .normal)
-        cancelButton.translatesAutoresizingMaskIntoConstraints = false
-        cancelButton.addTarget(self, action: #selector(dismissPremiumFoldersPopup(_:)), for: .touchUpInside)
-        popupContainer.addSubview(cancelButton)
-        
-        // Layout constraints
-        NSLayoutConstraint.activate([
-            // Popup container
-            popupContainer.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
-            popupContainer.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
-            popupContainer.widthAnchor.constraint(equalToConstant: 320),
-            
-            // Premium icon
-            premiumIcon.topAnchor.constraint(equalTo: popupContainer.topAnchor, constant: 24),
-            premiumIcon.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
-            
-            // Title
-            titleLabel.topAnchor.constraint(equalTo: premiumIcon.bottomAnchor, constant: 8),
-            titleLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
-            titleLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            
-            // Message
-            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
-            messageLabel.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
-            messageLabel.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            
-            // Premium button
-            premiumButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 24),
-            premiumButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
-            premiumButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            premiumButton.heightAnchor.constraint(equalToConstant: 56),
-            
-            // Ad button
-            adButton.topAnchor.constraint(equalTo: premiumButton.bottomAnchor, constant: 12),
-            adButton.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor, constant: 20),
-            adButton.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor, constant: -20),
-            adButton.heightAnchor.constraint(equalToConstant: 56),
-            
-            // Cancel button
-            cancelButton.topAnchor.constraint(equalTo: adButton.bottomAnchor, constant: 16),
-            cancelButton.centerXAnchor.constraint(equalTo: popupContainer.centerXAnchor),
-            cancelButton.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor, constant: -20),
-            cancelButton.heightAnchor.constraint(equalToConstant: 44)
-        ])
-        
-        // Animazione di entrata
-        popupContainer.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
-            backdrop.alpha = 1
-            popupContainer.transform = .identity
-        }
-        
-        // Salva il riferimento per la dismissione
-        backdrop.tag = 1001
-        
-        // Tap per chiudere
-        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(dismissPremiumFoldersPopupGesture))
-        backdrop.addGestureRecognizer(tapGesture)
-    }
-    
-    // MARK: - Premium Folders Popup Support Methods
-    
-    private func createPremiumButton(title: String, subtitle: String?, isHighlighted: Bool) -> UIButton {
-        let button = UIButton(type: .custom)
-        button.backgroundColor = isHighlighted ? MOYAColors.buttons : MOYAColors.background
-        button.layer.cornerRadius = 16
-        button.layer.borderWidth = isHighlighted ? 0 : 1.5
-        button.layer.borderColor = MOYAColors.uiElements.withAlphaComponent(0.3).cgColor
-        button.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Container principale per tutto il contenuto
-        let mainContainer = UIView()
-        mainContainer.isUserInteractionEnabled = false
-        mainContainer.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(mainContainer)
-        
-        // Container per emoji e testo (orizzontale)
-        let contentContainer = UIStackView()
-        contentContainer.axis = .horizontal
-        contentContainer.spacing = 8
-        contentContainer.alignment = .center
-        contentContainer.translatesAutoresizingMaskIntoConstraints = false
-        mainContainer.addSubview(contentContainer)
-        
-        // Emoji separata (se presente nel titolo)
-        if title.contains("🌟") || title.contains("📱") || title.contains("🔄") {
-            let emojiLabel = UILabel()
-            let emoji = title.contains("🌟") ? "🌟" : (title.contains("📱") ? "📱" : "🔄")
-            emojiLabel.text = emoji
-            emojiLabel.font = UIFont.systemFont(ofSize: 20)
-            emojiLabel.translatesAutoresizingMaskIntoConstraints = false
-            emojiLabel.widthAnchor.constraint(equalToConstant: 24).isActive = true
-            contentContainer.addArrangedSubview(emojiLabel)
-        }
-        
-        // Container per il testo (verticale)
-        let textStack = UIStackView()
-        textStack.axis = .vertical
-        textStack.spacing = 2
-        textStack.alignment = .leading
-        textStack.translatesAutoresizingMaskIntoConstraints = false
-        contentContainer.addArrangedSubview(textStack)
-        
-        // Titolo principale (senza emoji)
-        let titleLabel = UILabel()
-        let cleanTitle = title.replacingOccurrences(of: "🌟 ", with: "").replacingOccurrences(of: "📱 ", with: "").replacingOccurrences(of: "🔄 ", with: "")
-        titleLabel.text = cleanTitle
-        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        titleLabel.textColor = isHighlighted ? .white : MOYAColors.uiElements
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        textStack.addArrangedSubview(titleLabel)
-        
-        // Sottotitolo se presente
-        if let subtitle = subtitle {
-            let subtitleLabel = UILabel()
-            subtitleLabel.text = subtitle
-            subtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
-            subtitleLabel.textColor = isHighlighted ? UIColor.white.withAlphaComponent(0.9) : MOYAColors.buttons
-            subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-            textStack.addArrangedSubview(subtitleLabel)
-        }
-        
-        // Layout constraints
-        NSLayoutConstraint.activate([
-            mainContainer.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-            mainContainer.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-            contentContainer.topAnchor.constraint(equalTo: mainContainer.topAnchor),
-            contentContainer.leadingAnchor.constraint(equalTo: mainContainer.leadingAnchor),
-            contentContainer.trailingAnchor.constraint(equalTo: mainContainer.trailingAnchor),
-            contentContainer.bottomAnchor.constraint(equalTo: mainContainer.bottomAnchor)
-        ])
-        
-        // Effetto di feedback al tocco
-        button.addTarget(self, action: #selector(buttonTouchDown(_:)), for: .touchDown)
-        button.addTarget(self, action: #selector(buttonTouchUp(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        
-        return button
-    }
-    
-    @objc private func buttonTouchDown(_ sender: UIButton) {
-        UIView.animate(withDuration: 0.1) {
-            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
-        }
-    }
-    
-    @objc private func buttonTouchUp(_ sender: UIButton) {
-        UIView.animate(withDuration: 0.1) {
-            sender.transform = .identity
-        }
-    }
-    
-    @objc private func premiumFoldersButtonTapped(_ sender: UIButton) {
-        dismissPremiumFoldersPopupByTag()
-        
-        if sender.tag == 1 {
-            // Bottone Premium premuto
-            showPremiumFromPhotoEdit()
-        } else if sender.tag == 2 {
-            // Bottone Pubblicità premuto
-            showAdToUnlockFolders()
-        }
-    }
-    
-    @objc private func dismissPremiumFoldersPopup(_ sender: UIButton) {
-        dismissPremiumFoldersPopupByTag()
-    }
-    
-    @objc private func dismissPremiumFoldersPopupGesture() {
-        dismissPremiumFoldersPopupByTag()
-    }
-    
-    private func dismissPremiumFoldersPopupByTag() {
-        guard let backdrop = view.subviews.first(where: { $0.tag == 1001 }) else { return }
-        
-        UIView.animate(withDuration: 0.25, animations: {
-            backdrop.alpha = 0
-            backdrop.subviews.last?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        }) { _ in
-            backdrop.removeFromSuperview()
-        }
-    }
-    
-    private func showPremiumFromPhotoEdit() {
-        print("🎯 PREMIUM: Mostrando popup premium direttamente")
-        
-        // Crea SettingsViewController e presentalo direttamente
-        let settingsVC = SettingsViewController()
-        settingsVC.modalPresentationStyle = .fullScreen
-        
-        // Presenta SettingsViewController
-        present(settingsVC, animated: true) {
-            // Mostra immediatamente il popup premium dopo la presentazione
-            print("✅ PREMIUM: SettingsViewController presentato, mostrando popup premium")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                settingsVC.showPremiumViewController()
-            }
-        }
-    }
-    
-    private func showAdToUnlockFolders() {
-        print("🎥 Mostrando pubblicità vera con AdManager")
-        
-        // Controlla se c'è una pubblicità pronta
-        if AdManager.shared.isAdReady() {
-            // Mostra la pubblicità
-            AdManager.shared.showRewardedAd(from: self, onRewardEarned: { [weak self] in
-                DispatchQueue.main.async {
-                    print("🏆 Pubblicità completata con successo - sblocco cartelle")
-                    self?.unlockPremiumFoldersTemporarily()
-                }
-            })
-        } else {
-            // Mostra loading e prova a caricare
-            showAdLoadingPopup()
-            
-            // Prova a caricare una nuova pubblicità
-            AdManager.shared.loadRewardedAd()
-            
-            // Aspetta un po' e controlla di nuovo
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                self.dismissAdLoadingPopup()
-                
-                if AdManager.shared.isAdReady() {
-                    AdManager.shared.showRewardedAd(from: self, onRewardEarned: { [weak self] in
-                        DispatchQueue.main.async {
-                            print("🏆 Pubblicità completata con successo - sblocco cartelle")
-                            self?.unlockPremiumFoldersTemporarily()
-                        }
-                    })
-                } else {
-                    self.showAdFailedAlert(message: "Impossibile caricare la pubblicità. Riprova più tardi.")
-                }
-            }
-        }
-    }
-    
-    private func showAdLoadingPopup() {
-        let backdrop = UIView(frame: view.bounds)
-        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        backdrop.tag = 1002 // Tag diverso per distinguerlo dagli altri popup
-        view.addSubview(backdrop)
-        
-        let container = UIView()
-        container.backgroundColor = MOYAColors.texture
-        container.layer.cornerRadius = 20
-        container.translatesAutoresizingMaskIntoConstraints = false
-        backdrop.addSubview(container)
-        
-        let loadingLabel = UILabel()
-        loadingLabel.text = "📺 " + "Loading Ad".loc
-        loadingLabel.font = UIFont.systemFont(ofSize: 18, weight: .medium)
-        loadingLabel.textColor = MOYAColors.titleText
-        loadingLabel.textAlignment = .center
-        loadingLabel.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(loadingLabel)
-        
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        activityIndicator.color = MOYAColors.buttons
-        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
-        activityIndicator.startAnimating()
-        container.addSubview(activityIndicator)
-        
-        NSLayoutConstraint.activate([
-            container.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
-            container.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
-            container.widthAnchor.constraint(equalToConstant: 280),
-            container.heightAnchor.constraint(equalToConstant: 120),
-            
-            activityIndicator.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            activityIndicator.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
-            
-            loadingLabel.topAnchor.constraint(equalTo: activityIndicator.bottomAnchor, constant: 12),
-            loadingLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
-            loadingLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
-            loadingLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20)
-        ])
-        
-        backdrop.alpha = 0
-        UIView.animate(withDuration: 0.3) {
-            backdrop.alpha = 1
-        }
-    }
-    
-    private func showAdFailedAlert(message: String) {
-        let alert = UIAlertController(
-            title: "⚠️ " + "Ad Error".loc,
-            message: message,
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "Try Again".loc, style: .default) { [weak self] _ in
-            // Prova di nuovo a mostrare la pubblicità
-            self?.showAdToUnlockFolders()
-        })
-        
-        alert.addAction(UIAlertAction(title: "Cancel".loc, style: .cancel, handler: nil))
-        
-        present(alert, animated: true)
-    }
-    
-    private func dismissAdLoadingPopup() {
-        guard let backdrop = view.subviews.first(where: { $0.tag == 1002 }) else { return }
-        
-        UIView.animate(withDuration: 0.3, animations: {
-            backdrop.alpha = 0
-        }) { _ in
-            backdrop.removeFromSuperview()
-        }
-    }
-    
-    private func unlockPremiumFoldersTemporarily() {
-        // Usa il sistema globale di sblocco per 3 minuti
-        GlobalPremiumUnlockManager.unlockPremiumGlobally()
-        
-        // Sblocca per questa istanza
-        self.isCurrentPhotoUnlocked = true
-        
-        print("🔓 Premium sbloccato GLOBALMENTE per 3 minuti per tutte le foto e video")
-        
-        // Mostra popup di conferma
-        showUnlockSuccessPopup()
-        
-        // Aggiorna la UI della barra filtri per riflettere lo sblocco
-        refreshFiltersBarUI()
-    }
-    
-    // MARK: - Premium Support Methods (Using Global System)
-    // Note: Premium unlock methods now use GlobalPremiumUnlockManager
-    
-    private func showUnlockSuccessPopup() {
-        let backdrop = UIView(frame: view.bounds)
-        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        backdrop.tag = 1004
-        view.addSubview(backdrop)
-        
-        let container = UIView()
-        container.backgroundColor = MOYAColors.texture
-        container.layer.cornerRadius = 20
-        container.layer.shadowColor = UIColor.black.cgColor
-        container.layer.shadowOffset = CGSize(width: 0, height: 10)
-        container.layer.shadowRadius = 20
-        container.layer.shadowOpacity = 0.3
-        container.translatesAutoresizingMaskIntoConstraints = false
-        backdrop.addSubview(container)
-        
-        let successIcon = UILabel()
-        successIcon.text = "🎉"
-        successIcon.font = UIFont.systemFont(ofSize: 40)
-        successIcon.textAlignment = .center
-        successIcon.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(successIcon)
-        
-        let titleLabel = UILabel()
-        titleLabel.text = "Folders Unlocked".loc
-        titleLabel.font = UIFont.systemFont(ofSize: 20, weight: .bold)
-        titleLabel.textColor = MOYAColors.titleText
-        titleLabel.textAlignment = .center
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(titleLabel)
-        
-        let messageLabel = UILabel()
-        messageLabel.text = "Unlock Success Message".loc
-        messageLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        messageLabel.textColor = MOYAColors.uiElements
-        messageLabel.textAlignment = .center
-        messageLabel.numberOfLines = 0
-        messageLabel.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(messageLabel)
-        
-        let okButton = UIButton(type: .system)
-        okButton.setTitle("Perfect".loc, for: .normal)
-        okButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
-        okButton.setTitleColor(.white, for: .normal)
-        okButton.backgroundColor = MOYAColors.buttons
-        okButton.layer.cornerRadius = 12
-        okButton.translatesAutoresizingMaskIntoConstraints = false
-        okButton.addTarget(self, action: #selector(dismissUnlockSuccessPopup), for: .touchUpInside)
-        container.addSubview(okButton)
-        
-        NSLayoutConstraint.activate([
-            container.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
-            container.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
-            container.widthAnchor.constraint(equalToConstant: 280),
-            
-            successIcon.topAnchor.constraint(equalTo: container.topAnchor, constant: 24),
-            successIcon.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            
-            titleLabel.topAnchor.constraint(equalTo: successIcon.bottomAnchor, constant: 8),
-            titleLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
-            titleLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
-            
-            messageLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
-            messageLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
-            messageLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
-            
-            okButton.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 20),
-            okButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
-            okButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
-            okButton.heightAnchor.constraint(equalToConstant: 44),
-            okButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20)
-        ])
-        
-        // Animazione di entrata
-        container.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        backdrop.alpha = 0
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: []) {
-            backdrop.alpha = 1
-            container.transform = .identity
-        }
-    }
-    
-    @objc private func dismissUnlockSuccessPopup() {
-        guard let backdrop = view.subviews.first(where: { $0.tag == 1004 }) else { return }
-        
-        UIView.animate(withDuration: 0.25, animations: {
-            backdrop.alpha = 0
-            backdrop.subviews.last?.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        }) { _ in
-            backdrop.removeFromSuperview()
-        }
-    }
-    }

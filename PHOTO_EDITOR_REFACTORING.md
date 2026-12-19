@@ -318,7 +318,13 @@ Ogni fase compila, si prova e si committa da sola.
    (stesso risultato di prima, ora coerente con lo slider). Test: `PhotoEditFixesTests`.
    **Cambio visibile voluto (B2):** le foto già salvate con alte luci > 0 ora si recuperano di più
    (prima lo slider agiva al contrario); con Vintage acceso le alte luci non si appiattiscono più.
-3. **Pulizia**: codice e file morti dell'editor (§9), premium, `print` nel percorso caldo.
+3. **Pulizia**: codice e file morti dell'editor (§9), premium, `print` nel percorso caldo. ✅ *Fatto il 19/12/2026.*
+   `PhotoEditViewController.swift` da 5.283 a ~3.660 righe: eliminate ~50 funzioni mai chiamate
+   (vecchi percorsi filtro/Metal, reset duplicati, `loadSavedEdits`, grana vecchia), l'intero blocco
+   premium/pubblicità (~500 righe), i sistemi "avanzati" non usati (memoria, preloader, smart cache,
+   monitor prestazioni), le proprietà orfane, i rami `if false`, `FilterAIIntensityBarView.swift`
+   e i `print` del percorso di render. Nessuna classe filtro toccata. Resta da fare (fase 4+): i
+   `print` fuori dal percorso di render e il codice morto in `HomeViewController` (B8).
    Nessun cambio di comportamento. Obiettivo: controller sotto le 3.000 righe.
 4. **`PhotoEditState`** + migrazione da `UserDefaults` (chiavi `filterAI*`/`smartVintage*`)
    + load/save/reset/unsaved basati sullo stato.
