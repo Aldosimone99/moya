@@ -303,7 +303,7 @@ modello e da quattro punti di codice che si pestavano.
 - [x] Menu impostazioni (2×2, sopra l'otturatore, accento solo sulle voci attive) e pannello grana
       (intestazione unica: indietro · Intensità/Dimensione · valore) con frame da `CameraLayout`;
       verificati a schermo su 17 Pro Max.
-- [ ] Barra filtri ancora con altezze fisse proprie.
+- [x] Barra filtri: pannello a vetro con intestazione (filtro attivo + chiusura), card con nome sotto, frame da `CameraLayout` (verificata su 17 Pro Max).
 
 ---
 

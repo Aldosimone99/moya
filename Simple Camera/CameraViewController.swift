@@ -581,6 +581,7 @@ class CameraViewController: UIViewController, CameraServiceDelegate, AVCapturePh
     private var filmGrainSize: CGFloat = CGFloat(CameraSettings.grainSize)
     private var isFilmGrainControlsVisible = false
     private var grainBottomConstraint: NSLayoutConstraint?
+    private var filtersBarBottomConstraint: NSLayoutConstraint?
     private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
     
     // Bottone per attivare/disattivare la grana
@@ -1128,22 +1129,14 @@ let hostingController = UIHostingController(rootView: AnyView(cameraFiltersBarVi
         hostingController.view.isHidden = true
         view.addSubview(hostingController.view)
         
-        // CORRETTO: Ridefinisci screenHeightLocal per la configurazione filtri
-        let screenHeightLocal = screenSize.height
-        var barHeightFilterBar: CGFloat
-        var filterBarBottom: CGFloat
-        if screenHeightLocal <= 667 {
-            barHeightFilterBar = 228
-            filterBarBottom = -6
-        } else {
-            barHeightFilterBar = metric(248, large: 278)
-            filterBarBottom = metric(-8, large: -10)
-        }
+        let barFrame = cameraLayout.filtersBarFrame
+        let barBottom = hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -(view.bounds.height - barFrame.maxY))
+        filtersBarBottomConstraint = barBottom
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: filterBarBottom),
-            hostingController.view.heightAnchor.constraint(equalToConstant: barHeightFilterBar)
+            hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            hostingController.view.widthAnchor.constraint(equalToConstant: barFrame.width),
+            barBottom,
+            hostingController.view.heightAnchor.constraint(equalToConstant: barFrame.height)
         ])
         self.cameraFiltersBarHostingController = hostingController
         
@@ -1407,6 +1400,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         guard key != lastLayoutKey else { return }
         lastLayoutKey = key
         grainBottomConstraint?.constant = -(view.bounds.height - layout.grainPanelFrame.maxY)
+        filtersBarBottomConstraint?.constant = -(view.bounds.height - layout.filtersBarFrame.maxY)
         if let shutter = captureButton, shutter.transform == .identity, !isRecordingVideo,
            shutter.frame != layout.shutterFrame {
             shutter.frame = layout.shutterFrame

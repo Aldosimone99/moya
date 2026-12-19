@@ -120,12 +120,26 @@ struct FiltersBarView: View {
         ScrollViewReader { proxy in
             let focusedItemID = focusedBarItemID(in: barItems)
 
-            VStack(spacing: 12) {
+            VStack(spacing: 6) {
+                // Intestazione: filtro attivo (o "Filtri") e chiusura
+                HStack(spacing: 12) {
+                    Text(headerTitle)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(activeFilterName == nil ? .white.opacity(0.7) : selectionAccent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 8)
+                    closeFiltersButton
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(barItems, id: \.id) { item in
                             CameraFilterThumbnailCardView(
                                 filterName: item.displayName,
+                                caption: cleanedDisplayName(for: item.displayName),
                                 thumbnailName: item.thumbnailName,
                                 isSelected: isItemSelected(item),
                                 isFolder: item.isFolder,
@@ -135,16 +149,27 @@ struct FiltersBarView: View {
                             .onTapGesture {
                                 handleTap(on: item)
                             }
+                            .accessibilityLabel(item.displayName)
+                            .accessibilityAddTraits(isItemSelected(item) ? [.isButton, .isSelected] : .isButton)
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 2)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
                 }
-                .padding(.vertical, 6)
-
-                closeFiltersButton
             }
-            .padding(.bottom, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color.black.opacity(0.28))
+                    .background(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(.ultraThinMaterial)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+            )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .onAppear {
                 syncFromExternalSelection()
@@ -160,17 +185,13 @@ struct FiltersBarView: View {
                 scrollToFocusedItem(with: proxy, itemID: focusedBarItemID(in: barItems), animated: true)
             }
         }
-        .background(
-            LinearGradient(
-                gradient: Gradient(colors: [
-                    Color.clear,
-                    Color.black.opacity(0.08),
-                    Color.clear
-                ]),
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
+    }
+
+    private var selectionAccent: Color { Color(red: 0.95, green: 0.78, blue: 0.28) }
+
+    private var headerTitle: String {
+        if let name = activeFilterName { return cleanedDisplayName(for: name) }
+        return "Filtri".loc
     }
 
     private func folderItems(for folder: ViewMode, matching predicate: (String) -> Bool) -> [BarItem] {
@@ -392,34 +413,20 @@ struct FiltersBarView: View {
             onCloseFilters?()
         }) {
             Image(systemName: "xmark")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.white)
-                .frame(width: 44, height: 44)
-                .background(
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.24, green: 0.21, blue: 0.18).opacity(0.96),
-                                    Color(red: 0.12, green: 0.12, blue: 0.13).opacity(0.92)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                )
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.22), lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.18), radius: 6, x: 0, y: 3)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.white.opacity(0.12)))
+                .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
         }
-        .padding(.top, activeFilterName == nil ? 2 : 0)
+        .frame(minWidth: 44, minHeight: 44)
+        .accessibilityLabel("Chiudi".loc)
     }
 }
 
 private struct CameraFilterThumbnailCardView: View {
     let filterName: String
+    let caption: String
     let thumbnailName: String
     let isSelected: Bool
     let isFolder: Bool
@@ -438,8 +445,15 @@ private struct CameraFilterThumbnailCardView: View {
     }
 
     private var cardSize: CGSize {
-        let isCompact = UIScreen.main.bounds.width <= 375
-        return CGSize(width: isCompact ? 84 : 90, height: isCompact ? 69 : 74)
+        CGSize(width: 84, height: 68)
+    }
+
+    private var displayLabel: String {
+        switch filterName {
+        case "Normale": return "Normale".loc
+        case "Indietro": return "Indietro".loc
+        default: return caption
+        }
     }
 
     private var cardOffset: CGFloat {
@@ -447,7 +461,7 @@ private struct CameraFilterThumbnailCardView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 7) {
             ZStack {
                 if isUtilityButton {
                     utilityButtonView
@@ -456,12 +470,14 @@ private struct CameraFilterThumbnailCardView: View {
                 }
             }
 
-            Capsule()
-                .fill(isSelected && !isUtilityButton ? selectionColor : Color.clear)
-                .frame(width: isSelected ? 30 : 18, height: 3.5)
-                .animation(.easeInOut(duration: 0.2), value: isSelected)
+            Text(displayLabel)
+                .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                .foregroundColor(isSelected && !isUtilityButton ? selectionColor : .white.opacity(0.78))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: cardSize.width)
         }
-        .frame(height: 108)
+        .frame(width: cardSize.width)
     }
 
     private var mediaCardView: some View {
@@ -584,7 +600,8 @@ private struct CameraFilterThumbnailCardView: View {
                     endPoint: .bottomTrailing
                 )
             )
-            .frame(width: 50, height: 50)
+            .frame(width: 56, height: 56)
+            .frame(height: cardSize.height)
             .overlay(
                 Circle()
                     .stroke(
