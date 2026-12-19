@@ -253,3 +253,9 @@
 "Video aggiunto alla collezione" = "视频已添加到收藏";
 "Video non trovato" = "未找到视频";
 "Errore nel caricamento del video" = "视频加载错误";
+
+/* Fotocamera: interruzioni della sessione */
+"Fotocamera in uso da un'altra app" = "相机正被其他应用使用";
+"Fotocamera non disponibile con più app aperte" = "打开多个应用时相机不可用";
+"Fotocamera in pausa: il dispositivo è troppo caldo" = "相机已暂停：设备温度过高";
+"Fotocamera non disponibile" = "相机不可用";

@@ -298,3 +298,9 @@
 "Video aggiunto alla collezione" = "Video aggiunto alla collezione";
 "Video non trovato" = "Video non trovato";
 "Errore nel caricamento del video" = "Errore nel caricamento del video";
+
+/* Fotocamera: interruzioni della sessione */
+"Fotocamera in uso da un'altra app" = "Fotocamera in uso da un'altra app";
+"Fotocamera non disponibile con più app aperte" = "Fotocamera non disponibile con più app aperte";
+"Fotocamera in pausa: il dispositivo è troppo caldo" = "Fotocamera in pausa: il dispositivo è troppo caldo";
+"Fotocamera non disponibile" = "Fotocamera non disponibile";

@@ -1,0 +1,276 @@
+# Refactoring fotocamera
+
+Obiettivo: rendere la fotocamera fluida, affidabile e manutenibile, e sistemarne il
+design. Oggi è quasi tutta in `Simple Camera/CameraViewController.swift`
+(**7.740 righe, ~190 funzioni, ~150 proprietà, 280 `print`**) che fa da sessione
+AVFoundation, pipeline filtri, registratore video, editor di anteprima e UI.
+
+Ogni fase si chiude con build verde e con la checklist manuale in fondo superata
+su iPhone vero (il simulatore non ha fotocamera).
+
+---
+
+## 1. Cosa non va (analisi)
+
+### 1.1 Prestazioni della preview live (il problema più grosso)
+In `captureOutput(_:didOutput:from:)` (~riga 2205), per **ogni frame** (30 fps):
+- si fa `ciContext.createCGImage(...)` → `UIImage` → `cameraView.image` sul main
+  thread: copia GPU→CPU e ridisegno di una `UIImageView` a ogni frame;
+- con un filtro attivo, `applyFilter(named:to:)` (~riga 2248) crea **un nuovo
+  `CIContext()` per frame**, rende in `CGImage`, passa da `UIImage` a
+  `FilterManager.applyFilter` (che a sua volta rende di nuovo e stampa log) e torna a
+  `CIImage`: 3 render completi per frame invece di zero;
+- si fa `DispatchQueue.main.async { previewLayer.isHidden = ... }` per ogni frame;
+- `print` nel percorso caldo.
+
+Risultato atteso: scatti, surriscaldamento e consumo batteria con i filtri accesi.
+
+### 1.2 Concorrenza e thread
+- `isApplyingLUT`, `cameraSelectedFilterName`, `cameraFilterIntensity`,
+  `filmGrainIntensity`, `isFrontCamera`, `isRecordingVideo` vengono scritte sul main
+  e lette sulla coda video senza sincronizzazione (data race).
+- La sessione viene configurata sul main (`setupCameraSession`, ~riga 1620) e avviata
+  su code globali diverse; esiste `cameraConfigurationQueue` ma è usata solo in parte.
+- Riprova con `asyncAfter(0.3)` se `startRunning` non è partito, invece di osservare
+  `AVCaptureSession` (`.wasInterrupted`, `.runtimeError`, `isRunning`).
+- `photoOutput(_:didFinishProcessingPhoto:)` (~riga 2404) fa filtro + crop + flip
+  della foto a piena risoluzione dentro `Task { @MainActor }`: l'interfaccia si blocca
+  dopo lo scatto, soprattutto a 48 MP.
+
+### 1.3 Bug funzionali
+- **Microfono sempre attivo:** l'input audio viene aggiunto alla sessione al setup
+  (~riga 1890), quindi l'indicatore arancione del microfono compare anche in modalità
+  Foto.
+- **Video con filtro senza audio:** il percorso `AVAssetWriter`
+  (`startVideoRecordingWithFilters`, ~riga 6800) scrive solo la traccia video.
+- **Video con sola grana senza grana:** si sceglie `AVAssetWriter` solo se c'è un
+  filtro LUT (`isApplyingLUT && cameraSelectedFilterName != nil`); con la sola grana
+  si usa `AVCaptureMovieFileOutput`, che registra il segnale grezzo.
+- **Corsa sulla grana in foto:** l'anteprima della foto viene mostrata prima che la
+  grana sia applicata in background; se l'utente salva subito, salva senza grana.
+- **Metadati persi:** la foto passa per `UIImage(data:)` → `CGImage` → re-encode, quindi
+  si perdono EXIF, profilo colore e posizione.
+- **Preset variabile:** il preset dipende dalla memoria libera del momento
+  (`getAvailableMemory`), quindi la qualità cambia a ogni apertura.
+- **Observer persi:** gli observer di orientamento e grana si registrano in
+  `viewDidLoad` ma si rimuovono in `viewWillDisappear`, quindi dopo il primo ritorno
+  sulla schermata non funzionano più.
+- **Sessione mai fermata** in `viewWillDisappear`/background; nessuna gestione delle
+  interruzioni (chiamata, multitasking, fotocamera usata da un'altra app).
+- **API private:** `UIDevice.current.setValue(..., forKey: "orientation")` è una API
+  privata via KVC.
+- La griglia viene ricreata a ogni `viewDidLayoutSubviews`.
+- La risoluzione video con filtro è calcolata come larghezza 1920/1280 diviso il
+  rapporto: con 3:4 si ottiene 1920×2560, più grande del frame della fotocamera
+  (upscaling).
+
+### 1.4 Struttura del codice
+- Tutto in un file; altre classi ed estensioni globali nello stesso file
+  (`PortraitNavController`, `extension CGFloat`, `extension UIImage`, funzioni
+  `private` a livello di file con indentazione da metodo).
+- Layout misto: 149 constraint ma anche 32 `.frame =` e 14 `UIScreen.main.bounds`;
+  dimensioni decise da `isMaxDevice` (35 usi) invece che dallo spazio disponibile.
+- La UI mescola UIKit e SwiftUI (6 `UIHostingController`) senza un modello di stato
+  comune; la comunicazione con la grana passa da `NotificationCenter` con nomi stringa.
+- Due percorsi di registrazione video paralleli (`AVCaptureMovieFileOutput` e
+  `AVAssetWriter`).
+- Codice premium e cartelle premium (~riga 6468) ancora nel controller, anche se il
+  premium è stato rimosso.
+- Codice solo per simulatore mescolato a quello reale (~righe 1700 e 2100).
+- Stringhe non localizzate negli alert ("Errore Video", "Sessione camera non attiva"…).
+- Il delegate espone solo `didCaptureImage(_:)`, mentre i video passano per altre strade.
+
+### 1.5 Design e UX (dallo screenshot)
+- **Sovrapposizione:** il pulsante "scintilla" (effetti/grana) si sovrappone
+  all'angolo sinistro della barra dello zoom.
+- **Spazio sprecato:** la preview 3:4 è attaccata in alto e lascia un grande buco nero
+  tra preview e controlli; i controlli sono ammassati in basso.
+- **Troppi stili di pulsante:** chiudi e menu sono cerchi grandi con bordo, Foto/Video
+  è una pillola dorata, lo zoom ha bottoni grandi con bordo rosa, filtri e cambio
+  camera sono cerchi grigi, lo scatto è un anello giallo. Gli accenti sono tre
+  (oro, rosa, giallo) senza una regola.
+- **Zoom troppo grande:** cerchi da ~50 pt (60 pt quello selezionato) dentro una
+  pillola; nella fotocamera di sistema sono ~36 pt, sovrapposti alla preview.
+- **Icona ambigua:** la "scintilla" non dice cosa fa; il suo nome VoiceOver è
+  "scintilla" (nome del simbolo SF).
+- **Accessibilità:** il pulsante di scatto non ha etichetta VoiceOver; le dimensioni
+  sono fisse e non seguono Dynamic Type.
+- **Opzioni nascoste:** flash, formato e griglia stanno tutte nel menu "…", senza
+  indicazione dello stato attivo nella schermata principale.
+- **Simulatore:** la preview finta mostra testo di debug con emoji
+  ("Opzioni semplificate: 12MP + 48MP (24MP rimosso)") e offre il 5× su un dispositivo
+  finto.
+
+---
+
+## 2. Architettura obiettivo
+
+```
+Camera/
+  CameraViewController.swift      solo UI e binding (obiettivo < 800 righe)
+  CameraState.swift               stato osservabile della UI (modalità, zoom, flash,
+                                  formato, filtro, intensità, grana, registrazione)
+  CameraSettings.swift            impostazioni persistenti (Codable + UserDefaults)
+  Service/
+    CameraService.swift           AVCaptureSession su una coda seriale dedicata:
+                                  dispositivi, zoom, focus/esposizione, flash,
+                                  interruzioni, permessi
+    PhotoCaptureProcessor.swift   scatto async, elaborazione in background,
+                                  conserva i metadati
+    VideoRecorder.swift           unico percorso AVAssetWriter, video e audio,
+                                  frame già elaborati
+  Rendering/
+    FramePipeline.swift           CIImage → CIImage: mirror, LUT, intensità, grana.
+                                  Usato da preview, foto e video
+    LUTFilterCache.swift          un CIColorCube per filtro, creato da LUTLoader e
+                                  riusato
+    PreviewView.swift             MTKView + un solo CIContext Metal
+  UI/
+    CameraTopBar.swift            chiudi, Foto/Video, impostazioni rapide
+    ZoomControl.swift
+    ShutterBar.swift              filtri, scatto, cambio camera
+    ExposureFocusOverlay.swift
+    CameraMenuView.swift
+    PhotoReviewViewController.swift   anteprima dopo lo scatto (oggi è un overlay
+                                      nel controller)
+```
+
+Regole:
+- Stato condiviso tra code solo tramite `CameraService`/`FramePipeline`, protetto
+  (coda seriale o lock); la UI legge da `CameraState` sul main.
+- Nessuna conversione `UIImage` nel percorso dei frame; un solo `CIContext` per
+  pipeline.
+- Niente `asyncAfter` per sincronizzare: callback, `async/await` o KVO.
+
+---
+
+## 3. Piano a fasi
+
+### Fase 0 — Rete di sicurezza
+- [ ] Misurare su iPhone la situazione di partenza (Instruments): fps della preview
+      senza e con filtro, CPU %, tempo all'apertura, tempo scatto→anteprima a 12 e 48 MP.
+- [ ] Unit test per `LUTLoader` e per il futuro `FramePipeline` (stessa uscita
+      di oggi su un'immagine di prova a intensità 0, 0,5 e 1).
+- [ ] Usare la checklist manuale della sezione 4 come test di regressione.
+
+### Fase 1 — Bug veloci (senza ristrutturare)
+- [x] Aggiungere l'input audio solo in modalità Video e toglierlo in Foto (niente
+      indicatore microfono in Foto).
+- [ ] ~~Usare il percorso filtrato anche quando c'è solo la grana.~~ **Spostato in Fase 5**:
+      oggi il percorso filtrato non registra l'audio, quindi si scambierebbe un bug con
+      un altro. Va fatto insieme al registratore unico con audio.
+- [x] Disabilitare "Salva" finché la foto non è completa (grana inclusa); il risultato
+      della grana viene ignorato se la foto è già stata scartata.
+- [x] Spostare la registrazione degli observer in `viewWillAppear` (o registrarli una
+      volta sola e rimuoverli in `deinit`).
+- [x] Fermare la sessione in `viewWillDisappear` e riavviarla al ritorno (in background
+      ci pensa iOS con l'interruzione automatica).
+- [x] Gestire `AVCaptureSession.wasInterruptedNotification` / `interruptionEnded` /
+      `runtimeError` con un messaggio in UI.
+- [x] Preset fisso (`.photo` in Foto, risoluzione scelta in Video) invece che basato
+      sulla memoria libera.
+- [x] Rimuovere il KVC `UIDevice.setValue(_:forKey: "orientation")`: su iPhone
+      l'app supporta già solo il portrait da Info.plist; per iPad usare
+      `supportedInterfaceOrientations` del controller.
+- [x] Ricreare la griglia solo quando cambiano dimensioni o stato.
+- [x] Non ricreare l'effetto vetro (iOS 26) a ogni `viewDidLayoutSubviews`.
+- [ ] Verifica su iPhone vero (checklist sezione 4): microfono, interruzioni con una
+      chiamata, salvataggio con grana, uscita e rientro nella fotocamera.
+
+### Fase 2 — Pipeline filtri nativa CIImage (guadagno di prestazioni maggiore)
+- [ ] `LUTFilterCache`: dato il nome filtro restituisce un `CIColorCube` già pronto
+      (da `LUTLoader`), cache con svuotamento su memory warning.
+- [ ] `FramePipeline.process(_ image: CIImage, settings:) -> CIImage`: mirror
+      frontale, LUT con intensità (`CIDissolveTransition` o blend esistente), grana.
+- [ ] Usarla nella preview al posto di `applyFilter(named:to:)` e del percorso
+      `UIImage`.
+- [ ] Verificare che ogni filtro della fotocamera dia lo stesso risultato di prima
+      (confronto visivo con screenshot; Portra 400 e Velvia vedi nota in CLAUDE.md).
+- [ ] Togliere i `print` dal percorso dei frame.
+
+### Fase 3 — `CameraService`
+- [ ] Spostare sessione, input/output, scelta dispositivi, zoom, focus/esposizione e
+      flash in `CameraService` con una coda seriale `sessionQueue`.
+- [ ] Il controller chiama solo metodi del servizio e osserva `CameraState`.
+- [ ] Permessi camera/microfono gestiti dal servizio, con stati espliciti
+      (non determinato / negato / ok).
+- [ ] Separare il codice solo-simulatore in un `SimulatorCameraService` (preview con
+      immagine di prova, niente testo di debug).
+
+### Fase 4 — Preview su Metal
+- [ ] `PreviewView` con `MTKView` e un solo `CIContext(mtlDevice:)`; il frame viene
+      reso direttamente nella drawable.
+- [ ] Rimuovere la `UIImageView` `cameraView` e il toggle `previewLayer.isHidden` per
+      frame.
+- [ ] Verificare 30 fps stabili con filtro e grana su un iPhone di fascia bassa
+      supportato.
+
+### Fase 5 — Video
+- [ ] Con la sola grana (senza filtro) usare il percorso filtrato, così il video ha la
+      grana (spostato dalla Fase 1).
+- [ ] `VideoRecorder` unico su `AVAssetWriter` con traccia audio
+      (`AVCaptureAudioDataOutput`).
+- [ ] Dimensioni di uscita dalle dimensioni reali del frame e dal formato scelto
+      (niente upscaling), allineate a 16.
+- [ ] Rimuovere `AVCaptureMovieFileOutput` e il doppio percorso.
+- [ ] Gestire l'interruzione durante la registrazione chiudendo il file correttamente.
+
+### Fase 6 — Foto
+- [ ] `PhotoCaptureProcessor` in background: orientamento, crop del formato, mirror,
+      `FramePipeline` a piena risoluzione e grana, poi un solo encode.
+- [ ] Conservare i metadati (`photo.metadata` / `CGImageDestination`) e il profilo
+      colore; HEIC se supportato.
+- [ ] Indicatore di elaborazione sullo scatto invece di bloccare la UI.
+- [ ] Unificare il delegate: `didCapture(_ result: CaptureResult)` con foto o video.
+
+### Fase 7 — UI e design
+- [ ] Dividere la UI nei componenti della sezione 2, tutto in Auto Layout con
+      safe area; niente `UIScreen.main.bounds` né `isMaxDevice`.
+- [ ] Nuovo layout:
+  - barra superiore: chiudi, flash (con stato visibile), menu;
+  - preview 3:4 sotto la barra; in 9:16 a tutto schermo con i controlli sovrapposti;
+  - zoom come pillola compatta (cerchi ~36 pt) sovrapposta al bordo basso della
+    preview, solo con le lenti reali;
+  - sotto: selettore Foto/Video, poi la riga filtri · scatto · cambio camera;
+  - un solo pulsante "Effetti" (grana ecc.) accanto ai filtri, mai sovrapposto.
+- [ ] Un sistema di stile unico: una dimensione per i pulsanti secondari, un solo
+      colore di accento per lo stato attivo (lo stesso per modalità, zoom e scatto),
+      definito in `MOYAColors`.
+- [ ] Rendere visibili nella schermata gli stati attivi (flash, griglia, formato,
+      filtro attivo con il suo nome).
+- [ ] Accessibilità: etichette VoiceOver per scatto ("Scatta foto"/"Registra"),
+      effetti, zoom ("Zoom 2x, selezionato"); target minimi 44 pt; Dynamic Type sulle
+      etichette.
+- [ ] Localizzare tutte le stringhe e gli alert.
+- [ ] Spostare l'anteprima post-scatto in `PhotoReviewViewController`.
+
+### Fase 8 — Pulizia
+- [ ] Rimuovere il codice premium e le cartelle premium dal controller.
+- [ ] Eliminare `PortraitNavController` (citato solo in un commento, mai usato) e
+      spostare le estensioni globali in file propri.
+- [ ] Sostituire i `print` con `os.Logger` (categoria `camera`), attivo solo in Debug.
+- [ ] Impostazioni (flash, griglia, formato, risoluzione, ultimo filtro) persistite
+      in `CameraSettings`.
+- [ ] Sostituire le notifiche "MoyaGrain…" con binding diretti allo stato.
+- [ ] Aggiornare CLAUDE.md con la nuova struttura.
+
+---
+
+## 4. Checklist manuale (su iPhone, a ogni fase)
+- [ ] Apertura fotocamera: preview entro 1 s, nessun indicatore microfono in Foto.
+- [ ] Zoom 0.5×/1×/2×/(5×) e pinch; focus e esposizione con tap e trascinamento.
+- [ ] Flash off/on/auto; griglia; formato 3:4 e 9:16; 12 MP e 48 MP.
+- [ ] Ogni categoria di filtro (Free, Sicilian Mood, Film, Expired, Cinematic) con
+      intensità 0/50/100%, con e senza grana: preview fluida, foto uguale alla preview.
+- [ ] Fotocamera frontale: preview e foto specchiate in modo coerente.
+- [ ] Video senza filtro, con filtro, con sola grana: audio presente, durata e
+      orientamento corretti, 720p e 1080p.
+- [ ] Chiamata in arrivo o app in background durante preview e durante registrazione.
+- [ ] Permessi negati per camera e microfono: messaggio chiaro e link alle Impostazioni.
+- [ ] Salvataggio: la foto in galleria ha filtro e grana; EXIF conservati.
+- [ ] VoiceOver attivo: tutti i controlli hanno un nome sensato.
+
+## 5. Fuori scopo (per ora)
+- Riscrivere i 65 file filtro in una sola classe (refactoring dei filtri a parte;
+  la Fase 2 li aggira con `LUTFilterCache`).
+- Editor foto e video.

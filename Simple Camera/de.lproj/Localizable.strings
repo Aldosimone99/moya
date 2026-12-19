@@ -268,3 +268,9 @@
 "Video aggiunto alla collezione" = "Video zur Sammlung hinzugefügt";
 "Video non trovato" = "Video nicht gefunden";
 "Errore nel caricamento del video" = "Fehler beim Laden des Videos";
+
+/* Fotocamera: interruzioni della sessione */
+"Fotocamera in uso da un'altra app" = "Kamera wird von einer anderen App verwendet";
+"Fotocamera non disponibile con più app aperte" = "Kamera bei mehreren geöffneten Apps nicht verfügbar";
+"Fotocamera in pausa: il dispositivo è troppo caldo" = "Kamera pausiert: Das Gerät ist zu heiß";
+"Fotocamera non disponibile" = "Kamera nicht verfügbar";

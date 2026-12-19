@@ -438,7 +438,26 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         case video
     }
     
-    private var currentCameraMode: CameraMode = .photo
+    private var currentCameraMode: CameraMode = .photo {
+        didSet {
+            if oldValue != currentCameraMode { updateAudioInputForCurrentMode() }
+        }
+    }
+
+    /// Input del microfono: presente nella sessione solo in modalità Video.
+    private var audioInput: AVCaptureDeviceInput?
+
+    /// Elaborazione della foto ancora in corso (es. grana): finché non è nil "Salva" è disabilitato.
+    private var pendingPhotoProcessingID: UUID?
+
+    /// La sessione è stata fermata perché la schermata non è più visibile.
+    private var sessionStoppedForDisappearance = false
+
+    /// Vista mostrata sopra la preview quando la fotocamera è interrotta.
+    private var cameraInterruptionView: UIView?
+
+    /// Bounds della preview per cui è stata disegnata la griglia.
+    private var gridOverlayBounds: CGRect = .null
     var modeToggleButton: UIButton?
     private var modeTogglePill: UIView?
     private var photoModeButton: UIButton?
@@ -666,13 +685,9 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
         exposureBar.addSubview(moonIcon)
 
         // Begin listening for device orientation changes so we can rotate only the buttons
-        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(deviceOrientationDidChange),
-                                               name: UIDevice.orientationDidChangeNotification,
-                                               object: nil)
-        // Align buttons with the current orientation right away
-        deviceOrientationDidChange()
+        // L'observer dell'orientamento si registra in viewWillAppear (e si rimuove in
+        // viewWillDisappear), così funziona anche dopo ogni ritorno sulla schermata.
+        registerCaptureSessionObservers()
         
         // Cambiamo lo sfondo per un colore più scuro
         view.backgroundColor = UIColor.black
@@ -1227,10 +1242,12 @@ private func updateCameraControlsVisibility(hide: Bool) {
 @available(iOS 26.0, *)
 private func applyGlassEffect(to view: UIView, radius: CGFloat = 16,
                               material: UIBlurEffect.Style = .systemThinMaterial) {
-    // remove previous effect view if any
-    view.subviews
-        .filter { $0 is UIVisualEffectView && $0.tag == 9999 }
-        .forEach { $0.removeFromSuperview() }
+    // Viene chiamata da viewDidLayoutSubviews: se l'effetto c'è già aggiorna solo il raggio,
+    // invece di ricreare la vista a ogni passaggio di layout.
+    if let existing = view.subviews.first(where: { $0 is UIVisualEffectView && $0.tag == 9999 }) {
+        existing.layer.cornerRadius = radius
+        return
+    }
 
     let blur = UIVisualEffectView(effect: UIBlurEffect(style: material))
     blur.tag = 9999
@@ -1290,19 +1307,26 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     // Forza il device in portrait quando la camera appare
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        
-        // CORRETTO: Usa l'API moderna per iOS 16+
-        if #available(iOS 16.0, *) {
-            guard let windowScene = view.window?.windowScene else { return }
+
+        // Orientamento: osserva i cambi del dispositivo solo mentre la schermata è visibile
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(deviceOrientationDidChange),
+                                               name: UIDevice.orientationDidChangeNotification,
+                                               object: nil)
+        // Allinea subito i controlli all'orientamento attuale
+        deviceOrientationDidChange()
+
+        // Blocca la UI in portrait (API pubblica di iOS 16+, deployment target dell'app)
+        if let windowScene = view.window?.windowScene {
             let geometryRequest = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: .portrait)
             windowScene.requestGeometryUpdate(geometryRequest) { error in
                 print("⚠️ Errore forzatura orientamento: \(error)")
             }
-        } else {
-            // Fallback per iOS 15 e precedenti
-            UIDevice.current.setValue(UIInterfaceOrientation.portrait.rawValue, forKey: "orientation")
-            UIViewController.attemptRotationToDeviceOrientation()
         }
+
+        // Se la sessione era stata fermata uscendo dalla schermata, riavviala
+        restartSessionAfterDisappearanceIfNeeded()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -1310,20 +1334,17 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         NotificationCenter.default.removeObserver(self,
                                                   name: UIDevice.orientationDidChangeNotification,
                                                   object: nil)
-        
-        // NUOVO: Rimuovi gli observer per la grana cinematografica
-        NotificationCenter.default.removeObserver(self, name: Notification.Name("MoyaGrainIntensityChanged"), object: nil)
-        NotificationCenter.default.removeObserver(self, name: Notification.Name("MoyaGrainTypeChanged"), object: nil)
-        NotificationCenter.default.removeObserver(self, name: Notification.Name("MoyaGrainDragChanged"), object: nil)
-        
         UIDevice.current.endGeneratingDeviceOrientationNotifications()
+
+        // Ferma la fotocamera quando la schermata non è più visibile
+        stopSessionForDisappearance()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         
-        // Aggiorna la griglia se è attiva, per adattarla a eventuali cambi di layout
-        if isGridEnabled {
+        // Ridisegna la griglia solo se è cambiata la dimensione della preview
+        if isGridEnabled, let cameraView = cameraView, cameraView.bounds != gridOverlayBounds {
             createGridOverlay()
         }
 
@@ -1581,8 +1602,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         
-        // Ferma la sessione della fotocamera prima di uscire
-        captureSession?.stopRunning()
+        // La sessione viene fermata in viewWillDisappear (stopSessionForDisappearance)
         dismiss(animated: true)
     }
 
@@ -1620,41 +1640,13 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     private func setupCameraSession() {
         captureSession = AVCaptureSession()
         
-        // OTTIMIZZAZIONE MEMORIA: Usa preset più conservative per iPhone 16 con poca memoria
-        let availableMemory = ProcessInfo.processInfo.physicalMemory
-        let freeMemory = getAvailableMemory()
-        
-        // Scomporre il calcolo per evitare problemi di type-checking
-        let oneGB: UInt64 = 1024 * 1024 * 1024
-        let memoryThreshold: UInt64 = oneGB + (oneGB / 2) // 1.5GB
-        let isLowMemoryDevice = freeMemory < memoryThreshold
-        
-        let freeMemoryMB = freeMemory / (1024 * 1024)
-        print("📱 Memoria disponibile: \(freeMemoryMB)MB, Dispositivo low-memory: \(isLowMemoryDevice)")
-        
-        if isLowMemoryDevice {
-            // Per dispositivi con poca memoria, usa preset più conservativi
-            if captureSession.canSetSessionPreset(.high) {
-                captureSession.sessionPreset = .high
-                print("✅ Preset HIGH per dispositivo low-memory")
-            } else if captureSession.canSetSessionPreset(.medium) {
-                captureSession.sessionPreset = .medium
-                print("✅ Preset MEDIUM per dispositivo low-memory")
-            }
-        } else {
-            // CORRETTO: Usa .photo per la massima risoluzione su dispositivi con memoria sufficiente
-            if captureSession.canSetSessionPreset(.photo) {
-                captureSession.sessionPreset = .photo
-                print("✅ Preset foto impostato per massima risoluzione")
-            } else {
-                // Fallback ai preset di alta qualità
-                if captureSession.canSetSessionPreset(.hd4K3840x2160) {
-                    captureSession.sessionPreset = .hd4K3840x2160
-                } else if captureSession.canSetSessionPreset(.high) {
-                    captureSession.sessionPreset = .high
-                }
-                print("⚠️ Preset foto non disponibile, usando fallback")
-            }
+        // Preset fisso in base al formato (come in applyResolutionChange):
+        // 3:4 → .photo, 9:16 → 1080p. Non dipende più dalla memoria libera.
+        let desiredPreset: AVCaptureSession.Preset = currentResolutionIndex == 1 ? .hd1920x1080 : .photo
+        if captureSession.canSetSessionPreset(desiredPreset) {
+            captureSession.sessionPreset = desiredPreset
+        } else if captureSession.canSetSessionPreset(.high) {
+            captureSession.sessionPreset = .high
         }
 
         // Determina la posizione desiderata della fotocamera (frontale o posteriore)
@@ -1886,19 +1878,9 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             if captureSession.canAddOutput(movieOutput!) {
                 captureSession.addOutput(movieOutput!)
                 
-                // Aggiungi input audio per il video
-                if let audioDevice = AVCaptureDevice.default(for: .audio) {
-                    do {
-                        let audioInput = try AVCaptureDeviceInput(device: audioDevice)
-                        if captureSession.canAddInput(audioInput) {
-                            captureSession.addInput(audioInput)
-                            print("✅ Input audio aggiunto per registrazione video")
-                        }
-                    } catch {
-                        print("⚠️ Errore configurazione audio: \(error.localizedDescription)")
-                    }
-                }
-                
+                // L'input audio NON si aggiunge qui: in modalità Foto il microfono deve restare
+                // spento. Lo gestisce updateAudioInputForCurrentMode() quando si passa a Video.
+
                 // Configurazione qualità video
                 if let connection = movieOutput!.connection(with: .video) {
                     if connection.isVideoOrientationSupported {
@@ -2468,24 +2450,31 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
 
         // OPTIMIZED: Processing in background per ridurre ritardo dell'UI
         if self.filmGrainIntensity > 0.01 {
-            // Mostra subito il preview senza grana per responsività
+            // Mostra subito il preview senza grana per responsività,
+            // ma "Salva" resta disabilitato finché la grana non è applicata.
+            let processingID = UUID()
+            self.pendingPhotoProcessingID = processingID
             self.capturedPhotoImage = finalImage
             self.isCapturingPhoto = false
             self.restoreCaptureButtonState()
             self.showPhotoPreviewOverlay()
+            self.savePhotoActionButton?.isEnabled = false
             
             // Applica la grana in background
             DispatchQueue.global(qos: .userInitiated).async {
                 let grainedImage = self.applyFilmGrainToPhoto(finalImage)
                 DispatchQueue.main.async {
-                    // Aggiorna l'immagine con la grana
+                    // Ignora il risultato se nel frattempo la foto è stata scartata o salvata
+                    guard self.pendingPhotoProcessingID == processingID else { return }
+                    self.pendingPhotoProcessingID = nil
                     self.capturedPhotoImage = grainedImage
                     self.photoPreviewImageView?.image = grainedImage
-                    print("🎞️ Grana cinematografica applicata (background)")
+                    self.savePhotoActionButton?.isEnabled = true
                 }
             }
         } else {
             // Nessuna grana - mostra immediatamente
+            self.pendingPhotoProcessingID = nil
             self.capturedPhotoImage = finalImage
             self.isCapturingPhoto = false
             self.restoreCaptureButtonState()
@@ -4649,6 +4638,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
         
         // Rimuovi griglia esistente se presente
         gridOverlayView?.removeFromSuperview()
+        gridOverlayBounds = cameraView.bounds
         
         let gridView = UIView(frame: cameraView.bounds)
         gridView.backgroundColor = .clear
@@ -5694,6 +5684,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             self.savePhotoActionButton = nil
             self.discardPhotoButton = nil
             self.capturedPhotoImage = nil
+            self.pendingPhotoProcessingID = nil
             self.videoURL = nil
             
             // Reset dello zoom per la prossima preview
@@ -5711,6 +5702,8 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
     }
 
     @objc private func savePhotoFromPreview() {
+        // La foto è ancora in elaborazione (grana): non salvare la versione incompleta
+        guard pendingPhotoProcessingID == nil else { return }
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
 
@@ -5753,6 +5746,7 @@ private func animatePreviewToValidPosition(_ imageView: UIImageView) {
             self.savePhotoActionButton = nil
             self.discardPhotoButton = nil
             self.capturedPhotoImage = nil
+            self.pendingPhotoProcessingID = nil
             self.videoURL = nil
             
             // Reset dello zoom per la prossima preview
@@ -6741,17 +6735,18 @@ extension CameraViewController {
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 if granted {
-                    // NUOVO: Decide quale metodo di registrazione usare
-                    // Grain system removed - using standard recording
-                    if (self.isApplyingLUT && self.cameraSelectedFilterName != nil) {
-                        // Usa AVAssetWriter per registrazione con filtri O con grana
-                        // Grain system removed - using standard recording
-                        print("🎥 [DEBUG] Usando AVAssetWriter per video (Filtro: \(self.cameraSelectedFilterName ?? "none"))")
-                        self.startVideoRecordingWithFilters()
-                    } else {
-                        // Usa AVCaptureMovieFileOutput per registrazione standard
-                        print("🎥 [DEBUG] Usando MovieOutput per video standard")
-                        self.proceedWithVideoRecording()
+                    // Il microfono entra nella sessione solo in modalità Video: assicurati che
+                    // sia configurato (serve se il permesso è stato appena concesso) e poi registra.
+                    self.updateAudioInputForCurrentMode { [weak self] in
+                        guard let self = self, !self.isRecordingVideo else { return }
+                        // NOTA: con la sola grana (senza filtro) si usa ancora MovieOutput, che non
+                        // registra la grana. Passare ad AVAssetWriter oggi farebbe perdere l'audio:
+                        // si sistema nella Fase 5 (registratore unico con audio).
+                        if (self.isApplyingLUT && self.cameraSelectedFilterName != nil) {
+                            self.startVideoRecordingWithFilters()
+                        } else {
+                            self.proceedWithVideoRecording()
+                        }
                     }
                 } else {
                     self.showVideoError("Permessi microfono necessari per registrare video")
@@ -7736,5 +7731,200 @@ extension CameraViewController {
         print("🏆 Qualità: \(photoOutput.maxPhotoQualityPrioritization.rawValue)")
         print("📷 Session Preset: \(captureSession.sessionPreset.rawValue)")
         print("=====================================")
+    }
+}
+
+// MARK: - Sessione: microfono, ciclo di vita, interruzioni (refactoring Fase 1)
+
+extension CameraViewController {
+
+    // MARK: Microfono
+
+    /// Aggiunge il microfono alla sessione in modalità Video (se il permesso è già concesso)
+    /// e lo toglie in modalità Foto, così l'indicatore del microfono non compare in Foto.
+    /// `audioInput` viene letto e scritto solo su `cameraConfigurationQueue`.
+    func updateAudioInputForCurrentMode(completion: (() -> Void)? = nil) {
+        let wantsAudio = currentCameraMode == .video
+            && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        guard let session = captureSession else {
+            completion?()
+            return
+        }
+
+        cameraConfigurationQueue.async { [weak self] in
+            guard let self = self else { return }
+            let hasAudio = self.audioInput.map { session.inputs.contains($0) } ?? false
+
+            if wantsAudio && !hasAudio, let device = AVCaptureDevice.default(for: .audio) {
+                session.beginConfiguration()
+                if let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) {
+                    session.addInput(input)
+                    self.audioInput = input
+                }
+                session.commitConfiguration()
+            } else if !wantsAudio, hasAudio, let input = self.audioInput {
+                session.beginConfiguration()
+                session.removeInput(input)
+                session.commitConfiguration()
+                self.audioInput = nil
+            }
+
+            if let completion = completion {
+                DispatchQueue.main.async(execute: completion)
+            }
+        }
+    }
+
+    // MARK: Ciclo di vita della sessione
+
+    /// Ferma la fotocamera quando la schermata non è più visibile
+    /// (chiusura, o un'altra schermata a tutto schermo sopra).
+    func stopSessionForDisappearance() {
+        if isRecordingVideo {
+            stopVideoRecording()
+        }
+        guard let session = captureSession, session.isRunning else { return }
+        sessionStoppedForDisappearance = true
+        cameraConfigurationQueue.async {
+            session.stopRunning()
+        }
+    }
+
+    /// Riavvia la sessione fermata da `stopSessionForDisappearance()`.
+    /// Al primo avvio non fa nulla: la sessione la avvia `setupCameraSession()`.
+    func restartSessionAfterDisappearanceIfNeeded() {
+        guard sessionStoppedForDisappearance, let session = captureSession else { return }
+        sessionStoppedForDisappearance = false
+        cameraConfigurationQueue.async {
+            if !session.isRunning {
+                session.startRunning()
+            }
+        }
+    }
+
+    // MARK: Interruzioni ed errori
+
+    /// Si registra una sola volta (viewDidLoad). Gli observer basati su selector vengono
+    /// rimossi automaticamente quando il controller viene deallocato.
+    func registerCaptureSessionObservers() {
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(captureSessionWasInterrupted(_:)),
+                           name: AVCaptureSession.wasInterruptedNotification, object: nil)
+        center.addObserver(self, selector: #selector(captureSessionInterruptionEnded(_:)),
+                           name: AVCaptureSession.interruptionEndedNotification, object: nil)
+        center.addObserver(self, selector: #selector(captureSessionRuntimeError(_:)),
+                           name: AVCaptureSession.runtimeErrorNotification, object: nil)
+    }
+
+    @objc private func captureSessionWasInterrupted(_ notification: Notification) {
+        let reasonValue = notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int
+        let reason = reasonValue.flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self,
+                  notification.object as? AVCaptureSession === self.captureSession else { return }
+
+            // Una registrazione interrotta va chiusa, altrimenti il file resta incompleto
+            if self.isRecordingVideo {
+                self.stopVideoRecording()
+            }
+
+            let message: String
+            switch reason {
+            case .videoDeviceNotAvailableInBackground:
+                return // l'app è in background: la sessione riprende da sola al ritorno
+            case .videoDeviceInUseByAnotherClient, .audioDeviceInUseByAnotherClient:
+                message = "Fotocamera in uso da un'altra app".loc
+            case .videoDeviceNotAvailableWithMultipleForegroundApps:
+                message = "Fotocamera non disponibile con più app aperte".loc
+            case .videoDeviceNotAvailableDueToSystemPressure:
+                message = "Fotocamera in pausa: il dispositivo è troppo caldo".loc
+            default:
+                message = "Fotocamera non disponibile".loc
+            }
+            self.showCameraInterruption(message: message)
+        }
+    }
+
+    @objc private func captureSessionInterruptionEnded(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self,
+                  notification.object as? AVCaptureSession === self.captureSession else { return }
+            self.hideCameraInterruption()
+        }
+    }
+
+    @objc private func captureSessionRuntimeError(_ notification: Notification) {
+        let error = notification.userInfo?[AVCaptureSessionErrorKey] as? AVError
+        print("❌ Errore sessione fotocamera: \(String(describing: error))")
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self,
+                  let session = self.captureSession,
+                  notification.object as? AVCaptureSession === session else { return }
+
+            if self.isRecordingVideo {
+                self.stopVideoRecording()
+            }
+            // Non riavviare se la schermata non è visibile: ci pensa viewWillAppear
+            guard !self.sessionStoppedForDisappearance else { return }
+
+            // Prova a riavviare la sessione (es. dopo il reset dei media services)
+            self.cameraConfigurationQueue.async { [weak self] in
+                if !session.isRunning {
+                    session.startRunning()
+                }
+                let isRunning = session.isRunning
+                DispatchQueue.main.async {
+                    if isRunning {
+                        self?.hideCameraInterruption()
+                    } else {
+                        self?.showCameraInterruption(message: "Fotocamera non disponibile".loc)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Avviso sopra la preview
+
+    private func showCameraInterruption(message: String) {
+        hideCameraInterruption()
+        let container = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+        container.frame = cameraView?.frame ?? view.bounds
+        container.layer.cornerRadius = cameraView?.layer.cornerRadius ?? 0
+        container.clipsToBounds = true
+        container.isUserInteractionEnabled = false
+
+        let label = UILabel()
+        label.text = message
+        label.textColor = .white
+        label.font = UIFont.preferredFont(forTextStyle: .headline)
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        container.contentView.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerYAnchor.constraint(equalTo: container.contentView.centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: container.contentView.leadingAnchor, constant: 24),
+            label.trailingAnchor.constraint(equalTo: container.contentView.trailingAnchor, constant: -24)
+        ])
+
+        container.alpha = 0
+        view.addSubview(container)
+        cameraInterruptionView = container
+        UIView.animate(withDuration: 0.25) { container.alpha = 1 }
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+
+    private func hideCameraInterruption() {
+        guard let interruptionView = cameraInterruptionView else { return }
+        cameraInterruptionView = nil
+        UIView.animate(withDuration: 0.25, animations: {
+            interruptionView.alpha = 0
+        }, completion: { _ in
+            interruptionView.removeFromSuperview()
+        })
     }
 }

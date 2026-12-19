@@ -248,3 +248,9 @@
 "Video aggiunto alla collezione" = "Видео добавлено в коллекцию";
 "Video non trovato" = "Видео не найдено";
 "Errore nel caricamento del video" = "Ошибка при загрузке видео";
+
+/* Fotocamera: interruzioni della sessione */
+"Fotocamera in uso da un'altra app" = "Камера используется другим приложением";
+"Fotocamera non disponibile con più app aperte" = "Камера недоступна при нескольких открытых приложениях";
+"Fotocamera in pausa: il dispositivo è troppo caldo" = "Камера приостановлена: устройство слишком горячее";
+"Fotocamera non disponibile" = "Камера недоступна";
