@@ -178,15 +178,27 @@ Regole:
       chiamata, salvataggio con grana, uscita e rientro nella fotocamera.
 
 ### Fase 2 — Pipeline filtri nativa CIImage (guadagno di prestazioni maggiore)
-- [ ] `LUTFilterCache`: dato il nome filtro restituisce un `CIColorCube` già pronto
-      (da `LUTLoader`), cache con svuotamento su memory warning.
-- [ ] `FramePipeline.process(_ image: CIImage, settings:) -> CIImage`: mirror
-      frontale, LUT con intensità (`CIDissolveTransition` o blend esistente), grana.
-- [ ] Usarla nella preview al posto di `applyFilter(named:to:)` e del percorso
-      `UIImage`.
-- [ ] Verificare che ogni filtro della fotocamera dia lo stesso risultato di prima
-      (confronto visivo con screenshot; Portra 400 e Velvia vedi nota in CLAUDE.md).
-- [ ] Togliere i `print` dal percorso dei frame.
+- [x] `LUTFilterCache` (`Camera/LUTFilterCache.swift`): LUT `.dat` decodificate una
+      volta sola via `LUTLoader`, thread-safe, svuotata su memory warning.
+- [x] `CameraFilmLook` (`Camera/CameraFilmLook.swift`): una ricetta `CIImage` per
+      ognuno dei 7 filtri della fotocamera, con lo stesso look di oggi.
+- [x] `FramePipeline` (`Camera/FramePipeline.swift`): filtro + intensità (stesso blend
+      di prima) in un unico grafo, senza render intermedi né `UIImage`.
+- [x] Preview, foto e frame video passano dalla pipeline (`applyFilter(named:to:)`
+      ora la chiama; il vecchio percorso resta solo come riserva per filtri senza
+      ricetta). La grana live usa `CleanGrainProcessor.grainedImage(from:config:)`,
+      senza render per frame.
+- [x] Confronto vecchio/nuovo: `Simple CameraTests/FramePipelineTests.swift`, 17 test.
+      Differenza media ≤ 0,6/255, massima 4/255 (Ilford); grana identica.
+- [x] Tolti i `print` dal percorso dei frame; `previewLayer.isHidden` aggiornato solo
+      quando cambia invece che con un dispatch sul main a ogni frame.
+- [ ] Verificare su dispositivo fluidità della preview e aspetto dei filtri.
+
+> **Decisione (19/12/2026)**: Kodak Ektar, Portra 400, Ilford HP5 e Fuji Velvia non
+> hanno mai applicato la loro LUT (dimensione sbagliata → `CIColorCube` rifiuta i
+> dati → filtro di riserva). La pipeline riproduce il look **attuale**, cioè quello di
+> riserva. Passare alle LUT vere è un cambio di prodotto da fare a parte, insieme
+> all'editor (che usa le stesse classi).
 
 ### Fase 3 — `CameraService`
 - [ ] Spostare sessione, input/output, scelta dispositivi, zoom, focus/esposizione e

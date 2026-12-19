@@ -35,8 +35,9 @@ xcodebuild -project "Simple Camera.xcodeproj" -scheme "Simple Camera" \
 ```
 
 Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bundle
-Debug pesa ~234 MB: quasi tutto sono le 64 LUT `.dat` (~3 MB l'una). I test (`Simple CameraTests`, `Simple CameraUITests`)
-sono solo i template vuoti di Xcode. La fotocamera reale richiede un dispositivo:
+Debug pesa ~234 MB: quasi tutto sono le 64 LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
+`FramePipelineTests` (pipeline filtri della fotocamera confrontata col vecchio percorso);
+si lanciano con `xcodebuild test ... -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`. La fotocamera reale richiede un dispositivo:
 nel simulatore si possono provare galleria ed editing.
 
 ## Struttura
@@ -69,6 +70,8 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   # Filtri
   FilterManager.swift          # elenco nomi filtri (stringhe) + switch che smista
                                #   al singleton del filtro giusto
+  Camera/                      # pipeline filtri della fotocamera: LUTFilterCache,
+                               #   CameraFilmLook (ricette CIImage), FramePipeline
   Freefilters/                 # Kodak Ektar/Gold/Portra, CineStill 800T, Ilford HP5,
                                #   Fuji Velvia, MonoChrome (+ file .cube)
   Sicilianmood/                # Sicilian Mood 1–10

@@ -1,0 +1,139 @@
+import CoreImage
+
+/// I look dei filtri disponibili in fotocamera, come grafo `CIImage` puro.
+///
+/// Ogni ricetta riproduce quello che fa oggi la classe del filtro (in `Freefilters/`),
+/// compreso il ramo che viene davvero eseguito: Ektar, Portra 400, Ilford HP5 e Velvia
+/// provano una dimensione della LUT che non corrisponde al file, `CIColorCube` rifiuta i
+/// dati e finiscono nel loro filtro di riserva. Quel look è quello che gli utenti vedono,
+/// quindi è quello riprodotto qui (scelta confermata, dicembre 2026).
+///
+/// Le ricette lavorano su valori sRGB non lineari, come le classi originali
+/// (che rendevano con working space sRGB): la conversione la fa `FramePipeline`.
+enum CameraFilmLook: String, CaseIterable {
+    case kodakEktar = "Kodak Ektar"
+    case kodakGold200 = "KodakGold200"
+    case kodakPortra400 = "KodakPortra400"
+    case kodakPortra800 = "KodakPortra800"
+    case cineStill800T = "CineStill800T"
+    case ilfordHP5 = "Ilford HP5"
+    case fujiVelvia = "Fuji Velvia"
+
+    /// Il nome usato in `FilterManager` e nella barra filtri della fotocamera.
+    var filterName: String { rawValue }
+
+    init?(filterName: String) {
+        self.init(rawValue: filterName)
+    }
+
+    /// Applica il look. Se la LUT necessaria manca restituisce l'immagine invariata,
+    /// come faceva il vecchio percorso quando il filtro falliva.
+    func apply(to image: CIImage, luts: LUTFilterCache) -> CIImage {
+        switch self {
+        case .kodakEktar:
+            // KodakEktarFilter.applyEktarFallbackFilter
+            return image
+                .colorControls(saturation: 1.15, contrast: 1.05, brightness: 0.03)
+                .temperature(targetNeutral: 6000)
+
+        case .kodakGold200:
+            // KodakGoldFilter.applyKodakGold: LUT 32³ + grana 0.12
+            guard let lut = image.colorCube(named: "KodakGold200", luts: luts) else { return image }
+            return lut.filmGrain(amount: 0.12)
+
+        case .kodakPortra400:
+            // KodakPortra400Filter.applyPortra400FallbackFilter
+            return image
+                .colorControls(saturation: 1.08, contrast: 0.95, brightness: 0.02)
+                .temperature(targetNeutral: 6200)
+
+        case .kodakPortra800:
+            // KodakPortra800Filter.applyKodakPortra800: LUT 64³ + grana 0.22
+            guard let lut = image.colorCube(named: "KodakPortra800", luts: luts) else { return image }
+            return lut.filmGrain(amount: 0.22)
+
+        case .cineStill800T:
+            // CineStill800TFilter.apply: LUT 64³, render intermedio a 8 bit, poi grana 0.18
+            guard let lut = image.colorCube(named: "CineStill800T", luts: luts) else { return image }
+            return lut.clampedToUnitRange().filmGrain(amount: 0.18)
+
+        case .ilfordHP5:
+            // IlfordHP5Filter.applyBWFallbackFilter
+            return image
+                .applyingFilter("CIPhotoEffectMono")
+                .colorControls(saturation: 0.0, contrast: 0.95, brightness: 0.05)
+                .applyingFilter("CISepiaTone", parameters: [kCIInputIntensityKey: 0.1])
+                .applyingFilter("CIVignette", parameters: [kCIInputRadiusKey: 1.0,
+                                                          kCIInputIntensityKey: 0.2])
+
+        case .fujiVelvia:
+            // FujiVelviaFilter.applyVelviaFallbackFilter
+            return image
+                .colorControls(saturation: 1.25, contrast: 1.08, brightness: 0.02)
+                .applyingFilter("CIColorMatrix", parameters: [
+                    "inputRVector": CIVector(x: 1.1, y: 0, z: 0, w: 0),
+                    "inputGVector": CIVector(x: 0, y: 1.05, z: 0, w: 0),
+                    "inputBVector": CIVector(x: 0, y: 0, z: 0.95, w: 0)
+                ])
+                .temperature(targetNeutral: 6200)
+        }
+    }
+}
+
+// MARK: - Mattoni comuni
+
+extension CIImage {
+
+    func colorControls(saturation: Double = 1, contrast: Double = 1, brightness: Double = 0) -> CIImage {
+        applyingFilter("CIColorControls", parameters: [
+            kCIInputSaturationKey: saturation,
+            kCIInputContrastKey: contrast,
+            kCIInputBrightnessKey: brightness
+        ])
+    }
+
+    /// Bilanciamento del bianco da 6500 K verso `targetNeutral`, come nei filtri originali.
+    func temperature(targetNeutral: Double) -> CIImage {
+        applyingFilter("CITemperatureAndTint", parameters: [
+            "inputNeutral": CIVector(x: 6500, y: 0),
+            "inputTargetNeutral": CIVector(x: targetNeutral, y: 0)
+        ])
+    }
+
+    /// Limita i valori a [0, 1], come un render intermedio in un'immagine a 8 bit.
+    func clampedToUnitRange() -> CIImage {
+        applyingFilter("CIColorClamp", parameters: [
+            "inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 0),
+            "inputMaxComponents": CIVector(x: 1, y: 1, z: 1, w: 1)
+        ])
+    }
+
+    /// Applica una LUT dalla cache. `nil` se la LUT non è disponibile.
+    func colorCube(named name: String, luts: LUTFilterCache) -> CIImage? {
+        guard let cube = luts.cube(named: name) else { return nil }
+        return applyingFilter("CIColorCube", parameters: [
+            "inputCubeDimension": cube.dimension,
+            "inputCubeData": cube.data
+        ])
+    }
+
+    /// Grana dei filtri Kodak Gold, Portra 800 e CineStill (`applyGrainToCIImage`):
+    /// rumore grigio con alpha = `amount`, fuso in soft light sopra l'immagine.
+    func filmGrain(amount: Double) -> CIImage {
+        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage else { return self }
+        let grainAmount = max(0.0, min(0.5, amount))
+        let grain = noise
+            .transformed(by: CGAffineTransform(scaleX: 1.2, y: 1.2))
+            .cropped(to: extent)
+            .colorControls(saturation: 0.0, contrast: 1.1, brightness: -0.02)
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: 1, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: 1, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: 1, w: 0),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAmount)
+            ])
+        return grain.applyingFilter("CISoftLightBlendMode", parameters: [
+            kCIInputBackgroundImageKey: self
+        ])
+    }
+}

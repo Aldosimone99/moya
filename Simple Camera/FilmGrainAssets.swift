@@ -97,31 +97,34 @@ public final class CleanGrainProcessor {
 
     public func apply(to image: UIImage, config: CleanGrainConfig) -> UIImage? {
         guard let input = CIImage(image: image) else { return nil }
-        
-        print("🎞️ [VSCO Clean] Applicando grana procedurale - intensity: \(config.intensity), size: \(config.size)")
-        print("🔧 CleanGrainProcessor DETTAGLI:")
-        print("   📊 Intensity RAW: \(config.intensity) (range: 0.0-1.0)")
-        print("   📏 Size RAW: \(config.size) (range: 0.25-1.0, sinistra=grossa)")
-        print("   🌑 ShadowBias: \(config.shadowBias)")
-        print("   🎨 Blend: \(config.blend)")
 
         // 🚀 MEMORY & QUALITY FIX: Use autoreleasepool and preserve image scale
         return autoreleasepool {
-            // Preserve original image properties for maximum quality
-            let originalScale = image.scale
-            let originalOrientation = image.imageOrientation
-            let inputSize = input.extent
-            
-            // Per foto ad alta risoluzione, mantieni dettagli fini della grana
-            let maxNoiseSize: CGFloat = max(2048, max(inputSize.width, inputSize.height)) // Aumentato per qualità superiore
-            
-            // 1) Rumore bianco [0,1] e controllo "Dimensione"
-            //    Riduciamo o aumentiamo la frequenza con una trasformazione.
-            //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
-            let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
-            let freqScale = max(config.size, 0.01)
-            let scaleT = CGAffineTransform(scaleX: 1.0/freqScale, y: 1.0/freqScale)
-            var noise = baseNoise.transformed(by: scaleT)
+            let mixed = grainedImage(from: input, config: config)
+
+            // Render con massima qualità preservando proprietà originali
+            guard let cg = context.createCGImage(mixed, from: input.extent) else {
+                print("❌ [VSCO Clean] Fallback all'immagine originale - render fallito")
+                return image
+            }
+
+            // Preserva scala e orientamento originali per qualità massima
+            return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+        }
+    }
+
+    /// Il grafo della grana senza render: da usare per i frame live, dove l'immagine
+    /// resta in `CIImage` fino alla fine. Working space atteso: Display P3, come `context`.
+    public func grainedImage(from input: CIImage, config: CleanGrainConfig) -> CIImage {
+        let inputSize = input.extent
+        
+        // 1) Rumore bianco [0,1] e controllo "Dimensione"
+        //    Riduciamo o aumentiamo la frequenza con una trasformazione.
+        //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
+        let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
+        let freqScale = max(config.size, 0.01)
+        let scaleT = CGAffineTransform(scaleX: 1.0/freqScale, y: 1.0/freqScale)
+        var noise = baseNoise.transformed(by: scaleT)
 
         // 2) Band-limit: leggero blur per evitare "pixel noise" digitale
         //    (più grande la grana, appena più blur per pulizia)
@@ -135,7 +138,6 @@ public final class CleanGrainProcessor {
         let amp = baseAmp * config.intensity  // Scala l'ampiezza con intensity (0.0-1.0)
         let bias = 0.5 - 0.5 * amp
         
-        print("🎛️ Ampiezza grana POTENZIATA: \(amp) (baseAmp: \(baseAmp), intensity: \(config.intensity))")
         
         let mono = noise
             .applyingFilter("CIColorMonochrome", parameters: [
@@ -208,19 +210,7 @@ public final class CleanGrainProcessor {
                 ])
             ])!.outputImage!
         }()
-
-            // Render con massima qualità preservando proprietà originali
-            guard let cg = context.createCGImage(mixed, from: input.extent) else { 
-                print("❌ [VSCO Clean] Fallback all'immagine originale - render fallito")
-                return image 
-            }
-            
-            // Preserva scala e orientamento originali per qualità massima
-            let result = UIImage(cgImage: cg, scale: originalScale, orientation: originalOrientation)
-            
-            print("✅ [VSCO Clean] Grana procedurale applicata - Qualità preservata (scale: \(originalScale))")
-            return result
-        }
+        return mixed
     }
 }
 

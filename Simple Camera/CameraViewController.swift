@@ -341,6 +341,12 @@ class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBuff
     var cameraView: UIImageView?
     
     // CIContext ottimizzato per la massima qualità delle foto
+    /// Applica i filtri della fotocamera senza render intermedi (preview, foto e video).
+    private let framePipeline = FramePipeline()
+
+    /// Ultimo valore di `previewLayer.isHidden` inviato al main (letto/scritto sulla coda video).
+    private var lastPreviewLayerHidden: Bool?
+
     lazy var ciContext: CIContext = {
         let options: [CIContextOption: Any] = [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -2191,9 +2197,13 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
             
             var processedImage: CIImage = ciImage
 
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                self.previewLayer?.isHidden = self.isApplyingLUT
+            // Aggiorna la visibilità del previewLayer solo quando cambia, non a ogni frame
+            let shouldHidePreviewLayer = isApplyingLUT
+            if shouldHidePreviewLayer != lastPreviewLayerHidden {
+                lastPreviewLayerHidden = shouldHidePreviewLayer
+                DispatchQueue.main.async { [weak self] in
+                    self?.previewLayer?.isHidden = shouldHidePreviewLayer
+                }
             }
             
             // Se la camera è frontale, applica SEMPRE il flip orizzontale per la preview (sia con che senza filtro)
@@ -2232,7 +2242,16 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
     }
 
     private func applyFilter(named filterName: String, to ciImage: CIImage) -> CIImage {
-        // Usa FilterManager.shared per applicare qualsiasi filtro, anche quelli delle cartelle
+        // Percorso veloce: grafo CIImage puro, nessun render intermedio (vedi FramePipeline)
+        if framePipeline.supportsFilter(named: filterName) {
+            return framePipeline.applyFilter(named: filterName, intensity: cameraFilterIntensity, to: ciImage)
+        }
+        return applyFilterViaFilterManager(named: filterName, to: ciImage)
+    }
+
+    /// Vecchio percorso (3 render e passaggi UIImage): resta solo per filtri senza una
+    /// ricetta in `CameraFilmLook`. Oggi tutti i filtri della fotocamera ce l'hanno.
+    private func applyFilterViaFilterManager(named filterName: String, to ciImage: CIImage) -> CIImage {
         let context = CIContext()
         guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else {
             print("❌ Impossibile creare CGImage da CIImage per filtro \(filterName)")
@@ -2371,11 +2390,7 @@ private func applyBlurEffect(to button: UIButton, radius: CGFloat? = nil, materi
                 // CORREZIONE: Scrivi con timestamp incrementale
                 let success = pixelBufferAdaptor.append(buffer, withPresentationTime: timestamp)
                 
-                if success {
-                    if self.videoFrameCount % 30 == 0 { // Log ogni secondo @ 30fps
-                        print("📹 Frame \(self.videoFrameCount): \(String(format: "%.2f", timestamp.seconds))s - Size: \(targetSize)")
-                    }
-                } else {
+                if !success {
                     print("❌ Errore scrittura frame \(self.videoFrameCount)")
                 }
             }
@@ -6293,34 +6308,22 @@ extension CameraViewController {
     /// Applica la grana cinematografica al frame corrente (live preview)
     private func applyFilmGrainToFrame(_ ciImage: CIImage) -> CIImage {
         guard filmGrainIntensity > 0.01 else { return ciImage }
-        
-        // FIXED: Usa la stessa intensità del live preview per coerenza con la foto
-        print("🎬 Applicando grana LIVE al frame - Intensità: \(filmGrainIntensity), Dimensione: \(filmGrainSize)")
-        
-        // Converti CIImage a UIImage per il processore
-        guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return ciImage }
-        let uiImage = UIImage(cgImage: cgImage)
-        
-        // FIXED: Usa gli stessi parametri identici della foto per coerenza visiva
+
+        // Stessi parametri della foto per coerenza visiva
         let grainConfig = CleanGrainConfig(
-            intensity: filmGrainIntensity, // RIMOSSA riduzione - usa intensità piena
+            intensity: filmGrainIntensity,
             size: filmGrainSize,
-            shadowBias: 0.35, // STESSO valore della foto per coerenza
-            blend: .softLight // STESSO blend mode della foto
+            shadowBias: 0.35,
+            blend: .softLight
         )
-        
-        print("📊 CONFIG LIVE: intensità=\(filmGrainIntensity), size=\(filmGrainSize), shadowBias=0.35")
-        
-        // Applica la grana usando CleanGrainProcessor
-        guard let grainedImage = CleanGrainProcessor.shared.apply(to: uiImage, config: grainConfig) else {
-            print("⚠️ Fallback frame live senza grana")
-            return ciImage
-        }
-        
-        print("✅ Grana LIVE applicata con intensità PIENA \(filmGrainIntensity)")
-        
-        // Converti di nuovo a CIImage mantenendo proprietà originali
-        return CIImage(image: grainedImage) ?? ciImage
+
+        // Grafo CIImage puro: niente render intermedio né UIImage per frame.
+        // I clamp riproducono i passaggi a 8 bit del vecchio percorso (render → UIImage).
+        let extent = ciImage.extent
+        return CleanGrainProcessor.shared
+            .grainedImage(from: ciImage.clampedToUnitRange(), config: grainConfig)
+            .clampedToUnitRange()
+            .cropped(to: extent)
     }
     
     /// Applica la grana cinematografica alla foto ad alta risoluzione
