@@ -770,9 +770,10 @@ class PhotoEditViewController: UIViewController {
     /// Configura la pillola unificata contenente Smart Vintage e strumenti
     private func setupEffectsPill() {
         effectsPillContainer = UIView()
-        effectsPillContainer.backgroundColor = MOYAColors.uiElements.withAlphaComponent(0.12)
+        // Stesso marrone scuro dei pulsanti Indietro e Conferma (niente blur grigio sotto)
+        effectsPillContainer.backgroundColor = UIColor(red: 0.31, green: 0.27, blue: 0.22, alpha: 0.74)
         effectsPillContainer.layer.cornerRadius = 23
-        effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
+        effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
         effectsPillContainer.layer.borderWidth = 1
         effectsPillContainer.layer.shadowColor = UIColor.black.cgColor
         effectsPillContainer.layer.shadowOffset = CGSize(width: 0, height: 8)
@@ -788,6 +789,7 @@ class PhotoEditViewController: UIViewController {
         blurView.clipsToBounds = true
         blurView.layer.cornerRadius = 23
         blurView.isUserInteractionEnabled = false
+        blurView.isHidden = true
         effectsPillContainer.insertSubview(blurView, at: 0)
         NSLayoutConstraint.activate([
             blurView.leadingAnchor.constraint(equalTo: effectsPillContainer.leadingAnchor),
