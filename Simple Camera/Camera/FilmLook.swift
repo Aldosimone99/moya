@@ -1,5 +1,18 @@
 import CoreImage
 
+/// Come trattare la grana incorporata in un filtro (FC5).
+struct FilmGrainOptions: Equatable {
+    /// `false`: al posto del rumore si usa il suo valore medio, così il colore resta identico
+    /// ma senza puntini fermi (video, miniature della barra)
+    var enabled = true
+    /// Dimensione del granello rispetto all'anteprima: nell'export dell'editor è il rapporto
+    /// tra export e anteprima, così la grana ha la stessa misura relativa che si è vista
+    var scale: CGFloat = 1
+
+    static let standard = FilmGrainOptions()
+    static let averaged = FilmGrainOptions(enabled: false)
+}
+
 /// Il look di ogni filtro come grafo `CIImage` puro: una ricetta per filtro, usata da
 /// foto, fotocamera e video (vedi `FramePipeline`).
 ///
@@ -48,28 +61,26 @@ struct FilmLook: Equatable {
     static let linearSRGB = CGColorSpace(name: CGColorSpace.linearSRGB)!
 
     /// Applica la ricetta a un'immagine già in `colorSpace` e limitata a [0, 1].
-    /// - Parameter includeGrain: `false` per il video, dove una grana fissa sembrerebbe sporco
-    ///   sullo schermo (il video ha la sua grana animata). Al suo posto si usa la media della
-    ///   grana, che scurisce un poco: così il colore resta identico alla foto.
-    func apply(to image: CIImage, luts: LUTFilterCache, includeGrain: Bool = true) -> CIImage {
+    /// - Parameter grain: grana del filtro (vedi `FilmGrainOptions`).
+    func apply(to image: CIImage, luts: LUTFilterCache, grain options: FilmGrainOptions = .standard) -> CIImage {
         switch recipe {
         case .classic(let look):
-            return look.apply(to: image, luts: luts, includeGrain: includeGrain)
+            return look.apply(to: image, luts: luts, grain: options)
 
         case .lut(let file, let grain):
             guard let lut = image.colorCube(named: file, luts: luts) else { return image }
-            return lut.clampedToUnitRange().filmGrain(amount: grain, averaged: !includeGrain)
+            return lut.clampedToUnitRange().filmGrain(amount: grain, options: options)
 
         case .filmLUT(let file, let grain):
             guard let lut = image.colorCube(named: file, luts: luts) else { return image }
             return lut.filmToneMapped().clampedToUnitRange()
-                .filmGrain(amount: grain, averaged: !includeGrain)
+                .filmGrain(amount: grain, options: options)
                 .filmToneMapped()
 
         case .linearLUT(let file, let grain, let contrast, let brightness):
             guard let lut = image.colorCube(named: file, luts: luts) else { return image }
             return lut.clampedToUnitRange()
-                .filmGrain(amount: grain, contrast: contrast, brightness: brightness, averaged: !includeGrain)
+                .filmGrain(amount: grain, contrast: contrast, brightness: brightness, options: options)
         }
     }
 

@@ -22,16 +22,20 @@ final class FramePipeline {
 
     /// Applica il filtro con l'intensità data (0…1) e restituisce l'immagine nel working
     /// space del contesto che la renderà. Se il filtro non esiste restituisce l'input.
-    /// - Parameter includeGrain: `false` toglie la grana incorporata nel filtro (video).
     func applyFilter(named filterName: String, intensity: CGFloat, to image: CIImage,
-                     includeGrain: Bool = true) -> CIImage {
+                     grain: FilmGrainOptions = .standard) -> CIImage {
         guard let look = FilmLook.named(filterName) else { return image }
-        return blend(original: image, filtered: filtered(image, look: look, includeGrain: includeGrain),
-                     intensity: intensity)
+        return filtered(image, look: look, intensity: intensity, grain: grain)
+    }
+
+    /// Il filtro con l'intensità data (0…1): miscela uniforme tra l'immagine e il filtro.
+    func filtered(_ image: CIImage, look: FilmLook, intensity: CGFloat, grain: FilmGrainOptions = .standard) -> CIImage {
+        guard intensity > 0 else { return image }
+        return blend(original: image, filtered: filtered(image, look: look, grain: grain), intensity: intensity)
     }
 
     /// Il filtro a piena intensità.
-    func filtered(_ image: CIImage, look: FilmLook, includeGrain: Bool = true) -> CIImage {
+    func filtered(_ image: CIImage, look: FilmLook, grain: FilmGrainOptions = .standard) -> CIImage {
         // I filtri originali lavoravano su un'immagine a 8 bit (sRGB, o sRGB lineare per
         // Expired BW/Sepia): converti nello stesso spazio, limita a [0, 1], applica il look
         // e riporta nel working space.
@@ -39,7 +43,7 @@ final class FramePipeline {
         let space = look.colorSpace
         let input = image.matchedFromWorkingSpace(to: space)?.clampedToUnitRange() ?? image.clampedToUnitRange()
         return look
-            .apply(to: input, luts: luts, includeGrain: includeGrain)
+            .apply(to: input, luts: luts, grain: grain)
             .clampedToUnitRange()
             .matchedToWorkingSpace(from: space)?
             .cropped(to: extent)

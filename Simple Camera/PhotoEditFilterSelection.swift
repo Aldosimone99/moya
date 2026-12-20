@@ -1,25 +1,37 @@
 import SwiftUI
 
-/// Filtro selezionato nell'editor foto, osservabile dalla barra filtri.
+/// Filtro selezionato nell'editor foto e la sua intensità, osservabili dalla barra filtri.
 ///
-/// Prima a ogni tocco l'editor ricreava l'intera barra (`rootView = AnyView(...)`) per farle
-/// vedere il nuovo indice. Ora la barra resta la stessa e SwiftUI ridisegna solo ciò che cambia.
+/// La barra resta la stessa e SwiftUI ridisegna solo ciò che cambia (prima a ogni tocco
+/// l'editor la ricreava con `rootView = AnyView(...)`).
 final class PhotoEditFilterSelection: ObservableObject {
-    @Published var selectedIndex: Int = 0
+    @Published var selectedID: String?
+    @Published var intensity: CGFloat = 1.0
+    /// Miniature dei filtri generate dalla foto
+    let thumbnails = FilterThumbnailRenderer()
+    private var hasThumbnailSource = false
+
+    /// Imposta la foto delle miniature (una volta: la base dell'editor non cambia)
+    func useThumbnailSource(_ image: UIImage) {
+        guard !hasThumbnailSource else { return }
+        hasThumbnailSource = true
+        thumbnails.setSource(image)
+    }
 }
 
-/// La barra filtri (condivisa con l'editor video) legata a `PhotoEditFilterSelection`.
+/// La barra filtri legata a `PhotoEditFilterSelection`.
 struct ObservedPhotoEditFiltersBar: View {
     @ObservedObject var selection: PhotoEditFilterSelection
-    let onFilterSelected: (Int) -> Void
+    let onFilterSelected: (String?) -> Void
+    let onIntensityChanged: (CGFloat, Bool) -> Void
 
     var body: some View {
         PhotoEditFiltersBarView(
-            selectedIndex: $selection.selectedIndex,
+            selectedID: $selection.selectedID,
+            intensity: $selection.intensity,
+            thumbnails: selection.thumbnails,
             onFilterSelected: onFilterSelected,
-            // Tutto sbloccato: i parametri premium della barra non servono nell'editor foto
-            onPremiumRequired: nil,
-            isCurrentPhotoUnlocked: false
+            onIntensityChanged: onIntensityChanged
         )
     }
 }

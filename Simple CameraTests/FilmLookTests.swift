@@ -53,7 +53,7 @@ struct FilmLookTests {
         let input = FramePipelineTests.testInput
         let look = try #require(FilmLook.named(name))
         let photo = FramePipeline().filtered(input, look: look)
-        let video = FramePipeline().filtered(input, look: look, includeGrain: false)
+        let video = FramePipeline().filtered(input, look: look, grain: .averaged)
 
         // Stesso colore: le medie di zona coincidono (la grana ha media quasi nulla)
         let blur: (CIImage) -> CIImage = {
@@ -66,6 +66,42 @@ struct FilmLookTests {
         let grainPhoto = FramePipelineTests.difference(photo, blur(photo), extent: input.extent.insetBy(dx: 12, dy: 12))
         let grainVideo = FramePipelineTests.difference(video, blur(video), extent: input.extent.insetBy(dx: 12, dy: 12))
         #expect(grainVideo.mean < grainPhoto.mean, "\(name): grana foto \(grainPhoto), video \(grainVideo)")
+    }
+
+    /// FC5: nell'export (più grande dell'anteprima) la grana del filtro va ingrandita, altrimenti
+    /// ridotta alla misura dell'anteprima quasi sparisce.
+    @Test func scaledGrainMatchesPreviewWhenDownsampled() throws {
+        let look = try #require(FilmLook.named("Expired 4"))
+        let pipeline = FramePipeline()
+        let preview = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let gray = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5))
+        let previewGrain = Self.grain(pipeline.filtered(gray.cropped(to: preview), look: look), extent: preview)
+
+        let export = CGRect(x: 0, y: 0, width: 400, height: 400)
+        func downsampled(_ options: FilmGrainOptions) -> Double {
+            let big = pipeline.filtered(gray.cropped(to: export), look: look, grain: options)
+            let small = big.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: 0.5])
+                .cropped(to: preview)
+            return Self.grain(small, extent: preview.insetBy(dx: 4, dy: 4))
+        }
+        let scaled = downsampled(FilmGrainOptions(scale: 2))
+        let unscaled = downsampled(.standard)
+        #expect(abs(scaled - previewGrain) / previewGrain < 0.35, "anteprima \(previewGrain), export \(scaled)")
+        #expect(unscaled < previewGrain * 0.75, "senza scala \(unscaled)")
+    }
+
+    /// Differenza media tra pixel vicini (0…255)
+    static func grain(_ image: CIImage, extent: CGRect) -> Double {
+        let px = FramePipelineTests.pixels(image, extent: extent)
+        let w = Int(extent.width), h = Int(extent.height)
+        var sum = 0.0, n = 0.0
+        for y in 0..<h {
+            for x in 1..<w {
+                let i = (y * w + x) * 4
+                sum += abs(Double(px[i + 1]) - Double(px[i - 3])); n += 1
+            }
+        }
+        return sum / n
     }
 
     @Test func uiImagePathKeepsScaleAndOrientation() throws {

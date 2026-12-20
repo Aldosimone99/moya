@@ -37,7 +37,6 @@ class PhotoEditViewController: UIViewController {
     
     private var currentEditMode: EditMode = .filters
     private let filterManager = FilterManager.shared
-    private var filters: [String] { filterManager.filters }
     
     // Callback per salvare l'immagine modificata
     var onImageEdited: ((UIImage) -> Void)?
@@ -91,8 +90,11 @@ class PhotoEditViewController: UIViewController {
     // Tutti i parametri modificabili vivono in `state`; le proprietà qui sotto lo inoltrano.
     private var state = PhotoEditState() {
         didSet {
-            if filterSelection.selectedIndex != state.filterIndex {
-                filterSelection.selectedIndex = state.filterIndex
+            if filterSelection.selectedID != state.filterID {
+                filterSelection.selectedID = state.filterID
+            }
+            if filterSelection.intensity != state.filterIntensity {
+                filterSelection.intensity = state.filterIntensity
             }
         }
     }
@@ -101,7 +103,14 @@ class PhotoEditViewController: UIViewController {
     /// Stato con cui l'editor è stato aperto: serve per capire se ci sono modifiche non salvate
     private var initialState = PhotoEditState()
 
-    private var selectedFilterIndex: Int { get { state.filterIndex } set { state.filterIndex = newValue } }
+    /// Cambiare filtro riporta l'intensità al 100%
+    private var selectedFilterID: String? {
+        get { state.filterID }
+        set {
+            if newValue != state.filterID { state.filterIntensity = 1.0 }
+            state.filterID = newValue
+        }
+    }
     private var brightness: CGFloat { get { state.brightness } set { state.brightness = newValue } }
     private var contrast: CGFloat { get { state.contrast } set { state.contrast = newValue } }
     private var saturation: CGFloat { get { state.saturation } set { state.saturation = newValue } }
@@ -161,7 +170,7 @@ class PhotoEditViewController: UIViewController {
     private var autoRollCandidates: [AutoRoll.Candidate] = []
     private var autoRollPosition = 0
     /// Filtro e grana di prima, ripristinati quando si spegne
-    private var autoRollRestore: (filterIndex: Int, grain: CGFloat)?
+    private var autoRollRestore: (filterID: String?, intensity: CGFloat, grain: CGFloat)?
     private var isAnalyzingAutoRoll = false
     private var autoRollCaption: UILabel?
 
@@ -319,8 +328,8 @@ class PhotoEditViewController: UIViewController {
             self.view.setNeedsLayout()
             
             // IMPORTANTE: Verifica e forza l'aggiornamento della UI per foto modificate
-            if self.selectedFilterIndex > 0 {
-                print("🔄 VIEWDIDAPPEAR: Filtro \(self.selectedFilterIndex) rilevato, forzando aggiornamento UI")
+            if self.selectedFilterID != nil {
+                print("🔄 VIEWDIDAPPEAR: Filtro \(self.selectedFilterID ?? "Normale") rilevato, forzando aggiornamento UI")
                 
                 // Se non esiste la barra filtri, creala
                 if self.filtersBarHostingController == nil {
@@ -390,7 +399,7 @@ class PhotoEditViewController: UIViewController {
             print("ℹ️ Nessuna modifica da applicare")
         }
         
-        print("🎯 selectedFilterIndex finale: \(self.selectedFilterIndex)")
+        print("🎯 selectedFilterIndex finale: \(self.selectedFilterID ?? "Normale")")
         print("🔍 ===== checkForSavedEdits FINE =====")
     }
     
@@ -415,11 +424,7 @@ class PhotoEditViewController: UIViewController {
     }
 
     private func currentSelectedFilterName() -> String? {
-        guard selectedFilterIndex > 0 else {
-            return nil
-        }
-
-        return filterManager.filterName(at: selectedFilterIndex)
+        selectedFilterID
     }
 
     private func filterAI(forceReanalysis: Bool = false) {
@@ -464,7 +469,8 @@ class PhotoEditViewController: UIViewController {
             filmGrainIntensity: filmGrainIntensity,
             filmGrainSize: filmGrainSize,
             smartLook: isFilterAIActive ? smartVintageLook : .neutral,
-            filterName: currentSelectedFilterName()
+            filterName: currentSelectedFilterName(),
+            filterIntensity: state.filterIntensity
         )
     }
 
@@ -538,7 +544,7 @@ class PhotoEditViewController: UIViewController {
         }
         
         // 1. Aggiorna la selezione del filtro nella barra dei filtri
-        if selectedFilterIndex > 0 {
+        if selectedFilterID != nil {
             // Assicurati che la barra dei filtri sia creata prima di aggiornarla
             if filtersBarHostingController == nil {
                 print("🔧 Creando barra filtri perché non esiste ancora")
@@ -547,13 +553,13 @@ class PhotoEditViewController: UIViewController {
                 // Aspetta che la barra sia creata, poi aggiorna la selezione
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     if self.filtersBarHostingController != nil {
-                        print("✅ Barra filtri creata, ora aggiornando selezione a indice \(self.selectedFilterIndex)")
+                        print("✅ Barra filtri creata, ora aggiornando selezione a indice \(self.selectedFilterID ?? "Normale")")
                         self.updateFiltersBarSelection()
                     }
                 }
             } else {
                 // La barra esiste già, aggiorna direttamente
-                print("🔄 Barra filtri esiste già, aggiornando selezione a indice \(selectedFilterIndex)")
+                print("🔄 Barra filtri esiste già, aggiornando selezione a indice \(selectedFilterID ?? "Normale")")
                 updateFiltersBarSelection()
             }
         } else {
@@ -1493,7 +1499,7 @@ class PhotoEditViewController: UIViewController {
         guard !isShowingOriginal else { return }
         
         // Controlla se ci sono modifiche da mostrare (inclusa la grana)
-        let hasModifications = selectedFilterIndex > 0 || hasAnyAdjustments()
+        let hasModifications = selectedFilterID != nil || hasAnyAdjustments()
         
         if !hasModifications {
             // Se non ci sono modifiche, mostra un feedback breve che è già l'originale
@@ -1780,7 +1786,7 @@ class PhotoEditViewController: UIViewController {
         
         print("✅ PhotoEditFiltersBarView creata e configurata")
         print("📐 Frame atteso: bottom=\(floatingSelectionBarBottomInset), height=\(floatingSelectionBarHeight)")
-        print("🎯 Filtro attualmente selezionato: \(selectedFilterIndex)")
+        print("🎯 Filtro attualmente selezionato: \(selectedFilterID ?? "Normale")")
     }
 
     private func createEffectsToolsBarView() -> PhotoEditEffectsToolsBarView {
@@ -2071,8 +2077,8 @@ class PhotoEditViewController: UIViewController {
     /// CRASH FIX: Nuova implementazione completamente thread-safe per iPhone 13
     /// Tap su un filtro: selezione subito, render in background. Con tap rapidi le richieste
     /// superate vengono saltate dal renderer, e l'immagine mostra sempre l'ultimo filtro.
-    private func applyFilterThreadSafe(at index: Int) {
-        selectedFilterIndex = index
+    private func applyFilterThreadSafe(id: String?) {
+        selectedFilterID = id
         filterAI()
         refreshCurrentImageInBackground()
     }
@@ -2100,11 +2106,9 @@ class PhotoEditViewController: UIViewController {
         }
         
         // Salva tutti i parametri di editing per permettere la modifica successiva
-        let filterName = selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil
         PhotoEditStore.save(
             state,
             includeVintageLook: hasLoadedSmartVintageLook,
-            filterName: filterName,
             identifier: identifier
         )
     }
@@ -2254,21 +2258,35 @@ extension CGRect {
 
 extension PhotoEditViewController {
     private func createFiltersBarView() -> AnyView {
-        filterSelection.selectedIndex = selectedFilterIndex
-        return AnyView(ObservedPhotoEditFiltersBar(selection: filterSelection) { [weak self] index in
-            guard let self = self, index >= 0, index < self.filters.count else { return }
-            self.selectionFeedback.selectionChanged()
-            self.applyFilterThreadSafe(at: index)
-        })
+        filterSelection.selectedID = selectedFilterID
+        filterSelection.intensity = state.filterIntensity
+        filterSelection.useThumbnailSource(editingBaseImage)
+        return AnyView(ObservedPhotoEditFiltersBar(
+            selection: filterSelection,
+            onFilterSelected: { [weak self] id in
+                guard let self = self else { return }
+                self.selectionFeedback.selectionChanged()
+                self.applyFilterThreadSafe(id: id)
+            },
+            onIntensityChanged: { [weak self] value, ended in
+                guard let self = self else { return }
+                self.state.filterIntensity = min(max(value, 0), 1)
+                if ended {
+                    self.refreshCurrentImage()
+                } else {
+                    self.refreshCurrentImageInBackground()
+                }
+            }
+        ))
     }
     
     /// La barra osserva `filterSelection`: basta allinearla allo stato.
     private func refreshFiltersBarUI() {
-        filterSelection.selectedIndex = selectedFilterIndex
+        filterSelection.selectedID = selectedFilterID
     }
     
     private func updateFiltersBarSelection() {
-        filterSelection.selectedIndex = selectedFilterIndex
+        filterSelection.selectedID = selectedFilterID
     }
 
 
@@ -2283,7 +2301,7 @@ extension PhotoEditViewController {
         guard !isAnalyzingAutoRoll else { return }
 
         if !smartVintageEnabled {
-            autoRollRestore = (selectedFilterIndex, filmGrainIntensity)
+            autoRollRestore = (selectedFilterID, state.filterIntensity, filmGrainIntensity)
             if autoRollCandidates.isEmpty {
                 startAutoRollAnalysis()
             } else {
@@ -2337,8 +2355,8 @@ extension PhotoEditViewController {
         smartVintageLook = look
         hasLoadedSmartVintageLook = true
 
-        selectedFilterIndex = candidate.filterIndex
-        let traits = FilmCatalog.entries.first { $0.index == candidate.filterIndex }?.traits
+        selectedFilterID = candidate.filterID
+        let traits = FilmCatalog.traits(for: candidate.filterID)
         let userGrain = autoRollRestore?.grain ?? 0
         filmGrainIntensity = userGrain > 0 ? userGrain : AutoRoll.grain(for: profile, traits: traits)
 
@@ -2346,7 +2364,7 @@ extension PhotoEditViewController {
         refreshCurrentImageInBackground()
         updateSmartVintageButtonAppearance()
 
-        let name = AutoRoll.displayName(filters[candidate.filterIndex])
+        let name = FilterCatalog.displayName(for: candidate.filterID)
         let reasons = AutoRoll.reasonKeys(for: profile).map { $0.loc }
         let counter = autoRollCandidates.count > 1 ? "  \(position + 1)/\(autoRollCandidates.count)" : ""
         showAutoRollCaption(([name] + reasons).joined(separator: " · ") + counter)
@@ -2356,7 +2374,8 @@ extension PhotoEditViewController {
         smartVintageEnabled = false
         clearSmartVintageLook()
         if let restore = autoRollRestore {
-            selectedFilterIndex = restore.filterIndex
+            selectedFilterID = restore.filterID
+            state.filterIntensity = restore.intensity
             filmGrainIntensity = restore.grain
         }
         autoRollRestore = nil

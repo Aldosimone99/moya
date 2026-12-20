@@ -58,6 +58,30 @@ struct PhotoEditRendererTests {
         #expect(PhotoEditRenderer().render(base: base, parameters: p) === base)
     }
 
+    // MARK: - Intensità del filtro (F1)
+
+    @Test func zeroIntensityIsLikeNoFilter() {
+        let base = Self.testImage()
+        var p = PhotoEditRenderer.Parameters()
+        p.filterName = "Film 3"
+        p.filterIntensity = 0
+        #expect(PhotoEditRenderer().render(base: base, parameters: p) === base)
+    }
+
+    @Test func halfIntensitySitsBetweenOriginalAndFilter() throws {
+        let base = Self.testImage()
+        let renderer = PhotoEditRenderer()
+        var p = PhotoEditRenderer.Parameters()
+        p.filterName = "Cinematic 7"
+        let full = renderer.render(base: base, parameters: p)
+        p.filterIntensity = 0.5
+        let half = renderer.render(base: base, parameters: p)
+
+        let fullDiff = try #require(Self.difference(full, base)).mean
+        let halfDiff = try #require(Self.difference(half, base)).mean
+        #expect(halfDiff > fullDiff * 0.3 && halfDiff < fullDiff * 0.7, "pieno \(fullDiff), metà \(halfDiff)")
+    }
+
     @Test func neutralParametersReturnTheBaseImage() {
         let base = Self.testImage()
         let out = PhotoEditRenderer().render(base: base, parameters: .init())

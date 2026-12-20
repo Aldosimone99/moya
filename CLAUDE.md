@@ -37,7 +37,7 @@ xcodebuild -project "Simple Camera.xcodeproj" -scheme "Simple Camera" \
 Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bundle
 Debug pesa ~197 MB: quasi tutto sono le LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
 `FramePipelineTests` (pipeline filtri della fotocamera) e `FilmLookTests` (ricette dei filtri,
-LUT, video senza grana) e `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro:
+LUT, video senza grana, grana scalata) e `FilterCatalogTests` (catalogo, miniature) e `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro:
 se cambia, è cambiato un look) e
 `VideoRecorderTests` (dimensioni e file prodotto dal registratore video) e
 `PhotoCaptureProcessorTests` (orientamento, mirror, crop, filtro e grana dello scatto) e
@@ -138,16 +138,19 @@ la applica e torna indietro: lo usano camera, editor (dentro il grafo), `FilterM
 sua media, così il colore è uguale alla foto). Nel repo non ci sono file `.cube`: le LUT
 nuove vanno convertite con `python3 Scripts/cube2dat.py <cartella_cube> <cartella_dat>`.
 
-`FilterManager.filters` è un array di nomi stringa (`"Normale"`, `"Kodak Ektar"`, …):
-l'indice nell'array è usato come id del filtro in tutta la UI, e le miniature si trovano
-convertendo il nome (`filterThumbnailNames`). Le categorie (normal/cinematic) sono
-calcolate con `hasPrefix`.
+`FilterCatalog` (`FilterCatalog.swift`) è l'elenco tipizzato dei filtri: id stabile (il nome
+salvato nelle modifiche, es. `"Kodak Ektar"`: non va mai rinominato), nome mostrato senza
+marchi ("Ektar"), categoria (base o cartella) e miniatura dell'asset. L'editor foto e il
+Rullino automatico lavorano con l'id; `FilterManager.filters` (`"Normale"` + gli id) resta per
+la fotocamera e l'editor video, che usano l'indice (il video salva anche il nome). La barra
+dell'editor (`PhotoEditFiltersBarView`, anche per il video) mostra la foto col filtro
+(`FilterThumbnailRenderer`) e il nome; un secondo tocco apre l'intensità.
 
 **Aggiungere un filtro** richiede oggi: LUT `.dat` in una delle cartelle, voce in
-`FilmLook.all`, nome in `FilterManager.filters`, eventuale mapping miniatura, imageset
-miniatura in `Assets.xcassets` e i tratti misurati in `FilmCatalog.entries` (il test
-`FilmCatalogMeasurementTests` stampa quelli reali se mancano). `FilmLookTests` verifica che
-ogni nome abbia una ricetta e che non restino LUT orfane nel bundle.
+`FilmLook.all` e in `FilterCatalog.all` (stesso id), imageset miniatura in `Assets.xcassets`
+(nome = id senza spazi, minuscolo) e i tratti misurati in `FilmCatalog.entries` (il test
+`FilmCatalogMeasurementTests` stampa quelli reali se mancano). `FilmLookTests` e
+`FilterCatalogTests` verificano ricette, LUT, miniature, nomi e che non restino LUT orfane.
 
 ## Stato monetizzazione
 

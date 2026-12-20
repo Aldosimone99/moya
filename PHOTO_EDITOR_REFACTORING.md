@@ -398,9 +398,26 @@ l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.
    calcolato in sRGB in ogni contesto. Test: `FilmLookTests` (ricetta per ogni nome, LUT valide,
    nessuna LUT orfana, ogni filtro cambia l'immagine, video = foto senza grana);
    `FilmCatalogMeasurementTests` sorveglia il look di ogni filtro.
-   **8b, restano:** F1 slider intensità del filtro, F2 miniature generate dalla foto, F3/F4
-   catalogo tipizzato e id stabili al posto di indici/stringhe, FC5 grana del filtro separata e
-   scalata, FC6/FC7 nomi "friendly" e didascalie nella barra.
+   **8b ✅ *Fatto il 20/12/2026*:**
+   - **F3/F4** `FilterCatalog` (id stabile = nome salvato, nome visualizzato, categoria, miniatura)
+     guida la barra, `FilterManager.filters`, `FilmCatalog` e il Rullino automatico. L'editor foto
+     lavora con l'id (`PhotoEditState.filterID`); l'editor video tiene l'indice ma salva anche
+     il nome (`VideoSettings.filterName`), così riordinare i filtri non cambia i video salvati.
+     La fotocamera usa ancora l'indice (non lo salva). Cancellati `CameraFiltersBarView` (non
+     usata), gli switch dei nomi e delle miniature, `applyFilterWithIntensity` (F6) e il
+     salvataggio vecchio in `UserDefaults`.
+   - **F1/F5** secondo tocco sul filtro selezionato = slider dell'intensità (icona sulla card),
+     salvata nel JSON (`filterIntensity`, solo se < 1). Non torna più a "Normale" (c'è il suo
+     pulsante). Cambiare filtro riporta l'intensità al 100%. Nell'editor video niente slider.
+   - **F2** miniature dalla foto (o da un fotogramma del video), 270×222 px, calcolate in
+     background solo per le card visibili, con la stessa ricetta (grana media, senza puntini).
+     Le cartelle tengono la loro grafica.
+   - **FC5** la grana del filtro scala col rapporto export/anteprima come gli altri effetti:
+     l'export ha la grana vista in anteprima. A misura di anteprima il look non cambia.
+     Non fatto: renderla un valore iniziale dello strumento "Grana" (cambierebbe l'uso).
+   - **FC6/FC7** nomi senza marchi d'azienda ("Portra 400", "Cine 800T", "Mono HP5"…) sulle
+     card, nel Rullino automatico e per VoiceOver. Restano i nomi delle pellicole e la grafica
+     delle cartelle.
 9. **Funzioni nuove**: strumenti completi (T1), undo/redo, prima/dopo, esporta.
 
 ### Test da aggiungere (`Simple CameraTests`)

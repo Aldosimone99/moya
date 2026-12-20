@@ -3,11 +3,13 @@ import UIKit
 /// Tutti i parametri modificabili dall'utente nell'editor foto, in un unico valore.
 ///
 /// Sostituisce le ~15 proprietà sparse del view controller: caricamento, salvataggio,
-/// reset e "modifiche non salvate" lavorano su questo tipo. Il formato su disco resta il
-/// dizionario di `FilterManager.saveFilterState` (le foto già salvate si aprono come prima).
+/// reset e "modifiche non salvate" lavorano su questo tipo. Su disco lo scrive `PhotoEditStore`.
 struct PhotoEditState: Equatable {
     // Filtro
-    var filterIndex = 0
+    /// Id del filtro (`FilterCatalog`); `nil` = nessun filtro
+    var filterID: String?
+    /// Intensità del filtro, 0…1 (F1)
+    var filterIntensity: CGFloat = 1.0
     var filterFade: CGFloat = 0.0
 
     // Strumenti
@@ -32,10 +34,11 @@ struct PhotoEditState: Equatable {
 
     init() {}
 
-    /// Ricostruisce lo stato da quanto salvato da `FilterManager`. Legge sia le chiavi
-    /// `filterAI*` sia le vecchie `smartVintage*`.
-    init(filterIndex: Int, adjustments: [String: Any]?) {
-        self.filterIndex = max(0, filterIndex)
+    /// Ricostruisce lo stato salvato. Un id sconosciuto diventa "nessun filtro". Legge sia le
+    /// chiavi `filterAI*` sia le vecchie `smartVintage*`.
+    init(filterID: String?, filterIntensity: CGFloat = 1.0, adjustments: [String: Any]?) {
+        self.filterID = FilterCatalog.info(for: filterID)?.id
+        self.filterIntensity = min(max(filterIntensity, 0), 1)
         guard let a = adjustments else { return }
 
         func value(_ key: String, _ fallback: CGFloat) -> CGFloat {
@@ -85,7 +88,8 @@ struct PhotoEditState: Equatable {
 
     /// Differenze di scelte dell'utente (il look Vintage calcolato non conta)
     func hasChanges(from other: PhotoEditState) -> Bool {
-        filterIndex != other.filterIndex ||
+        filterID != other.filterID ||
+        effectiveFilterIntensity != other.effectiveFilterIntensity ||
         filterFade != other.filterFade ||
         brightness != other.brightness ||
         contrast != other.contrast ||
@@ -97,6 +101,11 @@ struct PhotoEditState: Equatable {
         filmGrainIntensity != other.filmGrainIntensity ||
         filmGrainSize != other.filmGrainSize ||
         vintageEnabled != other.vintageEnabled
+    }
+
+    /// L'intensità conta solo se c'è un filtro
+    var effectiveFilterIntensity: CGFloat {
+        filterID == nil ? 1.0 : filterIntensity
     }
 
     /// Dizionario da salvare (solo valori diversi dal default). `nil` se non c'è nulla.

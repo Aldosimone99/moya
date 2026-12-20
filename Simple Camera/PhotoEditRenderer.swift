@@ -28,6 +28,7 @@ final class PhotoEditRenderer {
         var filmGrainSize: CGFloat = CleanGrainConfig.defaultSize
         var smartLook: SmartVintageLook = .neutral
         var filterName: String?
+        var filterIntensity: CGFloat = 1.0
     }
 
     /// Stesse opzioni del contesto che usava l'editor.
@@ -87,9 +88,11 @@ final class PhotoEditRenderer {
 
             var afterTone = toned.map(clampUnit) ?? baseCI
 
-            // Filtro: ricetta nel grafo (prima era un render in UIImage prima e dopo il filtro)
-            if let filterName = p.filterName, let look = FilmLook.named(filterName) {
-                afterTone = pipeline.filtered(afterTone, look: look)
+            // Filtro: ricetta nel grafo, con la sua intensità. La grana del filtro scala come
+            // gli altri effetti, così l'export ha la grana vista in anteprima (FC5).
+            if let filterName = p.filterName, let look = FilmLook.named(filterName), p.filterIntensity > 0 {
+                afterTone = pipeline.filtered(afterTone, look: look, intensity: p.filterIntensity,
+                                              grain: FilmGrainOptions(scale: effectScale))
                 guard let effects = effectsGraph(afterTone, p, effectScale: effectScale) else {
                     return makeUIImage(afterTone, like: base) ?? base
                 }

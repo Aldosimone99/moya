@@ -59,16 +59,15 @@ struct PhotoEditSessionTests {
     @Test func saveAndLoadThroughJSON() throws {
         let dir = try Self.tempDirectory()
         var state = PhotoEditState()
-        state.filterIndex = 3
+        state.filterID = "Sicilian Mood 3"
+        state.filterIntensity = 0.65
         state.exposure = 0.4
         state.filmGrainIntensity = 0.5
-        PhotoEditStore.save(state, includeVintageLook: false, filterName: "Filtro3", identifier: "a",
+        PhotoEditStore.save(state, includeVintageLook: false, identifier: "a",
                             directory: dir, removeLegacy: { _ in })
         #expect(FileManager.default.fileExists(atPath: PhotoEditStore.fileURL(for: "a", in: dir).path))
 
-        let loaded = PhotoEditStore.load(identifier: "a", directory: dir,
-                                         filterIndexForName: { $0 == "Filtro3" ? 3 : nil },
-                                         legacy: { _ in nil })
+        let loaded = PhotoEditStore.load(identifier: "a", directory: dir, legacy: { _ in nil })
         #expect(loaded == state)
     }
 
@@ -76,33 +75,41 @@ struct PhotoEditSessionTests {
         let dir = try Self.tempDirectory()
         var state = PhotoEditState()
         state.exposure = 0.2
-        PhotoEditStore.save(state, includeVintageLook: false, filterName: nil, identifier: "b",
+        PhotoEditStore.save(state, includeVintageLook: false, identifier: "b",
                             directory: dir, removeLegacy: { _ in })
-        PhotoEditStore.save(PhotoEditState(), includeVintageLook: false, filterName: nil, identifier: "b",
+        PhotoEditStore.save(PhotoEditState(), includeVintageLook: false, identifier: "b",
                             directory: dir, removeLegacy: { _ in })
         #expect(!FileManager.default.fileExists(atPath: PhotoEditStore.fileURL(for: "b", in: dir).path))
     }
 
     @Test func legacyEntryIsReadAndRemovedOnSave() throws {
         let dir = try Self.tempDirectory()
-        let legacy: (String) -> (filterIndex: Int, adjustments: [String: Any]?)? = { id in
-            id == "c" ? (2, ["contrast": CGFloat(1.3)]) : nil
+        let legacy: (String) -> (filterID: String?, adjustments: [String: Any]?)? = { id in
+            id == "c" ? ("KodakGold200", ["contrast": CGFloat(1.3)]) : nil
         }
-        let loaded = try #require(PhotoEditStore.load(identifier: "c", directory: dir,
-                                                      filterIndexForName: { _ in nil }, legacy: legacy))
-        #expect(loaded.filterIndex == 2)
+        let loaded = try #require(PhotoEditStore.load(identifier: "c", directory: dir, legacy: legacy))
+        #expect(loaded.filterID == "KodakGold200")
         #expect(loaded.contrast == 1.3)
 
         var removed: [String] = []
-        PhotoEditStore.save(loaded, includeVintageLook: false, filterName: "F", identifier: "c",
+        PhotoEditStore.save(loaded, includeVintageLook: false, identifier: "c",
                             directory: dir, removeLegacy: { removed.append($0) })
         #expect(removed == ["c"])
     }
 
     @Test func missingEditsLoadAsNil() throws {
         let dir = try Self.tempDirectory()
-        #expect(PhotoEditStore.load(identifier: "none", directory: dir,
-                                    filterIndexForName: { _ in nil }, legacy: { _ in nil }) == nil)
+        #expect(PhotoEditStore.load(identifier: "none", directory: dir, legacy: { _ in nil }) == nil)
+    }
+
+    /// Le foto salvate prima della fase 8b (senza intensità) si aprono col filtro al 100%
+    @Test func jsonWithoutIntensityLoadsAtFullStrength() throws {
+        let dir = try Self.tempDirectory()
+        let json = #"{"filter":"Film 4","lastEdited":1,"version":1}"#
+        try json.write(to: PhotoEditStore.fileURL(for: "d", in: dir), atomically: true, encoding: .utf8)
+        let loaded = try #require(PhotoEditStore.load(identifier: "d", directory: dir, legacy: { _ in nil }))
+        #expect(loaded.filterID == "Film 4")
+        #expect(loaded.filterIntensity == 1)
     }
 
     // MARK: - Helper

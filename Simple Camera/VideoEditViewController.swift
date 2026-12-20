@@ -29,6 +29,9 @@ class VideoEditViewController: UIViewController {
     private var filtersBarHostingController: UIHostingController<AnyView>?
     private let context = CIContext()
     private var selectedFilterIndex = 0
+    /// Miniature dei filtri generate da un fotogramma del video
+    private let filterThumbnails = FilterThumbnailRenderer()
+    private var filterThumbnailGenerator: AVAssetImageGenerator?
     private let filterManager = FilterManager.shared
     private var filters: [String] { filterManager.filters }
     
@@ -66,6 +69,9 @@ class VideoEditViewController: UIViewController {
     // Structure for saving video settings
     private struct VideoSettings: Codable {
         let filterIndex: Int
+        /// Id del filtro: l'indice cambia se si aggiungono o riordinano filtri (assente nei
+        /// salvataggi vecchi)
+        let filterName: String?
         let brightness: CGFloat
         let contrast: CGFloat
         let saturation: CGFloat
@@ -1128,7 +1134,8 @@ class VideoEditViewController: UIViewController {
             print("   📱 Before loading - current selectedFilterIndex: \(selectedFilterIndex)")
             
             // Apply loaded settings
-            selectedFilterIndex = settings.filterIndex
+            selectedFilterIndex = settings.filterName.flatMap { filterManager.filterIndex(for: $0) }
+                ?? (settings.filterIndex < filters.count ? settings.filterIndex : 0)
             brightness = settings.brightness
             contrast = settings.contrast
             saturation = settings.saturation
@@ -1169,6 +1176,7 @@ class VideoEditViewController: UIViewController {
         
         let settings = VideoSettings(
             filterIndex: selectedFilterIndex,
+            filterName: selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil,
             brightness: brightness,
             contrast: contrast,
             saturation: saturation,
@@ -2282,58 +2290,49 @@ extension VideoEditViewController {
     }
     
     private func createVideoFiltersBarView() -> PhotoEditFiltersBarView {
-        print("🏗️ Creando VideoEditFiltersBarView con selectedFilterIndex: \(selectedFilterIndex)")
+        loadFilterThumbnailSource()
         return PhotoEditFiltersBarView(
-            selectedIndex: Binding(
+            selectedID: Binding(
                 get: { [weak self] in
-                    let currentIndex = self?.selectedFilterIndex ?? 0
-                    print("📖 VideoEditFiltersBarView binding GET called: \(currentIndex)")
-                    return currentIndex
+                    guard let self, self.selectedFilterIndex > 0 else { return nil }
+                    return self.filterManager.filterName(at: self.selectedFilterIndex)
                 },
-                set: { [weak self] newIndex in
-                    guard let self = self else { return }
-                    print("📝 VideoEditFiltersBarView binding SET called: \(newIndex) (old: \(self.selectedFilterIndex))")
-                    if self.selectedFilterIndex != newIndex {
-                        print("✅ Updating selectedFilterIndex from \(self.selectedFilterIndex) to \(newIndex)")
-                        self.selectedFilterIndex = newIndex
-                        print("✅ selectedFilterIndex aggiornato a: \(self.selectedFilterIndex)")
-                        self.applyVideoFilter(at: newIndex)
-                        self.saveVideoSettings()
-                    } else {
-                        print("⚠️ Binding SET called but index is the same: \(newIndex)")
-                    }
-                }
+                set: { _ in }  // la selezione passa da onFilterSelected
             ),
-            onFilterSelected: { [weak self] index in
+            intensity: nil,
+            thumbnails: filterThumbnails,
+            onFilterSelected: { [weak self] id in
                 guard let self = self else { return }
-                print("🎨 Video filter selected via callback: \(index)")
-                
-                // Check for valid index like PhotoEditViewController does
-                guard index >= 0 && index < self.filters.count else {
-                    print("❌ Indice filtro non valido: \(index)")
-                    return
-                }
-                
-                // Update selected filter index immediately
+                let index = id.flatMap { self.filterManager.filterIndex(for: $0) } ?? 0
                 self.selectedFilterIndex = index
-                
-                // Feedback aptico immediato
+
                 let generator = UIImpactFeedbackGenerator(style: .light)
                 generator.impactOccurred()
-                
-                // Aggiorna l'UI subito per responsività (same as PhotoEditViewController)
+
+                // La barra legge la selezione dal binding: va ricreata per vederla
                 self.filtersBarHostingController?.rootView = AnyView(self.createVideoFiltersBarView())
-                
-                // Apply filter and save settings
                 self.selectVideoFilter(at: index)
-            },
-            onPremiumRequired: {
-                UserDefaults.standard.set(true, forKey: "isPremiumUser")
-            },
-            isCurrentPhotoUnlocked: self.isCurrentVideoUnlocked
+            }
         )
     }
-    
+
+    /// Fotogramma del video per le miniature della barra filtri (una volta, in background)
+    private func loadFilterThumbnailSource() {
+        guard filterThumbnailGenerator == nil else { return }
+        let generator = AVAssetImageGenerator(asset: originalVideoAsset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 600, height: 600)
+        filterThumbnailGenerator = generator
+        let seconds = CMTimeGetSeconds(originalVideoAsset.duration)
+        let time = CMTime(seconds: seconds.isFinite ? min(1.0, seconds / 2) : 0, preferredTimescale: 600)
+        generator.generateCGImageAsynchronously(for: time) { [weak self] cgImage, _, _ in
+            guard let cgImage else { return }
+            DispatchQueue.main.async {
+                self?.filterThumbnails.setSource(UIImage(cgImage: cgImage))
+            }
+        }
+    }
+
     private func selectVideoFilter(at index: Int) {
         NSLog("🎬 [VideoEdit] selectVideoFilter chiamato con indice: \(index), attuale: \(selectedFilterIndex)")
         

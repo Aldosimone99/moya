@@ -276,7 +276,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     /// sarebbe un disegno fisso sopra le immagini (il video ha la sua grana animata).
     private func applyColorFilter(to image: CIImage, filterName: String) -> CIImage? {
         guard let look = FilmLook.named(filterName) else { return nil }
-        return pipeline.filtered(image, look: look, includeGrain: false)
+        return pipeline.filtered(image, look: look, grain: .averaged)
     }
     
     private func applyAdjustments(to image: CIImage, instruction: VideoFilterInstruction) -> CIImage {

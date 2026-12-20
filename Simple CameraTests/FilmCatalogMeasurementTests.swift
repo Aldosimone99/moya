@@ -14,12 +14,12 @@ struct FilmCatalogMeasurementTests {
         var lines: [String] = []
         var mismatches: [String] = []
 
-        for (index, name) in manager.filters.enumerated() where index > 0 {
+        for name in FilterCatalog.all.map(\.id) {
             let output = manager.applyFilter(named: name, to: chart) ?? chart
             let traits = try #require(FilmCatalogChart.measure(input: chart, output: output))
-            lines.append(traits.swiftLiteral(index: index, name: name))
-            if let entry = FilmCatalog.entries.first(where: { $0.index == index }) {
-                if !entry.traits.isClose(to: traits) { mismatches.append(name) }
+            lines.append(traits.swiftLiteral(name: name))
+            if let entryTraits = FilmCatalog.traits(for: name) {
+                if !entryTraits.isClose(to: traits) { mismatches.append(name) }
             } else {
                 mismatches.append(name)
             }

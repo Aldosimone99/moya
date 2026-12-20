@@ -29,11 +29,7 @@ struct AutoRollTests {
     static let grayScene = scene(sky: UIColor(white: 0.7, alpha: 1), ground: UIColor(white: 0.35, alpha: 1))
 
     @Test func catalogCoversEveryFilter() {
-        let names = FilterManager.shared.filters
-        #expect(FilmCatalog.entries.count == names.count - 1)
-        for entry in FilmCatalog.entries {
-            #expect(names[entry.index] == entry.name)
-        }
+        #expect(FilmCatalog.entries.map(\.name) == FilterCatalog.all.map(\.id))
     }
 
     @Test func statsReadWarmthAndLight() {
@@ -51,26 +47,23 @@ struct AutoRollTests {
     @Test(arguments: [AutoRollTests.warmScene, AutoRollTests.coolScene, AutoRollTests.darkScene, AutoRollTests.grayScene])
     func recommendsThreeDifferentFamilies(image: UIImage) {
         let profile = AutoRoll.analyze(image, useVision: false)
-        let names = FilterManager.shared.filters
         let candidates = AutoRoll.recommend(for: profile, thumbnail: AutoRoll.thumbnail(image, side: 120))
         #expect(candidates.count == 3)
-        let families = Set(candidates.map { AutoRoll.family(of: names[$0.filterIndex]) })
+        let families = Set(candidates.map { FilterCatalog.info(for: $0.filterID)!.category })
         #expect(families.count == candidates.count)
         // Mai "Normale", mai i filtri esclusi
         for c in candidates {
-            #expect(c.filterIndex > 0)
-            let traits = FilmCatalog.entries.first { $0.index == c.filterIndex }!.traits
+            let traits = FilmCatalog.traits(for: c.filterID)!
             #expect(AutoRoll.isUsable(traits))
         }
     }
 
     @Test func colorScenesAreNotTurnedBlackAndWhite() {
-        let names = FilterManager.shared.filters
         for image in [Self.warmScene, Self.coolScene] {
             let profile = AutoRoll.analyze(image, useVision: false)
             let first = AutoRoll.recommend(for: profile, thumbnail: AutoRoll.thumbnail(image, side: 120)).first!
-            let traits = FilmCatalog.entries.first { $0.index == first.filterIndex }!.traits
-            #expect(!traits.monochrome && traits.saturation > 0.3, "Scelto \(names[first.filterIndex])")
+            let traits = FilmCatalog.traits(for: first.filterID)!
+            #expect(!traits.monochrome && traits.saturation > 0.3, "Scelto \(first.filterID)")
         }
     }
 
@@ -78,7 +71,7 @@ struct AutoRollTests {
         // Su una foto già calda il primo filtro non deve scaldare più di un filtro "caldo" tipico
         let profile = AutoRoll.analyze(Self.warmScene, useVision: false)
         let first = AutoRoll.recommend(for: profile, thumbnail: AutoRoll.thumbnail(Self.warmScene, side: 120)).first!
-        let traits = FilmCatalog.entries.first { $0.index == first.filterIndex }!.traits
+        let traits = FilmCatalog.traits(for: first.filterID)!
         #expect(traits.warmth < 0.08)
     }
 

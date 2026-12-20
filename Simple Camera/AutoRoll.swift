@@ -71,14 +71,17 @@ enum AutoRoll {
     // MARK: - Scelta
 
     struct Candidate: Equatable {
-        let filterIndex: Int
+        /// Id del filtro (`FilterCatalog`)
+        let filterID: String
         let score: Double
     }
 
-    /// Famiglia di un filtro (per proporre alternative diverse tra loro)
-    static func family(of name: String) -> String {
-        for prefix in ["Sicilian Mood", "Film ", "Expired", "Cinematic"] where name.hasPrefix(prefix) { return prefix }
-        return "Base"
+    /// Ordine del catalogo, per spareggiare i punteggi uguali in modo stabile
+    private static let catalogOrder: [String: Int] =
+        Dictionary(uniqueKeysWithValues: FilmCatalog.entries.enumerated().map { ($1.name, $0) })
+
+    private static func ranks(_ a: Candidate, before b: Candidate) -> Bool {
+        a.score != b.score ? a.score > b.score : (catalogOrder[a.filterID] ?? 0) < (catalogOrder[b.filterID] ?? 0)
     }
 
     /// Obiettivi "pellicola" del risultato
@@ -134,36 +137,35 @@ enum AutoRoll {
         thumbnail: UIImage?,
         count: Int = 3,
         verify: Int = 6,
-        names: [String] = FilterManager.shared.filters,
         applyFilter: (String, UIImage) -> UIImage? = { FilterManager.shared.applyFilter(named: $0, to: $1) }
     ) -> [Candidate] {
         let ranked = FilmCatalog.entries
-            .filter { isUsable($0.traits) && $0.index < names.count }
-            .map { Candidate(filterIndex: $0.index,
+            .filter { isUsable($0.traits) && FilterCatalog.info(for: $0.name) != nil }
+            .map { Candidate(filterID: $0.name,
                              score: score(result: predicted(profile.stats, $0.traits), traits: $0.traits, profile: profile)) }
-            .sorted { $0.score != $1.score ? $0.score > $1.score : $0.filterIndex < $1.filterIndex }
+            .sorted(by: ranks)
 
         var checked = Array(ranked.prefix(verify))
         if let thumbnail, let input = FilmLookMetrics.Pixels(thumbnail) {
             let inputClipping = clipping(input)
             checked = checked.map { c in
-                guard let traits = FilmCatalog.entries.first(where: { $0.index == c.filterIndex })?.traits,
-                      let out = applyFilter(names[c.filterIndex], thumbnail),
+                guard let traits = FilmCatalog.traits(for: c.filterID),
+                      let out = applyFilter(c.filterID, thumbnail),
                       let px = FilmLookMetrics.Pixels(out, size: CGSize(width: input.width, height: input.height)) else { return c }
                 let measured = FilmLookMetrics.stats(px)
                 let extraClipping = max(0, clipping(px) - inputClipping)
-                return Candidate(filterIndex: c.filterIndex,
+                return Candidate(filterID: c.filterID,
                                  score: score(result: measured, traits: traits, profile: profile,
                                               clipping: extraClipping, neutralDrift: neutralDrift(from: input, to: px)))
             }
-            .sorted { $0.score != $1.score ? $0.score > $1.score : $0.filterIndex < $1.filterIndex }
+            .sorted(by: ranks)
         }
 
         // Alternative di famiglie diverse, poi le altre
         var result: [Candidate] = []
         var families = Set<String>()
         for c in checked + ranked.dropFirst(verify) where result.count < count {
-            let f = family(of: names[c.filterIndex])
+            let f = FilterCatalog.info(for: c.filterID)?.category.rawValue ?? "base"
             if families.insert(f).inserted { result.append(c) }
         }
         return result
@@ -256,15 +258,6 @@ enum AutoRoll {
         else if s.colorfulness < 0.08 { keys.append("auto_colori_spenti") }
         else if s.colorfulness > 0.40 { keys.append("auto_colori_vivaci") }
         return Array(keys.prefix(2))
-    }
-
-    /// Nome leggibile di un filtro
-    static func displayName(_ name: String) -> String {
-        let names = [
-            "KodakGold200": "Kodak Gold 200", "KodakPortra400": "Kodak Portra 400",
-            "KodakPortra800": "Kodak Portra 800", "CineStill800T": "CineStill 800T"
-        ]
-        return names[name] ?? name
     }
 
     // MARK: - Helper

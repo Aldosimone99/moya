@@ -38,7 +38,7 @@ enum CameraFilmLook: String, CaseIterable {
 
     /// Applica il look. Se la LUT necessaria manca restituisce l'immagine invariata,
     /// come faceva il vecchio percorso quando il filtro falliva.
-    func apply(to image: CIImage, luts: LUTFilterCache, includeGrain: Bool = true) -> CIImage {
+    func apply(to image: CIImage, luts: LUTFilterCache, grain options: FilmGrainOptions = .standard) -> CIImage {
         switch self {
         case .kodakEktar:
             // KodakEktarFilter.applyEktarFallbackFilter
@@ -49,7 +49,7 @@ enum CameraFilmLook: String, CaseIterable {
         case .kodakGold200:
             // KodakGoldFilter.applyKodakGold: LUT 32³ + grana 0.12
             guard let lut = image.colorCube(named: "KodakGold200", luts: luts) else { return image }
-            return lut.filmGrain(amount: 0.12, averaged: !includeGrain)
+            return lut.filmGrain(amount: 0.12, options: options)
 
         case .kodakPortra400:
             // KodakPortra400Filter.applyPortra400FallbackFilter
@@ -60,12 +60,12 @@ enum CameraFilmLook: String, CaseIterable {
         case .kodakPortra800:
             // KodakPortra800Filter.applyKodakPortra800: LUT 64³ + grana 0.22
             guard let lut = image.colorCube(named: "KodakPortra800", luts: luts) else { return image }
-            return lut.filmGrain(amount: 0.22, averaged: !includeGrain)
+            return lut.filmGrain(amount: 0.22, options: options)
 
         case .cineStill800T:
             // CineStill800TFilter.apply: LUT 64³, render intermedio a 8 bit, poi grana 0.18
             guard let lut = image.colorCube(named: "CineStill800T", luts: luts) else { return image }
-            return lut.clampedToUnitRange().filmGrain(amount: 0.18, averaged: !includeGrain)
+            return lut.clampedToUnitRange().filmGrain(amount: 0.18, options: options)
 
         case .ilfordHP5:
             // IlfordHP5Filter.applyBWFallbackFilter
@@ -139,19 +139,21 @@ extension CIImage {
 
     /// Grana incorporata nei filtri (`applyGrainToCIImage` delle vecchie classi):
     /// rumore grigio con alpha = `amount`, fuso in soft light sopra l'immagine.
-    /// - Parameter averaged: al posto del rumore usa il suo valore medio (colore e alpha medi
-    ///   del generatore): stesso effetto sul tono, senza puntini (video).
+    /// - Parameter options: `enabled == false` usa al posto del rumore il suo valore medio
+    ///   (colore e alpha medi del generatore): stesso effetto sul tono, senza puntini.
+    ///   `scale` ingrandisce il granello (export più grande dell'anteprima).
     func filmGrain(amount: Double, contrast: Double = 1.1, brightness: Double = -0.02,
-                   averaged: Bool = false) -> CIImage {
+                   options: FilmGrainOptions = .standard) -> CIImage {
         guard let random = CIFilter(name: "CIRandomGenerator")?.outputImage else { return self }
-        let noise = averaged
-            ? random.applyingFilter("CIAreaAverage", parameters: [
+        let noise = options.enabled
+            ? random
+            : random.applyingFilter("CIAreaAverage", parameters: [
                 kCIInputExtentKey: CIVector(cgRect: CGRect(x: 0, y: 0, width: 256, height: 256))
               ]).clampedToExtent()
-            : random
         let grainAmount = max(0.0, min(0.5, amount))
+        let scale = 1.2 * max(1, options.scale)
         let grain = noise
-            .transformed(by: CGAffineTransform(scaleX: 1.2, y: 1.2))
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             .cropped(to: extent)
             .colorControls(saturation: 0.0, contrast: contrast, brightness: brightness)
             .applyingFilter("CIColorMatrix", parameters: [

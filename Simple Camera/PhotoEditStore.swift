@@ -19,17 +19,17 @@ enum PhotoEditStore {
     static func load(
         identifier: String,
         directory: URL = documentsDirectory,
-        filterIndexForName: (String) -> Int? = { FilterManager.shared.filterIndex(for: $0) },
-        legacy: (String) -> (filterIndex: Int, adjustments: [String: Any]?)? = PhotoEditStore.legacyState
+        legacy: (String) -> (filterID: String?, adjustments: [String: Any]?)? = PhotoEditStore.legacyState
     ) -> PhotoEditState? {
         let url = fileURL(for: identifier, in: directory)
         if let data = try? Data(contentsOf: url),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            let index = (json["filter"] as? String).flatMap(filterIndexForName) ?? 0
-            return PhotoEditState(filterIndex: index, adjustments: json["adjustments"] as? [String: Any])
+            let intensity = (json["filterIntensity"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 1.0
+            return PhotoEditState(filterID: json["filter"] as? String, filterIntensity: intensity,
+                                  adjustments: json["adjustments"] as? [String: Any])
         }
         if let old = legacy(identifier) {
-            return PhotoEditState(filterIndex: old.filterIndex, adjustments: old.adjustments)
+            return PhotoEditState(filterID: old.filterID, adjustments: old.adjustments)
         }
         return nil
     }
@@ -38,7 +38,6 @@ enum PhotoEditStore {
     static func save(
         _ state: PhotoEditState,
         includeVintageLook: Bool,
-        filterName: String?,
         identifier: String,
         directory: URL = documentsDirectory,
         removeLegacy: (String) -> Void = { FilterManager.shared.removeFilterState(identifier: $0) }
@@ -47,7 +46,10 @@ enum PhotoEditStore {
         defer { removeLegacy(identifier) }
 
         var json: [String: Any] = ["version": 1, "lastEdited": Date().timeIntervalSince1970]
-        if state.filterIndex > 0, let filterName { json["filter"] = filterName }
+        if let filterID = state.filterID {
+            json["filter"] = filterID
+            if state.filterIntensity < 1 { json["filterIntensity"] = Double(state.filterIntensity) }
+        }
         if let adjustments = state.adjustmentsDictionary(includeVintageLook: includeVintageLook) {
             json["adjustments"] = adjustments
         }
@@ -66,10 +68,9 @@ enum PhotoEditStore {
     }
 
     /// Voce nel vecchio dizionario `EditedPhotos` di `UserDefaults`, se esiste.
-    static func legacyState(_ identifier: String) -> (filterIndex: Int, adjustments: [String: Any]?)? {
+    static func legacyState(_ identifier: String) -> (filterID: String?, adjustments: [String: Any]?)? {
         guard let edited = UserDefaults.standard.dictionary(forKey: "EditedPhotos") as? [String: [String: Any]],
-              edited[identifier] != nil else { return nil }
-        let (index, _, adjustments) = FilterManager.shared.loadFilterState(identifier: identifier)
-        return (index, adjustments)
+              let entry = edited[identifier] else { return nil }
+        return (entry["filter"] as? String, entry["adjustments"] as? [String: Any])
     }
 }
