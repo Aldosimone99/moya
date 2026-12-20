@@ -12,7 +12,9 @@ class PhotoEditViewController: UIViewController {
     // MARK: - Properties
     
     /// Da dove arriva l'originale: file su disco (decodificato solo al salvataggio) o immagine in memoria
-    private let source: PhotoEditSource
+    /// Dopo il primo salvataggio diventa `original_<id>.jpg`: il file della galleria da cui
+    /// si era partiti viene sovrascritto con la foto editata.
+    private var source: PhotoEditSource
     /// Originale ridotta per l'editing (~3 MP, orientamento `.up`): calcolata una volta all'apertura
     private let editingBaseImage: UIImage
     private var currentImage: UIImage
@@ -39,7 +41,9 @@ class PhotoEditViewController: UIViewController {
     private let filterManager = FilterManager.shared
     
     // Callback per salvare l'immagine modificata
-    var onImageEdited: ((UIImage) -> Void)?
+    /// Foto salvata: l'immagine e il suo JPEG (P3, metadati dell'originale), già codificato in
+    /// background. Chi la riceve scrive i byte così come sono, senza ricomprimere.
+    var onImageEdited: ((UIImage, Data) -> Void)?
     
     // Proprietà per l'identificatore univoco della foto
     private var photoIdentifier: String?
@@ -234,9 +238,14 @@ class PhotoEditViewController: UIViewController {
     
     /// Con un identificatore apre l'originale salvato su disco (`original_<id>.jpg`) se esiste,
     /// altrimenti l'immagine ricevuta.
-    convenience init(image: UIImage, identifier: String?) {
+    /// - Parameter imageFileURL: il file da cui arriva `image` (la foto della galleria interna).
+    ///   Senza `original_<id>.jpg` l'editor lavora su questo file, e al primo salvataggio lo copia
+    ///   byte per byte come originale (R7: prima veniva ricodificato).
+    convenience init(image: UIImage, identifier: String?, imageFileURL: URL? = nil) {
         if let id = identifier, let url = Self.originalFileURL(for: id) {
             self.init(source: .file(url), fallback: image)
+        } else if let fileURL = imageFileURL, FileManager.default.fileExists(atPath: fileURL.path) {
+            self.init(source: .file(fileURL), fallback: image)
         } else {
             self.init(source: .memory(image), fallback: image)
         }
@@ -1279,8 +1288,9 @@ class PhotoEditViewController: UIViewController {
         let source = self.source
         let render = makeExportRender()
         let originalURLToWrite: URL? = {
-            guard case .memory = source, let id = photoIdentifier else { return nil }
+            guard let id = photoIdentifier else { return nil }
             let url = PhotoEditStore.documentsDirectory.appendingPathComponent("original_\(id).jpg")
+            if case .file(let current) = source, current == url { return nil }
             return FileManager.default.fileExists(atPath: url.path) ? nil : url
         }()
 
@@ -1288,27 +1298,48 @@ class PhotoEditViewController: UIViewController {
         showExportOverlay()
 
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let imageToSave: UIImage = autoreleasepool { render() }
+            // Originale intatta, scritta una sola volta e prima che la Home sovrascriva la foto:
+            // il file sorgente si copia così com'è, un'immagine in memoria si codifica una volta
+            if let url = originalURLToWrite {
+                autoreleasepool { Self.writeOriginal(of: source, to: url) }
+            }
 
-            // Originale intatta, scritta una sola volta (solo se arrivava dalla memoria)
-            if let url = originalURLToWrite, let original = source.fullResolution() {
-                autoreleasepool {
-                    if let data = original.optimizedForSaving().jpegData(compressionQuality: 0.95) {
-                        try? data.write(to: url, options: .atomic)
-                    }
-                }
+            let result: (image: UIImage, data: Data)? = autoreleasepool {
+                let image = render()
+                guard let data = PhotoEditExporter.jpegData(from: image, metadata: source.metadata()) else { return nil }
+                return (image, data)
             }
 
             DispatchQueue.main.async { [self] in
                 isExporting = false
                 hideExportOverlay()
-                onImageEdited?(imageToSave)
+                if let url = originalURLToWrite, FileManager.default.fileExists(atPath: url.path) {
+                    self.source = .file(url)
+                }
+                guard let result else {
+                    camLog("❌ Salvataggio della foto non riuscito: JPEG non creato")
+                    completion?()
+                    return
+                }
+                onImageEdited?(result.image, result.data)
                 hasBeenSaved = true
                 if showSuccessPopup {
                     self.showSuccessPopup(completion: completion)
                 } else {
                     completion?()
                 }
+            }
+        }
+    }
+
+    /// `original_<id>.jpg`: copia del file sorgente, o JPEG dell'immagine in memoria.
+    private static func writeOriginal(of source: PhotoEditSource, to url: URL) {
+        switch source {
+        case .file(let sourceURL):
+            try? FileManager.default.copyItem(at: sourceURL, to: url)
+        case .memory(let image):
+            if let data = PhotoEditExporter.jpegData(from: image, metadata: nil) {
+                try? data.write(to: url, options: .atomic)
             }
         }
     }
@@ -1324,13 +1355,12 @@ class PhotoEditViewController: UIViewController {
         let needsFullResolution = isImageResizedForEditing
         return {
             guard needsFullResolution, let original = source.fullResolution() else {
-                return renderer.render(base: editingBase, parameters: parameters).optimizedForSaving()
+                return renderer.render(base: editingBase, parameters: parameters)
             }
             // Blur e grana mantengono la dimensione relativa dell'anteprima
             let effectScale = max(1.0, min(original.size.width / editingBase.size.width,
                                            original.size.height / editingBase.size.height))
             return renderer.render(base: original, parameters: parameters, effectScale: effectScale)
-                .optimizedForSaving()
         }
     }
 
@@ -2890,13 +2920,16 @@ extension PhotoEditViewController {
             filterAI(forceReanalysis: true)
         }
         let render = makeExportRender()
+        let source = self.source
         isExporting = true
         showExportOverlay()
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let url: URL? = autoreleasepool {
                 let image = render()
-                guard let data = image.jpegData(compressionQuality: 0.95) else { return nil }
+                // Come il salvataggio, ma senza posizione GPS: la foto esce dall'app
+                guard let data = PhotoEditExporter.jpegData(from: image, metadata: source.metadata(),
+                                                            removeLocation: true) else { return nil }
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyyMMdd-HHmmss"
                 let url = FileManager.default.temporaryDirectory

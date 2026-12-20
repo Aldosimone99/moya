@@ -62,6 +62,12 @@ enum PhotoEditSource {
         }
     }
 
+    /// EXIF, TIFF e GPS dell'originale (solo da file: un'immagine in memoria non li ha).
+    func metadata() -> [CFString: Any]? {
+        guard case .file(let url) = self else { return nil }
+        return PhotoEditExporter.metadata(of: url)
+    }
+
     /// Originale a piena risoluzione. Per un file viene decodificato a ogni chiamata: usarla
     /// solo al salvataggio (anche fuori dal main thread).
     func fullResolution() -> UIImage? {

@@ -8,12 +8,15 @@ import UIKit
 /// precedente (un render per effetto). `LegacyPhotoEditPipeline` è la copia del vecchio codice.
 struct PhotoEditRendererTests {
 
+    /// Uscita sRGB come la vecchia pipeline: i confronti misurano solo il grafo, non il passaggio a P3
+    static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+
     // MARK: - Confronto con la pipeline vecchia
 
     @Test(arguments: Self.cases)
     func matchesLegacyPipeline(_ testCase: RenderCase) throws {
         let base = Self.testImage()
-        let new = PhotoEditRenderer().render(base: base, parameters: testCase.parameters, effectScale: testCase.scale)
+        let new = PhotoEditRenderer(outputColorSpace: Self.sRGB).render(base: base, parameters: testCase.parameters, effectScale: testCase.scale)
         let old = LegacyPhotoEditPipeline().render(base: base, parameters: testCase.parameters, effectScale: testCase.scale)
 
         let diff = try #require(Self.difference(new, old))
@@ -40,7 +43,7 @@ struct PhotoEditRendererTests {
         all.blurIntensity = effects.blurIntensity
         all.filterName = filter
 
-        let renderer = PhotoEditRenderer()
+        let renderer = PhotoEditRenderer(outputColorSpace: Self.sRGB)
         let toned = renderer.render(base: base, parameters: tone)
         let filtered = try #require(FilterManager.shared.applyFilter(named: filter, to: toned))
         let old = renderer.render(base: filtered, parameters: effects)
@@ -55,7 +58,7 @@ struct PhotoEditRendererTests {
         let base = Self.testImage()
         var p = PhotoEditRenderer.Parameters()
         p.filterName = "Filtro inesistente"
-        #expect(PhotoEditRenderer().render(base: base, parameters: p) === base)
+        #expect(PhotoEditRenderer(outputColorSpace: Self.sRGB).render(base: base, parameters: p) === base)
     }
 
     // MARK: - Intensità del filtro (F1)
@@ -65,12 +68,12 @@ struct PhotoEditRendererTests {
         var p = PhotoEditRenderer.Parameters()
         p.filterName = "Film 3"
         p.filterIntensity = 0
-        #expect(PhotoEditRenderer().render(base: base, parameters: p) === base)
+        #expect(PhotoEditRenderer(outputColorSpace: Self.sRGB).render(base: base, parameters: p) === base)
     }
 
     @Test func halfIntensitySitsBetweenOriginalAndFilter() throws {
         let base = Self.testImage()
-        let renderer = PhotoEditRenderer()
+        let renderer = PhotoEditRenderer(outputColorSpace: Self.sRGB)
         var p = PhotoEditRenderer.Parameters()
         p.filterName = "Cinematic 7"
         let full = renderer.render(base: base, parameters: p)
@@ -84,7 +87,7 @@ struct PhotoEditRendererTests {
 
     @Test func neutralParametersReturnTheBaseImage() {
         let base = Self.testImage()
-        let out = PhotoEditRenderer().render(base: base, parameters: .init())
+        let out = PhotoEditRenderer(outputColorSpace: Self.sRGB).render(base: base, parameters: .init())
         #expect(out === base)
     }
 
@@ -93,13 +96,13 @@ struct PhotoEditRendererTests {
         let base = UIImage(cgImage: cg, scale: 3, orientation: .right)
         var p = PhotoEditRenderer.Parameters()
         p.filterFade = 0.5
-        let out = PhotoEditRenderer().render(base: base, parameters: p)
+        let out = PhotoEditRenderer(outputColorSpace: Self.sRGB).render(base: base, parameters: p)
         #expect(out.imageOrientation == .right)
         #expect(out.scale == 3)
     }
 
     @Test func onlyTheLatestRequestIsCurrent() {
-        let renderer = PhotoEditRenderer()
+        let renderer = PhotoEditRenderer(outputColorSpace: Self.sRGB)
         let first = renderer.beginRequest()
         #expect(renderer.isLatest(first))
         let second = renderer.beginRequest()

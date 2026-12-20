@@ -45,6 +45,15 @@ final class PhotoEditRenderer {
     private let workingSpace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
     private let displayP3 = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpace(name: CGColorSpace.sRGB)!
 
+    /// Spazio dei pixel in uscita: Display P3 nell'app (R5). I test che confrontano con la
+    /// vecchia pipeline (uscita sRGB) passano sRGB.
+    let outputColorSpace: CGColorSpace
+
+    init(outputColorSpace: CGColorSpace? = nil) {
+        self.outputColorSpace = outputColorSpace
+            ?? CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpace(name: CGColorSpace.sRGB)!
+    }
+
     /// I filtri come ricette `CIImage` (le stesse di fotocamera e video)
     private let pipeline = FramePipeline.shared
 
@@ -257,8 +266,11 @@ final class PhotoEditRenderer {
         return f.outputImage?.cropped(to: e)
     }
 
+    /// In Display P3 (R5): prima l'uscita era sRGB e le foto iPhone perdevano i rossi e i verdi
+    /// fuori gamut. Sullo schermo i colori dentro sRGB restano identici.
     private func makeUIImage(_ image: CIImage, like reference: UIImage) -> UIImage? {
-        guard let cg = context.createCGImage(image, from: image.extent) else { return nil }
+        guard let cg = context.createCGImage(image, from: image.extent, format: .RGBA8,
+                                             colorSpace: outputColorSpace) else { return nil }
         return UIImage(cgImage: cg, scale: reference.scale, orientation: reference.imageOrientation)
     }
 }

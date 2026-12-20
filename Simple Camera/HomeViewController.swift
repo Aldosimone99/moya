@@ -352,7 +352,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             
             // 🔧 MAXIMUM QUALITY: Salva sempre con la massima qualità possibile
             if let encodedData = encodedData {
-                try? encodedData.write(to: fileURL)
+                try? encodedData.write(to: fileURL, options: .atomic)
             } else if skipCompression {
                 // Salva l'immagine originale con qualità massima (quasi lossless)
                 if let data = image.jpegData(compressionQuality: 0.98) {
@@ -2279,10 +2279,12 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         print("🔍 DEBUG: Passando identifier '\(identifier)' al PhotoEditViewController")
 
         // Crea un controller per l'editing delle foto - CON identificatore per caricare modifiche salvate
-        let editVC = PhotoEditViewController(image: image, identifier: identifier)
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let editVC = PhotoEditViewController(image: image, identifier: identifier,
+                                             imageFileURL: documentsDirectory.appendingPathComponent(imagePath))
 
         // Configura il callback per quando l'immagine viene modificata
-        editVC.onImageEdited = { [weak self] editedImage in
+        editVC.onImageEdited = { [weak self] editedImage, jpegData in
             guard let self = self else { return }
 
             let currentImageItem = self.selectedImages[editingIndex]
@@ -2297,25 +2299,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             print("   🆔 identifier corrente = \(identifier)")
             print("   🎯 originalIdentifier finale = \(originalIdentifier)")
 
-            // 🔧 FIX: Salva l'immagine editata SENZA ricompressione per evitare linee verdi
-            // L'immagine editata è già ottimizzata da PhotoEditViewController
-            let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            let fileURL = documentsDirectory.appendingPathComponent(originalPath)
-            
-            if let data = editedImage.jpegData(compressionQuality: 0.95) {
-                do {
-                    try data.write(to: fileURL)
-                    print("✅ Immagine modificata salvata SENZA ricompressione: \(originalPath)")
-                } catch {
-                    print("❌ Errore nel salvare l'immagine modificata: \(error)")
-                }
-            }
-            
+            // Il JPEG arriva già codificato dall'editor (in background, P3, con i metadati):
+            // si scrive così com'è. Prima qui veniva ricodificato due volte sul main thread.
+            let newImageItem = ImageItem(image: editedImage, savePath: originalPath,
+                                         originalIdentifier: originalIdentifier, encodedData: jpegData)
+
             // Aggiorna la cache della thumbnail (se presente)
             self.thumbnails.invalidate(path: originalPath)
-
-            // Crea un nuovo ImageItem SENZA compressione aggiuntiva
-            let newImageItem = ImageItem(image: editedImage, savePath: originalPath, originalIdentifier: originalIdentifier, skipCompression: true)
             self.selectedImages[editingIndex] = newImageItem
             self.saveImages()
 
@@ -2662,7 +2652,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         let photoEditor = PhotoEditViewController(image: image, identifier: identifier)
         
-        photoEditor.onImageEdited = { [weak self] editedImage in
+        photoEditor.onImageEdited = { [weak self] editedImage, jpegData in
             // Gestisci l'immagine modificata dalla galleria
             // Aggiungi l'immagine modificata alla collezione se non è già presente
             if let identifier = identifier {
@@ -2673,7 +2663,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 
                 if !alreadyInCollection {
                     // 🔧 FIX: Aggiungi la nuova immagine modificata SENZA ricompressione
-                    let newImageItem = ImageItem(image: editedImage, originalIdentifier: identifier, skipCompression: true)
+                    let newImageItem = ImageItem(image: editedImage, originalIdentifier: identifier, encodedData: jpegData)
                     self?.selectedImages.insert(newImageItem, at: 0)
                     self?.saveImages()
                     

@@ -443,6 +443,24 @@ l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.
    - Test: `PhotoEditToolsTests` (neutri, round-trip e render di ogni regolazione, calore
      caldo/freddo, cronologia).
 
+10. **Export e anteprima** (residui di R3, R5–R8).
+   **10a ✅ *Fatto il 20/12/2026* — export:**
+   - `PhotoEditExporter`: il JPEG della foto editata si codifica **una volta**, in background,
+     con `CGImageDestination` (qualità 0,95). La Home riceve i byte (`onImageEdited(image, data)`)
+     e li scrive così come sono: prima li ricodificava due volte sul main thread (0,95 e 0,98). (R8, R7)
+   - **R5** il renderer esce in Display P3 (`PhotoEditRenderer(outputColorSpace:)`, sRGB solo nei
+     test di confronto con la vecchia pipeline) e il file ha il profilo P3. Con un filtro il look
+     resta uguale (i filtri lavorano in sRGB: test `filtersLookTheSameInP3`); senza filtro i colori
+     fuori sRGB della foto non vengono più tagliati. Tolto `optimizedForSaving()` dall'export
+     (ridisegnava in sRGB).
+   - **R6** EXIF, TIFF e GPS dell'originale vengono copiati, con dimensioni e orientamento nuovi.
+     "Condividi" toglie il GPS.
+   - **R7** l'editor apre il file della galleria (`imageFileURL`) invece della `UIImage` e al primo
+     salvataggio lo **copia byte per byte** in `original_<id>.jpg` (prima lo ricodificava). Dopo la
+     copia l'editor lavora sull'originale, perché la Home sovrascrive il file della galleria.
+   - Test: `PhotoEditExporterTests`.
+   - Resta: l'import nella Home ricodifica ancora il file del rullino (0,95–0,98).
+
 ### Test da aggiungere (`Simple CameraTests`)
 
 - `PhotoEditStateTests`: default, `isIdentity`, Codable round-trip, migrazione dal vecchio dizionario.
