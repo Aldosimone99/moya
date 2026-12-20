@@ -25,7 +25,6 @@ class PhotoEditViewController: UIViewController {
     private var effectsToolsButton: UIButton!
     private var modeButtons: [UIButton] = []
     private var filtersBarHostingController: UIHostingController<AnyView>?
-    private var toolsBarHostingController: UIHostingController<AnyView>?
     private var effectsToolsBarHostingController: UIHostingController<AnyView>?
     
     // MARK: - Old Grain System (DEPRECATED) - Removed
@@ -74,18 +73,30 @@ class PhotoEditViewController: UIViewController {
     // MARK: - New Film Grain System (VSCO-style)
     
     /// Nuove proprietà per il sistema Film Grain VSCO con controlli Intensità e Dimensione
-    private var isFilmGrainControlsVisible = false
     private var filmGrainControlsHostingController: UIHostingController<FilmGrainControlsViewWrapper>?
     
     // Proprietà per l'effetto blur vintage
-    private var isShowingBlurMode = false
     private var blurIntensityBarHostingController: UIHostingController<BlurIntensityBarView>?
-    private var isBlurIntensityBarVisible = false
     /// Pannello unico delle regolazioni a slider (esposizione, luminosità, … vignetta)
     private var adjustmentPanelHostingController: UIHostingController<PhotoEditAdjustmentPanelView>?
     private let adjustmentModel = PhotoEditAdjustmentModel()
-    private var isAdjustmentPanelVisible = false
-    private var isEffectsToolsBarVisible = false
+
+    /// Il pannello in basso visibile (U1): uno alla volta, cambiato solo da `show(_:)`
+    enum EditorPanel: Equatable {
+        case filters
+        case tools
+        case grain
+        case blur
+        case adjustment(PhotoEditAdjustment)
+    }
+    private var currentPanel: EditorPanel = .filters
+    private var isEffectsToolsBarVisible: Bool { currentPanel == .tools }
+    private var isFilmGrainControlsVisible: Bool { currentPanel == .grain }
+    private var isBlurIntensityBarVisible: Bool { currentPanel == .blur }
+    private var isAdjustmentPanelVisible: Bool {
+        if case .adjustment = currentPanel { return true }
+        return false
+    }
     
     // Pillola unificata per grana e blur
     private var effectsPillContainer: UIView!
@@ -411,8 +422,8 @@ class PhotoEditViewController: UIViewController {
             
             // Old grain system initialization removed
             
-            // 6. PROGRAMMA L'AGGIORNAMENTO DELL'UI DOPO CHE LA VISTA È CARICATA
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            // 6. Aggiornamento dell'UI appena finito il caricamento della vista (prima: dopo 0,7 s)
+            DispatchQueue.main.async {
                 self.updateUIAfterLoadingSavedEdits()
             }
             print("✅ Modifiche applicate e UI programmata")
@@ -654,7 +665,7 @@ class PhotoEditViewController: UIViewController {
         // Assicurati che la vista sia caricata prima di aggiornare la UI
         guard viewIfLoaded != nil else {
             print("⚠️ Vista non ancora caricata, rimando aggiornamento UI")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            DispatchQueue.main.async {
                 self.updateUIAfterLoadingSavedEdits()
             }
             return
@@ -667,13 +678,8 @@ class PhotoEditViewController: UIViewController {
                 print("🔧 Creando barra filtri perché non esiste ancora")
                 setupFiltersBarWithManager()
                 
-                // Aspetta che la barra sia creata, poi aggiorna la selezione
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    if self.filtersBarHostingController != nil {
-                        print("✅ Barra filtri creata, ora aggiornando selezione a indice \(self.selectedFilterID ?? "Normale")")
-                        self.updateFiltersBarSelection()
-                    }
-                }
+                // La barra si crea in modo sincrono: la selezione si aggiorna subito
+                updateFiltersBarSelection()
             } else {
                 // La barra esiste già, aggiorna direttamente
                 print("🔄 Barra filtri esiste già, aggiornando selezione a indice \(selectedFilterID ?? "Normale")")
@@ -693,13 +699,10 @@ class PhotoEditViewController: UIViewController {
         if blurIntensity > 0.0 {
             // Aggiorna solo l'aspetto del bottone blur per indicare che c'è blur applicato
             // NON attivare la modalità blur - deve rimanere disattivata all'apertura
-            isShowingBlurMode = false // IMPORTANTE: assicurati che la modalità sia disattivata
             updateBlurButtonAppearance()
             
             print("✅ Blur caricato: intensità \(blurIntensity) - bottone aggiornato senza attivare modalità")
         } else {
-            // Assicurati che la modalità blur sia disattivata se non c'è blur
-            isShowingBlurMode = false
             updateBlurButtonAppearance()
         }
 
@@ -937,7 +940,6 @@ class PhotoEditViewController: UIViewController {
         DispatchQueue.main.async { [weak self] in
             self?.updateSmartVintageButtonAppearance()
             self?.updateEffectsToolsButtonAppearance()
-            self?.isShowingBlurMode = false
             print("🔧 Bottoni effects pill inizializzati in stato neutro")
         }
     }
@@ -1050,16 +1052,11 @@ class PhotoEditViewController: UIViewController {
     private func currentBottomOverlayReservedHeight() -> CGFloat {
         var reservedHeight: CGFloat = 0
 
-        if let filtersBarView = filtersBarHostingController?.view, !filtersBarView.isHidden {
-            reservedHeight = max(reservedHeight, floatingSelectionBarHeight)
-        }
-
-        if let effectsToolsView = effectsToolsBarHostingController?.view, !effectsToolsView.isHidden {
-            reservedHeight = max(reservedHeight, floatingSelectionBarHeight)
-        }
-
-        if isFilmGrainControlsVisible || isBlurIntensityBarVisible || isAdjustmentPanelVisible {
-            reservedHeight = max(reservedHeight, floatingAdjustmentPanelHeight)
+        switch currentPanel {
+        case .filters, .tools:
+            reservedHeight = floatingSelectionBarHeight
+        case .grain, .blur, .adjustment:
+            reservedHeight = floatingAdjustmentPanelHeight
         }
 
         return reservedHeight
@@ -1129,7 +1126,8 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func setupInitialImageFrame() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+        // Al prossimo giro del main loop la safe area è nota (prima: ritardo fisso di 0,1 s)
+        DispatchQueue.main.async { [weak self] in
             guard let self = self, self.imageView != nil else { return }
 
             let layout = self.computedImagePreviewLayout(for: self.editingBaseImage.size)
@@ -1266,18 +1264,10 @@ class PhotoEditViewController: UIViewController {
         }
         
         
-        if isShowingBlurMode || isBlurIntensityBarVisible {
-            print("🔙 Uscita da modalità blur - ritorno ai filtri")
-            isShowingBlurMode = false
-            hideBlurIntensityBar(showFiltersBar: false) // Non mostrare qui la barra filtri
-            // Update blur button appearance to neutral state
-            updateBlurButtonAppearance()
-            // Assicurati che la modalità corrente sia impostata su filtri
+        // Con un pannello aperto "Indietro" torna alla barra dei filtri
+        if currentPanel != .filters {
             currentEditMode = .filters
-            // Piccolo delay per permettere alle animazioni di completarsi
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                self.updateUIForCurrentMode() // Questo si occuperà di mostrare la barra filtri
-            }
+            show(.filters)
             return
         }
         
@@ -1772,13 +1762,6 @@ class PhotoEditViewController: UIViewController {
     
     
     private func updateUIForCurrentMode() {
-        print("🔄 updateUIForCurrentMode chiamato - modalità: \(currentEditMode)")
-        
-        // Cancella tutte le operazioni in corso quando si cambia modalità
-        
-        filtersBarHostingController?.view.isHidden = true
-        toolsBarHostingController?.view.isHidden = true
-        
         for (index, button) in modeButtons.enumerated() {
             if index == currentEditMode.rawValue {
                 button.backgroundColor = .white
@@ -1794,43 +1777,13 @@ class PhotoEditViewController: UIViewController {
                 button.layer.shadowOpacity = 0.25
             }
         }
-        
+
         switch currentEditMode {
-        case .filters:
-            if filtersBarHostingController == nil {
-                print("🔧 Creando nuova PhotoEditFiltersBarView")
-                setupFiltersBarWithManager()
-                // Prima creazione: mostra immediatamente senza animazione
-                if let barView = filtersBarHostingController?.view {
-                    view.bringSubviewToFront(barView)
-                    barView.isHidden = false
-                    barView.alpha = 1.0
-                }
-            } else {
-                // Barra già esistente: animazione fluida per la comparsa
-                if let barView = filtersBarHostingController?.view {
-                    view.bringSubviewToFront(barView)
-                    
-                    // Se la barra è nascosta, animala in entrata
-                    if barView.isHidden || barView.alpha < 1.0 {
-                        barView.isHidden = false
-                        barView.alpha = 0
-                        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-                            barView.alpha = 1
-                        }
-                    } else {
-                        barView.isHidden = false
-                    }
-                }
-            }
-            print("✅ Modalità filtri attiva - PhotoEditFiltersBarView visibile")
+        case .filters, .grain:
+            show(.filters)
         case .tools:
             // Gli strumenti stanno nel pannello "Strumenti" della pillola (T1)
-            showEffectsToolsBar()
-        case .grain:
-            // La modalità grana ora usa pallini e gesture direttamente
-            // Non c'è più bisogno di hosting controller
-            print("✅ Modalità grana attiva")
+            show(.tools)
         }
     }
     
@@ -1881,7 +1834,7 @@ class PhotoEditViewController: UIViewController {
         return PhotoEditEffectsToolsBarView(activeTools: active) { [weak self] tool in
             self?.handleEffectsToolSelection(tool)
         } onClose: { [weak self] in
-            self?.hideEffectsToolsBar(showFiltersBar: true)
+            self?.show(.filters)
         }
     }
 
@@ -1911,74 +1864,13 @@ class PhotoEditViewController: UIViewController {
         effectsToolsBarHostingController = hostingController
     }
 
-    private func showEffectsToolsBar() {
-        if effectsToolsBarHostingController == nil {
-            setupEffectsToolsBar()
-        } else {
-            effectsToolsBarHostingController?.rootView = AnyView(createEffectsToolsBarView())
-        }
 
-        guard let barView = effectsToolsBarHostingController?.view else { return }
-
-        filtersBarHostingController?.view.isHidden = true
-        toolsBarHostingController?.view.isHidden = true
-        isEffectsToolsBarVisible = true
-        barView.isHidden = false
-        barView.alpha = 0
-        view.bringSubviewToFront(barView)
-
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-            barView.alpha = 1
-        }
-
-        updateEffectsToolsButtonAppearance()
-    }
-
-    private func hideEffectsToolsBar(showFiltersBar: Bool = true) {
-        guard let barView = effectsToolsBarHostingController?.view else {
-            isEffectsToolsBarVisible = false
-            updateEffectsToolsButtonAppearance()
-            if showFiltersBar {
-                filtersBarHostingController?.view.isHidden = false
-            }
-            return
-        }
-
-        isEffectsToolsBarVisible = false
-
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
-            barView.alpha = 0
-        } completion: { _ in
-            barView.isHidden = true
-            barView.alpha = 1
-
-            if showFiltersBar {
-                self.filtersBarHostingController?.view.isHidden = false
-                if let filtersBar = self.filtersBarHostingController?.view {
-                    self.view.bringSubviewToFront(filtersBar)
-                }
-            }
-        }
-
-        updateEffectsToolsButtonAppearance()
-    }
 
     private func handleEffectsToolSelection(_ tool: PhotoEditEffectsToolsBarView.Tool) {
-        hideEffectsToolsBar(showFiltersBar: false)
-
         switch tool {
-        case .grain:
-            grainButtonTapped()
-        case .blur:
-            blurButtonTapped()
-        case .adjustment(let adjustment):
-            if isFilmGrainControlsVisible {
-                hideFilmGrainControls(showFiltersBar: false)
-            }
-            if isBlurIntensityBarVisible {
-                hideBlurIntensityBar(showFiltersBar: false)
-            }
-            showAdjustmentPanel(adjustment)
+        case .grain: show(.grain)
+        case .blur: show(.blur)
+        case .adjustment(let adjustment): show(.adjustment(adjustment))
         }
     }
 
@@ -2336,86 +2228,17 @@ extension PhotoEditViewController {
     }
 
     @objc private func effectsToolsButtonTapped() {
-
-        if isFilmGrainControlsVisible {
-            hideFilmGrainControls(showFiltersBar: false)
-        }
-
-        if isBlurIntensityBarVisible {
-            hideBlurIntensityBar(showFiltersBar: false)
-        }
-
-        if isAdjustmentPanelVisible {
-
-            hideAdjustmentPanel(showFiltersBar: false)
-
-        }
-
-        if isEffectsToolsBarVisible {
-            hideEffectsToolsBar(showFiltersBar: true)
-        } else {
-            showEffectsToolsBar()
-        }
-
+        // "Strumenti" apre la fila degli strumenti, o la chiude se è già aperta
+        show(currentPanel == .tools ? .filters : .tools)
     }
 
     // MARK: - Grain Management
     
-    @objc private func grainButtonTapped() {
-        print("🎯 DEBUG: grainButtonTapped chiamato - usando nuovo sistema!")
-        print("Grain button tapped - toggling new grain controls")
-        
-        // Toggle dei nuovi controlli Film Grain
-        if isFilmGrainControlsVisible {
-            // Nascondi i controlli
-            hideFilmGrainControls()
-            print("✅ Controlli Film Grain nascosti")
-        } else {
-            // IMPORTANTE: Nascondi TUTTI gli altri controlli prima di mostrare la grana
-            
-            
-            // 2. Nascondi la barra del blur se visibile (PRIORITÀ MASSIMA)
-            if isBlurIntensityBarVisible {
-                hideBlurIntensityBar(showFiltersBar: false)
-            }
-
-            if isAdjustmentPanelVisible {
-
-                hideAdjustmentPanel(showFiltersBar: false)
-
-            }
-
-
-            if isEffectsToolsBarVisible {
-                hideEffectsToolsBar(showFiltersBar: false)
-            }
-            
-            // 3. Disattiva la modalità blur UI (ma mantieni l'effetto applicato)
-            if isShowingBlurMode {
-                isShowingBlurMode = false
-            }
-            
-            // 4. Nascondi la barra dei filtri per evitare sovrapposizioni
-            filtersBarHostingController?.view.isHidden = true
-            
-            // 5. Mostra i controlli
-            showFilmGrainControls()
-            print("✅ Controlli Film Grain mostrati - tutti gli altri controlli nascosti")
-        }
-        
-        // Aggiorna l'aspetto di entrambi i pulsanti
-        updateGrainButtonAppearance()
-        updateBlurButtonAppearance()
-    }
     
     // MARK: - New Film Grain VSCO Controls
     
-    /// Mostra i controlli Film Grain con stile MOYA elegante
-    private func showFilmGrainControls() {
-        guard filmGrainControlsHostingController == nil else { return }
-        
-        // Crea un wrapper per i binding reattivi con stile MOYA
-        let filmGrainControlsView = FilmGrainControlsViewWrapper(
+    private func makeFilmGrainControlsView() -> FilmGrainControlsViewWrapper {
+        FilmGrainControlsViewWrapper(
             initialIntensity: filmGrainIntensity,
             initialSize: filmGrainSize,
             onIntensityChanged: { [weak self] newIntensity in
@@ -2425,71 +2248,32 @@ extension PhotoEditViewController {
                 self?.updateFilmGrainSize(newSize)
             },
             onClose: { [weak self] in
-                self?.hideFilmGrainControls(showFiltersBar: false)
-                self?.showEffectsToolsBar()
+                self?.show(.tools)
             },
             onEditingChanged: { [weak self] isEditing in
                 self?.handleRealtimeAdjustmentEditingChanged(isEditing)
             }
         )
-        
-        let hostingController = UIHostingController(rootView: filmGrainControlsView)
+    }
+
+    private func setupFilmGrainControls() {
+        guard filmGrainControlsHostingController == nil else { return }
+        let hostingController = UIHostingController(rootView: makeFilmGrainControlsView())
         hostingController.view.backgroundColor = .clear
-        
-        // Aggiungi alla vista principale con animazione di ingresso MOYA elegante
+        hostingController.view.isHidden = true
         addChild(hostingController)
         view.addSubview(hostingController.view)
         hostingController.didMove(toParent: self)
-        
-        // Layout con padding elegante stile MOYA
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.alpha = 0.0
-        hostingController.view.transform = CGAffineTransform(translationX: 0, y: 40)
-        
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
             hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
-        
-        // Animazione di ingresso fluida e sofisticata stile MOYA
-        UIView.animate(withDuration: 0.6, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.4, options: [.curveEaseOut], animations: {
-            hostingController.view.alpha = 1.0
-            hostingController.view.transform = .identity
-        }, completion: nil)
-        
         filmGrainControlsHostingController = hostingController
-        isFilmGrainControlsVisible = true
-        
-        print("✅ Film Grain MOYA controls mostrati con animazione elegante e vintage")
     }
     
-    /// Nascondi i controlli Film Grain MOYA con animazione fluida
-    private func hideFilmGrainControls(showFiltersBar: Bool = true) {
-        guard let hostingController = filmGrainControlsHostingController else { return }
-        
-        // Animazione di uscita elegante e sofisticata stile MOYA
-        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.3, options: [.curveEaseIn], animations: {
-            hostingController.view.alpha = 0.0
-            hostingController.view.transform = CGAffineTransform(translationX: 0, y: 25)
-        }) { _ in
-            hostingController.view.removeFromSuperview()
-            hostingController.removeFromParent()
-        }
-        
-        filmGrainControlsHostingController = nil
-        isFilmGrainControlsVisible = false
-        
-        // Mostra di nuovo la barra dei filtri solo se richiesto
-        if showFiltersBar {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                self.filtersBarHostingController?.view.isHidden = false
-            }
-        }
-        
-        print("✅ Film Grain MOYA controls nascosti con animazione fluida e vintage - showFiltersBar: \(showFiltersBar)")
-    }
     
     /// Aggiorna l'intensità del film grain con controlli MOYA eleganti
     private func updateFilmGrainIntensity(_ newIntensity: CGFloat) {
@@ -2505,72 +2289,6 @@ extension PhotoEditViewController {
     
     
     
-    @objc private func blurButtonTapped() {
-        print("🎯 DEBUG: blurButtonTapped chiamato!")
-        print("Blur button tapped - toggling blur UI mode")
-        
-        // Se la modalità blur è attiva O la barra di intensità blur è visibile, esci solo dalla modalità UI
-        if isShowingBlurMode || isBlurIntensityBarVisible {
-            // Disattiva solo la modalità UI del blur (NON rimuovere l'effetto)
-            isShowingBlurMode = false
-            
-            // Nascondi la barra del blur e mostra sempre quella dei filtri
-            hideBlurIntensityBar(showFiltersBar: true)
-            
-            print("✅ Modalità blur UI disattivata - effetto blur mantenuto")
-        } else {
-            // Attiva modalità blur
-            isShowingBlurMode = true
-            
-            // IMPORTANTE: Nascondi TUTTI i controlli della grana prima di mostrare il blur
-            
-            
-            // 2. Nascondi i controlli Film Grain VSCO se visibili (PRIORITÀ MASSIMA)
-            if isFilmGrainControlsVisible {
-                hideFilmGrainControls(showFiltersBar: false)
-                print("✅ Controlli Film Grain nascosti dal blur")
-            }
-
-            if isAdjustmentPanelVisible {
-
-                hideAdjustmentPanel(showFiltersBar: false)
-
-            }
-
-
-            if isEffectsToolsBarVisible {
-                hideEffectsToolsBar(showFiltersBar: false)
-            }
-            
-            // 3. Blur mode activated
-            
-            // 4. Nascondi esplicitamente la barra dei filtri per evitare sovrapposizioni
-            filtersBarHostingController?.view.isHidden = true
-            
-            // 5. Mostra la barra del blur dopo aver nascosto tutto il resto
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                
-                // Double-check: assicurati che TUTTE le altre UI siano nascoste
-                self.filtersBarHostingController?.view.isHidden = true
-                
-                // Rimuovi eventuali hosting controller di grana rimasti attivi
-                if let grainControls = self.filmGrainControlsHostingController {
-                    grainControls.view.isHidden = true
-                    grainControls.view.removeFromSuperview()
-                }
-                
-                // Ora mostra la barra del blur
-                self.showBlurIntensityBar()
-                
-                print("✅ Modalità blur attivata - tutte le altre UI nascoste")
-            }
-        }
-        
-        // Aggiorna l'aspetto di entrambi i pulsanti
-        updateGrainButtonAppearance()
-        updateBlurButtonAppearance()
-    }
     
     
     
@@ -2606,8 +2324,7 @@ extension PhotoEditViewController {
         } onEditingChanged: { [weak self] isEditing in
             self?.handleRealtimeAdjustmentEditingChanged(isEditing)
         } onBack: { [weak self] in
-            self?.hideBlurIntensityBar(showFiltersBar: false)
-            self?.showEffectsToolsBar()
+            self?.show(.tools)
         }
         
         let hostingController = UIHostingController(rootView: blurBarView)
@@ -2631,84 +2348,7 @@ extension PhotoEditViewController {
         print("✅ Barra intensità blur configurata con nuovo sistema")
     }
     
-    private func showBlurIntensityBar() {
-        setupBlurIntensityBar()
-        
-        guard let hostingController = blurIntensityBarHostingController else { return }
-        
-        // Transizione fluida e coordinata usando animazioni UIKit
-        // Prima nascondi la filters bar se presente
-        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
-                filtersBar.alpha = 0
-            } completion: { _ in
-                filtersBar.isHidden = true
-                filtersBar.alpha = 1 // Reset per uso futuro
-            }
-        }
-        
-        // Mostra la blur bar con fade in fluido
-        isBlurIntensityBarVisible = true
-        hostingController.view.isHidden = false
-        hostingController.view.alpha = 0
-        
-        // Assicurati che la blur intensity bar sia sopra tutto
-        view.bringSubviewToFront(hostingController.view)
-        
-        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
-            hostingController.view.alpha = 1
-        }
-        
-        print("📊 Barra intensità blur mostrata con transizione fluida UIKit")
-    }
     
-    private func hideBlurIntensityBar(showFiltersBar: Bool = true) {
-        guard let hostingController = blurIntensityBarHostingController else { 
-            // Se non c'è blur bar da nascondere, mostra comunque la filters bar se richiesto
-            if showFiltersBar {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    self.filtersBarHostingController?.view.isHidden = false
-                    if let barView = self.filtersBarHostingController?.view {
-                        self.view.bringSubviewToFront(barView)
-                    }
-                }
-            }
-            return 
-        }
-        
-        isBlurIntensityBarVisible = false
-        
-        // Transizione fluida e coordinata usando animazioni UIKit
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
-            // Fade out immediato della blur bar
-            hostingController.view.alpha = 0
-        } completion: { _ in
-            // Nasconde completamente la blur bar
-            hostingController.view.isHidden = true
-            hostingController.view.alpha = 1 // Reset per uso futuro
-            
-            // Mostra sempre la filters bar quando si nasconde la blur bar (a meno che non sia esplicitamente disabilitato)
-            if showFiltersBar {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    self.filtersBarHostingController?.view.isHidden = false
-                    self.filtersBarHostingController?.view.alpha = 0
-                    
-                    if let barView = self.filtersBarHostingController?.view {
-                        self.view.bringSubviewToFront(barView)
-                    }
-                    
-                    // Fade in della filters bar
-                    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-                        self.filtersBarHostingController?.view.alpha = 1
-                    }
-                }
-            }
-        }
-        
-        print("📊 Barra intensità blur nascosta con transizione fluida UIKit - filters bar: \(showFiltersBar)")
-    }
     
     private func handleBlurIntensityBarChange(_ newIntensity: CGFloat) {
         blurIntensity = newIntensity
@@ -2734,8 +2374,7 @@ extension PhotoEditViewController {
                 self?.handleRealtimeAdjustmentEditingChanged(isEditing)
             },
             onBack: { [weak self] in
-                self?.hideAdjustmentPanel(showFiltersBar: false)
-                self?.showEffectsToolsBar()
+                self?.show(.tools)
             }
         )
 
@@ -2755,60 +2394,85 @@ extension PhotoEditViewController {
         ])
     }
 
-    private func showAdjustmentPanel(_ adjustment: PhotoEditAdjustment) {
-        setupAdjustmentPanel()
-        guard let hostingController = adjustmentPanelHostingController else { return }
 
-        adjustmentModel.adjustment = adjustment
-        adjustmentModel.value = adjustment.value(in: state)
+    // MARK: - Pannelli (U1)
 
-        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
-                filtersBar.alpha = 0
-            } completion: { _ in
-                filtersBar.isHidden = true
-                filtersBar.alpha = 1
-            }
+    /// La vista di un pannello, creata al primo uso
+    private func panelView(for panel: EditorPanel) -> UIView? {
+        switch panel {
+        case .filters:
+            if filtersBarHostingController == nil { setupFiltersBarWithManager() }
+            return filtersBarHostingController?.view
+        case .tools:
+            if effectsToolsBarHostingController == nil { setupEffectsToolsBar() }
+            return effectsToolsBarHostingController?.view
+        case .grain:
+            setupFilmGrainControls()
+            return filmGrainControlsHostingController?.view
+        case .blur:
+            setupBlurIntensityBar()
+            return blurIntensityBarHostingController?.view
+        case .adjustment:
+            setupAdjustmentPanel()
+            return adjustmentPanelHostingController?.view
         }
-
-        isAdjustmentPanelVisible = true
-        hostingController.view.isHidden = false
-        hostingController.view.alpha = 0
-        view.bringSubviewToFront(hostingController.view)
-
-        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
-            hostingController.view.alpha = 1
-        }
-
-        updateEffectsToolsButtonAppearance()
     }
 
-    private func hideAdjustmentPanel(showFiltersBar: Bool = true) {
-        isAdjustmentPanelVisible = false
-        guard let hostingController = adjustmentPanelHostingController else {
-            if showFiltersBar {
-                filtersBarHostingController?.view.isHidden = false
-            }
-            updateEffectsToolsButtonAppearance()
-            return
+    private var allPanelViews: [UIView] {
+        [filtersBarHostingController?.view, effectsToolsBarHostingController?.view,
+         filmGrainControlsHostingController?.view, blurIntensityBarHostingController?.view,
+         adjustmentPanelHostingController?.view].compactMap { $0 }
+    }
+
+    /// Mostra un pannello e nasconde gli altri, con una sola transizione (dissolvenza).
+    /// Prima ogni pannello aveva `show`/`hide` con le sue animazioni e ritardi
+    /// (`asyncAfter` 0,1–0,15 s) che potevano sovrapporsi.
+    /// - Parameter force: aggiorna il contenuto anche se il pannello è già quello visibile.
+    private func show(_ panel: EditorPanel, force: Bool = false) {
+        let changed = panel != currentPanel
+        guard changed || force || panelView(for: panel)?.isHidden != false else { return }
+        currentPanel = panel
+
+        // Contenuto aggiornato ai valori correnti
+        switch panel {
+        case .tools:
+            effectsToolsBarHostingController?.rootView = AnyView(createEffectsToolsBarView())
+        case .grain:
+            setupFilmGrainControls()
+            filmGrainControlsHostingController?.rootView = makeFilmGrainControlsView()
+        case .adjustment(let adjustment):
+            setupAdjustmentPanel()
+            adjustmentModel.adjustment = adjustment
+            adjustmentModel.value = adjustment.value(in: state)
+        case .filters, .blur:
+            break
         }
 
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
-            hostingController.view.alpha = 0
-        } completion: { _ in
-            hostingController.view.isHidden = true
-            hostingController.view.alpha = 1
+        guard let target = panelView(for: panel) else { return }
 
-            if showFiltersBar {
-                self.filtersBarHostingController?.view.isHidden = false
-                self.filtersBarHostingController?.view.alpha = 0
-                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-                    self.filtersBarHostingController?.view.alpha = 1
-                }
+        // Gli altri escono; si nascondono solo se nel frattempo non sono tornati visibili
+        for other in allPanelViews where other !== target && !other.isHidden {
+            UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+                other.alpha = 0
+            } completion: { [weak self] _ in
+                guard let self, self.panelView(for: self.currentPanel) !== other else { return }
+                other.isHidden = true
+                other.alpha = 1
+            }
+        }
+
+        view.bringSubviewToFront(target)
+        if target.isHidden || changed {
+            if target.isHidden { target.alpha = 0 }
+            target.isHidden = false
+            UIView.animate(withDuration: 0.22, delay: changed ? 0.06 : 0,
+                           options: [.curveEaseIn, .beginFromCurrentState, .allowUserInteraction]) {
+                target.alpha = 1
             }
         }
 
         updateEffectsToolsButtonAppearance()
+        if changed { view.setNeedsLayout() }
     }
 
     private func handleRealtimeAdjustmentEditingChanged(_ isEditing: Bool) {
@@ -2941,8 +2605,8 @@ extension PhotoEditViewController {
         if isAdjustmentPanelVisible {
             adjustmentModel.value = adjustmentModel.adjustment.value(in: state)
         }
-        if isFilmGrainControlsVisible { hideFilmGrainControls(showFiltersBar: true) }
-        if isBlurIntensityBarVisible { hideBlurIntensityBar(showFiltersBar: true) }
+        // Grana e blur ripartono dai valori ripristinati
+        if currentPanel == .grain || currentPanel == .blur { show(currentPanel, force: true) }
 
         refreshCurrentImageInBackground()
         updateSmartVintageButtonAppearance()
