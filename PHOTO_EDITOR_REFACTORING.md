@@ -147,7 +147,7 @@ La fotocamera ha già risolto lo stesso problema con `FramePipeline` + `CameraFi
 
 ## 6. Strumenti: esposizione, alte luci, blur, grana, Vintage
 
-- **T1 (P1) — Solo 4 regolazioni raggiungibili.** La modalità "Strumenti" (`PhotoEditToolsView`, con
+- ✅ **T1 (P1) — Solo 4 regolazioni raggiungibili.** La modalità "Strumenti" (`PhotoEditToolsView`, con
   luminosità/contrasto/saturazione/ombre) non è raggiungibile: i bottoni modalità sono creati e
   subito nascosti (`:2338-2341`). Però quei valori vengono ancora caricati, salvati e applicati.
   → Decidere: o reintrodurre gli strumenti nel pannello "Strumenti" (consigliato: luminosità,
@@ -191,9 +191,9 @@ La fotocamera ha già risolto lo stesso problema con `FramePipeline` + `CameraFi
   → Salvare lo stato come JSON accanto all'immagine (`edit_<id>.json`) e cancellarlo insieme.
 - **S4 (P2) — File inesistente.** `resetToOriginal` cancella `edited_<id>.jpg`, che nessuno scrive
   (`:1567`).
-- **S5 (P2) — Salvataggio solo nella galleria interna.** Non c'è "Esporta nel rullino" né
+- ✅ **S5 (P2) — Salvataggio solo nella galleria interna.** Non c'è "Esporta nel rullino" né
   "Condividi" dall'editor; valutare un pulsante.
-- **S6 (P2) — Annulla/Ripristina.** Con `PhotoEditState` Equatable uno stack undo/redo è banale e
+- ✅ **S6 (P2) — Annulla/Ripristina.** Con `PhotoEditState` Equatable uno stack undo/redo è banale e
   manca del tutto.
 
 ---
@@ -214,7 +214,7 @@ La fotocamera ha già risolto lo stesso problema con `FramePipeline` + `CameraFi
   visualizzato, "Intensità"/"Intensità grana"/"percento" in `GrainIntensityBarView`,
   messaggio pubblicità (`:5165`). I nomi delle categorie ("Sicilian Mood", "Cinematic"…) vanno
   bene come marchi.
-- **U4 (P2) — "Tieni premuto per l'originale"** non è scopribile; aggiungere un pulsante
+- ✅ **U4 (P2) — "Tieni premuto per l'originale"** non è scopribile; aggiungere un pulsante
   prima/dopo visibile. Il toast "nessuna modifica" usa testo da verificare.
 - **U5 (P2) — Accessibilità.** Bottoni della pillola senza `accessibilityLabel` espliciti, slider
   personalizzati senza `accessibilityAdjustableAction`, card filtri senza trait `.isSelected`.
@@ -419,6 +419,29 @@ l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.
      card, nel Rullino automatico e per VoiceOver. Restano i nomi delle pellicole e la grafica
      delle cartelle.
 9. **Funzioni nuove**: strumenti completi (T1), undo/redo, prima/dopo, esporta.
+   ✅ *Fatto il 20/12/2026:*
+   - **T1** "Strumenti" è una fila scorrevole con 11 strumenti: Esposizione, Luminosità,
+     Contrasto, Alte luci, Ombre, Saturazione, Calore, Sbiadito, Vignetta, Grana, Blur. Le nove
+     regolazioni a slider sono un enum (`PhotoEditAdjustment`: key path nello stato,
+     intervallo, valore neutro, formato) servito da un solo pannello
+     (`PhotoEditAdjustmentPanelView`): al posto dei pannelli di esposizione e alte luci e di tre
+     coppie setup/show/hide nel controller (U1 per questi strumenti). Doppio tocco sul titolo o
+     ↺ riporta al neutro (T3). Nuovi `warmth` (−1…1, `CITemperatureAndTint` 6500 K →
+     4500/8500 K) e `vignette` (0…1, si somma a quella del Vintage) in `PhotoEditState` e nel
+     JSON. Cancellato `PhotoEditToolsView` (irraggiungibile). L'editor video usa la stessa
+     barra con i suoi 4 strumenti e tiene i suoi pannelli.
+   - **S6** `PhotoEditHistory` (passato/futuro, max 50): uno stato si registra 0,45 s dopo
+     l'ultima modifica e mai a dito appoggiato, così un trascinamento è un solo passo; due
+     scelte uguali non creano un passo. Pulsanti ↶ ↷ sotto "Indietro".
+   - **U4** pulsante "Prima e dopo" in alto a destra: tenendolo premuto si vede l'originale.
+   - **S5** "Condividi": render a piena risoluzione come il salvataggio (`makeExportRender`,
+     ora condiviso), JPEG temporaneo e foglio di condivisione (Salva immagine, File, app…).
+   - **Bug trovato e risolto**: trascinando uno slider la foto si ingrandiva (anche prima della
+     fase 9): cornice e zoom dell'anteprima dipendevano dai pixel dell'immagine e l'anteprima
+     ridotta (720 px) li sballava. Ora la vista è grande quanto l'anteprima, zoom 1×–5×.
+     L'anteprima lascia spazio in alto alla nuova fila di pulsanti.
+   - Test: `PhotoEditToolsTests` (neutri, round-trip e render di ogni regolazione, calore
+     caldo/freddo, cronologia).
 
 ### Test da aggiungere (`Simple CameraTests`)
 

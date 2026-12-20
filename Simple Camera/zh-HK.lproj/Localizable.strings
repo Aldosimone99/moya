@@ -306,3 +306,13 @@
 "auto_colori_spenti" = "柔和色彩";
 "auto_colori_vivaci" = "鮮艷色彩";
 "auto_spento" = "復古已關閉";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "高光";
+"Calore" = "色溫";
+"Sbiadito" = "褪色";
+"Vignetta" = "暗角";
+"Reimposta" = "重設";
+"Annulla modifica" = "還原";
+"Ripeti modifica" = "重做";
+"Prima e dopo" = "前後對比";

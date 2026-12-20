@@ -9,7 +9,7 @@ App iOS di fotocamera ed editing con look "pellicola", pubblicata come **moya**
 Il progetto Xcode e la cartella si chiamano ancora "Simple Camera".
 
 Funzioni principali: scatto foto e video con filtri live, galleria interna,
-editing foto (filtri, intensità, esposizione, alte luci, blur, grana),
+editing foto (filtri, intensità, 9 regolazioni, blur, grana, annulla/ripeti, prima/dopo, condividi),
 editing video con filtri e grana, impostazioni e scelta lingua.
 
 ## Stack
@@ -37,7 +37,7 @@ xcodebuild -project "Simple Camera.xcodeproj" -scheme "Simple Camera" \
 Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bundle
 Debug pesa ~197 MB: quasi tutto sono le LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
 `FramePipelineTests` (pipeline filtri della fotocamera) e `FilmLookTests` (ricette dei filtri,
-LUT, video senza grana, grana scalata) e `FilterCatalogTests` (catalogo, miniature) e `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro:
+LUT, video senza grana, grana scalata) e `FilterCatalogTests` (catalogo, miniature) e `PhotoEditToolsTests` (regolazioni, annulla/ripeti) e `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro:
 se cambia, è cambiato un look) e
 `VideoRecorderTests` (dimensioni e file prodotto dal registratore video) e
 `PhotoCaptureProcessorTests` (orientamento, mirror, crop, filtro e grana dello scatto) e
@@ -69,7 +69,9 @@ Simple Camera/                 # sorgenti dell'app (target principale)
 
   # Barre e controlli UI
   FiltersBarView, FiltersPagingBarView, CameraFiltersBarView, PhotoEditFiltersBarView
-  ToolsBarView, EditModesBarView, PhotoEditToolsView, PhotoEditEffectsToolsBarView
+  ToolsBarView, EditModesBarView, PhotoEditEffectsToolsBarView (fila degli strumenti)
+  PhotoEditAdjustment.swift    # le 9 regolazioni a slider (enum) + il loro pannello unico
+  PhotoEditHistory.swift       # annulla/ripeti (pila di PhotoEditState)
   *IntensityBarView.swift      # slider per filtro, esposizione, alte luci, blur, grana
   BlurTypeSelectorView, FilmGrainControlsView, SaveChangesAlertView
   PhotoEditControlComponents.swift, PhotoEditState.swift

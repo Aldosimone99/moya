@@ -315,3 +315,13 @@
 "auto_colori_spenti" = "couleurs ternes";
 "auto_colori_vivaci" = "couleurs vives";
 "auto_spento" = "Vintage désactivé";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "Hautes lumières";
+"Calore" = "Chaleur";
+"Sbiadito" = "Délavé";
+"Vignetta" = "Vignette";
+"Reimposta" = "Réinitialiser";
+"Annulla modifica" = "Annuler";
+"Ripeti modifica" = "Rétablir";
+"Prima e dopo" = "Avant et après";

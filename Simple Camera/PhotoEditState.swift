@@ -19,6 +19,10 @@ struct PhotoEditState: Equatable {
     var exposure: CGFloat = 0.0
     var shadows: CGFloat = 0.0
     var highlights: CGFloat = 0.0
+    /// Caldo/freddo, −1…1 (0 = invariato)
+    var warmth: CGFloat = 0.0
+    /// Vignetta dell'utente, 0…1 (si somma a quella del Vintage)
+    var vignette: CGFloat = 0.0
 
     // Effetti
     var blurIntensity: CGFloat = 0.0
@@ -54,6 +58,8 @@ struct PhotoEditState: Equatable {
         exposure = value("exposure", 0.0)
         shadows = value("shadows", 0.0)
         highlights = value("highlights", 0.0)
+        warmth = min(max(value("warmth", 0.0), -1), 1)
+        vignette = min(max(value("vignette", 0.0), 0), 1)
         filterFade = value("filterFade", 0.0)
         blurIntensity = value("blurIntensity", 0.0)
         filmGrainIntensity = value("filmGrainIntensity", 0.0)
@@ -97,6 +103,8 @@ struct PhotoEditState: Equatable {
         exposure != other.exposure ||
         shadows != other.shadows ||
         highlights != other.highlights ||
+        warmth != other.warmth ||
+        vignette != other.vignette ||
         blurIntensity != other.blurIntensity ||
         filmGrainIntensity != other.filmGrainIntensity ||
         filmGrainSize != other.filmGrainSize ||
@@ -118,6 +126,8 @@ struct PhotoEditState: Equatable {
         if exposure != 0.0 { a["exposure"] = exposure }
         if shadows != 0.0 { a["shadows"] = shadows }
         if highlights != 0.0 { a["highlights"] = highlights }
+        if warmth != 0.0 { a["warmth"] = warmth }
+        if vignette > 0.0 { a["vignette"] = vignette }
         if filterFade != 0.0 { a["filterFade"] = filterFade }
         if blurIntensity > 0.0 { a["blurIntensity"] = blurIntensity }
         if filmGrainIntensity > 0.0 { a["filmGrainIntensity"] = filmGrainIntensity }

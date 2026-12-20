@@ -306,3 +306,13 @@
 "auto_colori_spenti" = "colores apagados";
 "auto_colori_vivaci" = "colores vivos";
 "auto_spento" = "Vintage desactivado";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "Altas luces";
+"Calore" = "Calidez";
+"Sbiadito" = "Desvanecido";
+"Vignetta" = "Viñeta";
+"Reimposta" = "Restablecer";
+"Annulla modifica" = "Deshacer";
+"Ripeti modifica" = "Rehacer";
+"Prima e dopo" = "Antes y después";

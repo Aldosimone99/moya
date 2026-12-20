@@ -296,3 +296,13 @@
 "auto_colori_spenti" = "приглушённые цвета";
 "auto_colori_vivaci" = "яркие цвета";
 "auto_spento" = "Винтаж выключен";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "Света";
+"Calore" = "Теплота";
+"Sbiadito" = "Выцветание";
+"Vignetta" = "Виньетка";
+"Reimposta" = "Сбросить";
+"Annulla modifica" = "Отменить";
+"Ripeti modifica" = "Повторить";
+"Prima e dopo" = "До и после";

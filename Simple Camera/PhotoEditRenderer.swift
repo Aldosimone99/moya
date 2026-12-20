@@ -22,6 +22,8 @@ final class PhotoEditRenderer {
         var exposure: CGFloat = 0.0
         var shadows: CGFloat = 0.0
         var highlights: CGFloat = 0.0
+        var warmth: CGFloat = 0.0
+        var vignette: CGFloat = 0.0
         var filterFade: CGFloat = 0.0
         var blurIntensity: CGFloat = 0.0
         var filmGrainIntensity: CGFloat = 0.0
@@ -123,9 +125,10 @@ final class PhotoEditRenderer {
         let exposure = clamp(p.exposure + look.exposure, -1.5, 1.5)
         let shadows = clamp(p.shadows + look.shadows, 0.0, 1.0)
         let highlights = clamp(p.highlights, 0.0, 1.0)
+        let warmth = clamp(p.warmth, -1.0, 1.0)
 
         guard brightness != 0.0 || contrast != 1.0 || saturation != 1.0 ||
-              exposure != 0.0 || shadows != 0.0 || highlights != 0.0 else { return nil }
+              exposure != 0.0 || shadows != 0.0 || highlights != 0.0 || warmth != 0.0 else { return nil }
 
         var image = input
         if brightness != 0.0 || contrast != 1.0 || saturation != 1.0 {
@@ -143,6 +146,10 @@ final class PhotoEditRenderer {
             image = f.outputImage ?? image
         }
         image = PhotoEditToneAdjustments.applyHighlightsAndShadows(to: image, highlights: highlights, shadows: shadows)
+        if warmth != 0.0 {
+            // Bilanciamento del bianco: neutro più basso = più caldo (come le pellicole base)
+            image = image.temperature(targetNeutral: 6500 - Double(warmth) * 2000)
+        }
         return image.cropped(to: input.extent)
     }
 
@@ -153,6 +160,7 @@ final class PhotoEditRenderer {
         let fade = clamp(p.filterFade + look.fade * (1.0 - 0.40 * protection), 0.0, 1.0)
         let blackLift = clamp(look.blackLift * (1.0 - 0.34 * protection), 0.0, 1.0)
         let vignette = clamp(look.vignetteIntensity * (1.0 - 0.20 * protection), 0.0, 1.0)
+        let userVignette = clamp(p.vignette, 0.0, 1.0)
         let blur = clamp(p.blurIntensity + look.blurIntensity, 0.0, 1.0)
         let grain = clamp(p.filmGrainIntensity, 0.0, 1.0)
         let grainSize = clamp(p.filmGrainSize, 0.38, 0.75)
@@ -178,6 +186,17 @@ final class PhotoEditRenderer {
         }
         if vignette > 0.0, let v = vignetteEffect(clampUnit(image), intensity: vignette) {
             image = v
+            changed = true
+        }
+        if userVignette > 0.0 {
+            // Vignetta dello strumento: uguale su ogni formato (quella del Vintage si attenua
+            // sulle foto molto larghe), raggio relativo alla foto così l'export coincide
+            image = clampUnit(image).applyingFilter("CIVignetteEffect", parameters: [
+                kCIInputCenterKey: CIVector(x: extent.midX, y: extent.midY),
+                kCIInputRadiusKey: hypot(extent.width, extent.height) * 0.42,
+                kCIInputIntensityKey: userVignette,
+                "inputFalloff": 0.65
+            ]).cropped(to: extent)
             changed = true
         }
         if grain > 0.0 {

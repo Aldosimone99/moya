@@ -77,10 +77,10 @@ class PhotoEditViewController: UIViewController {
     private var isShowingBlurMode = false
     private var blurIntensityBarHostingController: UIHostingController<BlurIntensityBarView>?
     private var isBlurIntensityBarVisible = false
-    private var exposureIntensityBarHostingController: UIHostingController<ExposureIntensityBarView>?
-    private var isExposureIntensityBarVisible = false
-    private var highlightsIntensityBarHostingController: UIHostingController<HighlightsIntensityBarView>?
-    private var isHighlightsIntensityBarVisible = false
+    /// Pannello unico delle regolazioni a slider (esposizione, luminosità, … vignetta)
+    private var adjustmentPanelHostingController: UIHostingController<PhotoEditAdjustmentPanelView>?
+    private let adjustmentModel = PhotoEditAdjustmentModel()
+    private var isAdjustmentPanelVisible = false
     private var isEffectsToolsBarVisible = false
     
     // Pillola unificata per grana e blur
@@ -96,8 +96,17 @@ class PhotoEditViewController: UIViewController {
             if filterSelection.intensity != state.filterIntensity {
                 filterSelection.intensity = state.filterIntensity
             }
+            if state != oldValue { scheduleHistoryRecord() }
         }
     }
+    /// Annulla/Ripristina (S6)
+    private var history = PhotoEditHistory(initial: PhotoEditState())
+    private var historyTimer: Timer?
+    private var isRestoringHistory = false
+    private var undoButton: UIButton!
+    private var redoButton: UIButton!
+    private var compareButton: UIButton!
+    private var shareButton: UIButton!
     /// Filtro selezionato, osservato dalla barra filtri (niente ricostruzione a ogni tocco)
     private let filterSelection = PhotoEditFilterSelection()
     /// Stato con cui l'editor è stato aperto: serve per capire se ci sono modifiche non salvate
@@ -377,6 +386,9 @@ class PhotoEditViewController: UIViewController {
         let loaded = PhotoEditStore.load(identifier: identifier) ?? PhotoEditState()
         state = loaded
         initialState = loaded
+        history = PhotoEditHistory(initial: loaded)
+        historyTimer?.invalidate()
+        updateHistoryButtons()
         hasLoadedSmartVintageLook = false
         let hasModifications = !loaded.isIdentity
 
@@ -464,6 +476,8 @@ class PhotoEditViewController: UIViewController {
             exposure: exposure,
             shadows: shadows,
             highlights: highlights,
+            warmth: state.warmth,
+            vignette: state.vignette,
             filterFade: filterFade,
             blurIntensity: blurIntensity,
             filmGrainIntensity: filmGrainIntensity,
@@ -719,12 +733,10 @@ class PhotoEditViewController: UIViewController {
         let isButtonActive = isEffectsToolsBarVisible ||
             isFilmGrainControlsVisible ||
             isBlurIntensityBarVisible ||
-            isExposureIntensityBarVisible ||
-            isHighlightsIntensityBarVisible ||
+            isAdjustmentPanelVisible ||
             filmGrainIntensity > 0.0 ||
             blurIntensity > 0.0 ||
-            exposure != 0.0 ||
-            highlights != 0.0
+            PhotoEditAdjustment.allCases.contains { $0.isActive(in: state) }
 
         if isButtonActive {
             let selectionOverlay = makeEffectsPillSelectionOverlay(
@@ -930,7 +942,7 @@ class PhotoEditViewController: UIViewController {
             reservedHeight = max(reservedHeight, floatingSelectionBarHeight)
         }
 
-        if isFilmGrainControlsVisible || isBlurIntensityBarVisible || isExposureIntensityBarVisible || isHighlightsIntensityBarVisible {
+        if isFilmGrainControlsVisible || isBlurIntensityBarVisible || isAdjustmentPanelVisible {
             reservedHeight = max(reservedHeight, floatingAdjustmentPanelHeight)
         }
 
@@ -948,7 +960,8 @@ class PhotoEditViewController: UIViewController {
         let safeTop = view.safeAreaInsets.top
         let safeBottom = view.safeAreaInsets.bottom
 
-        let topReserved: CGFloat = safeTop + 4 + 46 + 10
+        // Barra in alto (46) + fila di annulla/ripeti, prima e dopo, condividi (38)
+        let topReserved: CGFloat = safeTop + 4 + 46 + 12 + 38 + 10
         let bottomReserved: CGFloat = safeBottom + 10 + currentBottomOverlayReservedHeight()
 
         let availableH = max(0, view.bounds.height - topReserved - bottomReserved)
@@ -968,15 +981,8 @@ class PhotoEditViewController: UIViewController {
         let previewY = topReserved + (availableH - previewHeight) / 2
 
         let baseScrollFrame = CGRect(x: previewX, y: previewY, width: previewWidth, height: previewHeight)
-        let baseImageViewFrame = CGRect(x: 0, y: 0, width: previewWidth, height: previewHeight)
-
-        let widthScale = previewWidth / max(imageSize.width, 1.0)
-        let heightScale = previewHeight / max(imageSize.height, 1.0)
-        let originalMinScale = min(widthScale, heightScale)
 
         var optimizedScrollFrame = baseScrollFrame
-        var optimizedImageViewFrame = baseImageViewFrame
-        var optimizedMinScale = originalMinScale
 
         let isLandscape = aspect > 1.0
         let isWideScreen = aspect > 1.4
@@ -987,35 +993,22 @@ class PhotoEditViewController: UIViewController {
             let simulatedHeight = availableH
 
             if simulatedWidth <= availableW {
-                let newPreviewWidth = simulatedWidth
-                let newPreviewHeight = simulatedHeight
-                let newPreviewX = (view.bounds.width - newPreviewWidth) / 2
-                let newPreviewY = topReserved + (availableH - newPreviewHeight) / 2
-
                 optimizedScrollFrame = CGRect(
-                    x: newPreviewX,
-                    y: newPreviewY,
-                    width: newPreviewWidth,
-                    height: newPreviewHeight
+                    x: (view.bounds.width - simulatedWidth) / 2,
+                    y: topReserved + (availableH - simulatedHeight) / 2,
+                    width: simulatedWidth,
+                    height: simulatedHeight
                 )
-
-                let maxZoomScale: CGFloat = 5.0
-                let scaleToFillHeight = newPreviewHeight / max(imageSize.height, 1.0)
-                let maxImageWidth = imageSize.width * maxZoomScale * scaleToFillHeight
-                let maxImageHeight = imageSize.height * maxZoomScale * scaleToFillHeight
-
-                optimizedImageViewFrame = CGRect(
-                    x: (newPreviewWidth - maxImageWidth) / 2,
-                    y: (newPreviewHeight - maxImageHeight) / 2,
-                    width: maxImageWidth,
-                    height: maxImageHeight
-                )
-                optimizedMinScale = scaleToFillHeight
             }
         }
 
-        let maximumZoomScale = max(5.0, optimizedMinScale * 5.0)
-        let contentSize = CGSize(width: optimizedImageViewFrame.width, height: optimizedImageViewFrame.height)
+        // La vista dell'immagine è grande quanto l'anteprima (aspect fit) e lo zoom va da 1× a 5×:
+        // niente dipende dai pixel della foto, così l'anteprima ridotta usata durante il
+        // trascinamento di uno slider (720 px) non sposta né ingrandisce la foto.
+        let optimizedImageViewFrame = CGRect(origin: .zero, size: optimizedScrollFrame.size)
+        let optimizedMinScale: CGFloat = 1.0
+        let maximumZoomScale: CGFloat = 5.0
+        let contentSize = optimizedScrollFrame.size
 
         return (
             scrollFrame: optimizedScrollFrame,
@@ -1037,19 +1030,19 @@ class PhotoEditViewController: UIViewController {
         resetZoom: Bool
     ) {
         scrollView.frame = layout.scrollFrame
-        imageView.frame = layout.imageViewFrame
-        imageView.contentMode = .scaleAspectFit
-
         scrollView.minimumZoomScale = layout.minimumZoomScale
         scrollView.maximumZoomScale = layout.maximumZoomScale
         minimumZoomScale = layout.minimumZoomScale
         maximumZoomScale = layout.maximumZoomScale
 
-        if resetZoom {
-            scrollView.zoomScale = layout.minimumZoomScale
-            scrollView.contentOffset = .zero
-        }
-
+        // La cornice si imposta a zoom 1 (con uno zoom attivo `frame` include la scala).
+        // Se l'utente sta guardando la foto ingrandita e non si chiede il reset, la si lascia.
+        guard resetZoom || abs(scrollView.zoomScale - 1.0) < 0.001 else { return }
+        scrollView.zoomScale = 1.0
+        imageView.transform = .identity
+        imageView.frame = layout.imageViewFrame
+        imageView.contentMode = .scaleAspectFit
+        scrollView.contentOffset = .zero
         scrollView.contentSize = layout.contentSize
         scrollView.contentInset = .zero
         scrollView.scrollIndicatorInsets = .zero
@@ -1103,6 +1096,7 @@ class PhotoEditViewController: UIViewController {
         
         // Pillola unificata per Grana e Blur
         setupEffectsPill()
+        setupSecondaryButtons()
         
         NSLayoutConstraint.activate([
             cancelButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
@@ -1281,11 +1275,7 @@ class PhotoEditViewController: UIViewController {
         saveCurrentEdits()
 
         let source = self.source
-        let renderer = self.renderer
-        let parameters = makeRenderParameters()
-        // Base di editing, non `currentImage`: un render in background potrebbe essere ancora in corso
-        let editingBase = editingBaseImage
-        let needsFullResolution = isImageResizedForEditing
+        let render = makeExportRender()
         let originalURLToWrite: URL? = {
             guard case .memory = source, let id = photoIdentifier else { return nil }
             let url = PhotoEditStore.documentsDirectory.appendingPathComponent("original_\(id).jpg")
@@ -1296,20 +1286,7 @@ class PhotoEditViewController: UIViewController {
         showExportOverlay()
 
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let imageToSave: UIImage = autoreleasepool {
-                guard needsFullResolution, let original = source.fullResolution() else {
-                    return renderer.render(base: editingBase, parameters: parameters).optimizedForSaving()
-                }
-                // Blur e grana mantengono la dimensione relativa dell'anteprima
-                let effectScale = max(1.0, min(original.size.width / editingBase.size.width,
-                                               original.size.height / editingBase.size.height))
-                let rendered = renderer.render(
-                    base: original,
-                    parameters: parameters,
-                    effectScale: effectScale
-                )
-                return rendered.optimizedForSaving()
-            }
+            let imageToSave: UIImage = autoreleasepool { render() }
 
             // Originale intatta, scritta una sola volta (solo se arrivava dalla memoria)
             if let url = originalURLToWrite, let original = source.fullResolution() {
@@ -1331,6 +1308,27 @@ class PhotoEditViewController: UIViewController {
                     completion?()
                 }
             }
+        }
+    }
+
+    /// Il render a piena risoluzione dei parametri correnti, da eseguire in background
+    /// (salvataggio e condivisione). I valori si copiano qui, sul main thread.
+    private func makeExportRender() -> () -> UIImage {
+        let source = self.source
+        let renderer = self.renderer
+        let parameters = makeRenderParameters()
+        // Base di editing, non `currentImage`: un render in background potrebbe essere ancora in corso
+        let editingBase = editingBaseImage
+        let needsFullResolution = isImageResizedForEditing
+        return {
+            guard needsFullResolution, let original = source.fullResolution() else {
+                return renderer.render(base: editingBase, parameters: parameters).optimizedForSaving()
+            }
+            // Blur e grana mantengono la dimensione relativa dell'anteprima
+            let effectScale = max(1.0, min(original.size.width / editingBase.size.width,
+                                           original.size.height / editingBase.size.height))
+            return renderer.render(base: original, parameters: parameters, effectScale: effectScale)
+                .optimizedForSaving()
         }
     }
 
@@ -1596,16 +1594,9 @@ class PhotoEditViewController: UIViewController {
     }
     
     private func hasAnyAdjustments() -> Bool {
-        return brightness != 0.0 || 
-               contrast != 1.0 || 
-               saturation != 1.0 || 
-               exposure != 0.0 || 
-               shadows != 0.0 || 
-               highlights != 0.0 ||
-               filterFade != 0.0 ||
-               blurIntensity > 0.0 ||
-               filmGrainIntensity > 0.0 ||
-               isFilterAIActive
+        var withoutFilter = state
+        withoutFilter.filterID = nil
+        return !withoutFilter.isIdentity || isFilterAIActive
     }
     
     private func showNoModificationsLabel() {
@@ -1732,19 +1723,8 @@ class PhotoEditViewController: UIViewController {
             }
             print("✅ Modalità filtri attiva - PhotoEditFiltersBarView visibile")
         case .tools:
-            if toolsBarHostingController == nil {
-                setupToolsBar()
-            } else {
-                // Anche se esiste già, potrebbero essere cambiati i parametri
-                // quindi ricreiamola per essere sicuri che mostri i valori corretti
-                toolsBarHostingController?.view.removeFromSuperview()
-                toolsBarHostingController?.removeFromParent()
-                toolsBarHostingController = nil
-                setupToolsBar()
-                print("🔄 Interfaccia strumenti ricreata con parametri aggiornati")
-            }
-            toolsBarHostingController?.view.isHidden = false
-            print("✅ Modalità strumenti attiva")
+            // Gli strumenti stanno nel pannello "Strumenti" della pillola (T1)
+            showEffectsToolsBar()
         case .grain:
             // La modalità grana ora usa pallini e gesture direttamente
             // Non c'è più bisogno di hosting controller
@@ -1790,12 +1770,13 @@ class PhotoEditViewController: UIViewController {
     }
 
     private func createEffectsToolsBarView() -> PhotoEditEffectsToolsBarView {
-        PhotoEditEffectsToolsBarView(
-            grainActive: isFilmGrainControlsVisible || filmGrainIntensity > 0.0,
-            blurActive: isBlurIntensityBarVisible || blurIntensity > 0.0,
-            exposureActive: isExposureIntensityBarVisible || exposure != 0.0,
-            highlightsActive: isHighlightsIntensityBarVisible || highlights != 0.0
-        ) { [weak self] tool in
+        var active = Set<PhotoEditEffectsToolsBarView.Tool>()
+        if isFilmGrainControlsVisible || filmGrainIntensity > 0.0 { active.insert(.grain) }
+        if isBlurIntensityBarVisible || blurIntensity > 0.0 { active.insert(.blur) }
+        for adjustment in PhotoEditAdjustment.allCases where adjustment.isActive(in: state) {
+            active.insert(.adjustment(adjustment))
+        }
+        return PhotoEditEffectsToolsBarView(activeTools: active) { [weak self] tool in
             self?.handleEffectsToolSelection(tool)
         } onClose: { [weak self] in
             self?.hideEffectsToolsBar(showFiltersBar: true)
@@ -1888,163 +1869,17 @@ class PhotoEditViewController: UIViewController {
             grainButtonTapped()
         case .blur:
             blurButtonTapped()
-        case .exposure:
+        case .adjustment(let adjustment):
             if isFilmGrainControlsVisible {
                 hideFilmGrainControls(showFiltersBar: false)
             }
             if isBlurIntensityBarVisible {
                 hideBlurIntensityBar(showFiltersBar: false)
             }
-            if isHighlightsIntensityBarVisible {
-                hideHighlightsIntensityBar(showFiltersBar: false)
-            }
-            showExposureIntensityBar()
-        case .highlights:
-            if isFilmGrainControlsVisible {
-                hideFilmGrainControls(showFiltersBar: false)
-            }
-            if isBlurIntensityBarVisible {
-                hideBlurIntensityBar(showFiltersBar: false)
-            }
-            if isExposureIntensityBarVisible {
-                hideExposureIntensityBar(showFiltersBar: false)
-            }
-            showHighlightsIntensityBar()
+            showAdjustmentPanel(adjustment)
         }
     }
 
-    private func setupToolsBar() {
-        let toolsBar = PhotoEditToolsView(
-            brightness: Binding(
-                get: { self.brightness },
-                set: { [weak self] value in
-                    guard let self = self else { return }
-                    self.brightness = value
-                    self.applyAdjustments()
-                    // NON salvare stato qui - viene gestito nel drag changed
-                }
-            ),
-            contrast: Binding(
-                get: { self.contrast },
-                set: { [weak self] value in
-                    guard let self = self else { return }
-                    self.contrast = value
-                    self.applyAdjustments()
-                    // NON salvare stato qui - viene gestito nel drag changed
-                }
-            ),
-            saturation: Binding(
-                get: { self.saturation },
-                set: { [weak self] value in
-                    guard let self = self else { return }
-                    self.saturation = value
-                    self.applyAdjustments()
-                    // NON salvare stato qui - viene gestito nel drag changed
-                }
-            ),
-            exposure: Binding(
-                get: { self.exposure },
-                set: { [weak self] value in
-                    guard let self = self else { return }
-                    self.exposure = value
-                    self.applyAdjustments()
-                    // NON salvare stato qui - viene gestito nel drag changed
-                }
-            ),
-            shadows: Binding(
-                get: { self.shadows },
-                set: { [weak self] value in
-                    guard let self = self else { return }
-                    self.shadows = value
-                    self.applyAdjustments()
-                    // NON salvare stato qui - viene gestito nel drag changed
-                }
-            ),
-            highlights: Binding(
-                get: { self.highlights },
-                set: { [weak self] value in
-                    guard let self = self else { return }
-                    self.highlights = value
-                    self.applyAdjustments()
-                    // NON salvare stato qui - viene gestito nel drag changed
-                }
-            ),
-            onBrightnessChanged: { [weak self] value in
-                guard let self = self else { return }
-                self.brightness = value
-                self.applyAdjustments()
-                
-                // NON salvare qui lo stato - sarà salvato nel drag changed
-            },
-            onContrastChanged: { [weak self] value in
-                guard let self = self else { return }
-                self.contrast = value
-                self.applyAdjustments()
-                
-                // NON salvare qui lo stato - sarà salvato nel drag changed
-            },
-            onSaturationChanged: { [weak self] value in
-                guard let self = self else { return }
-                self.saturation = value
-                self.applyAdjustments()
-                
-                // NON salvare qui lo stato - sarà salvato nel drag changed
-            },
-            onExposureChanged: { [weak self] value in
-                guard let self = self else { return }
-                self.exposure = value
-                self.applyAdjustments()
-                
-                // NON salvare qui lo stato - sarà salvato nel drag changed
-            },
-            onShadowsChanged: { [weak self] value in
-                guard let self = self else { return }
-                self.shadows = value
-                self.applyAdjustments()
-                
-                // NON salvare qui lo stato - sarà salvato nel drag changed
-            },
-            onHighlightsChanged: { [weak self] value in
-                guard let self = self else { return }
-                self.highlights = value
-                self.applyAdjustments()
-                
-                // NON salvare qui lo stato - sarà salvato nel drag changed
-            },
-            onAdjustmentDragChanged: { [weak self] isDragging, tool in
-                guard let self = self else { return }
-                let wasDragging = self.isDraggingAdjustmentSlider
-                self.isDraggingAdjustmentSlider = isDragging
-                
-                if isDragging {
-                    self.prepareLowResImageForAdjustment()
-                } else if wasDragging {
-                    // Timer disabilitato - rimozione sistema stati per memoria
-                }
-            }
-        )
-        
-        let hostingController = UIHostingController(rootView: AnyView(toolsBar))
-        self.toolsBarHostingController = hostingController
-        
-        // Sfondo trasparente per il hosting controller
-        hostingController.view.backgroundColor = UIColor.clear
-        // Start hidden (will remain out of view until explicitly shown)
-        hostingController.view.isHidden = true
-        
-        addChild(hostingController)
-        view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
-        
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -75),
-            hostingController.view.heightAnchor.constraint(equalToConstant: 100)
-        ])
-    }
-    
     private func prepareLowResImageForAdjustment() {
         guard lowResImage == nil else { return }
         let base = getCleanBaseImageForEditing()
@@ -2428,12 +2263,10 @@ extension PhotoEditViewController {
             hideBlurIntensityBar(showFiltersBar: false)
         }
 
-        if isExposureIntensityBarVisible {
-            hideExposureIntensityBar(showFiltersBar: false)
-        }
+        if isAdjustmentPanelVisible {
 
-        if isHighlightsIntensityBarVisible {
-            hideHighlightsIntensityBar(showFiltersBar: false)
+            hideAdjustmentPanel(showFiltersBar: false)
+
         }
 
         if isEffectsToolsBarVisible {
@@ -2464,12 +2297,10 @@ extension PhotoEditViewController {
                 hideBlurIntensityBar(showFiltersBar: false)
             }
 
-            if isExposureIntensityBarVisible {
-                hideExposureIntensityBar(showFiltersBar: false)
-            }
+            if isAdjustmentPanelVisible {
 
-            if isHighlightsIntensityBarVisible {
-                hideHighlightsIntensityBar(showFiltersBar: false)
+                hideAdjustmentPanel(showFiltersBar: false)
+
             }
 
 
@@ -2618,12 +2449,10 @@ extension PhotoEditViewController {
                 print("✅ Controlli Film Grain nascosti dal blur")
             }
 
-            if isExposureIntensityBarVisible {
-                hideExposureIntensityBar(showFiltersBar: false)
-            }
+            if isAdjustmentPanelVisible {
 
-            if isHighlightsIntensityBarVisible {
-                hideHighlightsIntensityBar(showFiltersBar: false)
+                hideAdjustmentPanel(showFiltersBar: false)
+
             }
 
 
@@ -2804,28 +2633,33 @@ extension PhotoEditViewController {
         applyAdjustments()
     }
 
-    private func setupExposureIntensityBar() {
-        guard exposureIntensityBarHostingController == nil else { return }
+    // MARK: - Pannello regolazioni (T1)
 
-        let exposureBarView = ExposureIntensityBarView(
-            intensity: Binding(
-                get: { [weak self] in self?.exposure ?? 0.0 },
-                set: { [weak self] newValue in self?.exposure = newValue }
-            ),
-            isVisible: .constant(true)
-        ) { [weak self] newValue in
-            self?.handleExposureIntensityBarChange(newValue)
-        } onEditingChanged: { [weak self] isEditing in
-            self?.handleRealtimeAdjustmentEditingChanged(isEditing)
-        } onBack: { [weak self] in
-            self?.hideExposureIntensityBar(showFiltersBar: false)
-            self?.showEffectsToolsBar()
-        }
+    private func setupAdjustmentPanel() {
+        guard adjustmentPanelHostingController == nil else { return }
 
-        let hostingController = UIHostingController(rootView: exposureBarView)
+        let panel = PhotoEditAdjustmentPanelView(
+            model: adjustmentModel,
+            onChange: { [weak self] value, ended in
+                guard let self = self else { return }
+                let adjustment = self.adjustmentModel.adjustment
+                self.state[keyPath: adjustment.keyPath] = min(max(value, adjustment.range.lowerBound),
+                                                               adjustment.range.upperBound)
+                self.applyAdjustments()
+                if ended { self.updateEffectsToolsButtonAppearance() }
+            },
+            onEditingChanged: { [weak self] isEditing in
+                self?.handleRealtimeAdjustmentEditingChanged(isEditing)
+            },
+            onBack: { [weak self] in
+                self?.hideAdjustmentPanel(showFiltersBar: false)
+                self?.showEffectsToolsBar()
+            }
+        )
+
+        let hostingController = UIHostingController(rootView: panel)
         hostingController.view.backgroundColor = UIColor.clear
-
-        exposureIntensityBarHostingController = hostingController
+        adjustmentPanelHostingController = hostingController
 
         view.addSubview(hostingController.view)
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
@@ -2839,10 +2673,12 @@ extension PhotoEditViewController {
         ])
     }
 
-    private func showExposureIntensityBar() {
-        setupExposureIntensityBar()
+    private func showAdjustmentPanel(_ adjustment: PhotoEditAdjustment) {
+        setupAdjustmentPanel()
+        guard let hostingController = adjustmentPanelHostingController else { return }
 
-        guard let hostingController = exposureIntensityBarHostingController else { return }
+        adjustmentModel.adjustment = adjustment
+        adjustmentModel.value = adjustment.value(in: state)
 
         if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
             UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
@@ -2853,7 +2689,7 @@ extension PhotoEditViewController {
             }
         }
 
-        isExposureIntensityBarVisible = true
+        isAdjustmentPanelVisible = true
         hostingController.view.isHidden = false
         hostingController.view.alpha = 0
         view.bringSubviewToFront(hostingController.view)
@@ -2865,17 +2701,15 @@ extension PhotoEditViewController {
         updateEffectsToolsButtonAppearance()
     }
 
-    private func hideExposureIntensityBar(showFiltersBar: Bool = true) {
-        guard let hostingController = exposureIntensityBarHostingController else {
+    private func hideAdjustmentPanel(showFiltersBar: Bool = true) {
+        isAdjustmentPanelVisible = false
+        guard let hostingController = adjustmentPanelHostingController else {
             if showFiltersBar {
                 filtersBarHostingController?.view.isHidden = false
             }
-            isExposureIntensityBarVisible = false
             updateEffectsToolsButtonAppearance()
             return
         }
-
-        isExposureIntensityBarVisible = false
 
         UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
             hostingController.view.alpha = 0
@@ -2893,107 +2727,6 @@ extension PhotoEditViewController {
         }
 
         updateEffectsToolsButtonAppearance()
-    }
-
-    private func handleExposureIntensityBarChange(_ newValue: CGFloat) {
-        exposure = newValue
-        applyAdjustments()
-    }
-
-    private func setupHighlightsIntensityBar() {
-        guard highlightsIntensityBarHostingController == nil else { return }
-
-        let highlightsBarView = HighlightsIntensityBarView(
-            intensity: Binding(
-                get: { [weak self] in self?.highlights ?? 0.0 },
-                set: { [weak self] newValue in self?.highlights = newValue }
-            ),
-            isVisible: .constant(true)
-        ) { [weak self] newValue in
-            self?.handleHighlightsIntensityBarChange(newValue)
-        } onEditingChanged: { [weak self] isEditing in
-            self?.handleRealtimeAdjustmentEditingChanged(isEditing)
-        } onBack: { [weak self] in
-            self?.hideHighlightsIntensityBar(showFiltersBar: false)
-            self?.showEffectsToolsBar()
-        }
-
-        let hostingController = UIHostingController(rootView: highlightsBarView)
-        hostingController.view.backgroundColor = UIColor.clear
-
-        highlightsIntensityBarHostingController = hostingController
-
-        view.addSubview(hostingController.view)
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.isHidden = true
-
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
-            hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
-        ])
-    }
-
-    private func showHighlightsIntensityBar() {
-        setupHighlightsIntensityBar()
-
-        guard let hostingController = highlightsIntensityBarHostingController else { return }
-
-        if let filtersBar = filtersBarHostingController?.view, !filtersBar.isHidden {
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
-                filtersBar.alpha = 0
-            } completion: { _ in
-                filtersBar.isHidden = true
-                filtersBar.alpha = 1
-            }
-        }
-
-        isHighlightsIntensityBarVisible = true
-        hostingController.view.isHidden = false
-        hostingController.view.alpha = 0
-        view.bringSubviewToFront(hostingController.view)
-
-        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseIn]) {
-            hostingController.view.alpha = 1
-        }
-
-        updateEffectsToolsButtonAppearance()
-    }
-
-    private func hideHighlightsIntensityBar(showFiltersBar: Bool = true) {
-        guard let hostingController = highlightsIntensityBarHostingController else {
-            if showFiltersBar {
-                filtersBarHostingController?.view.isHidden = false
-            }
-            isHighlightsIntensityBarVisible = false
-            updateEffectsToolsButtonAppearance()
-            return
-        }
-
-        isHighlightsIntensityBarVisible = false
-
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
-            hostingController.view.alpha = 0
-        } completion: { _ in
-            hostingController.view.isHidden = true
-            hostingController.view.alpha = 1
-
-            if showFiltersBar {
-                self.filtersBarHostingController?.view.isHidden = false
-                self.filtersBarHostingController?.view.alpha = 0
-                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) {
-                    self.filtersBarHostingController?.view.alpha = 1
-                }
-            }
-        }
-
-        updateEffectsToolsButtonAppearance()
-    }
-
-    private func handleHighlightsIntensityBarChange(_ newValue: CGFloat) {
-        highlights = newValue
-        applyAdjustments()
     }
 
     private func handleRealtimeAdjustmentEditingChanged(_ isEditing: Bool) {
@@ -3017,5 +2750,174 @@ private final class PaddedLabel: UILabel {
     override var intrinsicContentSize: CGSize {
         let size = super.intrinsicContentSize
         return CGSize(width: size.width + insets.left + insets.right, height: size.height)
+    }
+}
+
+// MARK: - Annulla/Ripristina, prima e dopo, condividi (fase 9)
+
+extension PhotoEditViewController {
+
+    private func makeSecondaryButton(_ systemName: String, label: String) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: systemName)?
+            .withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)), for: .normal)
+        button.tintColor = .white
+        button.backgroundColor = UIColor(red: 0.31, green: 0.27, blue: 0.22, alpha: 0.6)
+        button.layer.cornerRadius = 19
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
+        button.layer.borderWidth = 1
+        button.accessibilityLabel = label
+        button.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: 38),
+            button.heightAnchor.constraint(equalToConstant: 38)
+        ])
+        return button
+    }
+
+    /// Sotto la barra in alto: annulla/ripeti a sinistra, prima e dopo e condividi a destra
+    private func setupSecondaryButtons() {
+        undoButton = makeSecondaryButton("arrow.uturn.backward", label: "Annulla modifica".loc)
+        undoButton.addTarget(self, action: #selector(undoTapped), for: .touchUpInside)
+        redoButton = makeSecondaryButton("arrow.uturn.forward", label: "Ripeti modifica".loc)
+        redoButton.addTarget(self, action: #selector(redoTapped), for: .touchUpInside)
+
+        // Prima e dopo: tenendo premuto si vede l'originale (prima solo con una pressione
+        // lunga sulla foto, poco scopribile: U4)
+        compareButton = makeSecondaryButton("square.split.2x1", label: "Prima e dopo".loc)
+        compareButton.addTarget(self, action: #selector(compareDown), for: .touchDown)
+        compareButton.addTarget(self, action: #selector(compareUp),
+                                for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        shareButton = makeSecondaryButton("square.and.arrow.up", label: "Condividi".loc)
+        shareButton.addTarget(self, action: #selector(shareTapped), for: .touchUpInside)
+
+        let top = view.safeAreaLayoutGuide.topAnchor
+        NSLayoutConstraint.activate([
+            undoButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            undoButton.topAnchor.constraint(equalTo: top, constant: 62),
+            redoButton.leadingAnchor.constraint(equalTo: undoButton.trailingAnchor, constant: 8),
+            redoButton.topAnchor.constraint(equalTo: undoButton.topAnchor),
+            shareButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            shareButton.topAnchor.constraint(equalTo: undoButton.topAnchor),
+            compareButton.trailingAnchor.constraint(equalTo: shareButton.leadingAnchor, constant: -8),
+            compareButton.topAnchor.constraint(equalTo: undoButton.topAnchor)
+        ])
+        updateHistoryButtons()
+    }
+
+    // MARK: Cronologia
+
+    /// Registra lo stato quando la modifica si ferma (uno slider trascinato è un solo passo)
+    private func scheduleHistoryRecord() {
+        guard !isRestoringHistory else { return }
+        historyTimer?.invalidate()
+        historyTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+            if self.isDraggingAdjustmentSlider {
+                self.scheduleHistoryRecord()
+                return
+            }
+            self.recordHistoryNow()
+        }
+    }
+
+    private func recordHistoryNow() {
+        historyTimer?.invalidate()
+        historyTimer = nil
+        history.record(state)
+        updateHistoryButtons()
+    }
+
+    private func updateHistoryButtons() {
+        undoButton?.isEnabled = history.canUndo
+        redoButton?.isEnabled = history.canRedo
+        undoButton?.alpha = history.canUndo ? 1 : 0.4
+        redoButton?.alpha = history.canRedo ? 1 : 0.4
+    }
+
+    @objc private func undoTapped() {
+        if historyTimer != nil { recordHistoryNow() }
+        guard let previous = history.undo() else { return }
+        restore(previous)
+    }
+
+    @objc private func redoTapped() {
+        if historyTimer != nil { recordHistoryNow() }
+        guard let next = history.redo() else { return }
+        restore(next)
+    }
+
+    private func restore(_ restored: PhotoEditState) {
+        selectionFeedback.selectionChanged()
+        isRestoringHistory = true
+        state = restored
+        isRestoringHistory = false
+        hasLoadedSmartVintageLook = restored.vintageEnabled && hasLoadedSmartVintageLook
+
+        // I pannelli aperti mostrano il valore ripristinato
+        if isAdjustmentPanelVisible {
+            adjustmentModel.value = adjustmentModel.adjustment.value(in: state)
+        }
+        if isFilmGrainControlsVisible { hideFilmGrainControls(showFiltersBar: true) }
+        if isBlurIntensityBarVisible { hideBlurIntensityBar(showFiltersBar: true) }
+
+        refreshCurrentImageInBackground()
+        updateSmartVintageButtonAppearance()
+        updateEffectsToolsButtonAppearance()
+        updateHistoryButtons()
+    }
+
+    // MARK: Prima e dopo
+
+    @objc private func compareDown() {
+        showOriginalImage()
+    }
+
+    @objc private func compareUp() {
+        hideOriginalImage()
+    }
+
+    // MARK: Condividi / Salva nel rullino (S5)
+
+    /// Rende la foto a piena risoluzione (come il salvataggio) e apre il foglio di condivisione,
+    /// da cui si può anche salvare nel rullino o in File.
+    @objc private func shareTapped() {
+        guard !isExporting else { return }
+        if isFilterAIActive && !hasLoadedSmartVintageLook {
+            filterAI(forceReanalysis: true)
+        }
+        let render = makeExportRender()
+        isExporting = true
+        showExportOverlay()
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let url: URL? = autoreleasepool {
+                let image = render()
+                guard let data = image.jpegData(compressionQuality: 0.95) else { return nil }
+                let formatter = DateFormatter()
+                formatter.dateFormat = "yyyyMMdd-HHmmss"
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("moya-\(formatter.string(from: Date())).jpg")
+                do {
+                    try data.write(to: url, options: .atomic)
+                    return url
+                } catch {
+                    return nil
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.isExporting = false
+                self.hideExportOverlay()
+                guard let url else { return }
+                let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                sheet.popoverPresentationController?.sourceView = self.shareButton
+                sheet.completionWithItemsHandler = { _, _, _, _ in
+                    try? FileManager.default.removeItem(at: url)
+                }
+                self.present(sheet, animated: true)
+            }
+        }
     }
 }

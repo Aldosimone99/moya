@@ -2913,11 +2913,14 @@ extension VideoEditViewController {
     }
 
     private func createEffectsToolsBarViewForVideo() -> PhotoEditEffectsToolsBarView {
-        PhotoEditEffectsToolsBarView(
-            grainActive: isFilmGrainControlsVisible || filmGrainIntensity > 0.0,
-            blurActive: isBlurIntensityBarVisible || blurIntensity > 0.0,
-            exposureActive: isExposureIntensityBarVisible || exposure != 0.0,
-            highlightsActive: isHighlightsIntensityBarVisible || highlights != 0.0
+        var active = Set<PhotoEditEffectsToolsBarView.Tool>()
+        if isFilmGrainControlsVisible || filmGrainIntensity > 0.0 { active.insert(.grain) }
+        if isBlurIntensityBarVisible || blurIntensity > 0.0 { active.insert(.blur) }
+        if isExposureIntensityBarVisible || exposure != 0.0 { active.insert(.adjustment(.exposure)) }
+        if isHighlightsIntensityBarVisible || highlights != 0.0 { active.insert(.adjustment(.highlights)) }
+        return PhotoEditEffectsToolsBarView(
+            tools: [.adjustment(.exposure), .adjustment(.highlights), .grain, .blur],
+            activeTools: active
         ) { [weak self] tool in
             self?.handleEffectsToolSelectionForVideo(tool)
         } onClose: { [weak self] in
@@ -3010,10 +3013,10 @@ extension VideoEditViewController {
             showFilmGrainControlsForVideo()
         case .blur:
             showBlurIntensityBarForVideo()
-        case .exposure:
-            showExposureIntensityBarForVideo()
-        case .highlights:
+        case .adjustment(.highlights):
             showHighlightsIntensityBarForVideo()
+        case .adjustment:
+            showExposureIntensityBarForVideo()
         }
     }
 

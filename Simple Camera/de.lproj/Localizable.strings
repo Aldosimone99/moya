@@ -316,3 +316,13 @@
 "auto_colori_spenti" = "gedämpfte Farben";
 "auto_colori_vivaci" = "kräftige Farben";
 "auto_spento" = "Vintage aus";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "Lichter";
+"Calore" = "Wärme";
+"Sbiadito" = "Verblassen";
+"Vignetta" = "Vignette";
+"Reimposta" = "Zurücksetzen";
+"Annulla modifica" = "Rückgängig";
+"Ripeti modifica" = "Wiederholen";
+"Prima e dopo" = "Vorher und nachher";
