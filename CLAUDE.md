@@ -38,7 +38,7 @@ Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bund
 Debug pesa ~197 MB: quasi tutto sono le LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
 `FramePipelineTests` (pipeline filtri della fotocamera) e `FilmLookTests` (ricette dei filtri,
 LUT, video senza grana, grana scalata) e `FilterCatalogTests` (catalogo, miniature) e `PhotoEditToolsTests` (regolazioni, annulla/ripeti) e `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro:
-se cambia, è cambiato un look) e
+se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono, banding, nero, B/N neutri) e
 `VideoRecorderTests` (dimensioni e file prodotto dal registratore video) e
 `PhotoCaptureProcessorTests` (orientamento, mirror, crop, filtro e grana dello scatto) e
 `CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
@@ -123,6 +123,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   *.lproj/                     # localizzazioni e storyboard
 
 Scripts/cube2dat.py            # converte LUT .cube nel formato binario .dat
+Scripts/fix_lut_ripple.py      # toglie il dente periodico di una LUT (usato per FILM 9)
                                #   (fuori da Simple Camera/ per non finire nel bundle)
 ```
 
@@ -130,7 +131,7 @@ Scripts/cube2dat.py            # converte LUT .cube nel formato binario .dat
 
 Ogni filtro è una ricetta `FilmLook` (`Camera/FilmLook.swift`, elenco `FilmLook.all`):
 `.lut` (LUT + grana), `.filmLUT` (come `.lut` con il tone mapper dei "Film"),
-`.linearLUT` (Expired BW/Sepia, calcolati in sRGB lineare come facevano le vecchie classi)
+`.gradedGrainLUT` (Expired BW/Sepia, grana più contrastata)
 o `.classic` (le 7 pellicole base di `CameraFilmLook`; Ektar, Portra 400, HP5 e Velvia
 sono ricette Core Image senza LUT, scelta FC1). La LUT `.dat` (header `UInt32` con la
 dimensione + N³ triplette RGB `Float32`) la carica `LUTFilterCache` al primo uso.

@@ -483,6 +483,49 @@ va ancora confrontato su dispositivo (vedi 12.4).
 | FC8 (P2) | **Ogni chiamata crea un `CIContext` nuovo** e un `MTLDevice` per classe (`CIContext(options:)` in ogni `renderFinalImage`). | p.es. `SicilianMood1Filter.swift:317` | Decine di ms sprecati per ogni filtro applicato (vedi §13). |
 | FC9 (P2) | **Nomi LUT e cartelle incoerenti**: `CINEMATIC 1.dat`, `EXPIRED 18 BW.dat`, `sicilianmood1.dat`, `Fuji Velvia 100.dat` (il filtro si chiama "Fuji Velvia"), alias in `VideoFilterCache.resolveFilterName` ("Sicilian Mood 1" → "Sicilian 1"). File Swift `expired1.swift` minuscoli vs `Cinematic1.swift`. | cartelle filtri | Ogni lookup prova 4–5 varianti di nome. Con il catalogo tipizzato (F3) ogni filtro dichiara una volta il nome del file. |
 
+### 12.2b Stato dopo le fasi 8a, 8b e la fase filtri (20/12/2026)
+
+- **FC1** ✅ look di riserva tenuto ovunque (anche video); le 4 LUT inutilizzate tolte in 8a.
+- **FC2** ✅ una ricetta per filtro (`FilmLook`) per foto, camera e video (8a).
+- **FC3** ✅ classi filtro cancellate: niente più riprove con dimensioni sbagliate (8a).
+- **FC4** ✅ `MonoChrome` cancellato (8a).
+- **FC5** ✅ grana del filtro scalata con l'export, media nel video e nelle miniature (8a/8b).
+- **FC6/FC7** ✅ nomi senza marchi e didascalie sulle card (8b).
+- **FC8** ✅ un solo `CIContext` (`FramePipeline`).
+- **FC9** ✅ nella sostanza: ogni filtro dichiara una volta il suo file in `FilmLook.all`, niente
+  più varianti di nome. I file `.dat` non sono stati rinominati (nessun vantaggio per l'utente).
+
+### 12.5 Fase filtri: verifica di qualità e correzioni (20/12/2026)
+
+`FilterQualityAuditTests` passa ogni filtro su tre rampe (grigi, cielo, pelle) e misura
+inversioni di tono, nero/bianco, gradini, ombre/luci tagliate e neutralità dei B/N; le soglie
+sono ora un test di regressione. Con `TEST_RUNNER_FILTER_AUDIT_OUTPUT=<cartella>` scrive la
+tabella completa. Trovato e corretto:
+
+- **Expired BW e Expired Sepia slavati.** Le vecchie classi applicavano la LUT a valori sRGB
+  lineari: il nero diventava grigio 158/255 (contrasto misurato 0,35). Ora lavorano in sRGB come
+  gli altri Expired: nero 87 e 80, contrasto 0,74, BW neutro. Il look cambia (voluto).
+- **Film 9 a bande.** La LUT ha un dente ogni 8 celle lungo l'asse del verde (residuo di una
+  conversione HALD → cubo): inversioni 12,7 sul cielo e 10,3 sulla pelle. `Scripts/fix_lut_ripple.py`
+  toglie solo la componente periodica (nero e bianco invariati): cielo 0, pelle 0,6, grigi da
+  14,9 a 8,2 livelli (restano piccoli ritorni nelle ombre profonde, come negli Expired).
+  Il carattere misurato del filtro resta lo stesso.
+
+Trovato e **non** cambiato (scelte di look o difetti lievi):
+
+- **Expired 1 ed Expired 7 sono lo stesso filtro**: LUT identica byte per byte dal primo commit.
+  Da decidere: togliere Expired 7 (con alias per le foto già salvate) o procurarsi la LUT giusta.
+- **Expired 1–17**: piccolo ritorno nelle ombre sollevate (5–10 livelli su 255), parte del look
+  "scaduto".
+- **Cinematic 1–4, 6–15**: circa il 10% più scuro della scala finisce a nero (ombre chiuse da
+  cinema). Cinematic 2 e 8 hanno un gradino più marcato ogni 8 celle (salto 5–7), entro soglia.
+  Lo stesso dente, lieve (rapporto ~2 contro 4,5 di Film 9), c'è in una ventina di LUT.
+- **Ilford HP5**: alla misura su rampe è a posto (nero 18, bianco 232, neutro con un filo di
+  seppia); il "contrasto 0" del catalogo viene dalla sua vignetta sulla tavola colori.
+- **Fuji Velvia** e **Kodak Ektar** tagliano qualche gradino di luci e ombre (saturazione alta).
+
+Resta la verifica a occhio su dispositivo (12.4), soprattutto camera e video.
+
 ### 12.3 Come verificarli in modo automatico (test da aggiungere)
 
 - **`FilterCatalogTests`**: per ogni filtro del catalogo → la LUT esiste, l'header corrisponde

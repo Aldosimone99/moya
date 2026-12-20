@@ -23,8 +23,10 @@ struct FilmGrainOptions: Equatable {
 ///   su valori sRGB non lineari (contesto con working space sRGB).
 /// - **Film 1–10**: come sopra, ma con il tone mapper "Film" applicato prima di ognuno dei due
 ///   render (quindi due volte).
-/// - **Expired BW e Sepia**: rendevano con `CIContext()` di default, cioè LUT e grana su valori
-///   sRGB *lineari*; BW ha anche una grana un po' più contrastata.
+/// - **Expired BW e Sepia**: grana un po' più contrastata. Le vecchie classi applicavano la LUT
+///   a valori sRGB *lineari* (rendevano con `CIContext()` di default): il nero diventava grigio
+///   158/255 e la foto slavata. Dalla fase filtri (20/12/2026) lavorano in sRGB come gli altri
+///   Expired, per cui le LUT sono fatte.
 /// - **Pellicole base** (Ektar, Gold, Portra, CineStill, HP5, Velvia): ricette in `CameraFilmLook`.
 struct FilmLook: Equatable {
 
@@ -35,8 +37,8 @@ struct FilmLook: Equatable {
         case lut(file: String, grain: Double)
         /// LUT + tone mapper Film (due volte) + grana
         case filmLUT(file: String, grain: Double)
-        /// LUT e grana su sRGB lineare (Expired BW/Sepia)
-        case linearLUT(file: String, grain: Double, grainContrast: Double, grainBrightness: Double)
+        /// LUT + grana con contrasto e luminosità propri (Expired BW/Sepia)
+        case gradedGrainLUT(file: String, grain: Double, grainContrast: Double, grainBrightness: Double)
     }
 
     /// Nome del filtro come in `FilterManager.filters`
@@ -47,18 +49,14 @@ struct FilmLook: Equatable {
     var lutFile: String? {
         switch recipe {
         case .classic(let look): return look.lutFile
-        case .lut(let file, _), .filmLUT(let file, _), .linearLUT(let file, _, _, _): return file
+        case .lut(let file, _), .filmLUT(let file, _), .gradedGrainLUT(let file, _, _, _): return file
         }
     }
 
     /// Lo spazio colore in cui lavora la ricetta (i valori sono limitati a [0, 1])
-    var colorSpace: CGColorSpace {
-        if case .linearLUT = recipe { return FilmLook.linearSRGB }
-        return FilmLook.sRGB
-    }
+    var colorSpace: CGColorSpace { FilmLook.sRGB }
 
     static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
-    static let linearSRGB = CGColorSpace(name: CGColorSpace.linearSRGB)!
 
     /// Applica la ricetta a un'immagine già in `colorSpace` e limitata a [0, 1].
     /// - Parameter grain: grana del filtro (vedi `FilmGrainOptions`).
@@ -77,7 +75,7 @@ struct FilmLook: Equatable {
                 .filmGrain(amount: grain, options: options)
                 .filmToneMapped()
 
-        case .linearLUT(let file, let grain, let contrast, let brightness):
+        case .gradedGrainLUT(let file, let grain, let contrast, let brightness):
             guard let lut = image.colorCube(named: file, luts: luts) else { return image }
             return lut.clampedToUnitRange()
                 .filmGrain(amount: grain, contrast: contrast, brightness: brightness, options: options)
@@ -91,9 +89,9 @@ struct FilmLook: Equatable {
         looks += (1...10).map { FilmLook(name: "Sicilian Mood \($0)", recipe: .lut(file: "sicilianmood\($0)", grain: 0.18)) }
         looks += (1...10).map { FilmLook(name: "Film \($0)", recipe: .filmLUT(file: "FILM \($0)", grain: 0.18)) }
         looks += (1...17).map { FilmLook(name: "Expired \($0)", recipe: .lut(file: "EXPIRED \($0)", grain: 0.18)) }
-        looks.append(FilmLook(name: "Expired BW", recipe: .linearLUT(file: "EXPIRED 18 BW", grain: 0.22,
+        looks.append(FilmLook(name: "Expired BW", recipe: .gradedGrainLUT(file: "EXPIRED 18 BW", grain: 0.22,
                                                                       grainContrast: 1.2, grainBrightness: -0.03)))
-        looks.append(FilmLook(name: "Expired Sepia", recipe: .linearLUT(file: "EXPIRED 19 SEPIA", grain: 0.19,
+        looks.append(FilmLook(name: "Expired Sepia", recipe: .gradedGrainLUT(file: "EXPIRED 19 SEPIA", grain: 0.19,
                                                                          grainContrast: 1.1, grainBrightness: -0.02)))
         looks += (1...17).map { FilmLook(name: "Cinematic \($0)", recipe: .lut(file: "CINEMATIC \($0)", grain: 0.18)) }
         return looks
