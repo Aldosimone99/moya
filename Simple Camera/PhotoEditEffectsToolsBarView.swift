@@ -46,87 +46,61 @@ struct PhotoEditEffectsToolsBarView: View {
     let onClose: (() -> Void)?
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                if let _ = onClose {
-                    Rectangle()
-                        .fill(Color.clear)
-                        .frame(height: CloseButtonView.reservedHeight)
-                }
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(tools) { tool in
-                            toolButton(tool, isActive: activeTools.contains(tool))
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 8)
-                }
-                .background(panelBackground)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
-            }
-
+        HStack(spacing: 0) {
             if let onClose {
-                CloseButtonView(action: onClose)
-                    .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
-                    .padding(.top, CloseButtonView.topInset)
-                    .padding(.leading, CloseButtonView.leadingInset)
-                    .zIndex(1000)
+                PhotoEditRoundButton(systemImage: "chevron.left", label: "Indietro".loc, action: onClose)
+                    .padding(.leading, 20)
+                    .padding(.trailing, 4)
             }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(tools) { tool in
+                        toolButton(tool, isActive: activeTools.contains(tool))
+                    }
+                }
+                .padding(.leading, 10)
+                .padding(.trailing, 44)
+            }
+            // La fila sfuma ai bordi: si capisce che continua
+            .mask(
+                LinearGradient(stops: [.init(color: .clear, location: 0),
+                                       .init(color: .black, location: 0.04),
+                                       .init(color: .black, location: 0.88),
+                                       .init(color: .clear, location: 1)],
+                               startPoint: .leading, endPoint: .trailing)
+            )
         }
+        .frame(height: PhotoEditControlPalette.rowHeight)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func toolButton(_ tool: Tool, isActive: Bool) -> some View {
         Button {
+            UISelectionFeedbackGenerator().selectionChanged()
             onToolSelected(tool)
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 7) {
                 Image(systemName: tool.icon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .background(
-                        Circle().fill(isActive ? activeAccentColor.opacity(0.14) : PhotoEditControlPalette.cardFill)
-                    )
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(isActive ? PhotoEditControlPalette.accent : .white)
+                    .frame(width: 50, height: 50)
+                    .background(Circle().fill(PhotoEditControlPalette.buttonFill))
                     .overlay(
-                        Circle().stroke(isActive ? activeAccentColor.opacity(0.45) : PhotoEditControlPalette.cardStroke,
-                                        lineWidth: 1)
+                        Circle().stroke(isActive ? PhotoEditControlPalette.accent : PhotoEditControlPalette.buttonStroke,
+                                        lineWidth: isActive ? 1.5 : 1)
                     )
                 Text(tool.title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(isActive ? PhotoEditControlPalette.accent : Color.white.opacity(0.85))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.8)
             }
-            .foregroundColor(isActive ? activeAccentColor : Color.white.opacity(0.92))
-            .frame(width: 66)
+            .frame(width: 68)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(tool.title))
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
-    }
-
-    private var panelBackground: some View {
-        RoundedRectangle(cornerRadius: 24)
-            .fill(PhotoEditControlPalette.panelFill)
-            .background(
-                RoundedRectangle(cornerRadius: 24)
-                    .fill(.ultraThinMaterial)
-            )
-            .overlay(
-                ZStack {
-                    RoundedRectangle(cornerRadius: 24)
-                        .stroke(PhotoEditControlPalette.panelStroke, lineWidth: 1.2)
-
-                    RoundedRectangle(cornerRadius: 24)
-                        .inset(by: 1)
-                        .stroke(PhotoEditControlPalette.panelInnerStroke, lineWidth: 0.6)
-                }
-            )
-            .shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 10)
-    }
-
-    private var activeAccentColor: Color {
-        Color(red: 0.95, green: 0.82, blue: 0.59)
     }
 }

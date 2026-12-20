@@ -113,67 +113,54 @@ struct PhotoEditAdjustmentPanelView: View {
     private var adjustment: PhotoEditAdjustment { model.adjustment }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                Rectangle()
-                    .fill(Color.clear)
-                    .frame(height: CloseButtonView.reservedHeight)
-
-                PhotoEditControlPanel(horizontalPadding: 18, verticalPadding: 14) {
-                    VStack(spacing: 12) {
-                        HStack(spacing: 8) {
-                            PhotoEditControlHeader(icon: adjustment.icon, title: adjustment.title,
-                                                   value: adjustment.display(model.value))
-                            if adjustment.isActive(in: stateProxy) {
-                                Button(action: reset) {
-                                    Image(systemName: "arrow.counterclockwise")
-                                        .font(.system(size: 13, weight: .bold))
-                                        .foregroundColor(PhotoEditControlPalette.subtitle)
-                                        .frame(width: 28, height: 28)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(Text("Reimposta".loc))
-                            }
+        PhotoEditPanelRow(onBack: onBack) {
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    PhotoEditControlHeader(icon: adjustment.icon, title: adjustment.title,
+                                           value: adjustment.display(model.value))
+                    if adjustment.isActive(in: stateProxy) {
+                        Button(action: reset) {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(PhotoEditControlPalette.subtitle)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
-                        .onTapGesture(count: 2, perform: reset)
-
-                        PhotoEditValueSlider(
-                            value: Binding(
-                                get: { model.value },
-                                set: { newValue in
-                                    model.value = newValue
-                                    onChange(newValue, false)
-                                }
-                            ),
-                            range: adjustment.range,
-                            step: 0.01,
-                            onEditingChanged: { editing in
-                                onEditingChanged(editing)
-                                if !editing { onChange(model.value, true) }
-                            }
-                        )
-                        .frame(height: 28)
-                        .accessibilityElement()
-                        .accessibilityLabel(Text(adjustment.title))
-                        .accessibilityValue(Text(adjustment.display(model.value)))
-                        .accessibilityAdjustableAction { direction in
-                            let step = adjustment.accessibilityStep
-                            let next = direction == .increment ? model.value + step : model.value - step
-                            model.value = min(max(next, adjustment.range.lowerBound), adjustment.range.upperBound)
-                            onChange(model.value, true)
-                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Reimposta".loc))
+                        .padding(.leading, -PhotoEditControlPalette.sliderInset)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 18)
-            }
+                .frame(height: 28)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2, perform: reset)
 
-            CloseButtonView(action: onBack)
-                .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
-                .padding(.top, CloseButtonView.topInset)
-                .padding(.leading, CloseButtonView.leadingInset)
-                .zIndex(1000)
+                PhotoEditValueSlider(
+                    value: Binding(
+                        get: { model.value },
+                        set: { newValue in
+                            model.value = newValue
+                            onChange(newValue, false)
+                        }
+                    ),
+                    range: adjustment.range,
+                    step: 0.01,
+                    origin: adjustment.neutral,
+                    onEditingChanged: { editing in
+                        onEditingChanged(editing)
+                        if !editing { onChange(model.value, true) }
+                    }
+                )
+                .accessibilityElement()
+                .accessibilityLabel(Text(adjustment.title))
+                .accessibilityValue(Text(adjustment.display(model.value)))
+                .accessibilityAdjustableAction { direction in
+                    let step = adjustment.accessibilityStep
+                    let next = direction == .increment ? model.value + step : model.value - step
+                    model.value = min(max(next, adjustment.range.lowerBound), adjustment.range.upperBound)
+                    onChange(model.value, true)
+                }
+            }
         }
     }
 

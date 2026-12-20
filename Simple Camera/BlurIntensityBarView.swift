@@ -16,45 +16,15 @@ struct BlurIntensityBarView: View {
     @State private var isDragging = false
     
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                if let _ = onBack {
-                    Rectangle()
-                        .fill(Color.clear)
-                        .frame(height: CloseButtonView.reservedHeight)
-                }
-
-                if isVisible {
-                    blurIntensityContent
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-            }
-
-            if let onBack {
-                CloseButtonView(action: onBack)
-                    .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
-                    .padding(.top, CloseButtonView.topInset)
-                    .padding(.leading, CloseButtonView.leadingInset)
-                    .zIndex(1000)
-            }
+        PhotoEditPanelRow(onBack: onBack) {
+            intensitySliderView
         }
+        .opacity(isVisible ? 1 : 0)
         .animation(.easeOut(duration: 0.2), value: isVisible)
     }
-    
-    private var blurIntensityContent: some View {
-        PhotoEditControlPanel(horizontalPadding: 18, verticalPadding: 14) {
-            VStack(spacing: 12) {
-                intensitySliderView
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 18)
-    }
-    
-    
-    
+
     private var intensitySliderView: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 6) {
             PhotoEditControlHeader(
                 icon: "camera.filters",
                 title: "Blur".loc,

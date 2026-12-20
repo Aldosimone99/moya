@@ -57,39 +57,23 @@ struct FilmGrainControlsView: View {
     }
     
     var body: some View {
-        VStack(spacing: 0) {
-            if isVisible {
-                grainControlsContent
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: isVisible)
-    }
-    
-    private var grainControlsContent: some View {
-        PhotoEditControlPanel(horizontalPadding: 16, verticalPadding: 14) {
-            VStack(spacing: 14) {
-                // Intestazione unica: indietro · scelta controllo · valore corrente
-                ZStack {
+        PhotoEditPanelRow(onBack: onClose) {
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
                     controlTypeSelector
-                    HStack {
-                        if let onClose = onClose {
-                            CloseButtonView(action: onClose)
-                                .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
-                        }
-                        Spacer(minLength: 0)
-                        Text(currentValueText)
-                            .font(.system(size: 17, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundColor(PhotoEditControlPalette.accent)
-                    }
+                    Spacer(minLength: 4)
+                    Text(currentValueText)
+                        .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                        .foregroundColor(PhotoEditControlPalette.accent)
+                        .padding(.trailing, PhotoEditControlPalette.sliderInset)
                 }
                 currentSliderView
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .opacity(isVisible ? 1 : 0)
+        .animation(.easeOut(duration: 0.2), value: isVisible)
     }
-    
+
     private var currentValueText: String {
         switch selectedControl {
         case .intensity:
@@ -102,41 +86,29 @@ struct FilmGrainControlsView: View {
 
     @ViewBuilder
     private var controlTypeSelector: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(ControlType.allCases, id: \.self) { controlType in
+                let isSelected = selectedControl == controlType
                 Button(action: { selectControl(controlType) }) {
-                    HStack(spacing: 8) {
-                        Image(systemName: controlType.icon)
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(controlType.rawValue.loc)
-                            .font(.system(size: 13, weight: .semibold))
-                    }
-                    .foregroundColor(selectedControl == controlType ? 
-                        PhotoEditControlPalette.accent :
-                        PhotoEditControlPalette.title
-                    )
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(selectedControl == controlType ? 
-                                PhotoEditControlPalette.accentSoft :
-                                Color.clear
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(selectedControl == controlType ? PhotoEditControlPalette.accent.opacity(0.18) : Color.clear, lineWidth: 1)
-                    )
+                    Text(controlType.rawValue.loc)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(isSelected ? PhotoEditControlPalette.accent : Color.white.opacity(0.75))
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(Capsule().fill(isSelected ? Color(PhotoEditPalette.activeSegment) : Color.clear))
+                        .overlay(Capsule().stroke(isSelected ? PhotoEditControlPalette.accent.opacity(0.6) : Color.clear,
+                                                  lineWidth: 1))
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.white.opacity(0.045))
-        )
+        .padding(2)
+        .background(Capsule().fill(PhotoEditControlPalette.buttonFill))
     }
-    
+
     @ViewBuilder
     private var currentSliderView: some View {
         Group {
@@ -189,7 +161,6 @@ struct FilmGrainControlsView: View {
             ),
                 range: 0.38...0.75,
                 step: 0.01,
-                accent: Color(MOYAColors.uiElements),
                 onEditingChanged: { editing in
                     isDraggingSize = editing
                     onEditingChanged?(editing)

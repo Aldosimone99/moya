@@ -12,8 +12,9 @@ enum PhotoEditLayout {
     static let bottomBarHeight: CGFloat = 168
     /// Distanza dal bordo della safe area: barra filtri / strumenti
     static let selectionBarBottomInset: CGFloat = -2
-    /// Distanza dal bordo della safe area: pannelli a slider (grana, blur, regolazioni)
-    static let adjustmentPanelBottomInset: CGFloat = -6
+    /// Distanza dal bordo della safe area: pannelli a slider (grana, blur, regolazioni),
+    /// uguale alla fila degli strumenti così il pulsante indietro non si sposta
+    static let adjustmentPanelBottomInset: CGFloat = selectionBarBottomInset
 
     // MARK: Anteprima
 
