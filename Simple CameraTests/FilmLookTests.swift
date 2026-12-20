@@ -48,7 +48,7 @@ struct FilmLookTests {
     }
 
     /// Video: stesso colore della foto, ma senza la grana fissa del filtro
-    @Test(arguments: ["Sicilian Mood 3", "Film 5", "Expired BW", "Cinematic 12", "KodakPortra800", "CineStill800T"])
+    @Test(arguments: ["Sicilian Mood 2", "Film 6", "Expired BW", "Cinematic 14", "KodakPortra800", "CineStill800T"])
     func videoMatchesPhotoWithoutGrain(name: String) throws {
         let input = FramePipelineTests.testInput
         let look = try #require(FilmLook.named(name))

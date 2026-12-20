@@ -68,21 +68,42 @@ enum FilterCatalog {
             FilterInfo(id: "Ilford HP5", displayName: "Mono HP5", category: .base),
             FilterInfo(id: "Fuji Velvia", displayName: "Velvia 100", category: .base),
         ]
-        list += (1...10).map { FilterInfo(id: "Sicilian Mood \($0)", displayName: "Sicilian Mood \($0)", category: .sicilianMood) }
-        list += (1...10).map { FilterInfo(id: "Film \($0)", displayName: "Film \($0)", category: .film) }
-        // Il nome mostrato è numerato di seguito (senza il buco lasciato da Expired 7); l'id resta quello salvato
-        list += (1...17).filter { $0 != 7 }.enumerated().map { FilterInfo(id: "Expired \($0.element)", displayName: "Expired \($0.offset + 1)", category: .expired) }
+        // Il nome mostrato è numerato di seguito (senza i buchi dei filtri tolti); l'id resta quello salvato
+        func family(_ prefix: String, _ numbers: [Int], _ category: FilterCategory) -> [FilterInfo] {
+            numbers.enumerated().map { FilterInfo(id: "\(prefix) \($0.element)", displayName: "\(prefix) \($0.offset + 1)", category: category) }
+        }
+        list += family("Sicilian Mood", sicilianMoodNumbers, .sicilianMood)
+        list += family("Film", filmNumbers, .film)
+        list += family("Expired", expiredNumbers, .expired)
         list.append(FilterInfo(id: "Expired BW", displayName: "Expired B&W", category: .expired))
         list.append(FilterInfo(id: "Expired Sepia", displayName: "Expired Sepia", category: .expired))
-        list += (1...17).map { FilterInfo(id: "Cinematic \($0)", displayName: "Cinematic \($0)", category: .cinematic) }
+        list += family("Cinematic", cinematicNumbers, .cinematic)
         return list
     }()
+
+    /// Numeri (negli id) dei filtri LUT rimasti dopo la pulizia del 20/12/2026 (task-filtri.md §2)
+    static let sicilianMoodNumbers = [1, 2, 4, 6, 7]
+    static let filmNumbers = [1, 2, 3, 6, 9]
+    static let expiredNumbers = [1, 3, 4, 5, 6, 8, 9, 10, 16, 17]
+    static let cinematicNumbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16]
 
     private static let byID: [String: FilterInfo] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
 
     /// Filtri tolti → filtro che li sostituisce, perché foto e video già salvati con il vecchio
-    /// id continuino ad aprirsi con lo stesso look. Expired 7 aveva la stessa LUT di Expired 1.
-    static let removedIDs: [String: String] = ["Expired 7": "Expired 1"]
+    /// id continuino ad aprirsi con il look più vicino. Expired 7 aveva la stessa LUT di Expired 1;
+    /// gli altri sono stati tolti il 20/12/2026 perché quasi uguali al sostituto (distanza media
+    /// tra le LUT < ~10/255, misurata con `Scripts/lut_similarity.py`; task-filtri.md §2).
+    static let removedIDs: [String: String] = [
+        "Expired 7": "Expired 1",
+        "Sicilian Mood 3": "Sicilian Mood 1", "Sicilian Mood 5": "Sicilian Mood 1",
+        "Sicilian Mood 9": "Sicilian Mood 1", "Sicilian Mood 10": "Sicilian Mood 1",
+        "Sicilian Mood 8": "Sicilian Mood 6",
+        "Film 4": "Film 1", "Film 5": "Film 1", "Film 7": "Film 3", "Film 8": "Film 2", "Film 10": "Film 2",
+        "Expired 2": "Expired 1", "Expired 13": "Expired 3", "Expired 14": "Expired 9",
+        "Expired 15": "Expired 9", "Expired 11": "Expired 8", "Expired 12": "Expired 8",
+        "Cinematic 11": "Cinematic 7", "Cinematic 12": "Cinematic 1", "Cinematic 13": "Cinematic 1",
+        "Cinematic 17": "Cinematic 15",
+    ]
 
     /// L'id attuale per un id salvato (sostituisce quelli tolti, gli altri restano invariati)
     static func currentID(for id: String) -> String {

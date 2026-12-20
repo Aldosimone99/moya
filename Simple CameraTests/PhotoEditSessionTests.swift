@@ -83,7 +83,7 @@ struct PhotoEditSessionTests {
     @Test func saveAndLoadThroughJSON() throws {
         let dir = try Self.tempDirectory()
         var state = PhotoEditState()
-        state.filterID = "Sicilian Mood 3"
+        state.filterID = "Sicilian Mood 2"
         state.filterIntensity = 0.65
         state.exposure = 0.4
         state.filmGrainIntensity = 0.5
@@ -129,10 +129,10 @@ struct PhotoEditSessionTests {
     /// Le foto salvate prima della fase 8b (senza intensità) si aprono col filtro al 100%
     @Test func jsonWithoutIntensityLoadsAtFullStrength() throws {
         let dir = try Self.tempDirectory()
-        let json = #"{"filter":"Film 4","lastEdited":1,"version":1}"#
+        let json = #"{"filter":"Film 6","lastEdited":1,"version":1}"#
         try json.write(to: PhotoEditStore.fileURL(for: "d", in: dir), atomically: true, encoding: .utf8)
         let loaded = try #require(PhotoEditStore.load(identifier: "d", directory: dir, legacy: { _ in nil }))
-        #expect(loaded.filterID == "Film 4")
+        #expect(loaded.filterID == "Film 6")
         #expect(loaded.filterIntensity == 1)
     }
 

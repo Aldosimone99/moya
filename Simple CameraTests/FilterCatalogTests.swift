@@ -19,18 +19,19 @@ struct FilterCatalogTests {
     /// Gli id sono salvati nelle modifiche delle foto: non vanno rinominati
     @Test func savedIdsStayStable() {
         for id in ["Kodak Ektar", "KodakGold200", "KodakPortra400", "KodakPortra800", "CineStill800T",
-                   "Ilford HP5", "Fuji Velvia", "Sicilian Mood 10", "Film 1", "Expired 17", "Expired BW",
-                   "Expired Sepia", "Cinematic 17"] {
+                   "Ilford HP5", "Fuji Velvia", "Sicilian Mood 7", "Film 1", "Expired 17", "Expired BW",
+                   "Expired Sepia", "Cinematic 16"] {
             #expect(FilterCatalog.info(for: id) != nil, "\(id) non è più nel catalogo")
         }
     }
 
     @Test func categoriesMatchTheBar() {
         #expect(FilterCatalog.filters(in: .base).count == 7)
-        #expect(FilterCatalog.filters(in: .sicilianMood).count == 10)
-        #expect(FilterCatalog.filters(in: .film).count == 10)
-        #expect(FilterCatalog.filters(in: .expired).count == 18)
-        #expect(FilterCatalog.filters(in: .cinematic).count == 17)
+        #expect(FilterCatalog.filters(in: .sicilianMood).count == 5)
+        #expect(FilterCatalog.filters(in: .film).count == 5)
+        #expect(FilterCatalog.filters(in: .expired).count == 12)
+        #expect(FilterCatalog.filters(in: .cinematic).count == 13)
+        #expect(FilterCatalog.all.count == 42)
         #expect(FilterCategory.folders.allSatisfy { !FilterCatalog.filters(in: $0).isEmpty })
     }
 
@@ -52,23 +53,39 @@ struct FilterCatalogTests {
             }
         }
         #expect(FilterCatalog.displayName(for: "Expired BW") == "Expired B&W")
-        // Nessun buco dopo la rimozione di Expired 7: i nomi mostrati sono 1…16, gli id restano
-        #expect(FilterCatalog.displayName(for: "Expired 6") == "Expired 6")
-        #expect(FilterCatalog.displayName(for: "Expired 8") == "Expired 7")
-        #expect(FilterCatalog.displayName(for: "Expired 17") == "Expired 16")
+        // Nessun buco dopo le rimozioni: i nomi mostrati sono numerati di seguito, gli id restano
+        #expect(FilterCatalog.displayName(for: "Expired 3") == "Expired 2")
+        #expect(FilterCatalog.displayName(for: "Expired 17") == "Expired 10")
         #expect(FilterCatalog.displayName(for: "Expired 7") == "Expired 1")
+        #expect(FilterCatalog.displayName(for: "Sicilian Mood 7") == "Sicilian Mood 5")
+        #expect(FilterCatalog.displayName(for: "Film 9") == "Film 5")
+        #expect(FilterCatalog.displayName(for: "Cinematic 16") == "Cinematic 13")
+        for category in FilterCategory.folders {
+            let numbers = FilterCatalog.filters(in: category).compactMap { Int($0.displayName.split(separator: " ").last ?? "") }
+            #expect(numbers == Array(1..<numbers.count + 1), "\(category.title): \(numbers)")
+        }
         #expect(FilterCatalog.displayName(for: FilterCatalog.noneID) == FilterCatalog.noneID)
     }
 
-    /// Expired 7 (doppione di Expired 1) è stato tolto: le modifiche salvate con il suo id
-    /// si aprono con Expired 1, in foto e video.
-    @Test func removedFilterOpensAsItsReplacement() {
-        #expect(!FilterManager.shared.filters.contains("Expired 7"))
-        #expect(FilterCatalog.info(for: "Expired 7")?.id == "Expired 1")
-        #expect(FilmLook.named("Expired 7")?.name == "Expired 1")
-        #expect(FilterManager.shared.filterIndex(for: "Expired 7") == FilterManager.shared.filterIndex(for: "Expired 1"))
-        #expect(PhotoEditState(filterID: "Expired 7", adjustments: nil).filterID == "Expired 1")
-        #expect(Self.bundle.url(forResource: "EXPIRED 7", withExtension: "dat") == nil)
+    /// I filtri tolti (Expired 7, doppione di Expired 1, e i 20 quasi uguali del 20/12/2026):
+    /// le modifiche salvate con il loro id si aprono col sostituto, in foto e video.
+    @Test(arguments: FilterCatalog.removedIDs.map { ($0.key, $0.value) })
+    func removedFilterOpensAsItsReplacement(removed: String, replacement: String) {
+        #expect(!FilterManager.shared.filters.contains(removed))
+        #expect(FilterCatalog.info(for: removed)?.id == replacement)
+        #expect(FilmLook.named(removed)?.name == replacement)
+        #expect(FilterManager.shared.filterIndex(for: removed) == FilterManager.shared.filterIndex(for: replacement))
+        #expect(FilterManager.shared.filterIndex(for: removed) != nil)
+        #expect(PhotoEditState(filterID: removed, adjustments: nil).filterID == replacement)
+        // Il sostituto non è a sua volta un filtro tolto
+        #expect(FilterCatalog.removedIDs[replacement] == nil)
+        #expect(UIImage(named: removed.replacingOccurrences(of: " ", with: "").lowercased(), in: Self.bundle, with: nil) == nil)
+    }
+
+    @Test func removedLUTsAreNotInTheBundle() {
+        for file in ["EXPIRED 7", "sicilianmood3", "FILM 10", "EXPIRED 15", "CINEMATIC 17"] {
+            #expect(Self.bundle.url(forResource: file, withExtension: "dat") == nil, "\(file)")
+        }
     }
 
     // MARK: - Miniature

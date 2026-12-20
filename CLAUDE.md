@@ -35,7 +35,7 @@ xcodebuild -project "Simple Camera.xcodeproj" -scheme "Simple Camera" \
 ```
 
 Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bundle
-Debug pesa ~197 MB: quasi tutto sono le LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
+Debug pesa ~136 MB: quasi tutto sono le LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
 `FramePipelineTests` (pipeline filtri della fotocamera) e `FilmLookTests` (ricette dei filtri,
 LUT, video senza grana, grana scalata) e `FilterCatalogTests` (catalogo, miniature) e `PhotoEditToolsTests` (regolazioni, annulla/ripeti) e `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro:
 se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono, banding, nero, B/N neutri) e
@@ -44,7 +44,9 @@ se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono,
 `PhotoEditExporterTests` (P3, metadati, orientamento del JPEG salvato) e `PhotoEditLayoutTests`
 (anteprima dell'editor sugli stessi iPhone) e
 `CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
-`GalleryThumbnailStoreTests` (ritaglio, orientamento e cache su disco delle miniature);
+`GalleryThumbnailStoreTests` (ritaglio, orientamento e cache su disco delle miniature) e
+`FilterComparisonSheetTests` (fogli JPEG di confronto dei filtri, gira solo con
+`TEST_RUNNER_FILTER_SHEET_OUTPUT`, vedi `task-filtri.md`);
 si lanciano con `xcodebuild test ... -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`. La fotocamera reale richiede un dispositivo:
 nel simulatore la camera mostra una scena animata di prova (`SimulatorCameraService`) con filtri, grana e
 registrazione video funzionanti; lo scatto foto, l'audio e le lenti reali vanno provati su dispositivo.
@@ -97,7 +99,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
                                #   2 frame in volo; copre i cambi di fotocamera con l'ultimo frame sfocato),
                                #   VideoRecorder (AVAssetWriter unico, H.264 + audio AAC, dimensioni
                                #   dal frame reale), LUTFilterCache (LUT al primo uso),
-                               #   FilmLook (ricetta CIImage di ognuno dei 63 filtri) e CameraFilmLook
+                               #   FilmLook (ricetta CIImage di ognuno dei 42 filtri) e CameraFilmLook
                                #   (le 7 pellicole base), FramePipeline (filtro + intensità su CIImage,
                                #   un solo render; usato da camera, editor, FilterManager e video)
                                #   PhotoCaptureProcessor (foto in background a piena risoluzione),
@@ -130,6 +132,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   *.lproj/                     # localizzazioni e storyboard
 
 Scripts/cube2dat.py            # converte LUT .cube nel formato binario .dat
+Scripts/lut_similarity.py      # misura le LUT: coppie simili, cluster, asse dei grigi (numpy)
 Scripts/fix_lut_ripple.py      # toglie il dente periodico di una LUT (usato per FILM 9)
                                #   (fuori da Simple Camera/ per non finire nel bundle)
 ```
@@ -162,7 +165,8 @@ dell'editor (`PhotoEditFiltersBarView`, anche per il video) mostra la foto col f
 `FilmCatalogMeasurementTests` stampa quelli reali se mancano). `FilmLookTests` e
 `FilterCatalogTests` verificano ricette, LUT, miniature, nomi e che non restino LUT orfane.
 **Togliere un filtro**: mai riusarne l'id; aggiungerlo a `FilterCatalog.removedIDs` col filtro
-che lo sostituisce, così foto e video salvati si aprono ancora (Expired 7 → Expired 1, 20/12/2026).
+che lo sostituisce, così foto e video salvati si aprono ancora (Expired 7 → Expired 1 e i 20 doppioni tolti il 20/12/2026,
+vedi `task-filtri.md`). I nomi mostrati delle cartelle sono numerati di seguito, senza buchi.
 
 ## Stato monetizzazione
 
