@@ -516,7 +516,8 @@ Trovato e **non** cambiato (scelte di look o difetti lievi):
 - **Expired 1 ed Expired 7 erano lo stesso filtro** (LUT identica byte per byte dal primo commit).
   ✅ Expired 7 tolto (LUT, miniatura, ricetta, riga del catalogo): i filtri sono 63. Le modifiche
   salvate con "Expired 7" si aprono come Expired 1 (`FilterCatalog.removedIDs`). I nomi degli
-  altri Expired restano invariati (nella barra si passa da 6 a 8).
+  altri Expired restano invariati come id, ma i nomi mostrati sono numerati di seguito (1–16, senza
+  buco: "Expired 8" si vede come "Expired 7").
 - **Expired 1–17**: piccolo ritorno nelle ombre sollevate (5–10 livelli su 255), parte del look
   "scaduto".
 - **Cinematic 1–4, 6–15**: circa il 10% più scuro della scala finisce a nero (ombre chiuse da

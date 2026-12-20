@@ -70,7 +70,8 @@ enum FilterCatalog {
         ]
         list += (1...10).map { FilterInfo(id: "Sicilian Mood \($0)", displayName: "Sicilian Mood \($0)", category: .sicilianMood) }
         list += (1...10).map { FilterInfo(id: "Film \($0)", displayName: "Film \($0)", category: .film) }
-        list += (1...17).filter { $0 != 7 }.map { FilterInfo(id: "Expired \($0)", displayName: "Expired \($0)", category: .expired) }
+        // Il nome mostrato è numerato di seguito (senza il buco lasciato da Expired 7); l'id resta quello salvato
+        list += (1...17).filter { $0 != 7 }.enumerated().map { FilterInfo(id: "Expired \($0.element)", displayName: "Expired \($0.offset + 1)", category: .expired) }
         list.append(FilterInfo(id: "Expired BW", displayName: "Expired B&W", category: .expired))
         list.append(FilterInfo(id: "Expired Sepia", displayName: "Expired Sepia", category: .expired))
         list += (1...17).map { FilterInfo(id: "Cinematic \($0)", displayName: "Cinematic \($0)", category: .cinematic) }

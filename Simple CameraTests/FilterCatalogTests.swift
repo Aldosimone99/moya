@@ -52,6 +52,11 @@ struct FilterCatalogTests {
             }
         }
         #expect(FilterCatalog.displayName(for: "Expired BW") == "Expired B&W")
+        // Nessun buco dopo la rimozione di Expired 7: i nomi mostrati sono 1…16, gli id restano
+        #expect(FilterCatalog.displayName(for: "Expired 6") == "Expired 6")
+        #expect(FilterCatalog.displayName(for: "Expired 8") == "Expired 7")
+        #expect(FilterCatalog.displayName(for: "Expired 17") == "Expired 16")
+        #expect(FilterCatalog.displayName(for: "Expired 7") == "Expired 1")
         #expect(FilterCatalog.displayName(for: FilterCatalog.noneID) == FilterCatalog.noneID)
     }
 
