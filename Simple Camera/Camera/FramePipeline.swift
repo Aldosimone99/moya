@@ -1,4 +1,5 @@
 import CoreImage
+import UIKit
 
 /// Applica i look dei filtri della fotocamera restando in `CIImage`: nessun render
 /// intermedio, nessun `UIImage`, nessun `CIContext` creato per frame. Lo stesso grafo
@@ -9,7 +10,6 @@ import CoreImage
 final class FramePipeline {
 
     private let luts: LUTFilterCache
-    private let filterColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 
     init(luts: LUTFilterCache = .shared) {
         self.luts = luts
@@ -17,27 +17,33 @@ final class FramePipeline {
 
     /// Indica se esiste un look per questo nome filtro.
     func supportsFilter(named filterName: String) -> Bool {
-        CameraFilmLook(filterName: filterName) != nil
+        FilmLook.named(filterName) != nil
     }
 
     /// Applica il filtro con l'intensità data (0…1) e restituisce l'immagine nel working
     /// space del contesto che la renderà. Se il filtro non esiste restituisce l'input.
-    func applyFilter(named filterName: String, intensity: CGFloat, to image: CIImage) -> CIImage {
-        guard let look = CameraFilmLook(filterName: filterName) else { return image }
+    /// - Parameter includeGrain: `false` toglie la grana incorporata nel filtro (video).
+    func applyFilter(named filterName: String, intensity: CGFloat, to image: CIImage,
+                     includeGrain: Bool = true) -> CIImage {
+        guard let look = FilmLook.named(filterName) else { return image }
+        return blend(original: image, filtered: filtered(image, look: look, includeGrain: includeGrain),
+                     intensity: intensity)
+    }
 
-        // I filtri originali lavoravano su un'immagine sRGB a 8 bit: converti nello stesso
-        // spazio, limita a [0, 1], applica il look e riporta nel working space.
+    /// Il filtro a piena intensità.
+    func filtered(_ image: CIImage, look: FilmLook, includeGrain: Bool = true) -> CIImage {
+        // I filtri originali lavoravano su un'immagine a 8 bit (sRGB, o sRGB lineare per
+        // Expired BW/Sepia): converti nello stesso spazio, limita a [0, 1], applica il look
+        // e riporta nel working space.
         let extent = image.extent
-        let filtered = look
-            .apply(to: image.matchedFromWorkingSpace(to: filterColorSpace)?.clampedToUnitRange()
-                    ?? image.clampedToUnitRange(),
-                   luts: luts)
+        let space = look.colorSpace
+        let input = image.matchedFromWorkingSpace(to: space)?.clampedToUnitRange() ?? image.clampedToUnitRange()
+        return look
+            .apply(to: input, luts: luts, includeGrain: includeGrain)
             .clampedToUnitRange()
-            .matchedToWorkingSpace(from: filterColorSpace)?
+            .matchedToWorkingSpace(from: space)?
             .cropped(to: extent)
             ?? image
-
-        return blend(original: image, filtered: filtered, intensity: intensity)
     }
 
     /// Stesso blend di prima (`createBlendedImage` in CameraViewController):
@@ -53,5 +59,28 @@ final class FramePipeline {
             kCIInputBackgroundImageKey: original,
             kCIInputMaskImageKey: mask
         ])
+    }
+}
+
+// MARK: - Percorso UIImage (miniature, Rullino automatico, vecchi chiamanti)
+
+extension FramePipeline {
+
+    static let shared = FramePipeline()
+
+    /// Un solo contesto per tutti i filtri (prima ogni classe ne creava uno a ogni chiamata).
+    /// `CIContext` è thread-safe.
+    static let sharedContext = CIContext(options: [.cacheIntermediates: false])
+
+    /// Applica il filtro a una `UIImage` e restituisce un'immagine sRGB a 8 bit con la stessa
+    /// scala e orientamento (come facevano le vecchie classi). `nil` se il filtro non esiste.
+    func apply(named filterName: String, to image: UIImage) -> UIImage? {
+        guard let look = FilmLook.named(filterName), let input = CIImage(image: image) else { return nil }
+        return autoreleasepool {
+            let output = filtered(input, look: look)
+            guard let cg = Self.sharedContext.createCGImage(output, from: input.extent, format: .RGBA8,
+                                                            colorSpace: FilmLook.sRGB) else { return nil }
+            return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+        }
     }
 }

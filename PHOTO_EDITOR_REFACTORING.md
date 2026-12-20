@@ -384,6 +384,23 @@ l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.
    un `CIContext` condiviso (FC8), coerenza foto/camera/video, grana dei filtri separata e
    scalata, catalogo tipizzato, nomi "friendly" e didascalie, intensità del filtro, miniature
    generate dalla foto, `MonoChrome`. Per FC1 il look resta quello attuale (vedi §12).
+   **8a ✅ *Fatto il 20/12/2026*:** i 64 filtri sono ricette `FilmLook` (`Camera/FilmLook.swift`:
+   LUT standard, LUT "Film" col tone mapper, LUT in sRGB lineare per Expired BW/Sepia, più le 7
+   pellicole di `CameraFilmLook`), confrontate pixel per pixel con le vecchie classi prima di
+   cancellarle (media ~0,3/255, max 1–4). Un'unica cache LUT (`LUTFilterCache`, caricamento al
+   primo uso) e un `CIContext` condiviso (FC8). L'editor applica il filtro dentro il grafo, con un
+   solo render (niente più `UIImage` intermedia né lock). `FilterManager.applyFilter` è un
+   inoltro alla ricetta, senza switch. Video: stessa ricetta della foto, con la grana fissa
+   sostituita dalla sua media (stesso colore, niente puntini; c'è la grana animata);
+   eliminati `VideoFilterCache` e la barra di caricamento che precompilava tutti i filtri.
+   Cancellate le 62 classi filtro, `FilmPremiumToneMapper`, `MonoChrome` (FC4) e le 5 LUT mai usate
+   (Ektar, Portra 400, HP5, Velvia, MonoChrome: ~13 MB). `CIPhotoEffectMono` (HP5) è
+   calcolato in sRGB in ogni contesto. Test: `FilmLookTests` (ricetta per ogni nome, LUT valide,
+   nessuna LUT orfana, ogni filtro cambia l'immagine, video = foto senza grana);
+   `FilmCatalogMeasurementTests` sorveglia il look di ogni filtro.
+   **8b, restano:** F1 slider intensità del filtro, F2 miniature generate dalla foto, F3/F4
+   catalogo tipizzato e id stabili al posto di indici/stringhe, FC5 grana del filtro separata e
+   scalata, FC6/FC7 nomi "friendly" e didascalie nella barra.
 9. **Funzioni nuove**: strumenti completi (T1), undo/redo, prima/dopo, esporta.
 
 ### Test da aggiungere (`Simple CameraTests`)

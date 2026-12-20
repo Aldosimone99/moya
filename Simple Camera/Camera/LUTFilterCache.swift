@@ -55,6 +55,19 @@ final class LUTFilterCache {
         return cube
     }
 
+    /// Carica in background la LUT di un filtro (per non decodificarla sul primo frame video).
+    /// `completion` arriva sul main thread; `true` se il filtro esiste.
+    func preload(filterNamed name: String, completion: ((Bool) -> Void)? = nil) {
+        guard let look = FilmLook.named(name) else {
+            DispatchQueue.main.async { completion?(false) }
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            if let file = look.lutFile { _ = self.cube(named: file) }
+            DispatchQueue.main.async { completion?(true) }
+        }
+    }
+
     func removeAll() {
         lock.lock()
         cubes.removeAll()

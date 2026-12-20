@@ -471,12 +471,7 @@ class PhotoEditViewController: UIViewController {
     /// Pipeline completa (regolazioni → filtro → effetti) sulla base di editing.
     /// Thread-safe: usa solo i parametri copiati.
     private func renderEditedImage(from base: UIImage, parameters: PhotoEditRenderer.Parameters) -> UIImage {
-        let filterManager = self.filterManager
-        return renderer.render(
-            base: base,
-            parameters: parameters,
-            applyFilter: { name, image in filterManager.applyFilter(named: name, to: image) }
-        )
+        renderer.render(base: base, parameters: parameters)
     }
 
     /// Base su cui lavorare: durante il drag di uno slider usa l'anteprima ridotta.
@@ -1281,7 +1276,6 @@ class PhotoEditViewController: UIViewController {
 
         let source = self.source
         let renderer = self.renderer
-        let filterManager = self.filterManager
         let parameters = makeRenderParameters()
         // Base di editing, non `currentImage`: un render in background potrebbe essere ancora in corso
         let editingBase = editingBaseImage
@@ -1298,11 +1292,7 @@ class PhotoEditViewController: UIViewController {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let imageToSave: UIImage = autoreleasepool {
                 guard needsFullResolution, let original = source.fullResolution() else {
-                    return renderer.render(
-                        base: editingBase,
-                        parameters: parameters,
-                        applyFilter: { name, image in filterManager.applyFilter(named: name, to: image) }
-                    ).optimizedForSaving()
+                    return renderer.render(base: editingBase, parameters: parameters).optimizedForSaving()
                 }
                 // Blur e grana mantengono la dimensione relativa dell'anteprima
                 let effectScale = max(1.0, min(original.size.width / editingBase.size.width,
@@ -1310,8 +1300,7 @@ class PhotoEditViewController: UIViewController {
                 let rendered = renderer.render(
                     base: original,
                     parameters: parameters,
-                    effectScale: effectScale,
-                    applyFilter: { name, image in filterManager.applyFilter(named: name, to: image) }
+                    effectScale: effectScale
                 )
                 return rendered.optimizedForSaving()
             }
@@ -2317,15 +2306,11 @@ extension PhotoEditViewController {
         isAnalyzingAutoRoll = true
         smartVintageButton?.isEnabled = false
         let base = getCleanBaseImageForEditing()
-        let renderer = self.renderer
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let profile = AutoRoll.analyze(base)
             let thumb = AutoRoll.thumbnail(base, side: 160)
-            // Le classi filtro non sono thread-safe: si provano sotto il lock dei render
-            let candidates = renderer.withFilterLock {
-                AutoRoll.recommend(for: profile, thumbnail: thumb)
-            }
+            let candidates = AutoRoll.recommend(for: profile, thumbnail: thumb)
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.isAnalyzingAutoRoll = false

@@ -35,8 +35,10 @@ xcodebuild -project "Simple Camera.xcodeproj" -scheme "Simple Camera" \
 ```
 
 Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bundle
-Debug pesa ~234 MB: quasi tutto sono le 64 LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
-`FramePipelineTests` (pipeline filtri della fotocamera confrontata col vecchio percorso) e
+Debug pesa ~197 MB: quasi tutto sono le LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
+`FramePipelineTests` (pipeline filtri della fotocamera) e `FilmLookTests` (ricette dei filtri,
+LUT, video senza grana) e `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro:
+se cambia, è cambiato un look) e
 `VideoRecorderTests` (dimensioni e file prodotto dal registratore video) e
 `PhotoCaptureProcessorTests` (orientamento, mirror, crop, filtro e grana dello scatto) e
 `CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
@@ -85,26 +87,24 @@ Simple Camera/                 # sorgenti dell'app (target principale)
                                #   CameraPreviewView (CAMetalLayer, una drawable nuova per frame, riceve CIImage,
                                #   2 frame in volo; copre i cambi di fotocamera con l'ultimo frame sfocato),
                                #   VideoRecorder (AVAssetWriter unico, H.264 + audio AAC, dimensioni
-                               #   dal frame reale), LUTFilterCache, CameraFilmLook (ricette CIImage),
-                               #   FramePipeline (filtro + intensità su CIImage, un solo render)
+                               #   dal frame reale), LUTFilterCache (LUT al primo uso),
+                               #   FilmLook (ricetta CIImage di ognuno dei 64 filtri) e CameraFilmLook
+                               #   (le 7 pellicole base), FramePipeline (filtro + intensità su CIImage,
+                               #   un solo render; usato da camera, editor, FilterManager e video)
                                #   PhotoCaptureProcessor (foto in background a piena risoluzione),
                                #   CameraLog (`camLog`, os.Logger solo Debug: usalo al posto di print)
                                #   CameraSettings (impostazioni camera persistite in UserDefaults)
                                #   CameraLayout (modello puro: schermo + safe area → rettangoli di preview,
                                #   otturatore, zoom; testato con le misure di 8 iPhone. Per spostare
                                #   un controllo si cambia qui, non con soglie per modello)
-  Freefilters/                 # Kodak Ektar/Gold/Portra, CineStill 800T, Ilford HP5,
-                               #   Fuji Velvia, MonoChrome (+ file .cube)
-  Sicilianmood/                # Sicilian Mood 1–10
-  FilmFiltersPremium/          # Film 1–10 + FilmPremiumToneMapper
-  ExpiredFilters/              # Expired 1–17, BW, Sepia
-  CinematicFilters/            # Cinematic 1–17
+  Freefilters/, Sicilianmood/, FilmFiltersPremium/, ExpiredFilters/, CinematicFilters/
+                               # solo le LUT .dat dei filtri (niente codice)
   SmartVintageEngine.swift     # motore "vintage" procedurale
 
   # Grana e video
   FilmGrain*.swift, UIImage+FilmGrain.swift, GrainIntensityBarView
   VideoFilterCompositor.swift, FilmGrainVideoCompositor.swift (AVVideoCompositing)
-  VideoFilterCache.swift, VideoEditingHelpers.swift
+  VideoEditingHelpers.swift
 
   # Cache, memoria, preload
   SmartCacheManager, AdvancedMemoryManager, IntensityCache,
@@ -126,24 +126,28 @@ Scripts/cube2dat.py            # converte LUT .cube nel formato binario .dat
 
 ## Come funzionano i filtri
 
-Ogni filtro è una classe singleton (`XxxFilter.shared`) in un proprio file, ~320 righe,
-quasi identica alle altre: cambiano solo nome classe, nomi file della LUT e quantità
-di grana. All'init cerca la LUT `.dat` nel bundle (header `UInt32` con la dimensione
-+ N³ triplette RGB `Float32`), la espande in RGBA e crea un `CIColorCube`. I filtri
-in `Freefilters/` usano `LUTLoader`; gli altri hanno ancora il loro codice copiato.
-Nel repo non ci sono più file `.cube`: le LUT nuove vanno convertite con
-`python3 Scripts/cube2dat.py <cartella_cube> <cartella_dat>`. Espone
-`isCUBEFileAvailable` e un metodo `apply...(to: UIImage) -> UIImage?`.
+Ogni filtro è una ricetta `FilmLook` (`Camera/FilmLook.swift`, elenco `FilmLook.all`):
+`.lut` (LUT + grana), `.filmLUT` (come `.lut` con il tone mapper dei "Film"),
+`.linearLUT` (Expired BW/Sepia, calcolati in sRGB lineare come facevano le vecchie classi)
+o `.classic` (le 7 pellicole base di `CameraFilmLook`; Ektar, Portra 400, HP5 e Velvia
+sono ricette Core Image senza LUT, scelta FC1). La LUT `.dat` (header `UInt32` con la
+dimensione + N³ triplette RGB `Float32`) la carica `LUTFilterCache` al primo uso.
+`FramePipeline.filtered(_:look:includeGrain:)` porta l'immagine nello spazio della ricetta,
+la applica e torna indietro: lo usano camera, editor (dentro il grafo), `FilterManager`
+(per le `UIImage`) e il video (con `includeGrain: false`: la grana fissa è sostituita dalla
+sua media, così il colore è uguale alla foto). Nel repo non ci sono file `.cube`: le LUT
+nuove vanno convertite con `python3 Scripts/cube2dat.py <cartella_cube> <cartella_dat>`.
 
 `FilterManager.filters` è un array di nomi stringa (`"Normale"`, `"Kodak Ektar"`, …):
 l'indice nell'array è usato come id del filtro in tutta la UI, e le miniature si trovano
 convertendo il nome (`filterThumbnailNames`). Le categorie (normal/cinematic) sono
 calcolate con `hasPrefix`.
 
-**Aggiungere un filtro** richiede oggi: nuovo file classe (copia di uno esistente),
-LUT `.dat` nella cartella, nome in `FilterManager.filters`, nuovo `case`
-nello switch di `applyFilter`, eventuale mapping miniatura, imageset miniatura in
-`Assets.xcassets`, e verificare i percorsi video (`VideoFilterCompositor`/`VideoFilterCache`).
+**Aggiungere un filtro** richiede oggi: LUT `.dat` in una delle cartelle, voce in
+`FilmLook.all`, nome in `FilterManager.filters`, eventuale mapping miniatura, imageset
+miniatura in `Assets.xcassets` e i tratti misurati in `FilmCatalog.entries` (il test
+`FilmCatalogMeasurementTests` stampa quelli reali se mancano). `FilmLookTests` verifica che
+ogni nome abbia una ricetta e che non restino LUT orfane nel bundle.
 
 ## Stato monetizzazione
 
@@ -177,9 +181,9 @@ uno stub.
 - `NSPhotoLibraryUsageDescription` è in italiano nelle build settings mentre le altre
   descrizioni sono in inglese (per localizzarle usare `InfoPlist.strings`).
 - I nomi delle LUT nel bundle devono essere unici: i gruppi sincronizzati copiano
-  tutti i `.dat` nella root del bundle e `VideoFilterCache` li scopre da lì.
-- `KodakPortra400Filter` forza la dimensione a 32 e `FujiVelviaFilter` a `min(dim, 32)`,
-  ma le loro LUT sono 64³: `CIColorCube` rifiuta i dati, quindi probabilmente
-  viene usato il filtro di fallback. Da verificare su dispositivo.
+  tutti i `.dat` nella root del bundle e `LUTFilterCache` li cerca da lì.
+- `CIPhotoEffectMono` (HP5) dipende dallo spazio di lavoro del contesto: per questo
+  `CameraFilmLook` lo calcola sempre in sRGB (`colorManagedFilter`). Lo stesso vale per
+  ogni filtro Core Image "fotografico" che si aggiunge.
 - Gli imageset hanno un'unica immagine "universal" (senza scale): non
   reintrodurre copie identiche 1x/2x/3x.

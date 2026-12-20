@@ -1,0 +1,79 @@
+import Testing
+import CoreImage
+import UIKit
+@testable import Simple_Camera
+
+/// Le ricette dei filtri: catalogo completo, LUT valide, nessun filtro "vuoto",
+/// video con lo stesso colore della foto. Il look esatto è sorvegliato da
+/// `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro).
+struct FilmLookTests {
+
+    static var filterNames: [String] { Array(FilterManager.shared.filters.dropFirst()) }
+
+    @Test func everyFilterHasARecipe() {
+        for name in Self.filterNames {
+            #expect(FilmLook.named(name) != nil, "Manca la ricetta di \(name)")
+        }
+        #expect(FilmLook.all.count == Self.filterNames.count)
+        #expect(FilmLook.named("Normale") == nil)
+    }
+
+    @Test(arguments: FilmLookTests.filterNames)
+    func lutLoadsAndIsAccepted(name: String) throws {
+        let look = try #require(FilmLook.named(name))
+        guard let file = look.lutFile else { return }   // pellicole base senza LUT
+        let cube = try #require(LUTFilterCache.shared.cube(named: file), "\(file).dat mancante o non valido")
+        #expect([32, 64].contains(cube.dimension))
+        let output = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 4, height: 4))
+            .applyingFilter("CIColorCube", parameters: ["inputCubeDimension": cube.dimension, "inputCubeData": cube.data])
+        #expect(!output.extent.isEmpty)
+    }
+
+    /// Ogni `.dat` nel bundle appartiene a un filtro (niente LUT orfane da 3 MB)
+    @Test func noUnusedLUTsInTheBundle() throws {
+        let bundle = Bundle(for: LUTFilterCache.self)
+        let files = Set((bundle.urls(forResourcesWithExtension: "dat", subdirectory: nil) ?? [])
+            .map { $0.deletingPathExtension().lastPathComponent })
+        let used = Set(FilmLook.all.compactMap(\.lutFile))
+        #expect(!files.isEmpty)
+        #expect(files == used, "Non usate: \(files.subtracting(used)), mancanti: \(used.subtracting(files))")
+    }
+
+    @Test(arguments: FilmLookTests.filterNames)
+    func everyFilterChangesTheImage(name: String) {
+        let input = FramePipelineTests.testInput
+        let output = FramePipeline().applyFilter(named: name, intensity: 1, to: input)
+        let diff = FramePipelineTests.difference(input, output, extent: input.extent)
+        #expect(diff.mean > 3, "\(name) non cambia l'immagine: \(diff)")
+    }
+
+    /// Video: stesso colore della foto, ma senza la grana fissa del filtro
+    @Test(arguments: ["Sicilian Mood 3", "Film 5", "Expired BW", "Cinematic 12", "KodakPortra800", "CineStill800T"])
+    func videoMatchesPhotoWithoutGrain(name: String) throws {
+        let input = FramePipelineTests.testInput
+        let look = try #require(FilmLook.named(name))
+        let photo = FramePipeline().filtered(input, look: look)
+        let video = FramePipeline().filtered(input, look: look, includeGrain: false)
+
+        // Stesso colore: le medie di zona coincidono (la grana ha media quasi nulla)
+        let blur: (CIImage) -> CIImage = {
+            $0.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 6]).cropped(to: input.extent)
+        }
+        let color = FramePipelineTests.difference(blur(photo), blur(video), extent: input.extent.insetBy(dx: 12, dy: 12))
+        #expect(color.mean < 3, "\(name): colore \(color)")
+
+        // Senza grana: l'uscita video è liscia quanto l'ingresso
+        let grainPhoto = FramePipelineTests.difference(photo, blur(photo), extent: input.extent.insetBy(dx: 12, dy: 12))
+        let grainVideo = FramePipelineTests.difference(video, blur(video), extent: input.extent.insetBy(dx: 12, dy: 12))
+        #expect(grainVideo.mean < grainPhoto.mean, "\(name): grana foto \(grainPhoto), video \(grainVideo)")
+    }
+
+    @Test func uiImagePathKeepsScaleAndOrientation() throws {
+        let cg = try #require(FramePipelineTests.cameraContext.createCGImage(FramePipelineTests.testInput,
+                                                                            from: FramePipelineTests.testInput.extent))
+        let image = UIImage(cgImage: cg, scale: 3, orientation: .right)
+        let out = try #require(FilterManager.shared.applyFilter(named: "Film 2", to: image))
+        #expect(out.scale == 3 && out.imageOrientation == .right && out.size == image.size)
+        #expect(FilterManager.shared.applyFilter(named: "Filtro inesistente", to: image) == nil)
+    }
+}

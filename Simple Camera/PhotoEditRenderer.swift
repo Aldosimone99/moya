@@ -6,8 +6,8 @@ import CoreImage.CIFilterBuiltins
 ///
 /// Prima ogni passo (tono, lift, fade, blur, vignetta, grana) faceva il suo render su CGImage:
 /// fino a 7 render per refresh. Qui tono ed effetti sono un grafo `CIImage` unico con un solo
-/// `CIContext`: al massimo 2 render (prima e dopo il filtro), 1 senza filtro.
-/// Il filtro resta una chiamata `UIImage → UIImage` (le classi filtro non si toccano).
+/// `CIContext`, filtro compreso (ricetta `FilmLook`, la stessa di fotocamera e video):
+/// un solo render per refresh.
 ///
 /// Per tenere l'aspetto identico al vecchio percorso:
 /// - dove prima c'era un render a 8 bit si inserisce un clamp 0…1 (`CIColorClamp`);
@@ -42,16 +42,12 @@ final class PhotoEditRenderer {
     private let workingSpace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
     private let displayP3 = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpace(name: CGColorSpace.sRGB)!
 
-    /// Le classi dei filtri tengono dentro `CIFilter` condivisi: i render vanno serializzati.
-    private let renderLock = NSLock()
+    /// I filtri come ricette `CIImage` (le stesse di fotocamera e video)
+    private let pipeline = FramePipeline.shared
 
-    /// Esegue `body` con lo stesso lock dei render: per usare le classi filtro fuori dal renderer
-    /// (per esempio il Rullino automatico che prova i filtri su una miniatura).
-    func withFilterLock<T>(_ body: () -> T) -> T {
-        renderLock.lock()
-        defer { renderLock.unlock() }
-        return body()
-    }
+    /// Un render alla volta: limita la memoria quando l'export a piena risoluzione e
+    /// l'anteprima si sovrappongono.
+    private let renderLock = NSLock()
 
     // MARK: - Richieste (per scartare i render superati)
 
@@ -76,12 +72,10 @@ final class PhotoEditRenderer {
     /// - Parameters:
     ///   - effectScale: rapporto tra l'immagine renderizzata e l'anteprima (1 in anteprima):
     ///     blur e grana mantengono la stessa dimensione relativa all'export.
-    ///   - applyFilter: il filtro scelto (`nil` = nessun filtro).
     func render(
         base: UIImage,
         parameters p: Parameters,
-        effectScale: CGFloat = 1.0,
-        applyFilter: ((String, UIImage) -> UIImage?)? = nil
+        effectScale: CGFloat = 1.0
     ) -> UIImage {
         renderLock.lock()
         defer { renderLock.unlock() }
@@ -91,22 +85,18 @@ final class PhotoEditRenderer {
 
             let toned = toneGraph(baseCI, p)
 
-            // Filtro: richiede una UIImage, quindi qui si renderizza (solo se il tono ha cambiato qualcosa)
-            if let filterName = p.filterName, let applyFilter {
-                let toneImage: UIImage
-                if let toned {
-                    toneImage = makeUIImage(toned, like: base) ?? base
-                } else {
-                    toneImage = base
+            var afterTone = toned.map(clampUnit) ?? baseCI
+
+            // Filtro: ricetta nel grafo (prima era un render in UIImage prima e dopo il filtro)
+            if let filterName = p.filterName, let look = FilmLook.named(filterName) {
+                afterTone = pipeline.filtered(afterTone, look: look)
+                guard let effects = effectsGraph(afterTone, p, effectScale: effectScale) else {
+                    return makeUIImage(afterTone, like: base) ?? base
                 }
-                let filtered = applyFilter(filterName, toneImage) ?? toneImage
-                guard let filteredCI = CIImage(image: filtered) else { return filtered }
-                guard let effects = effectsGraph(filteredCI, p, effectScale: effectScale) else { return filtered }
-                return makeUIImage(effects, like: filtered) ?? filtered
+                return makeUIImage(effects, like: base) ?? base
             }
 
             // Senza filtro: tono ed effetti in un solo render
-            let afterTone = toned.map(clampUnit) ?? baseCI
             guard let effects = effectsGraph(afterTone, p, effectScale: effectScale) else {
                 guard let toned else { return base }
                 return makeUIImage(toned, like: base) ?? base

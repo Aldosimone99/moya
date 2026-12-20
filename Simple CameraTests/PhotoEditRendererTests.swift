@@ -23,19 +23,39 @@ struct PhotoEditRendererTests {
         #expect(diff.max <= 8, "\(testCase.name): differenza massima \(diff.max)")
     }
 
-    @Test func filterIsCalledOnceWithTonedImage() {
+    /// Il filtro ora è nel grafo: deve dare lo stesso risultato del vecchio percorso in più
+    /// render (tono → UIImage → filtro → UIImage → effetti).
+    @Test(arguments: ["Kodak Ektar", "Film 3", "Expired BW", "Cinematic 7", "Ilford HP5"])
+    func filterInGraphMatchesTwoStepPath(filter: String) throws {
+        let base = Self.testImage()
+        var tone = PhotoEditRenderer.Parameters()
+        tone.exposure = 0.3
+        tone.contrast = 1.1
+        var effects = PhotoEditRenderer.Parameters()
+        effects.filterFade = 0.4
+        effects.blurIntensity = 0.1
+
+        var all = tone
+        all.filterFade = effects.filterFade
+        all.blurIntensity = effects.blurIntensity
+        all.filterName = filter
+
+        let renderer = PhotoEditRenderer()
+        let toned = renderer.render(base: base, parameters: tone)
+        let filtered = try #require(FilterManager.shared.applyFilter(named: filter, to: toned))
+        let old = renderer.render(base: filtered, parameters: effects)
+        let new = renderer.render(base: base, parameters: all)
+
+        let diff = try #require(Self.difference(new, old))
+        #expect(diff.mean < 0.8, "\(filter): media \(diff.mean)")
+        #expect(diff.max <= 8, "\(filter): massimo \(diff.max)")
+    }
+
+    @Test func unknownFilterIsIgnored() {
         let base = Self.testImage()
         var p = PhotoEditRenderer.Parameters()
-        p.exposure = 0.5
-        p.filterName = "Test"
-        var calls = 0
-        let out = PhotoEditRenderer().render(base: base, parameters: p) { name, image in
-            calls += 1
-            #expect(name == "Test")
-            return image
-        }
-        #expect(calls == 1)
-        #expect(out.size == base.size)
+        p.filterName = "Filtro inesistente"
+        #expect(PhotoEditRenderer().render(base: base, parameters: p) === base)
     }
 
     @Test func neutralParametersReturnTheBaseImage() {

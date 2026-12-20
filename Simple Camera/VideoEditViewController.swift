@@ -156,7 +156,6 @@ class VideoEditViewController: UIViewController {
     
     // Loading indicators
     private var isLoadingFilters = false
-    private var filtersLoadingIndicator: UIView!
     
     // Alert controller reference for dismissal
     private var currentAlertController: UIViewController?
@@ -237,15 +236,8 @@ class VideoEditViewController: UIViewController {
         setupUI()
         initializeAdvancedSystems()
         
-        // 🔥 CHECK if filters are already cached, if not pre-compile them
-        if VideoFilterCache.shared.getCachedFilterNames().isEmpty {
-            print("⚠️ VideoEdit: No cached filters found, starting pre-compilation...")
-            showFilterLoadingAndPreCompile()
-        } else {
-            print("✅ VideoEdit: Filters already cached (\(VideoFilterCache.shared.getCachedFilterNames().count) filters), ready to use!")
-            isLoadingFilters = false
-            // Filters ready - interface will be shown after video player setup
-        }
+        // I filtri caricano la loro LUT al primo uso: niente pre-caricamento
+        isLoadingFilters = false
         
         print("🎬 VideoEditViewController loaded")
     }
@@ -327,123 +319,6 @@ class VideoEditViewController: UIViewController {
         }
     }
     
-    private func showFilterLoadingAndPreCompile() {
-        print("🔥 VideoEdit: Starting filter loading with UI feedback...")
-        
-        // Show loading indicator
-        showFilterLoadingIndicator()
-        
-        // Pre-compile all filters with completion callback
-        let startTime = CFAbsoluteTimeGetCurrent()
-        
-        VideoFilterCache.shared.preCompileAllAvailableFilters { [weak self] compiledFilters in
-            DispatchQueue.main.async {
-                let totalTime = CFAbsoluteTimeGetCurrent() - startTime
-                print("🎉 VideoEdit: SMART filter pre-compilation completed!")
-                print("   ✅ Compiled: \(compiledFilters.count) filters automatically discovered")
-                print("   ⏱️ Time: \(String(format: "%.2f", totalTime))s")
-                print("   📝 Available filters: \(compiledFilters.sorted())")
-                
-                // Log specifically for "Expired 1" to verify it's working
-                if compiledFilters.contains("Expired 1") {
-                    print("🎯 VideoEdit: 'Expired 1' successfully pre-compiled and cached!")
-                } else {
-                    print("⚠️ VideoEdit: 'Expired 1' not found in compiled filters")
-                    print("🔍 VideoEdit: All discovered filters: \(compiledFilters)")
-                }
-                
-                // Hide loading indicator
-                self?.hideFilterLoadingIndicator()
-                
-                // Enable filter usage
-                self?.isLoadingFilters = false
-                
-                // If video player is already setup, finalize interface
-                if self?.player != nil {
-                    self?.finalizeInterfaceSetup()
-                }
-                
-                print("✅ VideoEdit: Filters ready for immediate use!")
-            }
-        }
-    }
-    
-    private func showFilterLoadingIndicator() {
-        print("📱 VideoEdit: Showing filter loading indicator...")
-        isLoadingFilters = true
-        
-        // Create loading overlay
-        filtersLoadingIndicator = UIView()
-        filtersLoadingIndicator.backgroundColor = UIColor.black.withAlphaComponent(0.8)
-        filtersLoadingIndicator.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(filtersLoadingIndicator)
-        
-        // Loading label
-        let loadingLabel = UILabel()
-        loadingLabel.text = "🎬 Pre-caricamento filtri..."
-        loadingLabel.textColor = .white
-        loadingLabel.font = UIFont.systemFont(ofSize: 18, weight: .medium)
-        loadingLabel.textAlignment = .center
-        loadingLabel.translatesAutoresizingMaskIntoConstraints = false
-        filtersLoadingIndicator.addSubview(loadingLabel)
-        
-        // Activity indicator
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        activityIndicator.color = .white
-        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
-        activityIndicator.startAnimating()
-        filtersLoadingIndicator.addSubview(activityIndicator)
-        
-        // Constraints
-        NSLayoutConstraint.activate([
-            filtersLoadingIndicator.topAnchor.constraint(equalTo: view.topAnchor),
-            filtersLoadingIndicator.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            filtersLoadingIndicator.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            filtersLoadingIndicator.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            
-            loadingLabel.centerXAnchor.constraint(equalTo: filtersLoadingIndicator.centerXAnchor),
-            loadingLabel.centerYAnchor.constraint(equalTo: filtersLoadingIndicator.centerYAnchor),
-            
-            activityIndicator.centerXAnchor.constraint(equalTo: filtersLoadingIndicator.centerXAnchor),
-            activityIndicator.topAnchor.constraint(equalTo: loadingLabel.bottomAnchor, constant: 20)
-        ])
-    }
-    
-    private func hideFilterLoadingIndicator() {
-        print("📱 VideoEdit: Hiding filter loading indicator...")
-        
-        UIView.animate(withDuration: 0.3, animations: {
-            self.filtersLoadingIndicator?.alpha = 0
-        }) { _ in
-            self.filtersLoadingIndicator?.removeFromSuperview()
-            self.filtersLoadingIndicator = nil
-        }
-        
-        isLoadingFilters = false
-    }
-    
-    private func preCompileAllFiltersImmediately() {
-        print("🔥 VideoEdit: Starting SMART IMMEDIATE filter discovery and pre-compilation...")
-        
-        // Use the smart discovery system to automatically find and compile ALL filters
-        let startTime = CFAbsoluteTimeGetCurrent()
-        
-        VideoFilterCache.shared.preCompileAllAvailableFilters { compiledFilters in
-            let totalTime = CFAbsoluteTimeGetCurrent() - startTime
-            print("🎉 VideoEdit: SMART IMMEDIATE pre-compilation completed!")
-            print("   ✅ Compiled: \(compiledFilters.count) filters automatically discovered")
-            print("   ⏱️ Time: \(String(format: "%.2f", totalTime))s")
-            print("   📝 Available filters: \(compiledFilters.sorted())")
-            
-            // Log specifically for "Expired 1" to verify it's working
-            if compiledFilters.contains("Expired 1") {
-                print("🎯 VideoEdit: 'Expired 1' successfully pre-compiled and cached!")
-            } else {
-                print("⚠️ VideoEdit: 'Expired 1' not found in compiled filters")
-            }
-        }
-    }
-
     // MARK: - Interface Loading
     private func showInterfaceWhenReady() {
         // Show main view first
@@ -2465,17 +2340,10 @@ extension VideoEditViewController {
         // Save settings immediately when filter changes
         saveVideoSettings()
         
-        // Pre-compile the filter for smooth video playback (VSCO-style optimization)
-        if let filterName = filterManager.filterName(at: index) {
-            VideoFilterCache.shared.preCompileFilter(named: filterName) { [weak self] success in
-                if success {
-                    print("🔥 VideoEdit: Filter '\(filterName)' pre-compiled for smooth video!")
-                }
-                
-                // Apply filter to video player in real-time
-                DispatchQueue.main.async {
-                    self?.applyVideoFilter(at: index)
-                }
+        // Carica la LUT in background, poi applica il filtro al player
+        if let filterName = filterManager.filterName(at: index), index > 0 {
+            LUTFilterCache.shared.preload(filterNamed: filterName) { [weak self] _ in
+                self?.applyVideoFilter(at: index)
             }
         } else {
             // Apply filter immediately for non-CUBE filters
