@@ -36,7 +36,7 @@ final class PhotoEditPreviewView: UIView {
     weak var zoomContentView: UIView?
 
     /// Sfondo attorno alla foto (#141416)
-    var fillColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) {
+    var fillColor = PhotoEditPalette.background {
         didSet { needsRender = true }
     }
 

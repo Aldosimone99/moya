@@ -62,7 +62,8 @@ Simple Camera/                 # sorgenti dell'app (target principale)
                                #   apertura camera/editor, gestione file video, tema scuro
   CameraViewController.swift   # ~7.500 righe: UI della camera; usa CameraService (sessione),
                                #   CameraPreviewView (preview Metal) e VideoRecorder (video)
-  PhotoEditViewController.swift# ~5.400 righe: editor foto
+  PhotoEditViewController.swift# ~2.700 righe: editor foto; un pannello in basso alla volta
+                               #   (`EditorPanel`, cambiato solo da `show(_:)`)
   VideoEditViewController.swift# ~4.300 righe: editor video
   GalleryViewController.swift  # galleria/import dal rullino Foto
   FullScreenImageViewController, PhotoPreviewViewController, PhotoReviewViewController (anteprima foto appena scattata)
@@ -77,6 +78,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   PhotoEditPreviewView.swift   # anteprima Metal dell'editor: disegna il grafo CIImage (zoom nitido)
   PhotoEditLayout.swift        # geometria pura dell'anteprima (cornice, trasformazione dello zoom)
   PhotoEditExporter.swift      # JPEG della foto salvata: una codifica in background, P3, EXIF/GPS
+  PhotoEditPalette.swift       # colori dell'editor (sfondo, pulsanti, pillola)
   *IntensityBarView.swift      # slider per filtro, esposizione, alte luci, blur, grana
   BlurTypeSelectorView, FilmGrainControlsView, SaveChangesAlertView
   PhotoEditControlComponents.swift, PhotoEditState.swift

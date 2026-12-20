@@ -24,8 +24,8 @@ class PhotoEditViewController: UIViewController {
     private var smartVintageButton: UIButton!
     private var effectsToolsButton: UIButton!
     private var modeButtons: [UIButton] = []
-    private var filtersBarHostingController: UIHostingController<AnyView>?
-    private var effectsToolsBarHostingController: UIHostingController<AnyView>?
+    private var filtersBarHostingController: UIHostingController<ObservedPhotoEditFiltersBar>?
+    private var effectsToolsBarHostingController: UIHostingController<PhotoEditEffectsToolsBarView>?
     
     // MARK: - Old Grain System (DEPRECATED) - Removed
     
@@ -199,10 +199,10 @@ class PhotoEditViewController: UIViewController {
     private var autoRollCaption: UILabel?
 
     // Layout condiviso per barre flottanti e pannelli regolazione
-    private let floatingSelectionBarBottomInset: CGFloat = -2
-    private let floatingSelectionBarHeight: CGFloat = 168
-    private let floatingAdjustmentPanelBottomInset: CGFloat = -6
-    private let floatingAdjustmentPanelHeight: CGFloat = 168
+    private let floatingSelectionBarBottomInset = PhotoEditLayout.selectionBarBottomInset
+    private let floatingSelectionBarHeight = PhotoEditLayout.bottomBarHeight
+    private let floatingAdjustmentPanelBottomInset = PhotoEditLayout.adjustmentPanelBottomInset
+    private let floatingAdjustmentPanelHeight = PhotoEditLayout.bottomBarHeight
     
     // Constraint di bottom dell'imageView
     
@@ -751,7 +751,7 @@ class PhotoEditViewController: UIViewController {
         overlay.backgroundColor = color
         overlay.layer.cornerRadius = 19
         overlay.layer.borderWidth = 1
-        overlay.layer.borderColor = UIColor(red: 0.96, green: 0.83, blue: 0.64, alpha: 0.26).cgColor
+        overlay.layer.borderColor = PhotoEditPalette.activeSegmentBorder.cgColor
         overlay.tag = tag
         overlay.translatesAutoresizingMaskIntoConstraints = false
         overlay.isUserInteractionEnabled = false
@@ -759,7 +759,7 @@ class PhotoEditViewController: UIViewController {
     }
 
     private var activeEffectsPillSegmentColor: UIColor {
-        UIColor(red: 0.55, green: 0.44, blue: 0.33, alpha: 0.95)
+        PhotoEditPalette.activeSegment
     }
 
     private func styleEffectsPillButton(
@@ -831,7 +831,7 @@ class PhotoEditViewController: UIViewController {
         }
 
         if isEffectsToolsBarVisible {
-            effectsToolsBarHostingController?.rootView = AnyView(createEffectsToolsBarView())
+            effectsToolsBarHostingController?.rootView = createEffectsToolsBarView()
         }
 
         effectsPillContainer?.subviews.filter { $0.tag == 996 }.forEach { $0.removeFromSuperview() }
@@ -877,7 +877,7 @@ class PhotoEditViewController: UIViewController {
     private func setupEffectsPill() {
         effectsPillContainer = UIView()
         // Stesso marrone scuro dei pulsanti Indietro e Conferma (niente blur grigio sotto)
-        effectsPillContainer.backgroundColor = UIColor(red: 0.31, green: 0.27, blue: 0.22, alpha: 0.74)
+        effectsPillContainer.backgroundColor = PhotoEditPalette.button
         effectsPillContainer.layer.cornerRadius = 23
         effectsPillContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
         effectsPillContainer.layer.borderWidth = 1
@@ -979,7 +979,7 @@ class PhotoEditViewController: UIViewController {
     // MARK: - UI Setup
     
     private func setupUI() {
-        view.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416
+        view.backgroundColor = PhotoEditPalette.background // #141416
         setupScrollViewForZoom()
         setupButtons()
         setupEditModeButtons()
@@ -992,7 +992,7 @@ class PhotoEditViewController: UIViewController {
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.clipsToBounds = true
-        scrollView.backgroundColor = UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0) // #141416
+        scrollView.backgroundColor = PhotoEditPalette.background // #141416
         scrollView.bouncesZoom = true // Abilita bounce per comportamento naturale
         scrollView.alwaysBounceVertical = false
         scrollView.alwaysBounceHorizontal = false
@@ -1146,7 +1146,7 @@ class PhotoEditViewController: UIViewController {
 
     private func styleTopFloatingButton(_ button: UIButton) {
         button.tintColor = .white
-        button.backgroundColor = UIColor(red: 0.31, green: 0.27, blue: 0.22, alpha: 0.74)
+        button.backgroundColor = PhotoEditPalette.button
         button.layer.cornerRadius = 23
         button.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
         button.layer.borderWidth = 1
@@ -1798,7 +1798,7 @@ class PhotoEditViewController: UIViewController {
         
         let filtersBar = self.createFiltersBarView()
         
-        let hostingController = UIHostingController(rootView: AnyView(filtersBar))
+        let hostingController = UIHostingController(rootView: filtersBar)
         self.filtersBarHostingController = hostingController
         
         // Sfondo trasparente per il hosting controller
@@ -1845,7 +1845,7 @@ class PhotoEditViewController: UIViewController {
             self.effectsToolsBarHostingController = nil
         }
 
-        let hostingController = UIHostingController(rootView: AnyView(createEffectsToolsBarView()))
+        let hostingController = UIHostingController(rootView: createEffectsToolsBarView())
         hostingController.view.backgroundColor = UIColor.clear
         hostingController.view.isHidden = true
 
@@ -2066,11 +2066,11 @@ extension CGRect {
 // MARK: - PhotoEditViewController + Filters
 
 extension PhotoEditViewController {
-    private func createFiltersBarView() -> AnyView {
+    private func createFiltersBarView() -> ObservedPhotoEditFiltersBar {
         filterSelection.selectedID = selectedFilterID
         filterSelection.intensity = state.filterIntensity
         filterSelection.useThumbnailSource(editingBaseImage)
-        return AnyView(ObservedPhotoEditFiltersBar(
+        return ObservedPhotoEditFiltersBar(
             selection: filterSelection,
             onFilterSelected: { [weak self] id in
                 guard let self = self else { return }
@@ -2086,7 +2086,7 @@ extension PhotoEditViewController {
                     self.refreshCurrentImageInBackground()
                 }
             }
-        ))
+        )
     }
     
     /// La barra osserva `filterSelection`: basta allinearla allo stato.
@@ -2436,7 +2436,7 @@ extension PhotoEditViewController {
         // Contenuto aggiornato ai valori correnti
         switch panel {
         case .tools:
-            effectsToolsBarHostingController?.rootView = AnyView(createEffectsToolsBarView())
+            effectsToolsBarHostingController?.rootView = createEffectsToolsBarView()
         case .grain:
             setupFilmGrainControls()
             filmGrainControlsHostingController?.rootView = makeFilmGrainControlsView()
@@ -2508,7 +2508,7 @@ extension PhotoEditViewController {
         button.setImage(UIImage(systemName: systemName)?
             .withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)), for: .normal)
         button.tintColor = .white
-        button.backgroundColor = UIColor(red: 0.31, green: 0.27, blue: 0.22, alpha: 0.6)
+        button.backgroundColor = PhotoEditPalette.secondaryButton
         button.layer.cornerRadius = 19
         button.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
         button.layer.borderWidth = 1

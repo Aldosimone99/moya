@@ -6,6 +6,17 @@ import UIKit
 /// Testata con le misure degli iPhone di `CameraLayoutTests`.
 enum PhotoEditLayout {
 
+    // MARK: Barre in basso (U2)
+
+    /// Altezza della barra dei filtri, della fila degli strumenti e dei pannelli a slider
+    static let bottomBarHeight: CGFloat = 168
+    /// Distanza dal bordo della safe area: barra filtri / strumenti
+    static let selectionBarBottomInset: CGFloat = -2
+    /// Distanza dal bordo della safe area: pannelli a slider (grana, blur, regolazioni)
+    static let adjustmentPanelBottomInset: CGFloat = -6
+
+    // MARK: Anteprima
+
     /// Barra in alto (46) + fila di annulla/ripeti, prima e dopo, condividi (38)
     static func topReserved(safeTop: CGFloat) -> CGFloat {
         safeTop + 4 + 46 + 12 + 38 + 10

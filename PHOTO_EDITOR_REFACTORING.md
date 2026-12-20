@@ -368,8 +368,7 @@ Ogni fase compila, si prova e si committa da sola.
    stato "selezionato" per VoiceOver. Provato nel simulatore: tap rapidi, salvataggio, riapertura
    dal JSON, chiusura senza avviso. **U3**: le stringhe visibili usano già `Text("chiave")` o `.loc`
    ("Indietro"/"Normale" sono identificativi interni); resta "PACK" senza traduzione.
-   **Restano:** **U1** pannelli con enum al posto degli `asyncAfter` e **U2** `PhotoEditLayout`
-   (riscrittura di 7 pannelli, da provare su dispositivo), **R3** anteprima Metal con zoom.
+   **Restavano:** U1, U2 (fatti nella fase 11) e R3 (fase 10b).
 
 Misure (§13.3) e test dei filtri (§12.3) servono quando si lavorerà sui filtri; per
 l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.
@@ -477,6 +476,25 @@ l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.
    - Le basi da file escono sempre dritte, anche quelle piccole (orientamento applicato ai pixel).
    - Test: `PhotoEditLayoutTests` (8 iPhone × 6 formati × con/senza barre, trasformazione dello
      zoom), `PhotoEditSessionTests` (base di dettaglio).
+
+11. **UI: pannelli, layout, colori** (residui della fase 7: U1, U2, U6, U7).
+   ✅ *Fatto il 20/12/2026:*
+   - **U1** `EditorPanel` (filtri, strumenti, grana, blur, regolazione) e un solo `show(_:)`:
+     il pannello nuovo entra in dissolvenza, gli altri escono, e i flag `isXxxVisible` sono
+     calcolati da `currentPanel`. Tolte 10 funzioni show/hide con animazioni e ritardi propri
+     (`asyncAfter` 0,1–0,15 s) e il flag `isShowingBlurMode`. Il pannello della grana si crea una
+     volta e si aggiorna ai valori correnti a ogni apertura. Tolti anche i ritardi fissi
+     dell'apertura (0,7 / 0,5 / 0,3 / 0,1 s): nell'editor non resta nessun `asyncAfter`.
+     **Cambio di comportamento:** "Indietro" in alto con un pannello aperto (strumenti, grana,
+     regolazioni) torna alla barra dei filtri, come già faceva il blur; prima chiudeva l'editor.
+   - **U2** altezze e distanze delle barre in basso in `PhotoEditLayout` (con la cornice
+     dell'anteprima della fase 10b).
+   - **U6** hosting controller tipizzati (`ObservedPhotoEditFiltersBar`,
+     `PhotoEditEffectsToolsBarView`) al posto di `AnyView`.
+   - **U7** `PhotoEditPalette`: i colori del controller e dell'anteprima. I pannelli SwiftUI
+     hanno ancora i loro colori; la palette comune con la fotocamera resta da fare.
+   - Provato nel simulatore: filtri → strumenti → grana → indietro → blur → "Indietro" in alto →
+     filtri; "Strumenti" apre e chiude; il filtro salvato risulta selezionato all'apertura.
 
 ### Test da aggiungere (`Simple CameraTests`)
 
