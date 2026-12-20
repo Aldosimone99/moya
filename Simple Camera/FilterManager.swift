@@ -40,7 +40,8 @@ class FilterManager {
     
     /// Deprecated: non usare più l'indice globale per applicare filtri, solo per compatibilità con salvataggio stato
     func filterIndex(for filterName: String) -> Int? {
-        return filters.firstIndex(where: { $0 == filterName })
+        let name = FilterCatalog.currentID(for: filterName)
+        return filters.firstIndex(where: { $0 == name })
     }
     
     func filterName(at index: Int) -> String? {

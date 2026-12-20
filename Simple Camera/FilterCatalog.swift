@@ -70,7 +70,7 @@ enum FilterCatalog {
         ]
         list += (1...10).map { FilterInfo(id: "Sicilian Mood \($0)", displayName: "Sicilian Mood \($0)", category: .sicilianMood) }
         list += (1...10).map { FilterInfo(id: "Film \($0)", displayName: "Film \($0)", category: .film) }
-        list += (1...17).map { FilterInfo(id: "Expired \($0)", displayName: "Expired \($0)", category: .expired) }
+        list += (1...17).filter { $0 != 7 }.map { FilterInfo(id: "Expired \($0)", displayName: "Expired \($0)", category: .expired) }
         list.append(FilterInfo(id: "Expired BW", displayName: "Expired B&W", category: .expired))
         list.append(FilterInfo(id: "Expired Sepia", displayName: "Expired Sepia", category: .expired))
         list += (1...17).map { FilterInfo(id: "Cinematic \($0)", displayName: "Cinematic \($0)", category: .cinematic) }
@@ -79,10 +79,20 @@ enum FilterCatalog {
 
     private static let byID: [String: FilterInfo] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
 
-    /// Il filtro con questo id; `nil` per "Normale", `nil` o id sconosciuti.
+    /// Filtri tolti → filtro che li sostituisce, perché foto e video già salvati con il vecchio
+    /// id continuino ad aprirsi con lo stesso look. Expired 7 aveva la stessa LUT di Expired 1.
+    static let removedIDs: [String: String] = ["Expired 7": "Expired 1"]
+
+    /// L'id attuale per un id salvato (sostituisce quelli tolti, gli altri restano invariati)
+    static func currentID(for id: String) -> String {
+        removedIDs[id] ?? id
+    }
+
+    /// Il filtro con questo id (anche un id tolto, risolto col sostituto);
+    /// `nil` per "Normale", `nil` o id sconosciuti.
     static func info(for id: String?) -> FilterInfo? {
         guard let id else { return nil }
-        return byID[id]
+        return byID[currentID(for: id)]
     }
 
     static func filters(in category: FilterCategory) -> [FilterInfo] {
@@ -91,6 +101,6 @@ enum FilterCatalog {
 
     /// Nome da mostrare per un id (anche "Normale" e id sconosciuti, invariati)
     static func displayName(for id: String) -> String {
-        byID[id]?.displayName ?? id
+        byID[currentID(for: id)]?.displayName ?? id
     }
 }

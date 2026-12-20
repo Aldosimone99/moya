@@ -29,7 +29,7 @@ struct FilterCatalogTests {
         #expect(FilterCatalog.filters(in: .base).count == 7)
         #expect(FilterCatalog.filters(in: .sicilianMood).count == 10)
         #expect(FilterCatalog.filters(in: .film).count == 10)
-        #expect(FilterCatalog.filters(in: .expired).count == 19)
+        #expect(FilterCatalog.filters(in: .expired).count == 18)
         #expect(FilterCatalog.filters(in: .cinematic).count == 17)
         #expect(FilterCategory.folders.allSatisfy { !FilterCatalog.filters(in: $0).isEmpty })
     }
@@ -53,6 +53,17 @@ struct FilterCatalogTests {
         }
         #expect(FilterCatalog.displayName(for: "Expired BW") == "Expired B&W")
         #expect(FilterCatalog.displayName(for: FilterCatalog.noneID) == FilterCatalog.noneID)
+    }
+
+    /// Expired 7 (doppione di Expired 1) è stato tolto: le modifiche salvate con il suo id
+    /// si aprono con Expired 1, in foto e video.
+    @Test func removedFilterOpensAsItsReplacement() {
+        #expect(!FilterManager.shared.filters.contains("Expired 7"))
+        #expect(FilterCatalog.info(for: "Expired 7")?.id == "Expired 1")
+        #expect(FilmLook.named("Expired 7")?.name == "Expired 1")
+        #expect(FilterManager.shared.filterIndex(for: "Expired 7") == FilterManager.shared.filterIndex(for: "Expired 1"))
+        #expect(PhotoEditState(filterID: "Expired 7", adjustments: nil).filterID == "Expired 1")
+        #expect(Self.bundle.url(forResource: "EXPIRED 7", withExtension: "dat") == nil)
     }
 
     // MARK: - Miniature

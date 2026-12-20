@@ -171,7 +171,6 @@ enum FilmCatalog {
         .init(name: "Expired 4", traits: .init(warmth: -0.067, tint: 0.055, contrast: 0.770, brightness: 0.050, saturation: 0.611, monochrome: false, skinShift: 0.121, grain: 0.011)),
         .init(name: "Expired 5", traits: .init(warmth: 0.173, tint: 0.015, contrast: 0.763, brightness: 0.106, saturation: 0.944, monochrome: false, skinShift: 0.151, grain: 0.009)),
         .init(name: "Expired 6", traits: .init(warmth: 0.111, tint: 0.035, contrast: 0.981, brightness: 0.001, saturation: 0.834, monochrome: false, skinShift: 0.095, grain: 0.011)),
-        .init(name: "Expired 7", traits: .init(warmth: 0.086, tint: 0.053, contrast: 0.752, brightness: 0.056, saturation: 0.754, monochrome: false, skinShift: 0.082, grain: 0.010)),
         .init(name: "Expired 8", traits: .init(warmth: -0.040, tint: 0.057, contrast: 0.779, brightness: 0.048, saturation: 0.567, monochrome: false, skinShift: 0.118, grain: 0.010)),
         .init(name: "Expired 9", traits: .init(warmth: -0.076, tint: 0.043, contrast: 0.858, brightness: 0.063, saturation: 0.862, monochrome: false, skinShift: 0.087, grain: 0.010)),
         .init(name: "Expired 10", traits: .init(warmth: -0.145, tint: 0.081, contrast: 0.891, brightness: 0.057, saturation: 0.861, monochrome: false, skinShift: 0.103, grain: 0.010)),

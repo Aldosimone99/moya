@@ -19,7 +19,7 @@ struct FilmGrainOptions: Equatable {
 /// Le ricette riproducono quello che facevano le vecchie classi (una per filtro, ~320 righe
 /// l'una, quasi identiche): stessa LUT, stessi render intermedi a 8 bit (qui `CIColorClamp`),
 /// stessa grana. Le differenze reali tra le classi erano solo queste:
-/// - **LUT standard** (Sicilian Mood, Expired 1–17, Cinematic): LUT → 8 bit → grana 0,18 → 8 bit,
+/// - **LUT standard** (Sicilian Mood, Expired 1–17 senza il 7, Cinematic): LUT → 8 bit → grana 0,18 → 8 bit,
 ///   su valori sRGB non lineari (contesto con working space sRGB).
 /// - **Film 1–10**: come sopra, ma con il tone mapper "Film" applicato prima di ognuno dei due
 ///   render (quindi due volte).
@@ -88,7 +88,7 @@ struct FilmLook: Equatable {
         var looks = CameraFilmLook.allCases.map { FilmLook(name: $0.filterName, recipe: .classic($0)) }
         looks += (1...10).map { FilmLook(name: "Sicilian Mood \($0)", recipe: .lut(file: "sicilianmood\($0)", grain: 0.18)) }
         looks += (1...10).map { FilmLook(name: "Film \($0)", recipe: .filmLUT(file: "FILM \($0)", grain: 0.18)) }
-        looks += (1...17).map { FilmLook(name: "Expired \($0)", recipe: .lut(file: "EXPIRED \($0)", grain: 0.18)) }
+        looks += (1...17).filter { $0 != 7 }.map { FilmLook(name: "Expired \($0)", recipe: .lut(file: "EXPIRED \($0)", grain: 0.18)) }
         looks.append(FilmLook(name: "Expired BW", recipe: .gradedGrainLUT(file: "EXPIRED 18 BW", grain: 0.22,
                                                                       grainContrast: 1.2, grainBrightness: -0.03)))
         looks.append(FilmLook(name: "Expired Sepia", recipe: .gradedGrainLUT(file: "EXPIRED 19 SEPIA", grain: 0.19,
@@ -99,7 +99,8 @@ struct FilmLook: Equatable {
 
     private static let byName: [String: FilmLook] = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
 
-    static func named(_ name: String) -> FilmLook? { byName[name] }
+    /// La ricetta per un nome salvato (i filtri tolti usano quella del sostituto)
+    static func named(_ name: String) -> FilmLook? { byName[FilterCatalog.currentID(for: name)] }
 }
 
 // MARK: - Tone mapper dei filtri Film

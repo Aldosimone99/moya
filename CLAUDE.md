@@ -90,7 +90,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
                                #   2 frame in volo; copre i cambi di fotocamera con l'ultimo frame sfocato),
                                #   VideoRecorder (AVAssetWriter unico, H.264 + audio AAC, dimensioni
                                #   dal frame reale), LUTFilterCache (LUT al primo uso),
-                               #   FilmLook (ricetta CIImage di ognuno dei 64 filtri) e CameraFilmLook
+                               #   FilmLook (ricetta CIImage di ognuno dei 63 filtri) e CameraFilmLook
                                #   (le 7 pellicole base), FramePipeline (filtro + intensità su CIImage,
                                #   un solo render; usato da camera, editor, FilterManager e video)
                                #   PhotoCaptureProcessor (foto in background a piena risoluzione),
@@ -154,6 +154,8 @@ dell'editor (`PhotoEditFiltersBarView`, anche per il video) mostra la foto col f
 (nome = id senza spazi, minuscolo) e i tratti misurati in `FilmCatalog.entries` (il test
 `FilmCatalogMeasurementTests` stampa quelli reali se mancano). `FilmLookTests` e
 `FilterCatalogTests` verificano ricette, LUT, miniature, nomi e che non restino LUT orfane.
+**Togliere un filtro**: mai riusarne l'id; aggiungerlo a `FilterCatalog.removedIDs` col filtro
+che lo sostituisce, così foto e video salvati si aprono ancora (Expired 7 → Expired 1, 20/12/2026).
 
 ## Stato monetizzazione
 
