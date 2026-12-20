@@ -29,6 +29,30 @@ struct PhotoEditSessionTests {
         #expect(base.imageOrientation == .up)
     }
 
+    /// Zoom: la base di dettaglio ha più pixel della base di editing, fino a ~12 MP
+    @Test func detailBaseIsLargerThanTheEditingBase() throws {
+        let url = try Self.writeJPEG(width: 4032, height: 3024)
+        let source = PhotoEditSource.file(url)
+        let base = try #require(source.editingBase())
+        let detail = try #require(source.detailBase())
+        #expect(detail.size.width > base.size.width * 1.5)
+        #expect(detail.size.width * detail.size.height <= PhotoEditSource.maxDetailPixels * 1.01)
+        #expect(abs(detail.size.width / detail.size.height - base.size.width / base.size.height) < 0.01)
+    }
+
+    @Test func smallFileHasNoDetailBase() throws {
+        let url = try Self.writeJPEG(width: 800, height: 600)
+        #expect(PhotoEditSource.file(url).detailBase() == nil)
+    }
+
+    /// Anche una foto piccola esce dritta (orientamento applicato ai pixel)
+    @Test func smallRotatedFileBaseIsUpright() throws {
+        let url = try Self.writeJPEG(width: 800, height: 600, orientation: 6)
+        let base = try #require(PhotoEditSource.file(url).editingBase())
+        #expect(base.imageOrientation == .up)
+        #expect(base.size == CGSize(width: 600, height: 800))
+    }
+
     @Test func exifOrientationIsAppliedToTheBase() throws {
         // Orientamento EXIF 6 (ruotata di 90°): la base deve essere verticale
         let url = try Self.writeJPEG(width: 4032, height: 3024, orientation: 6)

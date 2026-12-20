@@ -41,6 +41,8 @@ LUT, video senza grana, grana scalata) e `FilterCatalogTests` (catalogo, miniatu
 se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono, banding, nero, B/N neutri) e
 `VideoRecorderTests` (dimensioni e file prodotto dal registratore video) e
 `PhotoCaptureProcessorTests` (orientamento, mirror, crop, filtro e grana dello scatto) e
+`PhotoEditExporterTests` (P3, metadati, orientamento del JPEG salvato) e `PhotoEditLayoutTests`
+(anteprima dell'editor sugli stessi iPhone) e
 `CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
 `GalleryThumbnailStoreTests` (ritaglio, orientamento e cache su disco delle miniature);
 si lanciano con `xcodebuild test ... -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`. La fotocamera reale richiede un dispositivo:
@@ -72,6 +74,9 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   ToolsBarView, EditModesBarView, PhotoEditEffectsToolsBarView (fila degli strumenti)
   PhotoEditAdjustment.swift    # le 9 regolazioni a slider (enum) + il loro pannello unico
   PhotoEditHistory.swift       # annulla/ripeti (pila di PhotoEditState)
+  PhotoEditPreviewView.swift   # anteprima Metal dell'editor: disegna il grafo CIImage (zoom nitido)
+  PhotoEditLayout.swift        # geometria pura dell'anteprima (cornice, trasformazione dello zoom)
+  PhotoEditExporter.swift      # JPEG della foto salvata: una codifica in background, P3, EXIF/GPS
   *IntensityBarView.swift      # slider per filtro, esposizione, alte luci, blur, grana
   BlurTypeSelectorView, FilmGrainControlsView, SaveChangesAlertView
   PhotoEditControlComponents.swift, PhotoEditState.swift

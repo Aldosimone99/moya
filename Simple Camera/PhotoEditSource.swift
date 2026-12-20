@@ -36,12 +36,33 @@ enum PhotoEditSource {
         return size.width * size.height > Self.maxEditingPixels
     }
 
+    /// Pixel massimi della base di dettaglio, caricata quando si zooma (~12 MP, ~48 MB)
+    static let maxDetailPixels: CGFloat = 4096 * 3072
+
     /// Base di editing: originale ridotta a ~3 MP, orientamento `.up`.
     func editingBase() -> UIImage? {
+        base(maxPixels: Self.maxEditingPixels)
+    }
+
+    /// Base per lo zoom: originale ridotta a ~12 MP (o intera se più piccola). `nil` se non
+    /// avrebbe più pixel della base di editing.
+    func detailBase() -> UIImage? {
+        guard needsDownscale else { return nil }
+        return base(maxPixels: Self.maxDetailPixels)
+    }
+
+    /// Originale ridotta a `maxPixels`, orientamento `.up`.
+    func base(maxPixels: CGFloat) -> UIImage? {
         guard let size = pixelSize, size.width > 0, size.height > 0 else { return nil }
         let pixels = size.width * size.height
-        guard pixels > Self.maxEditingPixels else { return fullResolution() }
-        let scale = sqrt(Self.maxEditingPixels / pixels)
+        guard pixels > maxPixels else {
+            // Da file, intera ma con l'orientamento applicato (come le basi ridotte)
+            if case .file = self, let full = fullResolution(), full.imageOrientation != .up {
+                return thumbnail(maxPixelSize: max(size.width, size.height))
+            }
+            return fullResolution()
+        }
+        let scale = sqrt(maxPixels / pixels)
         let target = CGSize(width: size.width * scale, height: size.height * scale)
 
         switch self {
@@ -49,17 +70,22 @@ enum PhotoEditSource {
             // Stesso ridimensionamento di prima (UIKit, orientamento applicato); la soglia ora è in pixel
             let points = CGSize(width: target.width / image.scale, height: target.height / image.scale)
             return image.resized(to: points) ?? image
-        case .file(let url):
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: Int(max(target.width, target.height).rounded())
-            ]
-            guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-            return UIImage(cgImage: cg, scale: 1, orientation: .up)
+        case .file:
+            return thumbnail(maxPixelSize: max(target.width, target.height))
         }
+    }
+
+    private func thumbnail(maxPixelSize: CGFloat) -> UIImage? {
+        guard case .file(let url) = self,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxPixelSize.rounded())
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg, scale: 1, orientation: .up)
     }
 
     /// EXIF, TIFF e GPS dell'originale (solo da file: un'immagine in memoria non li ha).

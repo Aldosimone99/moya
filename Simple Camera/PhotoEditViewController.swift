@@ -293,8 +293,8 @@ class PhotoEditViewController: UIViewController {
         super.viewDidLayoutSubviews()
         
         // Riconfigura il frame dello scrollView e dell'immagine se necessario
-        if let image = imageView?.image, scrollView != nil {
-            let layout = computedImagePreviewLayout(for: image.size)
+        if imageView != nil, scrollView != nil {
+            let layout = computedImagePreviewLayout(for: editingBaseImage.size)
             
             // Aggiorna il frame dello scrollView solo se è cambiato
             if !scrollView.frame.equalTo(layout.scrollFrame) {
@@ -335,12 +335,12 @@ class PhotoEditViewController: UIViewController {
         print("   🎛️ ImageView image: \(imageView?.image != nil ? "✅ Presente" : "❌ Mancante")")
 
         // Mostra sempre l'immagine corrente (modificata se esiste, altrimenti originale)
-        self.imageView.image = self.currentImage
+        showEditedPreview()
         
         // FORZA aggiornamento visuale
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.imageView.image = self.currentImage
+            self.showEditedPreview()
             self.imageView.setNeedsDisplay()
             self.scrollView.setNeedsLayout()
             self.view.setNeedsLayout()
@@ -518,13 +518,101 @@ class PhotoEditViewController: UIViewController {
         }
 
         _ = renderer.beginRequest()
-        let finalImage = renderEditedImage(
-            from: baseImageForCurrentRefresh(),
-            parameters: makeRenderParameters()
-        )
+        let base = baseImageForCurrentRefresh()
+        let parameters = makeRenderParameters()
 
+        // Anteprima Metal: basta il grafo, la GPU disegna solo la parte visibile.
+        // Ingrandita, usa la base di dettaglio (tranne mentre si trascina uno slider).
+        if let previewView {
+            let previewBase = (!isDraggingAdjustmentSlider ? detailBase : nil) ?? base
+            previewView.image = previewGraph(base: previewBase, parameters: parameters)
+            return
+        }
+
+        let finalImage = renderEditedImage(from: base, parameters: parameters)
         self.currentImage = finalImage
         self.imageView.image = finalImage
+    }
+
+    // MARK: - Anteprima Metal (R3)
+
+    /// Base di editing come `CIImage`, tenuta finché la base non cambia
+    private var previewBaseCache: (image: UIImage, ci: CIImage)?
+    /// Ultimo grafo mostrato (per tornarci dopo "prima e dopo")
+    private var currentPreviewGraph: CIImage?
+
+    private func previewCIImage(for base: UIImage) -> CIImage? {
+        if let cache = previewBaseCache, cache.image === base { return cache.ci }
+        guard let ci = CIImage(image: base, options: [.applyOrientationProperty: true]) else { return nil }
+        // Origine in (0, 0): la trasformazione dell'anteprima lavora sull'estensione
+        let normalized = ci.transformed(by: CGAffineTransform(translationX: -ci.extent.minX, y: -ci.extent.minY))
+        previewBaseCache = (base, normalized)
+        return normalized
+    }
+
+    private func previewGraph(base: UIImage, parameters: PhotoEditRenderer.Parameters) -> CIImage? {
+        guard let baseCI = previewCIImage(for: base) else { return nil }
+        // Base di dettaglio: blur e grana scalati come nell'export, così lo zoom mostra la
+        // grana del file salvato
+        let effectScale = base === detailBase
+            ? max(1.0, base.size.width / max(editingBaseImage.size.width, 1)) : 1.0
+        let graph = renderer.graph(baseCI, parameters: parameters, effectScale: effectScale) ?? baseCI
+        currentPreviewGraph = graph
+        return graph
+    }
+
+    // MARK: Base di dettaglio per lo zoom
+
+    /// Originale fino a ~12 MP, caricata quando lo zoom supera `detailZoomThreshold`
+    /// e lasciata quando si torna vicino a 1×. `nil` se la base di editing è già intera.
+    private var detailBase: UIImage?
+    private var isLoadingDetailBase = false
+    private let detailZoomThreshold: CGFloat = 1.8
+
+    private func updateDetailBase(forZoom scale: CGFloat) {
+        guard previewView != nil else { return }
+        if scale < 1.2 {
+            guard detailBase != nil else { return }
+            detailBase = nil
+            previewBaseCache = nil
+            refreshCurrentImage()
+            return
+        }
+        guard scale >= detailZoomThreshold, detailBase == nil, !isLoadingDetailBase,
+              isImageResizedForEditing else { return }
+        isLoadingDetailBase = true
+        let source = self.source
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let detail = autoreleasepool { source.detailBase() }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isLoadingDetailBase = false
+                // Nel frattempo si è tornati a 1×: non serve più
+                guard let detail, self.scrollView.zoomScale >= 1.2 else { return }
+                self.detailBase = detail
+                if !self.isShowingOriginal { self.refreshCurrentImage() }
+            }
+        }
+    }
+
+    /// Mostra la foto con le modifiche correnti
+    private func showEditedPreview() {
+        if let previewView {
+            previewView.image = currentPreviewGraph ?? previewGraph(base: detailBase ?? baseImageForCurrentRefresh(),
+                                                                    parameters: makeRenderParameters())
+        } else {
+            imageView.image = currentImage
+        }
+    }
+
+    /// Mostra la foto senza modifiche ("prima e dopo")
+    private func showUneditedPreview() {
+        let base = getCleanBaseImageForEditing()
+        if let previewView {
+            previewView.image = previewCIImage(for: detailBase ?? base)
+        } else {
+            imageView.image = base
+        }
     }
 
     /// Rendering in background (usato mentre si trascina uno slider). Va chiamato dal main thread:
@@ -533,6 +621,12 @@ class PhotoEditViewController: UIViewController {
     private func refreshCurrentImageInBackground() {
         if isFilterAIActive && !hasLoadedSmartVintageLook {
             filterAI(forceReanalysis: true)
+        }
+
+        // Con l'anteprima Metal il grafo si costruisce in un attimo: niente coda
+        if previewView != nil {
+            refreshCurrentImage()
+            return
         }
 
         let generation = renderer.beginRequest()
@@ -922,6 +1016,17 @@ class PhotoEditViewController: UIViewController {
         print("   📐 ImageView frame: \(imageView.frame)")
         
         scrollView.addSubview(imageView)
+
+        // Anteprima Metal sotto lo scroll view: lo scroll view tiene solo i gesti e lo zoom
+        if let preview = PhotoEditPreviewView(frame: scrollView.frame) {
+            preview.fillColor = scrollView.backgroundColor ?? .black
+            preview.zoomContentView = imageView
+            view.insertSubview(preview, belowSubview: scrollView)
+            previewView = preview
+            scrollView.backgroundColor = .clear
+            imageView.image = nil
+            previewView?.image = previewCIImage(for: currentImage)
+        }
         
         // Configureremo il frame dello scrollView dinamicamente quando abbiamo le dimensioni
         // Per ora impostiamo solo che non usi Auto Layout
@@ -967,51 +1072,14 @@ class PhotoEditViewController: UIViewController {
         maximumZoomScale: CGFloat,
         contentSize: CGSize
     ) {
-        let aspect = imageSize.width / max(imageSize.height, 1.0)
-        let safeTop = view.safeAreaInsets.top
-        let safeBottom = view.safeAreaInsets.bottom
-
-        // Barra in alto (46) + fila di annulla/ripeti, prima e dopo, condividi (38)
-        let topReserved: CGFloat = safeTop + 4 + 46 + 12 + 38 + 10
-        let bottomReserved: CGFloat = safeBottom + 10 + currentBottomOverlayReservedHeight()
-
-        let availableH = max(0, view.bounds.height - topReserved - bottomReserved)
-        let availableW = max(0, view.bounds.width - 24)
-
-        var previewWidth: CGFloat
-        var previewHeight: CGFloat
-        if availableW / aspect <= availableH {
-            previewWidth = availableW
-            previewHeight = availableW / aspect
-        } else {
-            previewHeight = availableH
-            previewWidth = availableH * aspect
-        }
-
-        let previewX = (view.bounds.width - previewWidth) / 2
-        let previewY = topReserved + (availableH - previewHeight) / 2
-
-        let baseScrollFrame = CGRect(x: previewX, y: previewY, width: previewWidth, height: previewHeight)
-
-        var optimizedScrollFrame = baseScrollFrame
-
-        let isLandscape = aspect > 1.0
-        let isWideScreen = aspect > 1.4
-
-        if isLandscape {
-            let targetAspect: CGFloat = isWideScreen ? 4.0 / 3.0 : 3.0 / 2.0
-            let simulatedWidth = availableH * targetAspect
-            let simulatedHeight = availableH
-
-            if simulatedWidth <= availableW {
-                optimizedScrollFrame = CGRect(
-                    x: (view.bounds.width - simulatedWidth) / 2,
-                    y: topReserved + (availableH - simulatedHeight) / 2,
-                    width: simulatedWidth,
-                    height: simulatedHeight
-                )
-            }
-        }
+        // Geometria pura in `PhotoEditLayout` (testata sulle misure degli iPhone)
+        let optimizedScrollFrame = PhotoEditLayout.previewFrame(
+            viewSize: view.bounds.size,
+            safeTop: view.safeAreaInsets.top,
+            safeBottom: view.safeAreaInsets.bottom,
+            bottomOverlayHeight: currentBottomOverlayReservedHeight(),
+            imageAspect: imageSize.width / max(imageSize.height, 1.0)
+        )
 
         // La vista dell'immagine è grande quanto l'anteprima (aspect fit) e lo zoom va da 1× a 5×:
         // niente dipende dai pixel della foto, così l'anteprima ridotta usata durante il
@@ -1041,6 +1109,7 @@ class PhotoEditViewController: UIViewController {
         resetZoom: Bool
     ) {
         scrollView.frame = layout.scrollFrame
+        previewView?.frame = layout.scrollFrame
         scrollView.minimumZoomScale = layout.minimumZoomScale
         scrollView.maximumZoomScale = layout.maximumZoomScale
         minimumZoomScale = layout.minimumZoomScale
@@ -1061,9 +1130,9 @@ class PhotoEditViewController: UIViewController {
     
     private func setupInitialImageFrame() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self = self, let currentImg = self.imageView.image else { return }
+            guard let self = self, self.imageView != nil else { return }
 
-            let layout = self.computedImagePreviewLayout(for: currentImg.size)
+            let layout = self.computedImagePreviewLayout(for: self.editingBaseImage.size)
             self.applyImagePreviewLayout(layout, resetZoom: true)
 
             print("🎯 ScrollView frame ottimizzato: \(layout.scrollFrame)")
@@ -1368,6 +1437,8 @@ class PhotoEditViewController: UIViewController {
 
     private var isExporting = false
     private var exportOverlay: UIView?
+    /// Anteprima Metal (nil se Metal non è disponibile: si usa `imageView`)
+    private var previewView: PhotoEditPreviewView?
 
     private func showExportOverlay() {
         let overlay = UIView(frame: view.bounds)
@@ -1540,8 +1611,7 @@ class PhotoEditViewController: UIViewController {
         isShowingOriginal = true
         
         // Usa l'immagine base pulita appropriata per l'editing (stesse dimensioni dell'immagine corrente)
-        let cleanBaseImage = getCleanBaseImageForEditing()
-        imageView.image = cleanBaseImage
+        showUneditedPreview()
         
         // Feedback aptico
         let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -1559,7 +1629,7 @@ class PhotoEditViewController: UIViewController {
         isShowingOriginal = false
         
         // Ripristina l'immagine modificata
-        imageView.image = currentImage
+        showEditedPreview()
         
         // Nascondi la label "Originale"
         hideOriginalLabel()
@@ -2024,6 +2094,7 @@ extension PhotoEditViewController: UIScrollViewDelegate {
     }
 
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        updateDetailBase(forZoom: scale)
         // Se siamo tornati al zoom minimo, ripristina immediatamente la posizione originale
         if abs(scale - scrollView.minimumZoomScale) < 0.01 {
             // Reset immediato senza animazione per evitare scatti
@@ -2035,9 +2106,9 @@ extension PhotoEditViewController: UIScrollViewDelegate {
     
     /// Reset completo alla posizione originale dell'immagine
     private func resetToOriginalPosition() {
-        guard let currentImg = imageView.image else { return }
+        guard imageView != nil else { return }
 
-        let layout = computedImagePreviewLayout(for: currentImg.size)
+        let layout = computedImagePreviewLayout(for: editingBaseImage.size)
         applyImagePreviewLayout(layout, resetZoom: true)
 
         print("🔄 Reset: ScrollView mantenuta a: \(layout.scrollFrame)")
@@ -2090,27 +2161,6 @@ extension UIImage {
         }
     }
     
-    /// Crea una versione ottimizzata per il salvataggio (senza alpha se non necessario)
-    func optimizedForSaving() -> UIImage {
-        // Se l'immagine non ha alpha, restituisci l'originale
-        if !hasAlphaChannel() {
-            return self
-        }
-        
-        // Se ha alpha ma è completamente opaca, crea versione senza alpha
-        let size = self.size
-        UIGraphicsBeginImageContextWithOptions(size, true, self.scale) // opaque = true
-        defer { UIGraphicsEndImageContext() }
-        
-        // Riempi con bianco come background
-        UIColor.white.setFill()
-        UIRectFill(CGRect(origin: .zero, size: size))
-        
-        // Disegna l'immagine sopra
-        draw(in: CGRect(origin: .zero, size: size))
-        
-        return UIGraphicsGetImageFromCurrentImageContext() ?? self
-    }
 }
 
 extension CGRect {

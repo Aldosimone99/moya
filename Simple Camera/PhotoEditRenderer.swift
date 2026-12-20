@@ -93,30 +93,28 @@ final class PhotoEditRenderer {
         defer { renderLock.unlock() }
 
         return autoreleasepool {
-            guard let baseCI = CIImage(image: base) else { return base }
-
-            let toned = toneGraph(baseCI, p)
-
-            var afterTone = toned.map(clampUnit) ?? baseCI
-
-            // Filtro: ricetta nel grafo, con la sua intensità. La grana del filtro scala come
-            // gli altri effetti, così l'export ha la grana vista in anteprima (FC5).
-            if let filterName = p.filterName, let look = FilmLook.named(filterName), p.filterIntensity > 0 {
-                afterTone = pipeline.filtered(afterTone, look: look, intensity: p.filterIntensity,
-                                              grain: FilmGrainOptions(scale: effectScale))
-                guard let effects = effectsGraph(afterTone, p, effectScale: effectScale) else {
-                    return makeUIImage(afterTone, like: base) ?? base
-                }
-                return makeUIImage(effects, like: base) ?? base
-            }
-
-            // Senza filtro: tono ed effetti in un solo render
-            guard let effects = effectsGraph(afterTone, p, effectScale: effectScale) else {
-                guard let toned else { return base }
-                return makeUIImage(toned, like: base) ?? base
-            }
-            return makeUIImage(effects, like: base) ?? base
+            guard let baseCI = CIImage(image: base),
+                  let edited = graph(baseCI, parameters: p, effectScale: effectScale) else { return base }
+            return makeUIImage(edited, like: base) ?? base
         }
+    }
+
+    /// Il grafo completo (regolazioni → filtro → effetti) senza renderizzarlo: lo usa
+    /// l'anteprima Metal, che disegna solo la parte visibile. `nil` se non cambia nulla.
+    func graph(_ baseCI: CIImage, parameters p: Parameters, effectScale: CGFloat = 1.0) -> CIImage? {
+        let toned = toneGraph(baseCI, p)
+        var afterTone = toned.map(clampUnit) ?? baseCI
+
+        // Filtro: ricetta nel grafo, con la sua intensità. La grana del filtro scala come
+        // gli altri effetti, così l'export ha la grana vista in anteprima (FC5).
+        if let filterName = p.filterName, let look = FilmLook.named(filterName), p.filterIntensity > 0 {
+            afterTone = pipeline.filtered(afterTone, look: look, intensity: p.filterIntensity,
+                                          grain: FilmGrainOptions(scale: effectScale))
+            return effectsGraph(afterTone, p, effectScale: effectScale) ?? afterTone
+        }
+
+        // Senza filtro: tono ed effetti
+        return effectsGraph(afterTone, p, effectScale: effectScale) ?? toned
     }
 
     // MARK: - Valori effettivi (parametri utente + look Vintage)

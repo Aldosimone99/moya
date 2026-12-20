@@ -461,6 +461,23 @@ l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.
    - Test: `PhotoEditExporterTests`.
    - Resta: l'import nella Home ricodifica ancora il file del rullino (0,95–0,98).
 
+   **10b ✅ *Fatto il 20/12/2026* — anteprima Metal con zoom (R3, §13.2 #10):**
+   - `PhotoEditPreviewView` (`CAMetalLayer`, Display P3): disegna il **grafo** `CIImage`
+     dell'editor (`PhotoEditRenderer.graph`) direttamente nella drawable, alla risoluzione dello
+     schermo e solo per la parte visibile. Cambiare filtro o slider non fa più un render completo
+     in `CGImage` sul main thread né il ricaricamento della bitmap nella `UIImageView`.
+   - Lo scroll view resta per gesti e zoom (1×–5×): la sua vista di contenuto è trasparente e un
+     `CADisplayLink` ne legge la posizione (dal presentation layer, così segue anche le animazioni
+     di doppio tocco e rimbalzo) e ridisegna solo quando cambia qualcosa.
+   - **Base di dettaglio**: oltre 1,8× di zoom si carica in background l'originale fino a ~12 MP
+     (`PhotoEditSource.detailBase`), con blur e grana scalati come nell'export; tornando sotto 1,2×
+     si libera. Durante il trascinamento di uno slider resta la base ridotta di sempre.
+   - `PhotoEditLayout`: geometria pura della cornice (prima in `computedImagePreviewLayout`) e
+     trasformazione della `CIImage` nella drawable. Senza Metal si torna alla `UIImageView`.
+   - Le basi da file escono sempre dritte, anche quelle piccole (orientamento applicato ai pixel).
+   - Test: `PhotoEditLayoutTests` (8 iPhone × 6 formati × con/senza barre, trasformazione dello
+     zoom), `PhotoEditSessionTests` (base di dettaglio).
+
 ### Test da aggiungere (`Simple CameraTests`)
 
 - `PhotoEditStateTests`: default, `isIdentity`, Codable round-trip, migrazione dal vecchio dizionario.
@@ -641,7 +658,7 @@ conviene **misurare** (fase 0 del piano), così ogni fase può dimostrare il mig
 4. Pipeline `CIImage` unica con un solo `CIContext` (P1) e coda di render con cancellazione (P2).
 5. LUT caricate al primo uso e condivise in un'unica cache (`LUTFilterCache`) tra camera,
    editor e video, con limite di memoria (NSCache), invece di 64 singleton sempre in RAM.
-6. Anteprima Metal (`MTKView`) al posto di `UIImageView` (R3, 13.2 #10).
+6. Anteprima Metal al posto di `UIImageView` (R3, 13.2 #10). ✅ *Fase 10b.*
 7. Barra filtri osservabile invece di ricreata (P6), miniature generate in background.
 8. Sostituire gli `asyncAfter` con transizioni guidate dallo stato dei pannelli (U1).
 
