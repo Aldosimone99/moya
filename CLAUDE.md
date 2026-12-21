@@ -35,7 +35,7 @@ xcodebuild -project "Simple Camera.xcodeproj" -scheme "Simple Camera" \
 ```
 
 Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bundle
-Debug pesa ~136 MB: quasi tutto sono le LUT `.dat` (~3 MB l'una). I test unitari (`Simple CameraTests`) contengono
+Debug pesa ~53 MB, di cui ~30 di LUT `.dat` (~0,8 MB l'una). I test unitari (`Simple CameraTests`) contengono
 `FramePipelineTests` (pipeline filtri della fotocamera) e `FilmLookTests` (ricette dei filtri,
 LUT, video senza grana, grana scalata) e `FilterCatalogTests` (catalogo, miniature) e `PhotoEditToolsTests` (regolazioni, annulla/ripeti) e `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro:
 se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono, banding, nero, B/N neutri) e
@@ -132,6 +132,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   *.lproj/                     # localizzazioni e storyboard
 
 Scripts/cube2dat.py            # converte LUT .cube nel formato binario .dat
+Scripts/pack_lut.py            # alleggerisce le LUT .dat (8 o 16 bit, numpy)
 Scripts/lut_similarity.py      # misura le LUT: coppie simili, cluster, asse dei grigi (numpy)
 Scripts/fix_lut_ripple.py      # toglie il dente periodico di una LUT (usato per FILM 9)
                                #   (fuori da Simple Camera/ per non finire nel bundle)
@@ -140,16 +141,17 @@ Scripts/fix_lut_ripple.py      # toglie il dente periodico di una LUT (usato per
 ## Come funzionano i filtri
 
 Ogni filtro è una ricetta `FilmLook` (`Camera/FilmLook.swift`, elenco `FilmLook.all`):
-`.lut` (LUT + grana), `.filmLUT` (come `.lut` con il tone mapper dei "Film"),
+`.lut` (LUT + grana),
 `.gradedGrainLUT` (Expired BW/Sepia, grana più contrastata)
 o `.classic` (le 7 pellicole base di `CameraFilmLook`; Ektar, Portra 400, HP5 e Velvia
 sono ricette Core Image senza LUT, scelta FC1). La LUT `.dat` (header `UInt32` con la
-dimensione + N³ triplette RGB `Float32`) la carica `LUTFilterCache` al primo uso.
+dimensione + N³ triplette RGB a 8 bit, 16 bit o `Float32`) la carica `LUTFilterCache` al primo uso.
 `FramePipeline.filtered(_:look:includeGrain:)` porta l'immagine nello spazio della ricetta,
 la applica e torna indietro: lo usano camera, editor (dentro il grafo), `FilterManager`
 (per le `UIImage`) e il video (con `includeGrain: false`: la grana fissa è sostituita dalla
 sua media, così il colore è uguale alla foto). Nel repo non ci sono file `.cube`: le LUT
-nuove vanno convertite con `python3 Scripts/cube2dat.py <cartella_cube> <cartella_dat>`.
+nuove vanno convertite con `python3 Scripts/cube2dat.py <cartella_cube> <cartella_dat>` e poi alleggerite con
+`python3 Scripts/pack_lut.py <cartella_dat>`.
 
 `FilterCatalog` (`FilterCatalog.swift`) è l'elenco tipizzato dei filtri: id stabile (il nome
 salvato nelle modifiche, es. `"Kodak Ektar"`: non va mai rinominato), nome mostrato senza

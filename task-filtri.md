@@ -40,7 +40,8 @@ Distanza media RGB tra le LUT (su 17³ punti, in livelli /255) e asse dei grigi:
   {7, 11, 13} entro 9,4; 1 ≈ 12 (10,0). Ci sono **tre** B/N (15, 17 e 16 quasi B/N),
   oltre a HP5, Expired BW e Film 9: sei bianco e nero in tutto.
 - **Base**: Ektar/Portra 400/Velvia sono la stessa operazione con numeri diversi; HP5 ha
-  una vignetta incorporata (da qui il "contrasto 0" del catalogo). Nessuno dei sette
+  una vignetta incorporata (il "contrasto 0" del catalogo era un difetto della vignetta sulle
+  immagini strette, corretto il 20/12/2026: ora misura 1,02). Nessuno dei sette
   riproduce davvero la pellicola di cui porta il nome.
 
 ---
@@ -215,14 +216,17 @@ Opzioni:
       nomi mostrati numerati senza buchi. Tutti i test passano.
 - [ ] Prova a mano nel simulatore/iPhone: barra filtri dell'editor foto e video, fotocamera,
       apertura di una foto salvata con un filtro tolto.
-- [ ] Film: provare il tone mapper una volta sola; decidere.
+- [x] Film: tolto del tutto il tone mapper (21/12/2026), scelto sul confronto 2 volte / 1 volta /
+      solo LUT. Contrasto misurato da 0,55–0,68 a 0,79–0,94; i filtri Film usano ora la ricetta
+      `.lut` come gli altri. Le modifiche già salvate con un Film si riaprono col look nuovo.
 - [ ] Film 9: dichiararlo B/N o toglierlo.
 
 ### Fase B — LUT più leggere
-- [ ] Provare LUT 33³ al posto di 64³ (0,43 MB invece di 3,1 MB): differenza misurata con
-      `FilterQualityAuditTests` e sul foglio di confronto; se < 1/255 di media, convertire
-      tutto (`cube2dat.py` con ricampionamento).
-- [ ] In alternativa Float16 su disco, convertito in Float32 al caricamento in `LUTFilterCache`.
+- [x] LUT senza perdita (21/12/2026): i valori erano già a 8 bit salvati in Float32.
+      `Scripts/pack_lut.py` li riscrive in `UInt8` (36 LUT) o `UInt16` (Film 9 e Gold 200);
+      `LUTLoader` riconosce il formato dalla lunghezza. Da 117 a 30 MB, differenza massima
+      0,002/255; bundle Debug da 136 a 53 MB.
+- [x] LUT 33³ scartate: errore medio 0,2–0,9/255, ma fino a 29/255 su Cinematic 2 e 8.
 
 ### Fase C — Laboratorio delle pellicole (offline, in `Scripts/`)
 - [ ] Decidere nomi e marchi (§3.5).

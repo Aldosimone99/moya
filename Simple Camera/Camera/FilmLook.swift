@@ -21,8 +21,8 @@ struct FilmGrainOptions: Equatable {
 /// stessa grana. Le differenze reali tra le classi erano solo queste:
 /// - **LUT standard** (Sicilian Mood, Expired, Cinematic): LUT → 8 bit → grana 0,18 → 8 bit,
 ///   su valori sRGB non lineari (contesto con working space sRGB).
-/// - **Film**: come sopra, ma con il tone mapper "Film" applicato prima di ognuno dei due
-///   render (quindi due volte).
+/// - **Film**: ricetta standard dal 21/12/2026. Prima un tone mapper applicato due volte
+///   ingrigiva i bianchi e velava le foto (contrasto 0,55–0,68).
 /// - **Expired BW e Sepia**: grana un po' più contrastata. Le vecchie classi applicavano la LUT
 ///   a valori sRGB *lineari* (rendevano con `CIContext()` di default): il nero diventava grigio
 ///   158/255 e la foto slavata. Dalla fase filtri (20/12/2026) lavorano in sRGB come gli altri
@@ -35,8 +35,6 @@ struct FilmLook: Equatable {
         case classic(CameraFilmLook)
         /// LUT su sRGB non lineare + grana
         case lut(file: String, grain: Double)
-        /// LUT + tone mapper Film (due volte) + grana
-        case filmLUT(file: String, grain: Double)
         /// LUT + grana con contrasto e luminosità propri (Expired BW/Sepia)
         case gradedGrainLUT(file: String, grain: Double, grainContrast: Double, grainBrightness: Double)
     }
@@ -49,7 +47,7 @@ struct FilmLook: Equatable {
     var lutFile: String? {
         switch recipe {
         case .classic(let look): return look.lutFile
-        case .lut(let file, _), .filmLUT(let file, _), .gradedGrainLUT(let file, _, _, _): return file
+        case .lut(let file, _), .gradedGrainLUT(let file, _, _, _): return file
         }
     }
 
@@ -69,12 +67,6 @@ struct FilmLook: Equatable {
             guard let lut = image.colorCube(named: file, luts: luts) else { return image }
             return lut.clampedToUnitRange().filmGrain(amount: grain, options: options)
 
-        case .filmLUT(let file, let grain):
-            guard let lut = image.colorCube(named: file, luts: luts) else { return image }
-            return lut.filmToneMapped().clampedToUnitRange()
-                .filmGrain(amount: grain, options: options)
-                .filmToneMapped()
-
         case .gradedGrainLUT(let file, let grain, let contrast, let brightness):
             guard let lut = image.colorCube(named: file, luts: luts) else { return image }
             return lut.clampedToUnitRange()
@@ -87,7 +79,7 @@ struct FilmLook: Equatable {
     static let all: [FilmLook] = {
         var looks = CameraFilmLook.allCases.map { FilmLook(name: $0.filterName, recipe: .classic($0)) }
         looks += FilterCatalog.sicilianMoodNumbers.map { FilmLook(name: "Sicilian Mood \($0)", recipe: .lut(file: "sicilianmood\($0)", grain: 0.18)) }
-        looks += FilterCatalog.filmNumbers.map { FilmLook(name: "Film \($0)", recipe: .filmLUT(file: "FILM \($0)", grain: 0.18)) }
+        looks += FilterCatalog.filmNumbers.map { FilmLook(name: "Film \($0)", recipe: .lut(file: "FILM \($0)", grain: 0.18)) }
         looks += FilterCatalog.expiredNumbers.map { FilmLook(name: "Expired \($0)", recipe: .lut(file: "EXPIRED \($0)", grain: 0.18)) }
         looks.append(FilmLook(name: "Expired BW", recipe: .gradedGrainLUT(file: "EXPIRED 18 BW", grain: 0.22,
                                                                       grainContrast: 1.2, grainBrightness: -0.03)))
@@ -101,29 +93,4 @@ struct FilmLook: Equatable {
 
     /// La ricetta per un nome salvato (i filtri tolti usano quella del sostituto)
     static func named(_ name: String) -> FilmLook? { byName[FilterCatalog.currentID(for: name)] }
-}
-
-// MARK: - Tone mapper dei filtri Film
-
-extension CIImage {
-
-    /// Ex `FilmPremiumToneMapper.normalizeBrightness`: tiene a bada le LUT "Film" senza
-    /// affondare i mezzitoni.
-    func filmToneMapped() -> CIImage {
-        let extent = self.extent
-        return self
-            .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: -0.06])
-            .applyingFilter("CIHighlightShadowAdjust", parameters: [
-                "inputHighlightAmount": 0.82,
-                "inputShadowAmount": 0.08
-            ])
-            .applyingFilter("CIToneCurve", parameters: [
-                "inputPoint0": CIVector(x: 0.0, y: 0.0),
-                "inputPoint1": CIVector(x: 0.25, y: 0.26),
-                "inputPoint2": CIVector(x: 0.5, y: 0.53),
-                "inputPoint3": CIVector(x: 0.75, y: 0.77),
-                "inputPoint4": CIVector(x: 1.0, y: 0.97)
-            ])
-            .cropped(to: extent)
-    }
 }
