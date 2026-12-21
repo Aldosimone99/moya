@@ -577,7 +577,11 @@ Trovato e **non** cambiato (scelte di look o difetti lievi):
   cinema). Cinematic 2 e 8 hanno un gradino più marcato ogni 8 celle (salto 5–7), entro soglia.
   Lo stesso dente, lieve (rapporto ~2 contro 4,5 di Film 9), c'è in una ventina di LUT.
 - **Ilford HP5**: alla misura su rampe è a posto (nero 18, bianco 232, neutro con un filo di
-  seppia); il "contrasto 0" del catalogo viene dalla sua vignetta sulla tavola colori.
+  seppia); il "contrasto 0" del catalogo veniva dalla sua vignetta, nera sulla tavola colori stretta. ✅ Corretto il
+  20/12/2026: `CIVignette` è nero oltre una distanza pari al lato corto, quindi sulle immagini più
+  strette di ~1,73:1 (video 9:16, foto 9:19,5, tavola) gli angoli diventavano neri, anche nella vignetta
+  del Vintage. Ora `CIImage.vignette(intensity:radius:)` la calcola su un quadrato; HP5 rimisurato
+  (contrasto 1,02).
 - **Fuji Velvia** e **Kodak Ektar** tagliano qualche gradino di luci e ombre (saturazione alta).
 
 Resta la verifica a occhio su dispositivo (12.4), soprattutto camera e video.

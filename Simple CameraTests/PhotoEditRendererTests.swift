@@ -101,6 +101,47 @@ struct PhotoEditRendererTests {
         #expect(out.scale == 3)
     }
 
+    /// La vignetta del Vintage su foto strette (9:19,5, 9:16) non lascia archi neri negli angoli:
+    /// `CIVignette` è nero pieno oltre il raggio, che prima era calcolato sul solo lato corto.
+    @Test(arguments: [CGSize(width: 390, height: 844), CGSize(width: 1080, height: 1920),
+                      CGSize(width: 1920, height: 1080), CGSize(width: 300, height: 400)])
+    func vintageVignetteHasNoBlackCorners(size: CGSize) throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let gray = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor(white: 0.6, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        var p = PhotoEditRenderer.Parameters()
+        p.smartLook = SmartVintageLook(
+            brightness: 0, contrast: 1, saturation: 1, exposure: 0, shadows: 0, fade: 0,
+            blackLift: 0, coolTint: 0, vignetteIntensity: 0.25, blurIntensity: 0,
+            filmGrainIntensity: 0, filmGrainSize: 0.6)
+        let out = PhotoEditRenderer(outputColorSpace: Self.sRGB).render(base: gray, parameters: p, effectScale: 1)
+        let px = try #require(Self.pixels(out))
+        let w = Int(size.width), h = Int(size.height)
+        func luma(_ x: Int, _ y: Int) -> Int { Int(px[(y * w + x) * 4 + 1]) }
+        let center = luma(w / 2, h / 2)
+        for (x, y) in [(1, 1), (w - 2, 1), (1, h - 2), (w - 2, h - 2), (w / 2, 1), (1, h / 2)] {
+            #expect(luma(x, y) > center / 2, "\(size): (\(x), \(y)) = \(luma(x, y)), centro \(center)")
+        }
+    }
+
+    /// Mono HP5 ha una vignetta propria: in un video 9:16 gli angoli non devono essere neri
+    @Test func hp5HasNoBlackCornersInTallFrames() throws {
+        let size = CGSize(width: 1080, height: 1920)
+        let gray = CIImage(color: CIColor(red: 0.6, green: 0.6, blue: 0.6)).cropped(to: CGRect(origin: .zero, size: size))
+        let look = try #require(FilmLook.named("Ilford HP5"))
+        let out = FramePipeline.shared.filtered(gray, look: look, grain: .averaged)
+        let cg = try #require(FramePipeline.sharedContext.createCGImage(out, from: gray.extent, format: .RGBA8, colorSpace: Self.sRGB))
+        let px = try #require(Self.pixels(UIImage(cgImage: cg)))
+        let w = Int(size.width), h = Int(size.height)
+        let center = Int(px[(h / 2 * w + w / 2) * 4])
+        for (x, y) in [(1, 1), (w - 2, h - 2), (w / 2, 1)] {
+            #expect(Int(px[(y * w + x) * 4]) > center / 2, "(\(x), \(y)), centro \(center)")
+        }
+    }
+
     @Test func onlyTheLatestRequestIsCurrent() {
         let renderer = PhotoEditRenderer(outputColorSpace: Self.sRGB)
         let first = renderer.beginRequest()

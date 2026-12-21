@@ -102,6 +102,9 @@ struct AutoRollTests {
         #expect(AutoRoll.subjects(from: ["beach", "sky"]) == [.sea, .landscape])
         #expect(AutoRoll.subjects(from: ["food_dessert"]) == [.food])
         #expect(AutoRoll.subjects(from: ["document"]).isEmpty)
+        // Passanti in una via: non è un ritratto
+        #expect(AutoRoll.subjects(from: ["people", "adult", "street", "building"]) == [.city])
+        #expect(AutoRoll.subjects(from: ["selfie"]) == [.portrait])
     }
 
     @Test func reasonKeysAreLocalizedAndShort() {

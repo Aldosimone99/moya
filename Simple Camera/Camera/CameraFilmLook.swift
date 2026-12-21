@@ -73,8 +73,7 @@ enum CameraFilmLook: String, CaseIterable {
                 .colorManagedFilter("CIPhotoEffectMono", valuesIn: FilmLook.sRGB)
                 .colorControls(saturation: 0.0, contrast: 0.95, brightness: 0.05)
                 .applyingFilter("CISepiaTone", parameters: [kCIInputIntensityKey: 0.1])
-                .applyingFilter("CIVignette", parameters: [kCIInputRadiusKey: 1.0,
-                                                          kCIInputIntensityKey: 0.2])
+                .vignette(intensity: 0.2, radius: 1.0)
 
         case .fujiVelvia:
             // FujiVelviaFilter.applyVelviaFallbackFilter
@@ -118,6 +117,24 @@ extension CIImage {
         guard let working = matchedToWorkingSpace(from: space) else { return applyingFilter(name) }
         let output = working.applyingFilter(name)
         return output.matchedFromWorkingSpace(to: space) ?? output
+    }
+
+    /// `CIVignette` senza archi neri: il filtro è nero pieno oltre una distanza pari al lato
+    /// corto dell'immagine (il raggio non la cambia), quindi sulle immagini più strette di
+    /// ~1,73:1 (video 9:16, foto 9:19,5) gli angoli diventavano neri. Lì si calcola su un
+    /// quadrato col lato lungo (bordi estesi) e si ritaglia; fino a 1,6:1 resta identica.
+    func vignette(intensity: Double, radius: Double) -> CIImage {
+        let e = extent
+        let aspect = max(e.width, e.height) / max(min(e.width, e.height), 1)
+        var input = self
+        if aspect > 1.6 {
+            let side = max(e.width, e.height)
+            input = clampedToExtent()
+                .cropped(to: CGRect(x: e.midX - side / 2, y: e.midY - side / 2, width: side, height: side))
+        }
+        return input.applyingFilter("CIVignette", parameters: [kCIInputRadiusKey: radius,
+                                                               kCIInputIntensityKey: intensity])
+            .cropped(to: e)
     }
 
     /// Limita i valori a [0, 1], come un render intermedio in un'immagine a 8 bit.

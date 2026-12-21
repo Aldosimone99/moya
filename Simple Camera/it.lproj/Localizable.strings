@@ -339,8 +339,8 @@
 "auto_natura" = "natura";
 "auto_paesaggio" = "paesaggio";
 "auto_luce_bassa" = "luce bassa";
-"auto_luce_calda" = "luce calda";
-"auto_luce_fredda" = "luce fredda";
+"auto_luce_calda" = "toni caldi";
+"auto_luce_fredda" = "toni freddi";
 "auto_scena_piatta" = "scena piatta";
 "auto_contrasto_forte" = "contrasto forte";
 "auto_colori_spenti" = "colori spenti";

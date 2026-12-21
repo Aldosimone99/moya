@@ -299,8 +299,8 @@
 "auto_natura" = "naturaleza";
 "auto_paesaggio" = "paisaje";
 "auto_luce_bassa" = "poca luz";
-"auto_luce_calda" = "luz cálida";
-"auto_luce_fredda" = "luz fría";
+"auto_luce_calda" = "tonos cálidos";
+"auto_luce_fredda" = "tonos fríos";
 "auto_scena_piatta" = "escena plana";
 "auto_contrasto_forte" = "contraste fuerte";
 "auto_colori_spenti" = "colores apagados";

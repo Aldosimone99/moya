@@ -16,7 +16,8 @@ enum AutoRoll {
 
     struct SceneProfile: Equatable {
         var stats: FilmLookMetrics.Stats
-        /// Area dei volti rispetto all'immagine (0…1)
+        /// Area del volto più grande rispetto all'immagine (0…1). Solo il più grande: una via
+        /// con tanti passanti piccoli non è un ritratto.
         var faceCoverage: Double = 0
         /// Soggetti riconosciuti (Vision on-device). Vuoto se la classificazione non è disponibile.
         var subjects: Set<Subject> = []
@@ -40,7 +41,7 @@ enum AutoRoll {
         let faces = VNDetectFaceRectanglesRequest()
         let classify = VNClassifyImageRequest()
         try? handler.perform([faces, classify])
-        profile.faceCoverage = (faces.results ?? []).reduce(0) { $0 + Double($1.boundingBox.width * $1.boundingBox.height) }
+        profile.faceCoverage = (faces.results ?? []).map { Double($0.boundingBox.width * $0.boundingBox.height) }.max() ?? 0
         let labels = (classify.results ?? []).filter { $0.confidence > 0.3 }.map { $0.identifier.lowercased() }
         profile.subjects = subjects(from: labels)
         return profile
@@ -49,7 +50,9 @@ enum AutoRoll {
     /// Etichette di `VNClassifyImageRequest` → soggetti
     static func subjects(from labels: [String]) -> Set<Subject> {
         let map: [(Subject, [String])] = [
-            (.portrait, ["portrait", "people", "person", "selfie", "child", "adult"]),
+            // Solo etichette di ritratto: "people", "person", "adult" escono anche per una via con
+            // passanti (il ritratto vero lo dicono i volti, vedi `faceCoverage`)
+            (.portrait, ["portrait", "selfie"]),
             (.night, ["night", "dark", "fireworks", "concert"]),
             (.sea, ["beach", "sea", "ocean", "shore", "lake", "underwater", "pool"]),
             (.snow, ["snow", "ice", "ski", "glacier", "winter"]),
@@ -61,7 +64,9 @@ enum AutoRoll {
         ]
         var result = Set<Subject>()
         for label in labels {
-            for (subject, words) in map where words.contains(where: { label.contains($0) }) {
+            // Parole intere ("food_dessert" → food, dessert): con `contains` "street" faceva "tree"
+            let tokens = Set(label.split(whereSeparator: { !$0.isLetter }).map(String.init))
+            for (subject, words) in map where words.contains(where: tokens.contains) {
                 result.insert(subject)
             }
         }
@@ -127,7 +132,8 @@ enum AutoRoll {
         return r
     }
 
-    /// Filtri esclusi dalla scelta: oggi Ilford HP5 nell'editor appiattisce i grigi (vedi FC1).
+    /// Filtri esclusi dalla scelta (contrasto quasi nullo). Ilford HP5 risultava a contrasto 0
+    /// solo per la vignetta nera sulla tavola di prova, corretta il 20/12/2026: ora può uscire.
     static func isUsable(_ t: FilmTraits) -> Bool { t.contrast > 0.3 }
 
     /// Classifica i filtri per la scena: prima con le regole (catalogo), poi verificando i migliori

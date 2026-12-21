@@ -289,8 +289,8 @@
 "auto_natura" = "природа";
 "auto_paesaggio" = "пейзаж";
 "auto_luce_bassa" = "мало света";
-"auto_luce_calda" = "тёплый свет";
-"auto_luce_fredda" = "холодный свет";
+"auto_luce_calda" = "тёплые тона";
+"auto_luce_fredda" = "холодные тона";
 "auto_scena_piatta" = "плоская сцена";
 "auto_contrasto_forte" = "сильный контраст";
 "auto_colori_spenti" = "приглушённые цвета";

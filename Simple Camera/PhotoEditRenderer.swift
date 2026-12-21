@@ -257,11 +257,8 @@ final class PhotoEditRenderer {
         let aspectPenalty = clamp((aspect - 1.45) / 0.4, 0.0, 1.0)
         let vignette = clamp(intensity, 0.0, 1.0) * (1.0 - 0.9 * aspectPenalty)
         guard vignette > 0.01 else { return nil }
-        let f = CIFilter.vignette()
-        f.inputImage = image
-        f.intensity = Float(vignette * 1.1)
-        f.radius = Float(min(e.width, e.height) * (0.88 + (1.0 - vignette) * 0.08))
-        return f.outputImage?.cropped(to: e)
+        return image.vignette(intensity: vignette * 1.1,
+                              radius: min(e.width, e.height) * (0.88 + (1.0 - vignette) * 0.08))
     }
 
     /// In Display P3 (R5): prima l'uscita era sRGB e le foto iPhone perdevano i rossi e i verdi

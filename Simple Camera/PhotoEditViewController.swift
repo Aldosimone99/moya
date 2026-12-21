@@ -2213,7 +2213,8 @@ extension PhotoEditViewController {
         view.addSubview(label)
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 64),
+            // Sotto la fila annulla/ripeti/prima e dopo/condividi (prima li copriva)
+            label.topAnchor.constraint(equalTo: undoButton.bottomAnchor, constant: 10),
             label.heightAnchor.constraint(equalToConstant: 30),
             label.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -40)
         ])

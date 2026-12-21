@@ -315,8 +315,8 @@
 "auto_natura" = "nature";
 "auto_paesaggio" = "landscape";
 "auto_luce_bassa" = "low light";
-"auto_luce_calda" = "warm light";
-"auto_luce_fredda" = "cool light";
+"auto_luce_calda" = "warm tones";
+"auto_luce_fredda" = "cool tones";
 "auto_scena_piatta" = "flat scene";
 "auto_contrasto_forte" = "strong contrast";
 "auto_colori_spenti" = "muted colors";

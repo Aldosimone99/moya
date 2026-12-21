@@ -294,8 +294,8 @@
 "auto_natura" = "自然";
 "auto_paesaggio" = "风景";
 "auto_luce_bassa" = "弱光";
-"auto_luce_calda" = "暖光";
-"auto_luce_fredda" = "冷光";
+"auto_luce_calda" = "暖色调";
+"auto_luce_fredda" = "冷色调";
 "auto_scena_piatta" = "平淡场景";
 "auto_contrasto_forte" = "强对比";
 "auto_colori_spenti" = "柔和色彩";
