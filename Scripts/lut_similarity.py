@@ -13,7 +13,8 @@ for d in ["Freefilters","Sicilianmood","FilmFiltersPremium","ExpiredFilters","Ci
 def load(p, n=17):
     b = open(p,"rb").read()
     N = struct.unpack("<I", b[:4])[0]
-    a = np.frombuffer(b[4:], dtype="<f4").reshape(N,N,N,3)  # [b][g][r]
+    dtype, scale = {1: ("u1", 255), 2: ("<u2", 65535), 4: ("<f4", 1)}[(len(b) - 4) // (N**3 * 3)]
+    a = np.frombuffer(b[4:], dtype=dtype).reshape(N,N,N,3) / scale  # [b][g][r]
     idx = np.round(np.linspace(0,N-1,n)).astype(int)
     return N, a[np.ix_(idx,idx,idx)].reshape(-1,3)
 luts = {k: load(v) for k,v in sorted(files.items())}

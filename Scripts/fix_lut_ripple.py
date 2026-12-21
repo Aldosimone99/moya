@@ -23,7 +23,9 @@ AXES = {"blue": 0, "green": 1, "red": 2}  # layout .dat: rosso più veloce, poi 
 def load(path):
     raw = open(path, "rb").read()
     n = struct.unpack("<I", raw[:4])[0]
-    cube = np.frombuffer(raw[4:], dtype="<f4").reshape(n, n, n, 3).astype(np.float64)
+    # Legge i formati di pack_lut.py; scrive Float32, da ricompattare con pack_lut.py
+    dtype, scale = {1: ("u1", 255), 2: ("<u2", 65535), 4: ("<f4", 1)}[(len(raw) - 4) // (n ** 3 * 3)]
+    cube = np.frombuffer(raw[4:], dtype=dtype).reshape(n, n, n, 3).astype(np.float64) / scale
     return n, cube
 
 

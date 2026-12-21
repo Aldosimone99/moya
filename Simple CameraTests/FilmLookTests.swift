@@ -29,7 +29,29 @@ struct FilmLookTests {
         #expect(!output.extent.isEmpty)
     }
 
-    /// Ogni `.dat` nel bundle appartiene a un filtro (niente LUT orfane da 3 MB)
+    /// I tre formati dei `.dat` (8, 16 bit, Float32) danno gli stessi valori; lunghezze sbagliate no
+    @Test func lutLoaderReadsEveryFormat() throws {
+        let bytes = (0..<24).map { UInt8($0 * 11) }
+        let header = withUnsafeBytes(of: UInt32(2).littleEndian) { Data($0) }
+        var wide = header, float = header
+        for b in bytes {
+            withUnsafeBytes(of: (UInt16(b) * 257).littleEndian) { wide.append(contentsOf: $0) }
+            withUnsafeBytes(of: (Float(b) / 255).bitPattern.littleEndian) { float.append(contentsOf: $0) }
+        }
+        for raw in [header + Data(bytes), wide, float] {
+            let cube = try #require(LUTLoader.decodeDAT(raw))
+            #expect(cube.dimension == 2)
+            let rgba = cube.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            #expect(rgba.count == 32)
+            for i in 0..<8 {
+                for c in 0..<3 { #expect(abs(rgba[i * 4 + c] - Float(bytes[i * 3 + c]) / 255) < 1e-5) }
+                #expect(rgba[i * 4 + 3] == 1)
+            }
+        }
+        #expect(LUTLoader.decodeDAT(header + Data(bytes.dropLast())) == nil)
+    }
+
+    /// Ogni `.dat` nel bundle appartiene a un filtro (niente LUT orfane)
     @Test func noUnusedLUTsInTheBundle() throws {
         let bundle = Bundle(for: LUTFilterCache.self)
         let files = Set((bundle.urls(forResourcesWithExtension: "dat", subdirectory: nil) ?? [])
