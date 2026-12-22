@@ -179,7 +179,6 @@
 "Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "Импортировано: %d из %d. Проверьте свободное место на iPhone и повторите попытку.";
 "Errore di salvataggio" = "Ошибка сохранения";
 
-"Foto importata dalla condivisione!" = "Фото импортировано из общего доступа!";
 "Liberati %.1f MB di spazio" = "Освобождено %.1f МБ";
 "Liberati %.1f MB ricomprimendo" = "Сжатие освободило %.1f МБ";
 "Spazio di archiviazione" = "Место в хранилище";
@@ -205,7 +204,6 @@
 "Un video" = "Видео";
 "Con modifiche" = "Изменено";
 "Esportazione in corso" = "Экспорт";
-"Seleziona" = "Выбрать";
 "Riproduci" = "Воспроизвести";
 "Pausa" = "Пауза";
 "Posizione nel video" = "Позиция в видео";

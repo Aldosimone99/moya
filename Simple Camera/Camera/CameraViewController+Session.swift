@@ -45,6 +45,7 @@ extension CameraViewController {
             : .back(hasUltraWide: true, wideMaxZoom: 2, teleNative: 5, maxZoom: 10)
         zoom = 1
         layoutZoomPill()
+        megapixelOptions = ["12MP", "48MP"] // solo per provare il menu: gli scatti restano quelli della scena
         simulatorService.delegate = self
         simulatorService.start()
     }
@@ -97,8 +98,10 @@ extension CameraViewController {
     @objc func appDidEnterBackground() { stopRecording() }
 
     /// Le dimensioni di scatto del dispositivo attivo. Default 12MP, poi l'ultima scelta (48MP solo dal menu).
-    private func updateMegapixelOptions() {
-        megapixelOptions = CameraService.availableMegapixelOptions(for: cameraService.videoDevice ?? lenses.active)
+    /// Dipendono dal formato attivo: si rileggono dopo ogni cambio di fotocamera o di preset.
+    func updateMegapixelOptions() {
+        guard let device = cameraService.videoDevice else { return }
+        megapixelOptions = CameraService.megapixelOptions(supported: device.activeFormat.supportedMaxPhotoDimensions)
         // Per una versione il default era 48MP e veniva salvato come se fosse una scelta: lo azzera una volta
         if !UserDefaults.standard.bool(forKey: "camera.megapixelDefaultReset1") {
             CameraSettings.megapixel = nil
@@ -290,6 +293,7 @@ extension CameraViewController: CameraServiceDelegate {
                                                      seed: FilmGrain.seed(at: time.seconds))
             // Il frame va diretto alla GPU, senza CGImage né main thread
             recorder.value?.appendVideoFrame(image, at: time)
+            filterThumbnails.offer(CIImage(cvPixelBuffer: pixelBuffer), isMirrored: frameEffects.value.isMirrored)
             previewTarget.value?.display(image)
         }
     }

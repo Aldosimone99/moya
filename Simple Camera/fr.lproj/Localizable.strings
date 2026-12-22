@@ -76,7 +76,6 @@
 "Non è stato possibile salvare l'immagine modificata." = "Impossible d'enregistrer l'image modifiée.";
 
 // Extension de partage
-"Foto importata dalla condivisione!" = "Photo importée depuis le partage !";
 
 // Contrôles de l'éditeur de photos
 "Grana" = "Grain";
@@ -211,7 +210,6 @@
 "Un video" = "Vidéo";
 "Con modifiche" = "Modifié";
 "Esportazione in corso" = "Exportation en cours";
-"Seleziona" = "Sélectionner";
 "Riproduci" = "Lire";
 "Pausa" = "Pause";
 "Posizione nel video" = "Position dans la vidéo";

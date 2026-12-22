@@ -30,8 +30,7 @@ final class CameraRoundButton: UIButton {
     init(symbol: String, pointSize: CGFloat, diameter: CGFloat, accessibilityLabel: String) {
         super.init(frame: CGRect(x: 0, y: 0, width: diameter, height: diameter))
         translatesAutoresizingMaskIntoConstraints = false
-        setImage(UIImage(systemName: symbol,
-                         withConfiguration: UIImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)), for: .normal)
+        setSymbol(symbol, pointSize: pointSize)
         self.accessibilityLabel = accessibilityLabel
         layer.cornerRadius = diameter / 2
         layer.borderWidth = 1
@@ -49,6 +48,11 @@ final class CameraRoundButton: UIButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         if let imageView { bringSubviewToFront(imageView) }
+    }
+
+    func setSymbol(_ symbol: String, pointSize: CGFloat) {
+        setImage(UIImage(systemName: symbol,
+                         withConfiguration: UIImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)), for: .normal)
     }
 
     func setAppearance(_ appearance: Appearance) {

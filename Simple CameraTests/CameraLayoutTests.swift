@@ -64,4 +64,11 @@ struct CameraLayoutTests {
         #expect(l.zoomPillY > l.topBarBottom, "\(device.name)")
         #expect(l.zoomPillHeight * 0.82 >= 44, "bottoni zoom non selezionati < 44 pt")
     }
+
+    /// Si deve poter scattare mentre si scelgono i filtri.
+    @Test(arguments: devices) func filtersBarLeavesTheShutterFree(device: (name: String, size: CGSize, insets: UIEdgeInsets)) {
+        let l = layout(device)
+        #expect(l.filtersBarFrame.maxY < l.shutterFrame.minY, "\(device.name)")
+        #expect(l.filtersBarFrame.minY > device.size.height * 0.5, "\(device.name): copre metà inquadratura")
+    }
 }

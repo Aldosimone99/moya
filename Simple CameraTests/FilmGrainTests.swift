@@ -60,6 +60,14 @@ struct FilmGrainTests {
         #expect(shared > 0.7 && shared < 0.99)
     }
 
+    /// Filtro e strumento insieme: con lo stesso disegno a misure diverse si vedevano striature.
+    @Test func filterAndToolGrainAreDifferentPatterns() {
+        let gray = flat(0.4, 0.4, 0.4)
+        let filter = channels(gray.filterGrain(amount: 0.2))[1]
+        let tool = channels(gray.addingFilmGrain(FilmGrain(strength: 0.05, size: 1.4)))[1]
+        #expect(abs(correlation(filter, tool)) < 0.05)
+    }
+
     /// Granelli morbidi e non rumore a pixel: i pixel vicini si somigliano, quelli lontani no.
     @Test func grainsAreClumps() {
         let g = channels(flat(0.4, 0.4, 0.4).addingFilmGrain(FilmGrain(strength: 0.05, size: 2)))[1]

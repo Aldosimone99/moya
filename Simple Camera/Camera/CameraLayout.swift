@@ -76,11 +76,10 @@ struct CameraLayout: Equatable {
         return CGRect(x: (size.width - w) / 2, y: shutterFrame.maxY - grainPanelHeight, width: w, height: grainPanelHeight)
     }
 
-    /// Barra filtri: pannello a vetro con intestazione e carte con nome, fondo allineato all'otturatore.
-    var filtersBarHeight: CGFloat { 168 }
+    /// Barra filtri: una striscia di pellicola a tutta larghezza sopra l'otturatore, che resta libero.
+    var filtersBarHeight: CGFloat { FiltersBarView.height }
     var filtersBarFrame: CGRect {
-        let w = min(size.width - 2 * Self.margin, 560)
-        return CGRect(x: (size.width - w) / 2, y: shutterFrame.maxY - filtersBarHeight, width: w, height: filtersBarHeight)
+        CGRect(x: 0, y: shutterFrame.minY - zoomGap - filtersBarHeight, width: size.width, height: filtersBarHeight)
     }
 
     /// Bordo sinistro del pulsante più a sinistra della riga comandi (effetti).

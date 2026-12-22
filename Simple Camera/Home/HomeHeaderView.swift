@@ -1,19 +1,12 @@
 import UIKit
 
-/// La riga in alto della Home: titolo, "Seleziona", tema e impostazioni.
+/// La riga in alto della Home: titolo, tema e impostazioni.
 final class HomeHeaderView: UIView {
-    var onSelect: (() -> Void)?
     var onSettings: (() -> Void)?
 
     private let titleLabel = UILabel()
-    private let selectButton = UIButton(type: .system)
     private let themeButton = UIButton(type: .system)
     private let settingsButton = UIButton(type: .system)
-
-    var isSelectHidden: Bool {
-        get { selectButton.isHidden }
-        set { selectButton.isHidden = newValue }
-    }
 
     init() {
         super.init(frame: .zero)
@@ -23,17 +16,13 @@ final class HomeHeaderView: UIView {
         titleLabel.minimumScaleFactor = 0.6
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        selectButton.setTitle("Seleziona".loc, for: .normal)
-        selectButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-        selectButton.addAction(UIAction { [weak self] _ in self?.onSelect?() }, for: .touchUpInside)
-
         themeButton.addAction(UIAction { [weak self] _ in self?.toggleTheme() }, for: .touchUpInside)
 
         settingsButton.accessibilityLabel = "Impostazioni".loc
         settingsButton.setImage(UIImage(systemName: "gearshape.fill"), for: .normal)
         settingsButton.addAction(UIAction { [weak self] _ in self?.onSettings?() }, for: .touchUpInside)
 
-        for view in [titleLabel, selectButton, themeButton, settingsButton] {
+        for view in [titleLabel, themeButton, settingsButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
             view.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor).isActive = true
@@ -48,10 +37,7 @@ final class HomeHeaderView: UIView {
             themeButton.trailingAnchor.constraint(equalTo: settingsButton.leadingAnchor, constant: -12),
             themeButton.widthAnchor.constraint(equalToConstant: 32),
             themeButton.heightAnchor.constraint(equalToConstant: 32),
-            selectButton.trailingAnchor.constraint(equalTo: themeButton.leadingAnchor, constant: -14),
-            selectButton.heightAnchor.constraint(equalToConstant: 44),
-            // "Startseite" e "Auswählen" insieme non entrano sugli iPhone stretti: si riduce il titolo
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: selectButton.leadingAnchor, constant: -10)
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: themeButton.leadingAnchor, constant: -10)
         ])
         updateColors()
     }
@@ -60,7 +46,7 @@ final class HomeHeaderView: UIView {
 
     func updateColors() {
         titleLabel.textColor = MOYAColors.titleText
-        for button in [selectButton, themeButton, settingsButton] { button.tintColor = MOYAColors.uiElements }
+        for button in [themeButton, settingsButton] { button.tintColor = MOYAColors.uiElements }
         let isDark = ThemeManager.shared.isDarkMode
         themeButton.setImage(UIImage(systemName: isDark ? "sun.max.fill" : "moon.fill"), for: .normal)
         themeButton.accessibilityLabel = isDark ? "Tema chiaro".loc : "Tema scuro".loc

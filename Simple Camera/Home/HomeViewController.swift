@@ -52,7 +52,6 @@ class HomeViewController: UIViewController {
         store.addMissingVideos { [weak self] in self?.reloadGallery() }
         preloadThumbnails()
         updateEmptyStateVisibility(animated: false)
-        importSharedImageIfAvailable()
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(themeDidChange), name: .themeChanged, object: nil)
@@ -76,8 +75,6 @@ class HomeViewController: UIViewController {
 
     private func setupHeader() {
         view.backgroundColor = MOYAColors.background
-        header.isSelectHidden = store.items.isEmpty
-        header.onSelect = { [weak self] in self?.startSelection() }
         header.onSettings = { [weak self] in
             let settings = SettingsViewController()
             settings.modalPresentationStyle = .fullScreen
@@ -153,7 +150,6 @@ class HomeViewController: UIViewController {
 
     private func updateEmptyStateVisibility(animated: Bool = true) {
         let shouldShowEmptyState = store.items.isEmpty
-        header.isSelectHidden = shouldShowEmptyState || isSelecting
         
         // Se è la prima volta o lo stato dovrebbe cambiare
         if shouldShowEmptyState != !emptyStateView.isHidden {
@@ -296,18 +292,6 @@ class HomeViewController: UIViewController {
         present(galleryVC, animated: true)
     }
 
-    // Importa la foto condivisa tramite App Group
-    private func importSharedImageIfAvailable() {
-        let appGroupID = "com.aldosimone.moya" // Deve essere identico a quello usato nell'estensione!
-        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) else { return }
-        let fileURL = container.appendingPathComponent("shared.jpg")
-        guard let image = UIImage(contentsOfFile: fileURL.path),
-              actions.saving({ try store.addPhoto(image) }) != nil else { return }
-        reloadGallery()
-        view.showToast(message: "Foto importata dalla condivisione!".loc)
-        try? FileManager.default.removeItem(at: fileURL)
-    }
-
     // MARK: - Tema
 
     @objc private func themeDidChange() {
@@ -365,10 +349,9 @@ class HomeViewController: UIViewController {
         if isSelecting { cancelSelection() }
     }
 
-    private func startSelection(with id: String? = nil) {
+    private func startSelection(with id: String) {
         isSelecting = true
-        header.isSelectHidden = true
-        if let id = id { selectedIDs.insert(id) }
+        selectedIDs.insert(id)
         updateVisibleSelection()
         updateActionBar()
     }
@@ -384,7 +367,6 @@ class HomeViewController: UIViewController {
     private func cancelSelection() {
         isSelecting = false
         selectedIDs.removeAll()
-        header.isSelectHidden = store.items.isEmpty
         updateVisibleSelection()
         updateActionBar()
     }

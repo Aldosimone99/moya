@@ -114,7 +114,7 @@ enum AutoRoll {
             score += profile.stats.colorfulness < 0.06 ? 0.15 : -1.5
         }
         if profile.isPortrait { score -= traits.skinShift * 5 }
-        if profile.isLowLight { score += min(traits.grain, 0.012) * 10 }
+        if profile.isLowLight { score += min(traits.grain, 0.018) * 6.5 }
         return score
     }
 
@@ -236,7 +236,7 @@ enum AutoRoll {
 
     /// Grana da aggiungere con il filtro scelto (0 se il filtro ne ha già abbastanza)
     static func grain(for profile: SceneProfile, traits: FilmTraits?) -> CGFloat {
-        if let traits, traits.grain >= 0.009 { return 0 }
+        if let traits, traits.grain >= 0.013 { return 0 }
         if profile.isPortrait { return 0.15 }
         return profile.isLowLight ? 0.35 : 0.22
     }

@@ -9,7 +9,7 @@ App iOS di fotocamera ed editing con look "pellicola", pubblicata come **moya**
 Il progetto Xcode e la cartella si chiamano ancora "Simple Camera".
 
 Funzioni principali: scatto foto e video con filtri live, galleria interna
-(tocco = schermo intero, pressione lunga o "Seleziona" = selezione),
+(tocco = schermo intero, pressione lunga = selezione),
 editing foto (filtri, intensità, 9 regolazioni, blur, grana, annulla/ripeti, prima/dopo, condividi),
 editing video con filtri e grana, impostazioni e scelta lingua.
 
@@ -39,7 +39,7 @@ xcodebuild -project "Simple Camera.xcodeproj" -scheme "Simple Camera" \
 
 Unico scheme: `Simple Camera`. La build compila (verificato 19/12/2026); il bundle
 Debug pesa ~53 MB, di cui ~30 di LUT `.dat` (~0,8 MB l'una). I test unitari (`Simple CameraTests`) contengono
-`FramePipelineTests` (pipeline filtri della fotocamera), `FilmGrainTests` (grana: toni, media, colore, stessa misura a ogni risoluzione), `CameraZoomTests` (livelli di zoom e punto di messa a fuoco), `StorageCleanerTests` ("Ottimizza Spazio"), `LocalizationTests` (stesse chiavi e segnaposto in ogni lingua) e `FilmLookTests` (ricette dei filtri,
+`FramePipelineTests` (pipeline filtri della fotocamera), `FilmGrainTests` (grana: toni, media, colore, stessa misura a ogni risoluzione), `CameraZoomTests` (livelli di zoom e punto di messa a fuoco), `CameraPhotoOptionsTests` (12/48 MP e miniature della barra filtri), `StorageCleanerTests` ("Ottimizza Spazio"), `LocalizationTests` (stesse chiavi e segnaposto in ogni lingua) e `FilmLookTests` (ricette dei filtri,
 LUT, colore uguale con e senza grana) e `FilterCatalogTests` (catalogo, miniature) e `PhotoEditToolsTests` (regolazioni, annulla/ripeti) e `FilmCatalogMeasurementTests` (carattere misurato di ogni filtro:
 se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono, banding, nero, B/N neutri) e
 `VideoRecorderTests` (dimensioni e file prodotto dal registratore video) e
@@ -103,6 +103,8 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   Camera/CaptureReviewViewController.swift, CapturedVideo.swift # revisione di foto e video, salvataggio del video
   Camera/SimulatorCameraService.swift, CameraSettings.swift, CameraLog.swift (`camLog`)
   Camera/Controls/             # otturatore, pillola zoom, menu, barra filtri, fuoco/esposizione
+                               #   `FiltersBarView`: striscia di pellicola con famiglie a linguette, sopra l'otturatore
+  Camera/CameraFilterThumbnails.swift # le sue miniature dall'inquadratura, una volta al secondo a barra aperta
 
   # Filtri e grana
   Camera/FilmLook.swift, CameraFilmLook.swift, FramePipeline.swift, LUTFilterCache.swift # ricette e loro applicazione
@@ -193,9 +195,11 @@ L'app è tutta gratuita: codice premium, StoreKit e annunci sono stati tolti il 
 ## Insidie note
 
 - File sotto le ~600 righe: una schermata tiene stato e coordinamento, viste e lavoro sui file stanno in tipi propri.
+- Fotocamera: mai impostare `activeFormat` a mano. Un formato a 1080p non offre i 48 MP, e ogni cambio di preset azzera
+  zoom, cadenza e dimensioni dello scatto (li rimette `setSessionPreset`). Le foto usano sempre il preset `.photo`.
+- Due grane sovrapposte (filtro + strumento) devono avere semi diversi, o si vedono striature.
 - `focusPointOfInterest` è in coordinate del sensore in orizzontale: la conversione è in `CameraViewController.sensorPoint`.
 - Video: rendere e leggere sempre con `VideoColor.space`. Con `CGColorSpace.itur_709` o sRGB ogni passaggio schiarisce.
-- `Simple Camera.entitlements` contiene chiavi sandbox macOS che su iOS non servono.
 - I testi dei permessi nelle build settings sono di riserva: quelli mostrati sono in `InfoPlist.strings`.
 - I nomi delle LUT nel bundle devono essere unici: i gruppi sincronizzati copiano
   tutti i `.dat` nella root del bundle e `LUTFilterCache` li cerca da lì.

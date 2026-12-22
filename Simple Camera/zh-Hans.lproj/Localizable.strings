@@ -180,7 +180,6 @@
 "Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "已导入：%d/%d。请检查 iPhone 的可用空间后重试。";
 "Errore di salvataggio" = "保存出错";
 
-"Foto importata dalla condivisione!" = "已从共享导入照片！";
 "Liberati %.1f MB di spazio" = "已释放 %.1f MB 空间";
 "Liberati %.1f MB ricomprimendo" = "重新压缩已释放 %.1f MB";
 "Spazio di archiviazione" = "存储空间";
@@ -206,7 +205,6 @@
 "Un video" = "视频";
 "Con modifiche" = "已编辑";
 "Esportazione in corso" = "正在导出";
-"Seleziona" = "选择";
 "Riproduci" = "播放";
 "Pausa" = "暂停";
 "Posizione nel video" = "视频播放位置";

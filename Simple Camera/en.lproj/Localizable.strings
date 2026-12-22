@@ -75,7 +75,6 @@
 "Errore di salvataggio" = "Save Error";
 
 // Share extension
-"Foto importata dalla condivisione!" = "Photo imported from sharing!";
 
 // Photo editor controls
 "Grana" = "Grain";
@@ -220,7 +219,6 @@
 "Un video" = "Video";
 "Con modifiche" = "Edited";
 "Esportazione in corso" = "Exporting";
-"Seleziona" = "Select";
 "Riproduci" = "Play";
 "Pausa" = "Pause";
 "Posizione nel video" = "Position in the video";

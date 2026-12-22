@@ -74,7 +74,6 @@
 "Non è stato possibile salvare l'immagine modificata." = "Non è stato possibile salvare l'immagine modificata.";
 
 // Share extension
-"Foto importata dalla condivisione!" = "Foto importata dalla condivisione!";
 
 // Photo editor controls
 "Grana" = "Grana";
@@ -219,7 +218,6 @@
 "Un video" = "Video";
 "Con modifiche" = "Con modifiche";
 "Esportazione in corso" = "Esportazione in corso";
-"Seleziona" = "Seleziona";
 "Riproduci" = "Riproduci";
 "Pausa" = "Pausa";
 "Posizione nel video" = "Posizione nel video";

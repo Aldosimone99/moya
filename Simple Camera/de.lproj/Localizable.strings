@@ -77,7 +77,6 @@
 "Non è stato possibile salvare l'immagine modificata." = "Das bearbeitete Bild konnte nicht gespeichert werden.";
 
 // Share-Erweiterung
-"Foto importata dalla condivisione!" = "Foto aus Freigabe importiert!";
 
 // Foto-Editor-Steuerungen
 "Grana" = "Korn";
@@ -211,7 +210,6 @@
 "Un video" = "Video";
 "Con modifiche" = "Bearbeitet";
 "Esportazione in corso" = "Wird exportiert";
-"Seleziona" = "Auswählen";
 "Riproduci" = "Abspielen";
 "Pausa" = "Pause";
 "Posizione nel video" = "Position im Video";

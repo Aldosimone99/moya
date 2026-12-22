@@ -58,6 +58,8 @@ final class CameraService: NSObject, CameraServiceProtocol {
 
     private(set) var videoOutput: AVCaptureVideoDataOutput?
     private(set) var photoOutput: AVCapturePhotoOutput?
+    /// La qualità scelta ("12MP", "48MP"); solo sulla sessionQueue.
+    private var megapixel = "12MP"
 
     /// Dispositivo video attualmente nella sessione (scritto sulla `sessionQueue`, letto ovunque).
     private let deviceLock = NSLock()
@@ -197,8 +199,8 @@ final class CameraService: NSObject, CameraServiceProtocol {
                 session.commitConfiguration()
 
                 // Dopo il commit: il formato attivo dipende dal preset
-                Self.configure30FPS(device)
-                applyMaxPhotoSettings(for: device)
+                Self.lock30FPS(device)
+                applyPhotoDimensions(for: device)
                 setPortraitOrientation()
                 Self.setZoomNow(initialZoom, on: device)
             } catch {
@@ -243,8 +245,8 @@ final class CameraService: NSObject, CameraServiceProtocol {
                 session.commitConfiguration()
 
                 if success {
-                    Self.configure30FPS(device)
-                    applyMaxPhotoSettings(for: device)
+                    Self.lock30FPS(device)
+                    applyPhotoDimensions(for: device)
                     setPortraitOrientation()
                     if let initialZoom { Self.setZoomNow(initialZoom, on: device) }
                 }
@@ -273,10 +275,16 @@ final class CameraService: NSObject, CameraServiceProtocol {
 
     func setSessionPreset(_ preset: AVCaptureSession.Preset) {
         sessionQueue.async { [self] in
-            guard _videoDevice != nil else { return } // sessione non configurata (es. simulatore)
+            guard let device = _videoDevice else { return } // sessione non configurata (es. simulatore)
+            guard session.sessionPreset != preset else { return }
+            // Col preset cambia il formato, e iOS riporta zoom, cadenza e dimensioni dello scatto ai valori di base
+            let zoom = device.videoZoomFactor
             session.beginConfiguration()
             if session.canSetSessionPreset(preset) { session.sessionPreset = preset }
             session.commitConfiguration()
+            Self.lock30FPS(device)
+            applyPhotoDimensions(for: device)
+            Self.setZoomNow(zoom, on: device)
         }
     }
 
@@ -351,64 +359,45 @@ final class CameraService: NSObject, CameraServiceProtocol {
 
     // MARK: Foto
 
-    /// Dimensione di scatto per il formato scelto ("12MP", "48MP"): la più piccola ≥ 10 MP
-    /// per 12MP, la massima per 48MP.
-    @available(iOS 16.0, *)
-    static func photoDimensions(for megapixel: String, device: AVCaptureDevice) -> CMVideoDimensions? {
-        let supported = device.activeFormat.supportedMaxPhotoDimensions
-        guard !supported.isEmpty else { return nil }
-        func mp(_ d: CMVideoDimensions) -> Double { Double(d.width) * Double(d.height) / 1_000_000 }
-
-        switch megapixel {
-        case "12MP":
-            return supported.filter { mp($0) >= 10.0 }.min { mp($0) < mp($1) } ?? supported.first
-        case "48MP":
-            return supported.max { mp($0) < mp($1) }
-        default:
-            return supported.first
-        }
+    /// Dimensione di scatto per l'opzione scelta: la più piccola ≥ 10 MP per "12MP", la massima per "48MP".
+    static func photoDimensions(for megapixel: String, supported: [CMVideoDimensions]) -> CMVideoDimensions? {
+        let sorted = supported.sorted { megapixels($0) < megapixels($1) }
+        return megapixel == "48MP" ? sorted.last : sorted.first { megapixels($0) >= 10 } ?? sorted.last
     }
 
-    /// Le opzioni di megapixel offerte da questo dispositivo.
-    static func availableMegapixelOptions(for device: AVCaptureDevice?) -> [String] {
-        guard #available(iOS 16.0, *), let device = device else { return ["12MP"] }
-        let maxMP = device.activeFormat.supportedMaxPhotoDimensions
-            .map { Double($0.width) * Double($0.height) / 1_000_000 }
-            .max() ?? 0
-        return maxMP >= 48 ? ["12MP", "48MP"] : ["12MP"]
+    /// Le opzioni di megapixel per queste dimensioni.
+    static func megapixelOptions(supported: [CMVideoDimensions]) -> [String] {
+        (supported.map(megapixels).max() ?? 0) >= 40 ? ["12MP", "48MP"] : ["12MP"]
     }
 
-    /// Imposta sul `photoOutput` la dimensione scelta e la qualità massima.
+    private static func megapixels(_ d: CMVideoDimensions) -> Double { Double(d.width) * Double(d.height) / 1_000_000 }
+
+    /// Sceglie la dimensione degli scatti; vale anche dopo un cambio di formato o di fotocamera.
     func setPhotoDimensions(megapixel: String) {
         sessionQueue.async { [self] in
-            guard #available(iOS 16.0, *), let device = videoDevice, let photoOutput = photoOutput,
-                  let target = Self.photoDimensions(for: megapixel, device: device) else { return }
-            session.beginConfiguration()
-            photoOutput.maxPhotoDimensions = target
-            photoOutput.maxPhotoQualityPrioritization = .quality
-            session.commitConfiguration()
+            self.megapixel = megapixel
+            if let device = _videoDevice { applyPhotoDimensions(for: device) }
         }
     }
 
-    /// Scatta con le impostazioni date.
+    /// Scatta con le impostazioni date, alla dimensione scelta.
     func capturePhoto(with settings: AVCapturePhotoSettings, delegate: AVCapturePhotoCaptureDelegate) {
         sessionQueue.async { [self] in
             guard let photoOutput = photoOutput else { return }
+            // Presa dall'output: chiederne una più grande della sua fa fallire lo scatto
+            settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
             photoOutput.capturePhoto(with: settings, delegate: delegate)
         }
     }
 
-    /// Alla massima dimensione supportata dal dispositivo (poi `setPhotoDimensions` la riduce).
-    private func applyMaxPhotoSettings(for device: AVCaptureDevice) {
-        guard let photoOutput = photoOutput else { return }
+    /// Sulla sessionQueue, dopo il commit: le dimensioni ammesse dipendono dal formato attivo.
+    private func applyPhotoDimensions(for device: AVCaptureDevice) {
+        guard let photoOutput = photoOutput,
+              let target = Self.photoDimensions(for: megapixel, supported: device.activeFormat.supportedMaxPhotoDimensions)
+        else { return }
+        photoOutput.maxPhotoDimensions = target
         photoOutput.maxPhotoQualityPrioritization = .quality
-        if #available(iOS 16.0, *) {
-            let supported = device.activeFormat.supportedMaxPhotoDimensions
-            if let max = supported.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }),
-               max.width > 0, max.height > 0 {
-                photoOutput.maxPhotoDimensions = max
-            }
-        }
+        camLog("📸 Scatto fino a \(target.width)×\(target.height)")
     }
 
     // MARK: Parametri del dispositivo (sessionQueue)
@@ -501,28 +490,16 @@ final class CameraService: NSObject, CameraServiceProtocol {
         }
     }
 
-    /// 30 fps stabili: cerca un formato ≥ 1080p che li supporti, altrimenti il massimo ≤ 30.
-    private static func configure30FPS(_ device: AVCaptureDevice) {
+    /// 30 fps stabili sul formato scelto dal preset. Il formato non va cambiato qui: uno a 1080p offre
+    /// solo scatti da 12 MP.
+    private static func lock30FPS(_ device: AVCaptureDevice) {
         do {
             try device.lockForConfiguration()
             defer { device.unlockForConfiguration() }
-
-            for format in device.formats {
-                let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-                guard dimensions.width >= 1920, dimensions.height >= 1080 else { continue }
-                if format.videoSupportedFrameRateRanges.contains(where: { $0.maxFrameRate >= 30 }) {
-                    device.activeFormat = format
-                    device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
-                    device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
-                    return
-                }
-            }
-
-            if let range = device.activeFormat.videoSupportedFrameRateRanges.first {
-                let fps = Int32(min(range.maxFrameRate, 30.0))
-                device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: fps)
-                device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: fps)
-            }
+            let maxRate = device.activeFormat.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 30
+            let duration = CMTime(value: 1, timescale: Int32(min(maxRate, 30)))
+            device.activeVideoMinFrameDuration = duration
+            device.activeVideoMaxFrameDuration = duration
         } catch {
             camLog("❌ Errore configurazione camera 30fps: \(error.localizedDescription)")
         }

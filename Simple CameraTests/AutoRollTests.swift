@@ -92,7 +92,7 @@ struct AutoRollTests {
 
     @Test func grainOnlyWhenTheFilterHasLittle() {
         let profile = AutoRoll.analyze(Self.darkScene, useVision: false)
-        let grainy = FilmTraits(warmth: 0, tint: 0, contrast: 1, brightness: 0, saturation: 1, monochrome: false, skinShift: 0, grain: 0.011)
+        let grainy = FilmTraits(warmth: 0, tint: 0, contrast: 1, brightness: 0, saturation: 1, monochrome: false, skinShift: 0, grain: 0.017)
         let clean = FilmTraits(warmth: 0, tint: 0, contrast: 1, brightness: 0, saturation: 1, monochrome: false, skinShift: 0, grain: 0)
         #expect(AutoRoll.grain(for: profile, traits: grainy) == 0)
         #expect(AutoRoll.grain(for: profile, traits: clean) > 0.3)

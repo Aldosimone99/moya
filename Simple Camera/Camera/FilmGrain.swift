@@ -134,7 +134,8 @@ extension CIImage {
                      options: FilmGrainOptions = .standard) -> CIImage {
         let toned = grainVeil(amount: amount, contrast: contrast, brightness: brightness)
         guard options.enabled else { return toned }
-        return toned.addingFilmGrain(FilmGrain(strength: amount * 0.12, size: 1 + amount * 2, seed: options.seed))
+        // Un disegno diverso da quello dello strumento: lo stesso a due misure, sovrapposto, forma striature
+        return toned.addingFilmGrain(FilmGrain(strength: amount * 0.12, size: 1 + amount * 2, seed: options.seed + 5000))
     }
 
     /// Il velo della grana dei filtri originali (rumore grigio in soft light) ridotto al suo colore medio:

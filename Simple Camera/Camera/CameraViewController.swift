@@ -82,6 +82,9 @@ final class CameraViewController: UIViewController {
     var megapixelIndex = 0 { didSet { settingsChanged() } }
     var megapixel: String { megapixelOptions.indices.contains(megapixelIndex) ? megapixelOptions[megapixelIndex] : "12MP" }
 
+    /// Le miniature della barra filtri, prese dall'inquadratura.
+    let filterThumbnails = CameraFilterThumbnails()
+
     // MARK: - Viste
 
     var preview: CameraPreviewView?
@@ -106,8 +109,8 @@ final class CameraViewController: UIViewController {
     private let grainButton = CameraRoundButton(symbol: "sparkles", pointSize: 20, diameter: 50, accessibilityLabel: "Effetti".loc)
 
     private lazy var filtersBar = UIHostingController(rootView: FiltersBarView(
-        onSelect: { [weak self] id in self?.selectFilter(id) },
-        onClose: { [weak self] in self?.show(.none) }))
+        thumbnails: filterThumbnails,
+        onSelect: { [weak self] id in self?.selectFilter(id) }))
     private lazy var grainPanel = UIHostingController(rootView: FilmGrainControlsView(
         intensity: frameEffects.value.grainIntensity,
         size: frameEffects.value.grainSize,
@@ -322,14 +325,24 @@ final class CameraViewController: UIViewController {
         guard newPanel != panel else { return }
         panel = newPanel
         if newPanel == .menu { updateMenu() }
-        filtersButton.setAppearance(newPanel == .filters ? .open : .normal)
+        updateFiltersButton()
+        newPanel == .filters ? filterThumbnails.start() : filterThumbnails.stop()
 
         setVisible(menuView, newPanel == .menu)
         setVisible(filtersBar.view, newPanel == .filters)
         setVisible(grainPanel.view, newPanel == .grain)
-        // Il menu copre solo lo zoom; filtri e grana prendono il posto dei comandi
+        // Menu e filtri coprono solo lo zoom (si può scattare mentre si sceglie); la grana prende il posto dei comandi
         setVisible(zoomPill, newPanel == .none && zoomPill.isUseful)
-        bottomControls.forEach { setVisible($0, newPanel == .none || newPanel == .menu) }
+        bottomControls.forEach { setVisible($0, newPanel != .grain) }
+    }
+
+    /// A barra aperta il pulsante la chiude; a barra chiusa è acceso se c'è un filtro.
+    private func updateFiltersButton() {
+        let isOpen = panel == .filters
+        filtersButton.setSymbol(isOpen ? "xmark" : "camera.filters", pointSize: isOpen ? 20 : 24)
+        filtersButton.accessibilityLabel = isOpen ? "Chiudi".loc : "Filtri".loc
+        filtersButton.accessibilityValue = frameEffects.value.filterID.map(FilterCatalog.displayName(for:))
+        filtersButton.setAppearance(isOpen ? .open : (frameEffects.value.filterID != nil ? .highlighted : .normal))
     }
 
     /// `isHidden` si decide alla fine guardando di nuovo lo stato: due pannelli aperti e chiusi in
@@ -406,6 +419,7 @@ final class CameraViewController: UIViewController {
         if !isRecording {
             menuButton.setAppearance(flashMode != .off || isGridEnabled ? .highlighted : .normal)
             grainButton.setAppearance(frameEffects.value.grain != nil ? .highlighted : .normal)
+            updateFiltersButton()
         }
         shutter.accessibilityLabel = mode == .photo ? "Scatta foto".loc
             : (isRecording ? "Ferma registrazione".loc : "Registra video".loc)
@@ -427,7 +441,7 @@ final class CameraViewController: UIViewController {
             case .format:
                 return .init(symbol: "rectangle.portrait.and.arrow.right", value: format == .nineSixteen ? "9:16" : "3:4", isActive: false)
             case .megapixel:
-                return .init(symbol: "circle.hexagongrid.fill", value: megapixel, isActive: false)
+                return .init(symbol: "circle.hexagongrid.fill", value: megapixel, isActive: megapixelIndex > 0, isEnabled: megapixelOptions.count > 1)
             }
         }
     }
@@ -452,10 +466,12 @@ final class CameraViewController: UIViewController {
     /// Preset della sessione e riquadro dell'anteprima per il formato scelto.
     private func applyFormat() {
         cameraService.setSessionPreset(sessionPreset)
+        cameraService.afterPendingConfiguration { [weak self] in self?.updateMegapixelOptions() }
         layoutPreview(animated: true)
     }
 
-    var sessionPreset: AVCaptureSession.Preset { format == .nineSixteen ? .hd1920x1080 : .photo }
+    /// Le foto usano sempre il sensore intero (il 9:16 si ritaglia allo scatto): solo così ci sono i 48 MP.
+    var sessionPreset: AVCaptureSession.Preset { mode == .video && format == .nineSixteen ? .hd1920x1080 : .photo }
 
     // MARK: - Foto / Video
 

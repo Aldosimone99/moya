@@ -31,10 +31,6 @@ extension CameraViewController: AVCapturePhotoCaptureDelegate {
         let settings = AVCapturePhotoSettings()
         // Il flash ricordato può non esistere su questa camera (frontale)
         if output.supportedFlashModes.contains(flashMode) { settings.flashMode = flashMode }
-        if let device = cameraService.videoDevice,
-           let dimensions = CameraService.photoDimensions(for: megapixel, device: device) {
-            settings.maxPhotoDimensions = dimensions
-        }
         // Qualità massima, senza superare quella supportata dall'output
         let maxQuality = output.maxPhotoQualityPrioritization
         settings.photoQualityPrioritization = maxQuality.rawValue < AVCapturePhotoOutput.QualityPrioritization.quality.rawValue

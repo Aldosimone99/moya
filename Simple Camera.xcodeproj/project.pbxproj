@@ -218,7 +218,7 @@
 				};
 			};
 			buildConfigurationList = A5FEF0212DA81AA9003CD280 /* Build configuration list for PBXProject "Simple Camera" */;
-			developmentRegion = it;
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
@@ -318,7 +318,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = Untitled;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
-				CODE_SIGN_ENTITLEMENTS = "Simple Camera/Simple Camera.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = HH98G8XT87;
@@ -330,7 +329,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "This app needs access to the camera to take photos and record videos.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs access to the microphone to record audio when capturing videos.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This app needs access to save photos and videos to your photo library.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "This app needs access to your photo library to import the photos and videos you want to view and edit.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -359,7 +358,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = Untitled;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
-				CODE_SIGN_ENTITLEMENTS = "Simple Camera/Simple Camera.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = HH98G8XT87;
@@ -371,7 +369,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "This app needs access to the camera to take photos and record videos.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs access to the microphone to record audio when capturing videos.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This app needs access to save photos and videos to your photo library.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "This app needs access to your photo library to import the photos and videos you want to view and edit.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

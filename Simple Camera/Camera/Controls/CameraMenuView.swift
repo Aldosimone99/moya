@@ -9,6 +9,8 @@ final class CameraMenuView: UIView {
         let value: String
         /// Diverso dal valore di base: solo allora prende l'accento.
         let isActive: Bool
+        /// `false` se questa fotocamera ha una sola scelta.
+        var isEnabled = true
     }
 
     var onSelect: ((Item) -> Void)?
@@ -133,13 +135,16 @@ private final class CameraMenuTile: UIControl {
         backgroundColor = content.isActive ? accent.withAlphaComponent(0.18) : .white.withAlphaComponent(0.09)
         layer.borderColor = (content.isActive ? accent.withAlphaComponent(0.55) : .white.withAlphaComponent(0.10)).cgColor
         accessibilityValue = content.value
+        isEnabled = content.isEnabled
+        alpha = isEnabled ? 1 : 0.45
+        accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
     }
 
     override var isHighlighted: Bool {
         didSet {
             UIView.animate(withDuration: 0.12) {
                 self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
-                self.alpha = self.isHighlighted ? 0.92 : 1
+                self.alpha = self.isHighlighted ? 0.92 : (self.isEnabled ? 1 : 0.45)
             }
         }
     }
