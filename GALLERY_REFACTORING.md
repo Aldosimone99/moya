@@ -83,7 +83,7 @@ una; **nessuna pulizia se l'indice non è stato letto per intero**; file orfani 
 ## 7. Fasi
 
 1. ✅ **Sicurezza dei dati** (G1–G9): fatta il 22/12/2026, vedi sotto.
-2. **`GalleryItem` e `GalleryStore`**: id stabili, migrazione da `selectedImagesData`, pulizia unica, codice morto via.
+2. ✅ **`GalleryItem` e `GalleryStore`**: fatta il 22/12/2026, vedi sotto.
 3. **Import** (G10–G18): file originale, uno alla volta, annullabile, con avanzamento reale.
 4. **Griglia** (G19, G21–G25): miniature con le proporzioni vere, diffable data source, accessibilità, testi.
 5. **Esperienza** (G20): tocco = schermo intero con scorrimento, "Seleziona" o pressione lunga = selezione.
@@ -107,3 +107,21 @@ La fase 5 cambia il comportamento dell'app: va decisa prima di iniziarla.
 
 Test: `GalleryStorageTests`. Riprovati nel simulatore: G1, G6, G7, G8. Non provati nell'app: G4 (serve una galleria
 oltre 1 GB) e G9.
+
+## 9. Fase 2: cosa è cambiato
+
+- **`GalleryItem`** (modello puro) e **`GalleryStore`** (unico che modifica elenco, indice e file) sostituiscono `ImageItem`.
+  Una scrittura fallita ora si segnala e non lascia più una cella senza foto.
+- **Differenza dal piano**: l'indice resta in `UserDefaults` con lo stesso formato e gli id restano `stableID`. `UserDefaults`
+  scrive già in modo atomico e dalla fase 1 l'indice si ricostruisce dai file; un file nuovo avrebbe reso l'indice vecchio
+  agli occhi delle versioni precedenti, la cui pulizia cancella ciò che non trova in elenco.
+- **Viste separate** (cella, barra azioni, galleria vuota, conferma, tab bar, tema). `HomeViewController`: da 3.565 a ~960 righe.
+- **Un solo import** (`onMediaImported`) al posto di tre e **una sola anteprima** per Home e import. L'anteprima ora si chiude
+  sempre al rilascio e non si apre dopo (G21).
+- **Codice morto** tolto, compresi `FullScreenImageViewController` e `PhotoPreviewViewController`. Resta l'import dalla
+  condivisione, che senza App Group nelle entitlements non può partire.
+- Da fare nella fase 4: lo spinner di esportazione è fermo sullo schermo e non segue la cella se si scorre.
+
+Test: `GalleryStoreTests`. Confronto con la versione precedente su iPhone 17: vuota, piena, selezione ed eliminazione identiche
+pixel per pixel. Provati nel simulatore: modifica di foto e video, eliminazione, riavvio, tema, anteprime, import misto.
+Non provati: scatto dalla fotocamera reale, video girato con moya, "Salva" e "Condividi".

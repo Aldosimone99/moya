@@ -1,28 +1,13 @@
 import Foundation
 import ImageIO
 
-/// Una voce dell'indice della galleria (`selectedImagesData` in `UserDefaults`), così com'è salvata.
-/// Stessi campi e stesse regole di `HomeViewController.ImageItem`.
-struct GalleryIndexEntry: Codable, Equatable {
-    enum MediaType: String, Codable { case image, video }
-
-    var imagePath: String
-    var aspectRatio: Double
-    var originalIdentifier: String?
-    var mediaType: MediaType?
-    var videoPath: String?
-    var duration: Double?
-    var isModified: Bool?
-
-    var isVideo: Bool { mediaType == .video }
-}
-
 /// Lettura dell'indice che non perde foto: una voce rovinata non fa più buttare via le altre.
 enum GalleryIndex {
+    /// Chiave in `UserDefaults` con l'array JSON di `GalleryItem`.
     static let userDefaultsKey = "selectedImagesData"
 
     struct LoadResult {
-        var entries: [GalleryIndexEntry]
+        var entries: [GalleryItem]
         /// `true` se qualcosa non era leggibile e le voci sono state ricostruite: vanno risalvate.
         var wasDamaged: Bool
         /// Video in `Documents` che nessuna voce cita (solo con indice rovinato): vanno riaggiunti.
@@ -31,9 +16,9 @@ enum GalleryIndex {
 
     /// Tutte le voci, o `nil` se anche una sola non è leggibile. È la condizione per poter
     /// cancellare file: senza un indice completo non si sa cosa è davvero orfano.
-    static func completeEntries(from data: Data?) -> [GalleryIndexEntry]? {
+    static func completeEntries(from data: Data?) -> [GalleryItem]? {
         guard let data = data else { return nil }
-        return try? JSONDecoder().decode([GalleryIndexEntry].self, from: data)
+        return try? JSONDecoder().decode([GalleryItem].self, from: data)
     }
 
     static func load(from data: Data?, documentsURL: URL) -> LoadResult {
@@ -62,10 +47,10 @@ enum GalleryIndex {
 
     // MARK: - Recupero
 
-    private static func entry(from object: Any, documentsURL: URL) -> GalleryIndexEntry? {
+    private static func entry(from object: Any, documentsURL: URL) -> GalleryItem? {
         guard let json = object as? [String: Any] else { return nil }
         if let data = try? JSONSerialization.data(withJSONObject: json),
-           let entry = try? JSONDecoder().decode(GalleryIndexEntry.self, from: data) {
+           let entry = try? JSONDecoder().decode(GalleryItem.self, from: data) {
             return entry
         }
         guard let path = json["imagePath"] as? String,
@@ -73,7 +58,7 @@ enum GalleryIndex {
         else { return nil }
         let original = json["originalIdentifier"] as? String
         let videoPath = json["videoPath"] as? String
-        return GalleryIndexEntry(
+        return GalleryItem(
             imagePath: path,
             aspectRatio: aspectRatio(of: documentsURL.appendingPathComponent(path)) ?? 1,
             originalIdentifier: original,
@@ -84,14 +69,14 @@ enum GalleryIndex {
         )
     }
 
-    private static func photoEntry(for name: String, documentsURL: URL) -> GalleryIndexEntry? {
+    private static func photoEntry(for name: String, documentsURL: URL) -> GalleryItem? {
         guard let ratio = aspectRatio(of: documentsURL.appendingPathComponent(name)) else { return nil }
         // L'editor usa il nome senza estensione come identificatore dell'originale
         let id = (name as NSString).deletingPathExtension
         let wasEdited = ["original_\(id).jpg", "edit_\(id).json"].contains {
             FileManager.default.fileExists(atPath: documentsURL.appendingPathComponent($0).path)
         }
-        return GalleryIndexEntry(imagePath: name, aspectRatio: ratio, originalIdentifier: wasEdited ? id : nil,
+        return GalleryItem(imagePath: name, aspectRatio: ratio, originalIdentifier: wasEdited ? id : nil,
                                  mediaType: .image, videoPath: nil, duration: nil, isModified: wasEdited)
     }
 
@@ -125,7 +110,7 @@ struct GalleryReferences {
     private(set) var files = Set<String>()
     private var identifiers = Set<String>()
 
-    init(entries: [GalleryIndexEntry]) {
+    init(entries: [GalleryItem]) {
         for entry in entries {
             files.insert(entry.imagePath)
             if let video = entry.videoPath { files.insert(video) }

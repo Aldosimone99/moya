@@ -46,6 +46,7 @@ se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono,
 `CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
 `GalleryThumbnailStoreTests` (ritaglio, orientamento e cache su disco delle miniature) e
 `VideoEditSettingsTests` (aprire l'editor video non perde le impostazioni salvate) e
+`GalleryStoreTests` (elenco, file e indice sempre d'accordo; modifica ed eliminazione per id) e
 `GalleryStorageTests` (indice rovinato, pulizia, eliminazione e ricompressione: nessuna foto persa) e
 `FilterComparisonSheetTests` (fogli JPEG di confronto dei filtri, gira solo con
 `TEST_RUNNER_FILTER_SHEET_OUTPUT`, vedi `task-filtri.md`);
@@ -62,21 +63,27 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   LaunchScreenViewController   # splash animato → HomeViewController
 
   # Schermate (view controller molto grandi)
-  HomeViewController.swift     # ~4.000 righe: griglia galleria interna, import (PHPicker),
-                               #   apertura camera/editor, gestione file video, tema scuro
+  HomeViewController.swift     # ~960 righe: griglia, selezione, apertura di camera/import/editor.
+                               #   Elenco e file li cambia solo `GalleryStore`, mai la Home
   CameraViewController.swift   # ~7.500 righe: UI della camera; usa CameraService (sessione),
                                #   CameraPreviewView (preview Metal) e VideoRecorder (video)
   PhotoEditViewController.swift# ~2.700 righe: editor foto; un pannello in basso alla volta
                                #   (`EditorPanel`, cambiato solo da `show(_:)`)
   VideoEditViewController.swift# ~4.300 righe: editor video
   GalleryViewController.swift  # galleria/import dal rullino Foto
-  FullScreenImageViewController, PhotoPreviewViewController, PhotoReviewViewController (anteprima foto appena scattata)
+  PhotoReviewViewController (anteprima foto appena scattata)
   SettingsViewController.swift # impostazioni (~1.900 righe)
   LanguageSelectionViewController.swift
 
   # Galleria interna (piano in GALLERY_REFACTORING.md)
+  Gallery/GalleryItem.swift    # modello di una voce (campi = JSON dell'indice: non rinominarli), `stableID`
+  Gallery/GalleryStore.swift   # unico che modifica elenco, indice e file (add, replace, delete, import video)
   Gallery/GalleryIndex.swift   # legge l'indice in UserDefaults e lo ripara dai file se è rovinato
   Gallery/GalleryStorage.swift # eliminazione, unica pulizia degli orfani (Home e Impostazioni), ricompressione
+  Gallery/ImageCell, GalleryActionBarView, GalleryEmptyStateView, DeleteConfirmationView, GalleryFeedback
+                               # viste della Home (cella, barra azioni, galleria vuota, conferma, toast)
+  Gallery/MediaPreviewOverlay.swift # anteprima della pressione lunga, comune a Home e import
+  HomeTabBarView.swift, Theme.swift # tab bar; ThemeManager, MOYAColors e .themeChanged
 
   # Barre e controlli UI
   FiltersBarView, FiltersPagingBarView, CameraFiltersBarView, PhotoEditFiltersBarView
@@ -190,8 +197,7 @@ uno stub.
 
 - Commenti e log in italiano (con emoji). Molti `print` (oltre 2.300): sono solo debug.
 - Stato globale tramite singleton e `UserDefaults`; comunicazione tra schermate con
-  delegate e `NotificationCenter` (nomi in un'estensione di `Notification.Name`
-  in cima a `HomeViewController.swift`).
+  delegate e `NotificationCenter` (`.themeChanged` è in `Theme.swift`).
 - Le foto/video dell'app vengono salvati in `Documents/` (JPEG + miniature);
   il rullino Foto si usa per import ed export.
 - Messaggi di commit brevi in inglese ("fixed gallery", "fixed slide speed").

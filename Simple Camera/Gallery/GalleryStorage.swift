@@ -31,7 +31,7 @@ enum GalleryStorage {
     // MARK: - Eliminazione
 
     /// Cancella tutti i file di una voce eliminata dall'utente.
-    static func deleteFiles(of entry: GalleryIndexEntry, documentsURL: URL = documentsURL) {
+    static func deleteFiles(of entry: GalleryItem, documentsURL: URL = documentsURL) {
         var urls = [documentsURL.appendingPathComponent(entry.imagePath)]
         if entry.isVideo {
             if let videoPath = entry.videoPath { urls += videoCandidates(for: videoPath, documentsURL: documentsURL) }

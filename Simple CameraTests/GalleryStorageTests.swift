@@ -42,17 +42,17 @@ struct GalleryStorageTests {
         #expect(CGImageDestinationFinalize(destination))
     }
 
-    private func photo(_ path: String, original: String? = nil) -> GalleryIndexEntry {
-        GalleryIndexEntry(imagePath: path, aspectRatio: 1, originalIdentifier: original, mediaType: .image,
+    private func photo(_ path: String, original: String? = nil) -> GalleryItem {
+        GalleryItem(imagePath: path, aspectRatio: 1, originalIdentifier: original, mediaType: .image,
                           videoPath: nil, duration: nil, isModified: original != nil)
     }
 
-    private func video(_ path: String, file: String, original: String? = nil) -> GalleryIndexEntry {
-        GalleryIndexEntry(imagePath: path, aspectRatio: 1, originalIdentifier: original, mediaType: .video,
+    private func video(_ path: String, file: String, original: String? = nil) -> GalleryItem {
+        GalleryItem(imagePath: path, aspectRatio: 1, originalIdentifier: original, mediaType: .video,
                           videoPath: file, duration: 2, isModified: original != nil)
     }
 
-    private func encode(_ entries: [GalleryIndexEntry]) throws -> Data { try JSONEncoder().encode(entries) }
+    private func encode(_ entries: [GalleryItem]) throws -> Data { try JSONEncoder().encode(entries) }
 
     // MARK: - Indice
 
