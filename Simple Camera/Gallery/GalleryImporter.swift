@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 /// Import dal rullino: un elemento alla volta, dal file originale, annullabile.
 /// In memoria sta al massimo una foto, e ciò che è già arrivato in galleria ci resta.
 enum GalleryImporter {
-
     /// Un file pronto in una cartella temporanea: chi lo riceve ne fa una copia.
     enum File {
         case photo(URL)
@@ -112,7 +111,6 @@ enum GalleryImporter {
 // MARK: - Rullino Foto
 
 extension GalleryImporter {
-
     enum LoadError: Error { case unavailable, unreadable }
 
     /// Scarica l'elemento (da iCloud se serve) e lo prepara in un file temporaneo.

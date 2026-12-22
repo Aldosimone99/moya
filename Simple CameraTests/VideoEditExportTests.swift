@@ -39,7 +39,7 @@ import UIKit
     @Test func neutralParametersNeedNoComposition() async throws {
         #expect(VideoEditParameters().isNeutral)
         #expect(!VideoEditParameters(filmGrainIntensity: 0.2).isNeutral)
-        #expect(!VideoEditParameters(filterName: "Kodak Gold 200", filterIndex: 1).isNeutral)
+        #expect(!VideoEditParameters(filterName: "Kodak Gold 200").isNeutral)
     }
 
     /// Prima, tornando a "Normale", il file usciva senza le regolazioni.
@@ -52,10 +52,22 @@ import UIKit
         #expect(after[1] < before[1] - 30)
     }
 
+    /// Una modifica impercettibile non deve cambiare i colori: il video esportato usciva più chiaro.
+    @Test func exportKeepsTheColors() async throws {
+        let source = try await makeVideo()
+        defer { try? FileManager.default.removeItem(at: source) }
+        let output = try await export(source, VideoEditParameters(exposure: 0.0001))
+        defer { try? FileManager.default.removeItem(at: output) }
+        for (x, y) in [(0.2, 0.2), (0.75, 0.75)] {
+            let before = try await pixel(of: source, x: x, y: y), after = try await pixel(of: output, x: x, y: y)
+            for (a, b) in zip(before, after) { #expect(abs(a - b) <= 4, "\(before) → \(after)") }
+        }
+    }
+
     @Test func filterIsExported() async throws {
         let source = try await makeVideo()
         defer { try? FileManager.default.removeItem(at: source) }
-        let output = try await export(source, VideoEditParameters(filterName: "Ilford HP5", filterIndex: 1))
+        let output = try await export(source, VideoEditParameters(filterName: "Ilford HP5"))
         defer { try? FileManager.default.removeItem(at: output) }
         let corner = try await pixel(of: output, x: 0.2, y: 0.2)
         #expect(abs(corner[0] - corner[1]) < 20 && abs(corner[1] - corner[2]) < 20)
@@ -87,14 +99,6 @@ import UIKit
 
     // MARK: Grana
 
-    @Test func grainPatternChangesOverTimeAndIsRepeatable() {
-        let first = VideoFilterCompositor.grainOffset(at: .zero)
-        let second = VideoFilterCompositor.grainOffset(at: CMTime(value: 1, timescale: 24))
-        #expect(first != second)
-        #expect(second == VideoFilterCompositor.grainOffset(at: CMTime(value: 1, timescale: 24)))
-        #expect(VideoFilterCompositor.grainOffset(at: .invalid) == .zero)
-    }
-
     /// Oltre 2048 px l'immagine veniva rimpicciolita e riingrandita: i dettagli fini sparivano.
     @Test func grainKeepsFineDetailOn4K() async throws {
         let size = CGSize(width: 3840, height: 2160)
@@ -115,24 +119,20 @@ import UIKit
         #expect(try await contrast(VideoEditParameters(filmGrainIntensity: 0.1)) > plain * 8 / 10)
     }
 
-    /// La grana ora si calcola nello stesso grafo del filtro: l'aspetto deve restare quello di prima.
-    @Test func grainLooksLikeBefore() async throws {
+    /// La grana del filtro e quella dello strumento cambiano disegno a ogni fotogramma.
+    @Test(arguments: [VideoEditParameters(filterName: "KodakPortra800"), VideoEditParameters(filmGrainIntensity: 0.6)])
+    func grainMovesFromFrameToFrame(parameters: VideoEditParameters) async throws {
         let source = try await makeVideo(size: CGSize(width: 640, height: 480))
         defer { try? FileManager.default.removeItem(at: source) }
         let asset = AVURLAsset(url: source)
-        let plain = AVAssetImageGenerator(asset: asset)
-        // Una regolazione impercettibile, per passare dallo stesso compositor
-        plain.videoComposition = VideoEditComposition.make(for: asset, parameters: VideoEditParameters(exposure: 0.0001))
-        let grained = AVAssetImageGenerator(asset: asset)
-        grained.videoComposition = VideoEditComposition.make(for: asset, parameters: VideoEditParameters(filmGrainIntensity: 0.6))
-
-        let base = try await plain.image(at: .zero).image
-        let old = try #require(CleanGrainProcessor.shared.apply(
-            to: UIImage(cgImage: base), config: CleanGrainConfig(intensity: 0.6, size: 1, shadowBias: 0.35))?.cgImage)
-        let a = rgba(old), b = rgba(try await grained.image(at: .zero).image)
-        let difference = Double(zip(a, b).map { abs($0 - $1) }.reduce(0, +)) / Double(a.count)
-        #expect(difference < 2)
-        #expect(zip(rgba(base), b).contains { abs($0 - $1) > 5 })
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        generator.videoComposition = VideoEditComposition.make(for: asset, parameters: parameters)
+        let first = rgba(try await generator.image(at: .zero).image)
+        let second = rgba(try await generator.image(at: CMTime(value: 10, timescale: 100)).image)
+        #expect(zip(first, second).filter { abs($0 - $1) > 2 }.count > first.count / 20)
+        #expect(first == rgba(try await generator.image(at: .zero).image))
     }
 
     // MARK: Errori e interruzioni

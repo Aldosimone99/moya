@@ -21,7 +21,7 @@ struct PhotoCaptureRequest {
     /// Filtro da applicare (già legato a nome e intensità dal chiamante), se c'è.
     let filter: ((CIImage) -> CIImage)?
     /// Grana da applicare dopo il filtro, se attiva.
-    let grain: CleanGrainConfig?
+    let grain: FilmGrain?
     /// Qualità del JPEG finale (0…1).
     var jpegQuality: CGFloat = 0.98
 }
@@ -35,7 +35,6 @@ enum PhotoCaptureError: Error {
 /// formato scelto, filtro e grana nello stesso grafo `CIImage` a piena risoluzione,
 /// con un solo render finale (prima c'erano fino a quattro render e conversioni `UIImage`).
 final class PhotoCaptureProcessor {
-
     static let shared = PhotoCaptureProcessor()
 
     private let queue = DispatchQueue(label: "moya.photo.processing", qos: .userInitiated)
@@ -81,7 +80,7 @@ final class PhotoCaptureProcessor {
                 image = filter(image)
             }
             if let grain = request.grain {
-                image = CleanGrainProcessor.shared.grainedImage(from: image, config: grain)
+                image = image.addingFilmGrain(grain)
             }
 
             let output = CGRect(origin: .zero, size: cropRect.size)

@@ -3,7 +3,6 @@ import AVFoundation
 /// Impostazioni della fotocamera ricordate tra un'apertura e l'altra.
 /// Un solo punto di lettura/scrittura su `UserDefaults`, con chiavi prefissate.
 enum CameraSettings {
-
     private static let defaults = UserDefaults.standard
     private static func key(_ name: String) -> String { "camera.\(name)" }
 

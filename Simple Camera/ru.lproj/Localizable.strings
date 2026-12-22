@@ -1,33 +1,11 @@
-"Settings" = "Настройки";
-"Edit" = "Редактировать";
-"Save" = "Сохранить";
-"Cancel" = "Отмена";
-"Ripristina Acquisti" = "Восстановить покупки";
-"Pulizia Cache" = "Очистка кэша";
-"Invia Feedback" = "Отправить отзыв";
 "Lingua" = "Язык";
-"Acquisti In-App" = "Покупки в приложении";
-"Gestione Dati" = "Управление данными";
-"Social e Supporto" = "Соцсети и поддержка";
 "Personalizzazione" = "Персонализация";
-"Passa a Premium" = "Перейти на Premium";
-"Niente più pubblicità, funzioni esclusive" = "Без рекламы, эксклюзивные функции";
-"Sblocca tutte le funzionalità, rimuovi la pubblicità e supporta lo sviluppo dell'app passando a Simple Camera Premium!" = "Откройте все функции, уберите рекламу и поддержите разработку приложения, перейдя на Simple Camera Premium!";
-"Scopri" = "Открыть";
-"Ripristino Acquisti" = "Восстановление покупок";
-"Ripristino degli acquisti in corso..." = "Выполняется восстановление покупок...";
-"Cache Pulita" = "Кэш очищен";
-"Sono stati liberati %1$@" = "Освобождено %1$@";
-"Lingua Cambiata" = "Язык изменён";
-"Riavvia l'app per applicare la nuova lingua." = "Перезапустите приложение, чтобы применить новый язык.";
 "Feedback Inviato" = "Отзыв отправлен";
 "Grazie per il tuo feedback!" = "Спасибо за ваш отзыв!";
 "Errore" = "Ошибка";
 "Impossibile inviare il feedback. Riprova più tardi." = "Не удалось отправить отзыв. Пожалуйста, попробуйте позже.";
-"Funzionalità Premium in arrivo!" = "Скоро появятся премиум-функции!";
 "Galleria" = "Галерея";
 "Impostazioni" = "Настройки";
-"Rimuovi" = "Удалить";
 "Intensità" = "Интенсивность";
 "Originale" = "Оригинал";
 "Nessuna modifica applicata" = "Никаких изменений не применено";
@@ -40,14 +18,7 @@
 "Saturazione" = "Насыщенность";
 "Esposizione" = "Экспозиция";
 "Ombre" = "Тени";
-"Luci" = "Света";
 "Indietro" = "Назад";
-"premium_banner_message" = "✨ Откройте moya Premium: профессиональные фильтры, без рекламы и безграничный фотографический опыт.";
-"Salva modifiche?" = "Сохранить изменения?";
-"Hai delle modifiche non salvate. Vuoi salvarle prima di uscire?" = "У вас есть несохранённые изменения. Сохранить перед выходом?";
-"Elimina modifiche" = "Удалить изменения";
-"Immagine salvata nell'app" = "Изображение сохранено в приложении";
-"Immagine condivisa" = "Изображение поделено";
 "Filtri" = "Фильтры";
 "Strumenti" = "Инструменты";
 "Vintage" = "Винтаж";
@@ -59,71 +30,29 @@
 "On" = "Вкл";
 "Auto" = "Авто";
 "Blur" = "Размытие";
-"FilterAI" = "FilterAI";
 "Dimensione" = "Размер";
-"Immagine originale non valida, impossibile applicare filtro" = "Недопустимое исходное изображение, невозможно применить фильтр";
-"Indice filtro non valido: " = "Недопустимый индекс фильтра: ";
-"Filtro %@ non disponibile" = "Фильтр %@ недоступен";
-"Impossibile creare CIImage per le regolazioni" = "Невозможно создать CIImage для настроек";
 "Elimina immagine" = "Удалить изображение";
-"Sei sicuro di voler eliminare questa immagine?" = "Вы уверены, что хотите удалить это изображение?";
 "Permesso negato" = "Доступ запрещён";
 "Consenti l'accesso alle foto per importare immagini." = "Разрешите доступ к фото для импорта изображений.";
 "Scatta una foto" = "Сделать фото";
 "Importa dalla galleria" = "Импортировать из галереи";
-"In-App Purchases" = "Покупки в приложении";
-"Data Management" = "Управление данными";
-"Clear Cache" = "Очистить кэш";
-"Social & Support" = "Соцсети и поддержка";
 "Instagram" = "Instagram";
-"Send Feedback" = "Отправить отзыв";
-"Personalisation" = "Персонализация";
-"Language" = "Язык";
 "Annulla" = "Отмена";
 "Elimina" = "Удалить";
-"Sei sicuro di voler eliminare tutti i dati temporanei?" = "Вы уверены, что хотите удалить все временные данные?";
-"Cache Cleared" = "Кэш очищен";
-"Sono stati liberati " = "Освобождено ";
 "Email non configurata" = "Электронная почта не настроена";
 "Configura un account email nelle Impostazioni per inviare feedback." = "Настройте учетную запись электронной почты в настройках для отправки отзыва.";
 "Impossibile aprire impostazioni" = "Не удалось открыть настройки";
 "Non è stato possibile aprire le impostazioni di sistema." = "Не удалось открыть системные настройки.";
-"Language Changed" = "Язык изменён";
-"Restart the app to apply the new language." = "Перезапустите приложение, чтобы применить новый язык.";
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Восстановите ваши предыдущие покупки, связанные с вашим Apple ID.";
-"Ripristino in corso..." = "Восстановление в процессе...";
-"Ripristino Completato" = "Восстановление завершено";
-"I tuoi acquisti sono stati ripristinati con successo." = "Ваши покупки были успешно восстановлены.";
-"Errore" = "Ошибка";
-"Nessun acquisto trovato per questo account." = "Покупки для этого аккаунта не найдены.";
 "OK" = "ОК";
-"Go Premium" = "Перейти на Premium";
-"No more ads, exclusive features" = "Без рекламы, эксклюзивные функции";
-"Unlock all features, remove ads and support the app development by going Premium!" = "Откройте все функции, уберите рекламу и поддержите разработку приложения, перейдя на Premium!";
-"Discover" = "Открыть";
-"Premium" = "Премиум";
-"Premium features coming soon!" = "Скоро появятся премиум-функции!";
 
 // Premium subscription
-"� Annuale - €10,00/anno" = "💎 Годовая - €10,00/год";
 
-"Feedback Sent" = "Отзыв отправлен";
-"Thank you for your feedback!" = "Спасибо за ваш отзыв!";
-"Error" = "Ошибка";
-"Unable to send feedback. Please try again later." = "Не удалось отправить отзыв. Пожалуйста, попробуйте позже.";
 "Home" = "Главная";
-"Camera" = "Камера";
-"Gallery" = "Галерея";
 "Inizia a catturare i tuoi ricordi" = "Начните запечатлевать свои воспоминания";
 "Scatta una nuova foto o importane una dalla galleria" = "Сделайте новое фото или импортируйте из галереи";
-"Nessun filtro" = "Без фильтра";
-"Errore nel salvataggio: %1$@" = "Ошибка при сохранении: %1$@";
-"Foto salvata!" = "Фото сохранено!";
 "Modifica" = "Редактировать";
 "Condividi" = "Поделиться";
-"Elimina" = "Удалить";
 "Salva" = "Сохранить";
-"Annulla" = "Отмена";
 
 // Всплывающее окно подтверждения удаления изображения
 "Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "Это действие нельзя отменить.\nИзображение будет удалено из moya. Если его нет в медиатеке, оно будет потеряно.";
@@ -141,94 +70,29 @@
 // Смешанные сообщения об удалении (видео + изображения)
 "Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Это действие нельзя отменить.\nВыбранные файлы будут удалены из moya. Те, которых нет в медиатеке, будут потеряны.";
 
-// Элементы управления интенсивностью зерна
-"Intensità grana" = "Интенсивность зерна";
-"percento" = "процентов";
-
 // Элементы управления редактором фотографий
 "Grana" = "Зерно";
-"Originale" = "Оригинал";
 
 // Опции сортировки галереи
 "Per data di creazione" = "По дате создания";
 "Per data di aggiunta" = "По дате добавления";
-
-// Премиум-функции
-"Premium Richiesto" = "Требуется Premium";
-"I filtri avanzati sono disponibili solo con moya Premium. Sblocca tutti i filtri professionali per trasformare le tue foto." = "Расширенные фильтры доступны только с moya Premium. Разблокируйте все профессиональные фильтры для преобразования ваших фотографий.";
-"Le cartelle dei filtri sono una funzionalità premium. Sblocca l'accesso a tutte le collezioni di filtri professionali." = "Папки фильтров - это премиум-функция. Разблокируйте доступ ко всем коллекциям профессиональных фильтров.";
-"Scopri Premium" = "Открыть Premium";
-"Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni." = "Разблокируйте все премиум-функции moya:\n\n• Живые фильтры в реальном времени в камере\n• Коллекции профессиональных фильтров\n• Удаление всей рекламы\n\nДля непрерывного фотографического опыта.";
-
-// PhotoEdit Premium Banner
-"Folders Description" = "Папки фильтров - это премиум-функция. Выберите способ разблокировки доступа:";
-"Discover Premium" = "Открыть Premium";
-"Unlimited Access" = "Неограниченный постоянный доступ";
-"Watch Ad" = "Смотреть Рекламу";
-"Unlock This Photo" = "Разблокировать только для этого фото";
-"Unlock This Video" = "Разблокировать только для этого видео";
-
-/* Global Premium Unlock - 3 minutes for all content */
-"Unlock Premium for 3 Minutes" = "Разблокировать Premium на 3 минуты";
-"3-Minute Global Access" = "Глобальный доступ на 3 минуты";
-"Loading Ad" = "Загрузка рекламы...";
-"Advertisement" = "Реклама";
-"Watch Video Unlock" = "Посмотрите видео, чтобы разблокировать\nпапки фильтров на 5 минут";
-"Skip" = "Пропустить";
-"Folders Unlocked" = "Папки Разблокированы!";
-"Unlock Success Message" = "У вас есть доступ ко всем папкам фильтров\nна следующие 3 минуты!";
-"Perfect" = "Отлично!";
 
 /* New Privacy and Terms Section */
 "Privacy e Termini" = "Конфиденциальность и Условия";
 "Privacy Policy" = "Политика Конфиденциальности";
 "Termini di Utilizzo" = "Условия Использования";
 
-/* Updated Premium Popup */
-"Premium" = "Премиум";
-"📱 Sottoscrizione Mensile" = "📱 Месячная Подписка";
-"💎 Sottoscrizione Annuale" = "💎 Годовая Подписка";
-"Si rinnova automaticamente ogni mese" = "Автоматически продлевается каждый месяц";
-"Si rinnova automaticamente ogni anno" = "Автоматически продлевается каждый год";
-
-/* Premium Banner */
-"premium_banner_message" = "✨ Откройте moya Premium: профессиональные фильтры, без рекламы и безграничный фотографический опыт.";
-"Discover" = "Открыть";
-
-/* Restore Purchases */
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Восстановите ваши предыдущие покупки, связанные с вашим Apple ID.";
-"🔄 Ripristina Acquisti" = "🔄 Восстановить Покупки";
-"I tuoi acquisti sono stati ripristinati con successo." = "Ваши покупки успешно восстановлены.";
-"Nessun acquisto trovato per questo account." = "Покупки для этого аккаунта не найдены.";
-
-/* Purchase Completion Messages */
-"Abbonamento mensile attivato con successo!" = "Месячная подписка успешно активирована!";
-"Abbonamento annuale attivato con successo!" = "Годовая подписка успешно активирована!";
-"Acquisto Completato" = "Покупка Завершена";
-"Errore Acquisto" = "Ошибка Покупки";
-"Errore sconosciuto" = "Неизвестная ошибка";
-
 /* Updated Settings Sections */
-"Acquisti In-App" = "Покупки в Приложении";
-"Ripristina Acquisti" = "Восстановить Покупки";
 "Gestione Dati" = "Управление Данными";
 "Ottimizza Spazio" = "Оптимизация Места";
 "Social e Supporto" = "Социальные Сети и Поддержка";
 "Invia Feedback" = "Отправить Отзыв";
-"Personalizzazione" = "Персонализация";
-"Lingua" = "Язык";
 "Ottimizzazione Spazio" = "Оптимизация Места";
 "Pulizia Standard" = "Стандартная Очистка";
-"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Удаляет сетевой кэш и временные файлы\n• Очищает устаревшие миниатюры\n• Удаляет потерянные файлы\n• Безопасно и быстро";
 "Avvia Pulizia Standard" = "Запустить Стандартную Очистку";
 "Pulizia Aggressiva" = "Агрессивная Очистка";
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Всё из стандартной очистки\n• Пережимает фото с пониженным качеством (60%)\n• Глубокая очистка системного кэша\n• Максимальная экономия места";
 "Avvia Pulizia Aggressiva" = "Запустить Агрессивную Очистку";
-"OK" = "ОК";
-
-/* Time Units */
-"mese" = "месяц";
-"anno" = "год";
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Невозможно открыть Условия Использования. Проверьте подключение к интернету.";
@@ -245,7 +109,6 @@
 "Salva in App" = "Сохранить в Приложение";
 "Video salvato in Galleria" = "Видео сохранено в Галерею";
 "Video salvato nell'app" = "Видео сохранено в приложение";
-"Video aggiunto alla collezione" = "Видео добавлено в коллекцию";
 "Video non trovato" = "Видео не найдено";
 "Errore nel caricamento del video" = "Ошибка при загрузке видео";
 
@@ -273,7 +136,6 @@
 "Errore fotocamera" = "Ошибка камеры";
 "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "Не удалось запустить камеру. Возможно, не хватает памяти устройства. Закройте другие приложения.";
 "Permessi microfono necessari per registrare video" = "Для записи видео нужно разрешение на микрофон";
-"Errore nel salvare il video nell'app" = "Не удалось сохранить видео в приложении";
 "Errore durante la registrazione" = "Ошибка во время записи";
 "Permessi foto necessari per salvare il video" = "Для сохранения видео нужно разрешение на Фото";
 "Errore nel salvare il video" = "Не удалось сохранить видео";
@@ -348,3 +210,23 @@
 "Pausa" = "Пауза";
 "Posizione nel video" = "Позиция в видео";
 "Foto non trovata" = "Фото не найдено";
+
+"\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio." = "\n\n⚠️ Качество фотографий снижено, чтобы освободить как можно больше места.";
+"Impossibile aprire la Privacy Policy. Verifica la connessione internet." = "Не удалось открыть политику конфиденциальности. Проверьте подключение к интернету.";
+"Non è stato possibile condividere la foto." = "Не удалось поделиться фотографией.";
+"Non è stato possibile salvare l'immagine modificata." = "Не удалось сохранить изменённое изображение.";
+"Normale" = "Обычный";
+"Operazioni eseguite:\n" = "Выполнено:\n";
+"Pulizia Aggressiva Completata" = "Глубокая очистка завершена";
+"Pulizia Standard Completata" = "Стандартная очистка завершена";
+"Pulizia in corso..." = "Очистка...";
+"Spazio liberato: %@\n\n" = "Освобождено места: %@\n\n";
+"• Elimina i file temporanei\n• Svuota le miniature (si ricreano da sole)\n• Rimuove i file orfani\n• Sicura e veloce" = "• Удаляет временные файлы\n• Очищает миниатюры (они создаются заново сами)\n• Удаляет ненужные файлы\n• Безопасно и быстро";
+"Cache thumbnail: %@" = "Миниатюры: %@";
+"Cache sistema: %@" = "Системный кэш: %@";
+"File orfani: %@" = "Ненужные файлы: %@";
+"File temporanei: %@" = "Временные файлы: %@";
+"Ricompressione foto: %@" = "Сжатие фотографий: %@";
+"Sessione camera non attiva" = "Камера не активна";
+"Fotocamera non pronta, riprova" = "Камера не готова, попробуйте ещё раз";
+"Errore configurazione registrazione" = "Не удалось начать запись";

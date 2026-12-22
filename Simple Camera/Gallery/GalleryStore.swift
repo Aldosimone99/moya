@@ -9,7 +9,6 @@ import UIKit
 /// Ordine delle scritture: prima il file nuovo, poi l'indice, e solo alla fine si cancella il file
 /// vecchio. Se l'app si chiude a metà resta al più un file orfano, mai una voce senza foto.
 final class GalleryStore {
-
     private(set) var items: [GalleryItem] = []
 
     private let defaults: UserDefaults

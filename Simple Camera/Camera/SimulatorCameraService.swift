@@ -7,7 +7,6 @@ import UIKit
 /// sole che si muove) alla stessa pipeline della fotocamera reale, così filtri, grana e
 /// layout si possono provare senza dispositivo. Non scatta foto e non registra audio.
 final class SimulatorCameraService: CameraServiceProtocol {
-
     weak var delegate: CameraServiceDelegate?
 
     private let queue = DispatchQueue(label: "moya.camera.simulator", qos: .userInitiated)

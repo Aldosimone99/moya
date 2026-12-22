@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 
 /// I file della galleria in `Documents`: l'unica pulizia, usata sia dalla Home sia dalle Impostazioni.
 enum GalleryStorage {
-
     static var documentsURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }

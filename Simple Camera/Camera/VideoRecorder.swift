@@ -8,7 +8,6 @@ import UIKit
 ///
 /// Si può chiamare da qualunque coda: il lavoro avviene su una coda seriale interna.
 final class VideoRecorder {
-
     enum RecorderError: Error {
         case noFrames
         case writerFailed(String)
@@ -76,6 +75,7 @@ final class VideoRecorder {
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: Int(size.width),
             AVVideoHeightKey: Int(size.height),
+            AVVideoColorPropertiesKey: VideoColor.properties,
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: bitRate,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
@@ -230,6 +230,6 @@ final class VideoRecorder {
         ciContext.render(fitted,
                          to: pixelBuffer,
                          bounds: CGRect(origin: .zero, size: size),
-                         colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB())
+                         colorSpace: VideoColor.space)
     }
 }

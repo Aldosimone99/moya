@@ -54,7 +54,6 @@ struct FilterInfo: Identifiable, Hashable {
 /// Elenco tipizzato di tutti i filtri (F3/F4): un'unica fonte per la barra dell'editor foto e
 /// video, `FilterManager` (fotocamera) e il Rullino automatico. L'ordine è quello della barra.
 enum FilterCatalog {
-
     /// Id del "nessun filtro" (primo elemento di `FilterManager.filters`)
     static let noneID = "Normale"
 

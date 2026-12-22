@@ -1,8 +1,6 @@
 "Galleria" = "相册";
 "Impostazioni" = "设置";
-"Rimuovi" = "移除";
 "Intensità" = "强度";
-"Originale" = "原始";
 "Nessuna modifica applicata" = "未应用任何修改";
 "Salvare le modifiche?" = "要保存更改吗？";
 "Hai apportato delle modifiche alla foto.\nVuoi salvarle prima di uscire?" = "你已对照片进行了更改。\n离开前要保存吗？";
@@ -13,13 +11,7 @@
 "Saturazione" = "饱和度";
 "Esposizione" = "曝光";
 "Ombre" = "阴影";
-"Luci" = "高光";
 "Indietro" = "返回";
-"Salva modifiche?" = "要保存更改吗？";
-"Hai delle modifiche non salvate. Vuoi salvarle prima di uscire?" = "你有未保存的更改。离开前要保存吗？";
-"Elimina modifiche" = "删除更改";
-"Immagine salvata nell'app" = "图片已保存在应用中";
-"Immagine condivisa" = "图片已分享";
 "Filtri" = "滤镜";
 "Strumenti" = "工具";
 "Vintage" = "复古";
@@ -31,104 +23,39 @@
 "On" = "开启";
 "Auto" = "自动";
 "Blur" = "模糊";
-"FilterAI" = "FilterAI";
 "Dimensione" = "尺寸";
-"Immagine originale non valida, impossibile applicare filtro" = "原始图片无效，无法应用滤镜";
-"Indice filtro non valido: " = "滤镜索引无效：";
-"Filtro %@ non disponibile" = "滤镜 %@ 不可用";
-"Impossibile creare CIImage per le regolazioni" = "无法创建用于调整的 CIImage";
 "Elimina immagine" = "删除图片";
-"Sei sicuro di voler eliminare questa immagine?" = "你确定要删除此图片吗？";
 "Permesso negato" = "权限被拒绝";
 "Consenti l'accesso alle foto per importare immagini." = "请允许访问照片以导入图片。";
 "Scatta una foto" = "拍照";
 "Importa dalla galleria" = "从相册导入";
-"In-App Purchases" = "应用内购买";
-"Data Management" = "数据管理";
-"Clear Cache" = "清除缓存";
-"Social & Support" = "社交与支持";
 "Instagram" = "Instagram";
-"Send Feedback" = "发送反馈";
-"Personalisation" = "个性化";
-"Language" = "语言";
-"premium_banner_message" = "✨ 发现 moya Premium：专业滤镜、零广告和无限摄影体验。";
 "Annulla" = "取消";
 "Elimina" = "删除";
-"Sei sicuro di voler eliminare tutti i dati temporanei?" = "你确定要删除所有临时数据吗？";
-"Cache Cleared" = "缓存已清除";
-"Sono stati liberati " = "已释放 ";
 "Email non configurata" = "未设置邮箱";
 "Configura un account email nelle Impostazioni per inviare feedback." = "请在设置中配置邮箱账户以发送反馈。";
 "Impossibile aprire impostazioni" = "无法打开设置";
 "Non è stato possibile aprire le impostazioni di sistema." = "无法打开系统设置。";
-"Language Changed" = "语言已更改";
-"Restart the app to apply the new language." = "请重新启动应用以应用新语言。";
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "恢复与您的 Apple ID 账户关联的先前购买。";
-"Ripristino in corso..." = "恢复进行中...";
-"Ripristino Completato" = "恢复完成";
-"I tuoi acquisti sono stati ripristinati con successo." = "您的购买已成功恢复。";
 "Errore" = "错误";
-"Nessun acquisto trovato per questo account." = "此账户未找到购买记录。";
 "OK" = "确定";
-"Go Premium" = "升级高级版";
-"No more ads, exclusive features" = "无广告，专属功能";
-"Unlock all features, remove ads and support the app development by going Premium!" = "解锁所有功能，移除广告，支持应用开发，升级高级版！";
-"Discover" = "发现";
-"Premium" = "高级版";
-"Premium features coming soon!" = "高级功能即将推出！";
 
 // Premium subscription
-"� Annuale - €10,00/anno" = "💎 年费 - €10,00/年";
 
-"Feedback Sent" = "反馈已发送";
-"Thank you for your feedback!" = "感谢您的反馈！";
-"Error" = "错误";
-"Unable to send feedback. Please try again later." = "无法发送反馈，请稍后再试。";
 "Home" = "主页";
-"Camera" = "相机";
-"Gallery" = "相册";
 "Inizia a catturare i tuoi ricordi" = "开始捕捉你的回忆";
 "Scatta una nuova foto o importane una dalla galleria" = "拍摄新照片或从相册导入";
-"Nessun filtro" = "无滤镜";
-"Errore nel salvataggio: %1$@" = "保存时出错：%1$@";
-"Foto salvata!" = "照片已保存！";
 "Modifica" = "编辑";
 "Condividi" = "分享";
-"Elimina" = "删除";
 "Salva" = "保存";
-"Annulla" = "取消";
 
-"Home" = "主页";
-"Camera" = "相机";
-"Gallery" = "相册";
-"Settings" = "设置";
-"Edit" = "编辑";
-"Save" = "保存";
-"Cancel" = "取消";
-"Ripristina Acquisti" = "恢复购买";
-"Pulizia Cache" = "清除缓存";
 "Invia Feedback" = "发送反馈";
 "Lingua" = "语言";
-"Acquisti In-App" = "应用内购买";
 "Gestione Dati" = "数据管理";
 "Social e Supporto" = "社交与支持";
 "Personalizzazione" = "个性化";
-"Passa a Premium" = "升级高级版";
-"Niente più pubblicità, funzioni esclusive" = "无广告，专属功能";
-"Sblocca tutte le funzionalità, rimuovi la pubblicità e supporta lo sviluppo dell'app passando a Simple Camera Premium!" = "解锁所有功能，移除广告，支持应用开发，升级高级版！";
-"Scopri" = "发现";
-"Ripristino Acquisti" = "恢复购买";
-"Ripristino degli acquisti in corso..." = "正在恢复购买...";
-"Cache Pulita" = "缓存已清除";
-"Sono stati liberati %1$@" = "已释放 %1$@";
-"Lingua Cambiata" = "语言已更改";
-"Riavvia l'app per applicare la nuova lingua." = "请重新启动应用以应用新语言。";
 "Feedback Inviato" = "反馈已发送";
 "Grazie per il tuo feedback!" = "感谢您的反馈！";
-"Errore" = "错误";
 "Impossibile inviare il feedback. Riprova più tardi." = "无法发送反馈，请稍后再试。";
-"Premium" = "高级版";
-"Funzionalità Premium in arrivo!" = "高级功能即将推出！";
 
 // 删除图片确认弹窗
 "Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "此操作无法撤销。\n图片将从 moya 中删除。如果它不在您的照片图库中，将会丢失。";
@@ -146,10 +73,6 @@
 // 混合删除消息（视频 + 图片）
 "Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "此操作无法撤销。\n所选文件将从 moya 中删除。不在照片图库中的文件将会丢失。";
 
-// 颗粒强度控制
-"Intensità grana" = "颗粒强度";
-"percento" = "百分比";
-
 // 照片编辑器控制
 "Grana" = "颗粒";
 "Originale" = "原图";
@@ -158,82 +81,19 @@
 "Per data di creazione" = "按创建日期";
 "Per data di aggiunta" = "按添加日期";
 
-// 高级功能
-"Premium Richiesto" = "需要高级版";
-"I filtri avanzati sono disponibili solo con moya Premium. Sblocca tutti i filtri professionali per trasformare le tue foto." = "高级滤镜仅适用于 moya Premium。解锁所有专业滤镜来改造您的照片。";
-"Le cartelle dei filtri sono una funzionalità premium. Sblocca l'accesso a tutte le collezioni di filtri professionali." = "滤镜文件夹是高级功能。解锁所有专业滤镜集合的访问权限。";
-"Scopri Premium" = "发现高级版";
-"Sblocca tutte le funzionalità premium di MOYA: accedi ai filtri live in tempo reale nella fotocamera, alle collezioni di filtri professionali e rimuovi tutte le pubblicità per un'esperienza fotografica senza interruzioni." = "解锁 MOYA 的所有高级功能：在相机中访问实时滤镜、专业滤镜集合，并移除所有广告，获得不间断的摄影体验。";
-
-// PhotoEdit Premium Banner
-"Folders Description" = "滤镜文件夹是高级功能。选择如何解锁访问权限：";
-"Discover Premium" = "发现高级版";
-"Unlimited Access" = "无限制永久访问";
-"Watch Ad" = "观看广告";
-"Unlock This Photo" = "仅为此照片解锁";
-"Unlock This Video" = "仅为此视频解锁";
-
-/* Global Premium Unlock - 3 minutes for all content */
-"Unlock Premium for 3 Minutes" = "解锁高级版3分钟";
-"3-Minute Global Access" = "3分钟全局访问";
-"Loading Ad" = "加载广告中...";
-"Advertisement" = "广告";
-"Watch Video Unlock" = "观看视频以解锁\n滤镜文件夹5分钟";
-"Skip" = "跳过";
-"Folders Unlocked" = "文件夹已解锁！";
-"Unlock Success Message" = "您可以访问所有滤镜文件夹\n接下来3分钟！";
-"Perfect" = "完美！";
-
 /* New Privacy and Terms Section */
 "Privacy e Termini" = "隐私与条款";
 "Privacy Policy" = "隐私政策";
 "Termini di Utilizzo" = "使用条款";
 
-/* Updated Premium Popup */
-"Premium" = "高级版";
-"📱 Sottoscrizione Mensile" = "📱 月度订阅";
-"💎 Sottoscrizione Annuale" = "💎 年度订阅";
-"Si rinnova automaticamente ogni mese" = "每月自动续订";
-"Si rinnova automaticamente ogni anno" = "每年自动续订";
-
-/* Premium Banner */
-"premium_banner_message" = "✨ 发现 moya Premium：专业滤镜、零广告和无限摄影体验。";
-"Discover" = "发现";
-
-/* Restore Purchases */
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "恢复与您的Apple ID账户关联的先前购买。";
-"🔄 Ripristina Acquisti" = "🔄 恢复购买";
-"I tuoi acquisti sono stati ripristinati con successo." = "您的购买已成功恢复。";
-"Nessun acquisto trovato per questo account." = "未找到此账户的购买记录。";
-
-/* Purchase Completion Messages */
-"Abbonamento mensile attivato con successo!" = "月度订阅激活成功！";
-"Abbonamento annuale attivato con successo!" = "年度订阅激活成功！";
-"Acquisto Completato" = "购买完成";
-"Errore Acquisto" = "购买错误";
-"Errore sconosciuto" = "未知错误";
-
 /* Updated Settings Sections */
-"Acquisti In-App" = "应用内购买";
-"Ripristina Acquisti" = "恢复购买";
-"Gestione Dati" = "数据管理";
 "Ottimizza Spazio" = "优化空间";
-"Social e Supporto" = "社交与支持";
-"Invia Feedback" = "发送反馈";
-"Personalizzazione" = "个性化";
-"Lingua" = "语言";
 "Ottimizzazione Spazio" = "空间优化";
 "Pulizia Standard" = "标准清理";
-"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• 删除网络缓存和临时文件\n• 清理过时缩略图\n• 移除孤立文件\n• 安全快速";
 "Avvia Pulizia Standard" = "开始标准清理";
 "Pulizia Aggressiva" = "激进清理";
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• 包含标准清理的所有内容\n• 用降低质量(60%)重新压缩照片\n• 深度系统缓存清理\n• 最大空间节省";
 "Avvia Pulizia Aggressiva" = "开始激进清理";
-"OK" = "确定";
-
-/* Time Units */
-"mese" = "月";
-"anno" = "年";
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "无法打开使用条款。请检查您的网络连接。";
@@ -250,7 +110,6 @@
 "Salva in App" = "保存到应用";
 "Video salvato in Galleria" = "视频已保存到相册";
 "Video salvato nell'app" = "视频已保存到应用";
-"Video aggiunto alla collezione" = "视频已添加到收藏";
 "Video non trovato" = "未找到视频";
 "Errore nel caricamento del video" = "视频加载错误";
 
@@ -278,7 +137,6 @@
 "Errore fotocamera" = "相机错误";
 "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "无法启动相机。可能是设备内存不足，请尝试关闭其他应用。";
 "Permessi microfono necessari per registrare video" = "录制视频需要麦克风权限";
-"Errore nel salvare il video nell'app" = "无法将视频保存到应用中";
 "Errore durante la registrazione" = "录制时出错";
 "Permessi foto necessari per salvare il video" = "保存视频需要“照片”权限";
 "Errore nel salvare il video" = "无法保存视频";
@@ -353,3 +211,23 @@
 "Pausa" = "暂停";
 "Posizione nel video" = "视频播放位置";
 "Foto non trovata" = "未找到照片";
+
+"\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio." = "\n\n⚠️ 为了尽可能节省空间，照片质量已降低。";
+"Impossibile aprire la Privacy Policy. Verifica la connessione internet." = "无法打开隐私政策。请检查网络连接。";
+"Non è stato possibile condividere la foto." = "无法分享照片。";
+"Non è stato possibile salvare l'immagine modificata." = "无法保存编辑后的图片。";
+"Normale" = "正常";
+"Operazioni eseguite:\n" = "已执行的操作：\n";
+"Pulizia Aggressiva Completata" = "深度清理已完成";
+"Pulizia Standard Completata" = "标准清理已完成";
+"Pulizia in corso..." = "正在清理…";
+"Spazio liberato: %@\n\n" = "已释放空间：%@\n\n";
+"• Elimina i file temporanei\n• Svuota le miniature (si ricreano da sole)\n• Rimuove i file orfani\n• Sicura e veloce" = "• 删除临时文件\n• 清空缩略图（会自动重新生成）\n• 移除无用文件\n• 安全快速";
+"Cache thumbnail: %@" = "缩略图缓存：%@";
+"Cache sistema: %@" = "系统缓存：%@";
+"File orfani: %@" = "无用文件：%@";
+"File temporanei: %@" = "临时文件：%@";
+"Ricompressione foto: %@" = "照片重新压缩：%@";
+"Sessione camera non attiva" = "相机未启动";
+"Fotocamera non pronta, riprova" = "相机尚未就绪，请重试";
+"Errore configurazione registrazione" = "无法开始录制";

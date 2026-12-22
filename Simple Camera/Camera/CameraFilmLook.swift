@@ -56,14 +56,13 @@ enum CameraFilmLook: String, CaseIterable {
         // Cine 800T non ha lo strato antialone: l'alone è luce in più sulla pellicola, quindi prima della LUT
         let exposed = self == .cineStill800T ? image.halation() : image
         guard let lut = exposed.colorCube(named: lutFile, luts: luts) else { return image }
-        return lut.filmGrain(amount: grainAmount, options: options)
+        return lut.filterGrain(amount: grainAmount, options: options)
     }
 }
 
 // MARK: - Mattoni comuni
 
 extension CIImage {
-
     func colorControls(saturation: Double = 1, contrast: Double = 1, brightness: Double = 0) -> CIImage {
         applyingFilter("CIColorControls", parameters: [
             kCIInputSaturationKey: saturation,
@@ -155,36 +154,6 @@ extension CIImage {
         return applyingFilter("CIColorCube", parameters: [
             "inputCubeDimension": cube.dimension,
             "inputCubeData": cube.data
-        ])
-    }
-
-    /// Grana incorporata nei filtri (`applyGrainToCIImage` delle vecchie classi):
-    /// rumore grigio con alpha = `amount`, fuso in soft light sopra l'immagine.
-    /// - Parameter options: `enabled == false` usa al posto del rumore il suo valore medio
-    ///   (colore e alpha medi del generatore): stesso effetto sul tono, senza puntini.
-    ///   `scale` ingrandisce il granello (export più grande dell'anteprima).
-    func filmGrain(amount: Double, contrast: Double = 1.1, brightness: Double = -0.02,
-                   options: FilmGrainOptions = .standard) -> CIImage {
-        guard let random = CIFilter(name: "CIRandomGenerator")?.outputImage else { return self }
-        let noise = options.enabled
-            ? random
-            : random.applyingFilter("CIAreaAverage", parameters: [
-                kCIInputExtentKey: CIVector(cgRect: CGRect(x: 0, y: 0, width: 256, height: 256))
-              ]).clampedToExtent()
-        let grainAmount = max(0.0, min(0.5, amount))
-        let scale = 1.2 * max(1, options.scale)
-        let grain = noise
-            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            .cropped(to: extent)
-            .colorControls(saturation: 0.0, contrast: contrast, brightness: brightness)
-            .applyingFilter("CIColorMatrix", parameters: [
-                "inputRVector": CIVector(x: 1, y: 0, z: 0, w: 0),
-                "inputGVector": CIVector(x: 0, y: 1, z: 0, w: 0),
-                "inputBVector": CIVector(x: 0, y: 0, z: 1, w: 0),
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: grainAmount)
-            ])
-        return grain.applyingFilter("CISoftLightBlendMode", parameters: [
-            kCIInputBackgroundImageKey: self
         ])
     }
 }

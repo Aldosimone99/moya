@@ -3,7 +3,6 @@ import UIKit
 /// Misure di colore su immagini piccole (tavola di prova, miniature): usate per descrivere i
 /// filtri (catalogo) e per verificare il risultato di un filtro su una foto (Rullino automatico).
 enum FilmLookMetrics {
-
     /// Pixel RGBA 8 bit sRGB di un'immagine, ridotta a `size` (con orientamento applicato).
     struct Pixels {
         let width: Int

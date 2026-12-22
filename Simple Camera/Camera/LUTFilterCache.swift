@@ -7,7 +7,6 @@ import UIKit
 /// il sistema non segnala memoria scarsa. Il `CIColorCube` si crea al volo a ogni uso:
 /// costa poco, mentre la decodifica del file no.
 final class LUTFilterCache {
-
     static let shared = LUTFilterCache()
 
     struct Cube {

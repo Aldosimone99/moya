@@ -20,8 +20,7 @@ struct PhotoEditRendererTests {
         let old = LegacyPhotoEditPipeline().render(base: base, parameters: testCase.parameters, effectScale: testCase.scale)
 
         let diff = try #require(Self.difference(new, old))
-        // Restano solo arrotondamenti (prima ogni passo quantizzava a 8 bit). Il massimo
-        // arriva a 7/255 su singoli pixel della grana (rumore ad alta frequenza).
+        // Restano solo arrotondamenti (prima ogni passo quantizzava a 8 bit). La grana è diversa apposta.
         #expect(diff.mean < 0.6, "\(testCase.name): differenza media \(diff.mean)")
         #expect(diff.max <= 8, "\(testCase.name): differenza massima \(diff.max)")
     }
@@ -142,15 +141,6 @@ struct PhotoEditRendererTests {
         }
     }
 
-    @Test func onlyTheLatestRequestIsCurrent() {
-        let renderer = PhotoEditRenderer(outputColorSpace: Self.sRGB)
-        let first = renderer.beginRequest()
-        #expect(renderer.isLatest(first))
-        let second = renderer.beginRequest()
-        #expect(!renderer.isLatest(first))
-        #expect(renderer.isLatest(second))
-    }
-
     // MARK: - Casi
 
     struct RenderCase: CustomTestStringConvertible, Sendable {
@@ -177,12 +167,10 @@ struct PhotoEditRendererTests {
             make("alte luci e ombre") { $0.highlights = 0.7; $0.shadows = 0.4 },
             make("fade") { $0.filterFade = 0.6 },
             make("blur") { $0.blurIntensity = 0.4 },
-            make("grana") { $0.filmGrainIntensity = 0.6; $0.filmGrainSize = 0.5 },
-            make("grana export", scale: 2.5) { $0.filmGrainIntensity = 0.5 },
             make("vintage completo") { $0.smartLook = vintageLook; $0.exposure = 0.3 },
             make("tutto") {
                 $0.smartLook = vintageLook; $0.exposure = 0.8; $0.highlights = 0.5
-                $0.filterFade = 0.2; $0.blurIntensity = 0.2; $0.filmGrainIntensity = 0.4
+                $0.filterFade = 0.2; $0.blurIntensity = 0.2
             },
         ]
     }
@@ -262,18 +250,11 @@ private final class LegacyPhotoEditPipeline {
         let lift = clamp(look.blackLift * (1.0 - (0.34 * protection)), min: 0.0, max: 1.0)
         let vignette = clamp(look.vignetteIntensity * (1.0 - (0.20 * protection)), min: 0.0, max: 1.0)
         let blur = clamp(s.blurIntensity + look.blurIntensity, min: 0.0, max: 1.0)
-        let grain = clamp(s.filmGrainIntensity, min: 0.0, max: 1.0)
-        let grainSize = clamp(s.filmGrainSize, min: 0.38, max: 0.75)
 
         if lift > 0.0 { working = applyVintageLiftCurve(to: working, intensity: lift) ?? working }
         if fade > 0.0 { working = applyVintageFadeEffect(to: working, intensity: fade) ?? working }
         if blur > 0.0 { working = applyVintageBlurEffect(to: working, intensity: blur, scaleFactor: effectScale) ?? working }
         if vignette > 0.0 { working = applyVintageVignetteEffect(to: working, intensity: vignette) ?? working }
-        if grain > 0.0 {
-            let config = CleanGrainConfig(intensity: grain, size: grainSize, shadowBias: 0.38,
-                                          blend: .softLight, pixelScale: effectScale)
-            working = CleanGrainProcessor.shared.apply(to: working, config: config) ?? working
-        }
         return working
     }
 

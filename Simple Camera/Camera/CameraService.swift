@@ -49,7 +49,6 @@ protocol CameraServiceProtocol: AnyObject {
 /// Ogni modifica alla sessione e ai parametri del dispositivo (zoom, fuoco, esposizione)
 /// avviene su `sessionQueue`, una coda seriale: il controller non tocca più AVFoundation.
 final class CameraService: NSObject, CameraServiceProtocol {
-
     weak var delegate: CameraServiceDelegate?
 
     let session = AVCaptureSession()
@@ -314,10 +313,6 @@ final class CameraService: NSObject, CameraServiceProtocol {
         }
     }
 
-    /// Dopo una chiusura la sessione non va riavviata da un errore runtime.
-    var isPausedForDisappearance: Bool {
-        sessionQueue.sync { stoppedForDisappearance }
-    }
 
     // MARK: Microfono
 

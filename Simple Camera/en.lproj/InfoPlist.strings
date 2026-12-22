@@ -1,2 +1,5 @@
 /* Camera Usage Description */
 "NSCameraUsageDescription" = "This app needs to access the camera to capture photos with cinematic filters applied in real time. For example, you can take selfies or landscape photos while previewing the effect of analog filters directly on the camera screen.";
+"NSMicrophoneUsageDescription" = "The microphone is used to record the sound of the videos you shoot.";
+"NSPhotoLibraryAddUsageDescription" = "Used to save your photos and videos to your photo library.";
+"NSPhotoLibraryUsageDescription" = "Used to import the photos and videos you want to view and edit.";

@@ -32,59 +32,6 @@ struct PhotoEditFixesTests {
         return Double(p.bytes[index]) / 255.0
     }
 
-    /// Differenza media tra pixel affiancati: più è bassa, più la grana è "grossa".
-    private func neighbourDifference(_ image: CIImage) -> Double {
-        let p = pixels(image)
-        var total = 0.0
-        var count = 0.0
-        for y in 0..<p.height {
-            for x in 0..<(p.width - 1) {
-                let i = (y * p.width + x) * 4
-                total += abs(Double(p.bytes[i]) - Double(p.bytes[i + 4]))
-                count += 1
-            }
-        }
-        return total / count / 255.0
-    }
-
-    // MARK: - B7: dimensione grana
-
-    @Test func defaultGrainSizeIsInsideSliderRange() {
-        #expect((0.38...0.75).contains(CleanGrainConfig.defaultSize))
-    }
-
-    @Test func legacyDefaultSizeResolvesToTheNewDefault() {
-        // Il vecchio default (1.0) veniva limitato a 0.75: il nuovo default deve dare lo stesso risultato.
-        #expect(CleanGrainConfig(size: 1.0).size == CleanGrainConfig.defaultSize)
-    }
-
-    // MARK: - B1: grana in esportazione
-
-    @Test func pixelScaleIsNotClampedLikeSize() {
-        let preview = CleanGrainConfig(intensity: 0.5, size: 0.5, pixelScale: 1)
-        let export = CleanGrainConfig(intensity: 0.5, size: 0.5, pixelScale: 4)
-        #expect(preview.size == 0.5)
-        #expect(export.size == 0.5)
-        #expect(preview.noiseScale == 2.0)
-        #expect(export.noiseScale == 8.0)
-    }
-
-    @Test func pixelScaleNeverShrinksGrain() {
-        #expect(CleanGrainConfig(size: 0.5, pixelScale: 0.2).pixelScale == 1.0)
-    }
-
-    @Test func exportGrainIsCoarserInPixelsThanPreviewGrain() {
-        let image = solid(0.5, size: 256)
-        let preview = CleanGrainConfig(intensity: 1.0, size: 0.6, shadowBias: 0, blend: .softLight, pixelScale: 1)
-        let export = CleanGrainConfig(intensity: 1.0, size: 0.6, shadowBias: 0, blend: .softLight, pixelScale: 4)
-
-        let previewGrain = CleanGrainProcessor.shared.grainedImage(from: image, config: preview)
-        let exportGrain = CleanGrainProcessor.shared.grainedImage(from: image, config: export)
-
-        // Con 4× i pixel per lato la grana deve essere ingrandita: pixel vicini più simili
-        #expect(neighbourDifference(exportGrain) < neighbourDifference(previewGrain))
-    }
-
     // MARK: - B2: alte luci
 
     @Test func highlightAmountIsInvertedForCoreImage() {

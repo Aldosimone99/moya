@@ -42,7 +42,7 @@ struct PhotoCaptureProcessorTests {
 
     private func request(_ data: Data, mirror: Bool = false, aspect: CGFloat,
                          filter: ((CIImage) -> CIImage)? = nil,
-                         grain: CleanGrainConfig? = nil) -> PhotoCaptureRequest {
+                         grain: FilmGrain? = nil) -> PhotoCaptureRequest {
         PhotoCaptureRequest(data: data, mirror: mirror, targetAspect: aspect, filter: filter, grain: grain)
     }
 
@@ -90,7 +90,7 @@ struct PhotoCaptureProcessorTests {
         #expect(p.r > 200 && i.r < 60)
 
         let grained = try run(
-            request(data, aspect: 4.0 / 3.0, grain: CleanGrainConfig(intensity: 1, size: 0.5)))
+            request(data, aspect: 4.0 / 3.0, grain: FilmGrain(intensity: 1, toolSize: 0.5)))
         #expect(grained.size == plain.size)
         let g1 = pixel(grained, x: 20, y: 150), g2 = pixel(grained, x: 21, y: 151)
         #expect(g1 != g2 || g1.r != p.r) // la grana cambia i pixel

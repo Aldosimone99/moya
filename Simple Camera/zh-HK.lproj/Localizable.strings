@@ -1,16 +1,7 @@
 "Galleria" = "相簿";
 "Impostazioni" = "設定";
-"Rimuovi" = "移除";
-"Language Changed" = "語言已更改";
-"Restart the app to apply the new language." = "請重新啟動應用程式以套用新語言.";
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "恢復與您的 Apple ID 帳戶關聯的先前購買。";
-"Ripristino in corso..." = "恢復進行中...";
-"Ripristino Completato" = "恢復完成";
-"I tuoi acquisti sono stati ripristinati con successo." = "您的購買已成功恢復。";
 "Errore" = "錯誤";
-"Nessun acquisto trovato per questo account." = "此帳戶未找到購買記錄。";
 "Intensità" = "強度";
-"Originale" = "原始";
 "Nessuna modifica applicata" = "未應用任何修改";
 "Salvare le modifiche?" = "要儲存更改嗎？";
 "Hai apportato delle modifiche alla foto.\nVuoi salvarle prima di uscire?" = "你已更改了相片。\n離開前要儲存嗎？";
@@ -21,13 +12,7 @@
 "Saturazione" = "飽和度";
 "Esposizione" = "曝光";
 "Ombre" = "陰影";
-"Luci" = "高光";
 "Indietro" = "返回";
-"Salva modifiche?" = "要儲存更改嗎？";
-"Hai delle modifiche non salvate. Vuoi salvarle prima di uscire?" = "你有未儲存的更改。離開前要儲存嗎？";
-"Elimina modifiche" = "刪除更改";
-"Immagine salvata nell'app" = "圖片已儲存在應用程式中";
-"Immagine condivisa" = "圖片已分享";
 "Filtri" = "濾鏡";
 "Strumenti" = "工具";
 "Vintage" = "復古";
@@ -39,101 +24,34 @@
 "On" = "開啟";
 "Auto" = "自動";
 "Blur" = "模糊";
-"FilterAI" = "FilterAI";
 "Dimensione" = "尺寸";
-"Immagine originale non valida, impossibile applicare filtro" = "原始圖片無效，無法套用濾鏡";
-"Indice filtro non valido: " = "濾鏡索引無效：";
-"Filtro %@ non disponibile" = "濾鏡 %@ 不可用";
-"Impossibile creare CIImage per le regolazioni" = "無法建立 CIImage 以進行調整";
 "Elimina immagine" = "刪除圖片";
-"Sei sicuro di voler eliminare questa immagine?" = "你確定要刪除此圖片嗎？";
 "Permesso negato" = "權限被拒";
 "Consenti l'accesso alle foto per importare immagini." = "請允許存取相片以匯入圖片。";
 "Scatta una foto" = "拍照";
 "Importa dalla galleria" = "從相簿匯入";
-"In-App Purchases" = "應用程式內購買";
-"Data Management" = "資料管理";
-"Clear Cache" = "清除快取";
-"Social & Support" = "社交與支援";
 "Instagram" = "Instagram";
-"Send Feedback" = "發送意見";
-"Personalisation" = "個人化";
-"Language" = "語言";
-"premium_banner_message" = "✨ 發現 moya Premium：專業濾鏡、零廣告和無限攝影體驗。";
 "Annulla" = "取消";
 "Elimina" = "刪除";
-"Sei sicuro di voler eliminare tutti i dati temporanei?" = "你確定要刪除所有暫存資料嗎？";
-"Cache Cleared" = "快取已清除";
-"Sono stati liberati " = "已釋放 " ;
 "Email non configurata" = "未設定電郵";
 "Configura un account email nelle Impostazioni per inviare feedback." = "請在設定中設置電郵帳戶以發送意見。";
 "Impossibile aprire impostazioni" = "無法開啟設定";
 "Non è stato possibile aprire le impostazioni di sistema." = "無法開啟系統設定。";
-"Language Changed" = "語言已更改";
-"Restart the app to apply the new language." = "請重新啟動應用程式以套用新語言。";
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "恢復與您的 Apple ID 帳戶關聯的先前購買。";
-"Ripristino in corso..." = "恢復進行中...";
-"Ripristino Completato" = "恢復完成";
-"I tuoi acquisti sono stati ripristinati con successo." = "您的購買已成功恢復。";
 "OK" = "確定";
-"Go Premium" = "升級至尊貴版";
-"No more ads, exclusive features" = "無廣告，專屬功能";
-"Unlock all features, remove ads and support the app development by going Premium!" = "解鎖所有功能，移除廣告，並支持應用程式開發，升級至尊貴版！";
-"Discover" = "探索";
-"Premium" = "尊貴版";
-"Premium features coming soon!" = "尊貴功能即將推出！";
 
 // Premium subscription
-"� Annuale - €10,00/anno" = "💎 年費 - €10,00/年";
 
-"Feedback Sent" = "意見已發送";
-"Thank you for your feedback!" = "感謝你的意見！";
-"Error" = "錯誤";
-"Unable to send feedback. Please try again later." = "無法發送意見，請稍後再試。";
 "Home" = "主頁";
-"Camera" = "相機";
-"Gallery" = "相簿";
 "Inizia a catturare i tuoi ricordi" = "開始捕捉你的回憶";
 "Scatta una nuova foto o importane una dalla galleria" = "拍攝新相片或從相簿匯入";
-"Nessun filtro" = "無濾鏡";
-"Errore nel salvataggio: %1$@" = "儲存時發生錯誤：%1$@";
-"Foto salvata!" = "相片已儲存！";
 "Modifica" = "編輯";
 "Condividi" = "分享";
-"Elimina" = "刪除";
 "Salva" = "儲存";
-"Annulla" = "取消";
-"Home" = "主頁";
-"Camera" = "相機";
-"Gallery" = "相簿";
-"Settings" = "設定";
-"Edit" = "編輯";
-"Save" = "儲存";
-"Cancel" = "取消";
-"Ripristina Acquisti" = "恢復購買";
-"Pulizia Cache" = "清除快取";
-"Invia Feedback" = "發送意見";
 "Lingua" = "語言";
-"Acquisti In-App" = "應用程式內購買";
-"Gestione Dati" = "資料管理";
-"Social e Supporto" = "社交與支援";
 "Personalizzazione" = "個人化";
-"Passa a Premium" = "升級至尊貴版";
-"Niente più pubblicità, funzioni esclusive" = "無廣告，專屬功能";
-"Sblocca tutte le funzionalità, rimuovi la pubblicità e supporta lo sviluppo dell'app passando a Simple Camera Premium!" = "解鎖所有功能，移除廣告，並支持應用程式開發，升級至尊貴版！";
-"Scopri" = "探索";
-"Ripristino Acquisti" = "恢復購買";
-"Ripristino degli acquisti in corso..." = "正在恢復購買...";
-"Cache Pulita" = "快取已清除";
-"Sono stati liberati %1$@" = "已釋放 %1$@";
-"Lingua Cambiata" = "語言已更改";
-"Riavvia l'app per applicare la nuova lingua." = "請重新啟動應用程式以套用新語言。";
 "Feedback Inviato" = "意見已發送";
 "Grazie per il tuo feedback!" = "感謝你的意見！";
-"Errore" = "錯誤";
 "Impossibile inviare il feedback. Riprova più tardi." = "無法發送意見，請稍後再試。";
-"Premium" = "尊貴版";
-"Funzionalità Premium in arrivo!" = "尊貴功能即將推出！";
 
 // 刪除圖片確認彈窗
 "Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "此操作無法撤銷。\n圖片將從 moya 中刪除。如果它不在您的相片圖庫中，將會遺失。";
@@ -151,10 +69,6 @@
 // 混合刪除訊息（影片 + 圖片）
 "Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "此操作無法撤銷。\n所選檔案將從 moya 中刪除。不在相片圖庫中的檔案將會遺失。";
 
-// 顆粒強度控制
-"Intensità grana" = "顆粒強度";
-"percento" = "百分比";
-
 // 照片編輯器控制
 "Grana" = "顆粒";
 "Originale" = "原圖";
@@ -163,82 +77,22 @@
 "Per data di creazione" = "按創建日期";
 "Per data di aggiunta" = "按添加日期";
 
-// 高級功能
-"Premium Richiesto" = "需要高級版";
-"I filtri avanzati sono disponibili solo con moya Premium. Sblocca tutti i filtri professionali per trasformare le tue foto." = "高級濾鏡僅適用於 moya Premium。解鎖所有專業濾鏡來改造您的照片。";
-"Le cartelle dei filtri sono una funzionalità premium. Sblocca l'accesso a tutte le collezioni di filtri professionali." = "濾鏡資料夾是高級功能。解鎖所有專業濾鏡集合的訪問權限。";
-"Scopri Premium" = "發現高級版";
-"Sblocca tutte le funzionalità premium di MOYA: accedi ai filtri live in tempo reale nella fotocamera, alle collezioni di filtri professionali e rimuovi tutte le pubblicità per un'esperienza fotografica senza interruzioni." = "解鎖 MOYA 的所有高級功能：在相機中訪問實時濾鏡、專業濾鏡集合，並移除所有廣告，獲得不間斷的攝影體驗。";
-
-// PhotoEdit Premium Banner
-"Folders Description" = "濾鏡資料夾是高級功能。選擇如何解鎖訪問權限：";
-"Discover Premium" = "發現高級版";
-"Unlimited Access" = "無限制永久訪問";
-"Watch Ad" = "觀看廣告";
-"Unlock This Photo" = "僅為此照片解鎖";
-"Unlock This Video" = "僅為此視頻解鎖";
-
-/* Global Premium Unlock - 3 minutes for all content */
-"Unlock Premium for 3 Minutes" = "解鎖高級版3分鐘";
-"3-Minute Global Access" = "3分鐘全球存取";
-"Loading Ad" = "載入廣告中...";
-"Advertisement" = "廣告";
-"Watch Video Unlock" = "觀看視頻以解鎖\n濾鏡資料夾5分鐘";
-"Skip" = "跳過";
-"Folders Unlocked" = "資料夾已解鎖！";
-"Unlock Success Message" = "您可以訪問所有濾鏡資料夾\n接下來3分鐘！";
-"Perfect" = "完美！";
-
 /* New Privacy and Terms Section */
 "Privacy e Termini" = "隱私與條款";
 "Privacy Policy" = "隱私政策";
 "Termini di Utilizzo" = "使用條款";
 
-/* Updated Premium Popup */
-"Premium" = "高級版";
-"📱 Sottoscrizione Mensile" = "📱 月度訂閱";
-"💎 Sottoscrizione Annuale" = "💎 年度訂閱";
-"Si rinnova automaticamente ogni mese" = "每月自動續訂";
-"Si rinnova automaticamente ogni anno" = "每年自動續訂";
-
-/* Premium Banner */
-"premium_banner_message" = "✨ 發現 moya Premium：專業濾鏡、零廣告和無限攝影體驗。";
-"Discover" = "發現";
-
-/* Restore Purchases */
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "恢復與您的Apple ID賬戶關聯的先前購買。";
-"🔄 Ripristina Acquisti" = "🔄 恢復購買";
-"I tuoi acquisti sono stati ripristinati con successo." = "您的購買已成功恢復。";
-"Nessun acquisto trovato per questo account." = "未找到此賬戶的購買記錄。";
-
-/* Purchase Completion Messages */
-"Abbonamento mensile attivato con successo!" = "月度訂閱激活成功！";
-"Abbonamento annuale attivato con successo!" = "年度訂閱激活成功！";
-"Acquisto Completato" = "購買完成";
-"Errore Acquisto" = "購買錯誤";
-"Errore sconosciuto" = "未知錯誤";
-
 /* Updated Settings Sections */
-"Acquisti In-App" = "應用內購買";
-"Ripristina Acquisti" = "恢復購買";
 "Gestione Dati" = "數據管理";
 "Ottimizza Spazio" = "優化空間";
 "Social e Supporto" = "社交與支持";
 "Invia Feedback" = "發送反饋";
-"Personalizzazione" = "個人化";
-"Lingua" = "語言";
 "Ottimizzazione Spazio" = "空間優化";
 "Pulizia Standard" = "標準清理";
-"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• 刪除網絡緩存和臨時文件\n• 清理過時縮略圖\n• 移除孤立文件\n• 安全快速";
 "Avvia Pulizia Standard" = "開始標準清理";
 "Pulizia Aggressiva" = "激進清理";
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• 包含標準清理的所有內容\n• 用降低質量(60%)重新壓縮照片\n• 深度系統緩存清理\n• 最大空間節省";
 "Avvia Pulizia Aggressiva" = "開始激進清理";
-"OK" = "確定";
-
-/* Time Units */
-"mese" = "月";
-"anno" = "年";
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "無法打開使用條款。請檢查您的網絡連接。";
@@ -255,7 +109,6 @@
 "Salva in App" = "儲存到應用程式";
 "Video salvato in Galleria" = "影片已儲存到相簿";
 "Video salvato nell'app" = "影片已儲存到應用程式";
-"Video aggiunto alla collezione" = "影片已加入收藏";
 "Video non trovato" = "找不到影片";
 "Errore nel caricamento del video" = "影片載入錯誤";
 
@@ -283,7 +136,6 @@
 "Errore fotocamera" = "相機錯誤";
 "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "無法啟動相機。可能是裝置記憶體不足，請嘗試關閉其他 App。";
 "Permessi microfono necessari per registrare video" = "錄影需要麥克風權限";
-"Errore nel salvare il video nell'app" = "無法將影片儲存到 App";
 "Errore durante la registrazione" = "錄影時發生錯誤";
 "Permessi foto necessari per salvare il video" = "儲存影片需要「照片」權限";
 "Errore nel salvare il video" = "無法儲存影片";
@@ -358,3 +210,23 @@
 "Pausa" = "暫停";
 "Posizione nel video" = "影片播放位置";
 "Foto non trovata" = "找不到照片";
+
+"\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio." = "\n\n⚠️ 為了盡量節省空間，相片質素已降低。";
+"Impossibile aprire la Privacy Policy. Verifica la connessione internet." = "無法開啟私隱政策。請檢查網絡連線。";
+"Non è stato possibile condividere la foto." = "無法分享相片。";
+"Non è stato possibile salvare l'immagine modificata." = "無法儲存已編輯的圖片。";
+"Normale" = "正常";
+"Operazioni eseguite:\n" = "已執行的操作：\n";
+"Pulizia Aggressiva Completata" = "深度清理已完成";
+"Pulizia Standard Completata" = "標準清理已完成";
+"Pulizia in corso..." = "正在清理…";
+"Spazio liberato: %@\n\n" = "已釋放空間：%@\n\n";
+"• Elimina i file temporanei\n• Svuota le miniature (si ricreano da sole)\n• Rimuove i file orfani\n• Sicura e veloce" = "• 刪除暫存檔案\n• 清空縮圖（會自動重新產生）\n• 移除無用檔案\n• 安全快速";
+"Cache thumbnail: %@" = "縮圖快取：%@";
+"Cache sistema: %@" = "系統快取：%@";
+"File orfani: %@" = "無用檔案：%@";
+"File temporanei: %@" = "暫存檔案：%@";
+"Ricompressione foto: %@" = "相片重新壓縮：%@";
+"Sessione camera non attiva" = "相機未啟動";
+"Fotocamera non pronta, riprova" = "相機尚未就緒，請再試一次";
+"Errore configurazione registrazione" = "無法開始錄影";

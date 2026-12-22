@@ -3,7 +3,6 @@ import Photos
 
 /// Uscita dalla galleria: salvataggio nel rullino e condivisione, sempre dal file e mai ricodificando.
 enum GalleryExport {
-
     struct SaveResult {
         var savedIDs = Set<String>()
         var isDenied = false

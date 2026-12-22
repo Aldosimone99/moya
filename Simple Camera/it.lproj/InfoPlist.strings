@@ -1,0 +1,5 @@
+/* Motivi mostrati da iOS quando chiede i permessi */
+"NSCameraUsageDescription" = "L'app usa la fotocamera per scattare foto e registrare video con filtri cinematografici applicati in tempo reale: ad esempio puoi fare un selfie o un paesaggio vedendo già sullo schermo l'effetto della pellicola.";
+"NSMicrophoneUsageDescription" = "Il microfono serve a registrare l'audio dei video che giri.";
+"NSPhotoLibraryAddUsageDescription" = "Serve a salvare le tue foto e i tuoi video nel rullino.";
+"NSPhotoLibraryUsageDescription" = "Serve a importare le foto e i video che vuoi vedere e modificare.";

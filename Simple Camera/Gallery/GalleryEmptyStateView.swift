@@ -29,14 +29,7 @@ final class GalleryEmptyStateView: UIView {
         titleLabel.text = "Inizia a catturare i tuoi ricordi".loc
         
         // Applica il font Playfair Display per uno stile MOYA elegante
-        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: 28) {
-            titleLabel.font = playfairFont
-        } else if let playfairFont = UIFont(name: "Playfair Display-Bold", size: 28) {
-            titleLabel.font = playfairFont
-        } else {
-            // Fallback su un font serif elegante
-            titleLabel.font = UIFont(descriptor: UIFontDescriptor.preferredFontDescriptor(withTextStyle: .title1).withSymbolicTraits(.traitBold)!, size: 28)
-        }
+        titleLabel.font = .moyaTitle(size: 28)
         
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0

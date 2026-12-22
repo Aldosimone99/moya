@@ -100,6 +100,6 @@ struct PhotoEditStateTests {
         s.filmGrainIntensity = 0.5; s.filmGrainSize = 0.4; s.blurIntensity = 0.3; s.filterID = "Cinematic 4"
         s = PhotoEditState()
         #expect(s.isIdentity)
-        #expect(s.filmGrainSize == CleanGrainConfig.defaultSize)
+        #expect(s.filmGrainSize == FilmGrain.defaultSize)
     }
 }

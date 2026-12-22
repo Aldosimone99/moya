@@ -10,7 +10,6 @@ import UIKit
 /// Non va usato `MTKView.currentDrawable` senza il ciclo di `draw()`: restituirebbe sempre
 /// la stessa drawable già presentata, e su dispositivo la GPU va in errore e blocca il telefono.
 final class CameraPreviewView: UIView {
-
     override class var layerClass: AnyClass { CAMetalLayer.self }
     /// Letto una volta sul main in `init`: `UIView.layer` non si può chiamare dalla coda dei frame.
     private var metalLayer: CAMetalLayer!

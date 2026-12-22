@@ -9,8 +9,7 @@ import UIKit
 ///   preview 3:4 (sotto la barra) oppure 9:16 (a tutto schermo, controlli sovrapposti)
 ///   pillola zoom (sopra l'otturatore)
 ///   riga: effetti · filtri · OTTURATORE · cambia camera
-struct CameraLayout {
-
+struct CameraLayout: Equatable {
     enum Format { case threeFour, nineSixteen }
 
     let size: CGSize
@@ -20,8 +19,6 @@ struct CameraLayout {
 
     /// Margine laterale minimo.
     static let margin: CGFloat = 16
-    /// Lato dei pulsanti della barra alta (chiudi, menu).
-    static let topButton: CGFloat = 50
     /// Altezza della pillola Foto/Video.
     static let modePillHeight: CGFloat = 52
 

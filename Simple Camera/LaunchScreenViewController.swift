@@ -1,202 +1,68 @@
 import UIKit
 
-class LaunchScreenViewController: UIViewController {
-    
-    private var backgroundImage: UIImageView!
-    
-    // Colori della palette MOYA definiti direttamente per evitare conflitti
-    private struct Colors {
-        static let background = hexToColor(hex: "E5D8C7") // Beige chiaro aggiornato
-        static let uiElements = hexToColor(hex: "7A5C50") // Marrone caldo
-        static let mainText = hexToColor(hex: "1D1D1D") // Nero vintage
-    }
-    
-    // Helper per convertire codici hex in UIColor senza usare un'estensione
-    private static func hexToColor(hex: String) -> UIColor {
-        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var int = UInt64()
-        Scanner(string: hex).scanHexInt64(&int)
-        let r, g, b: CGFloat
-        
-        switch hex.count {
-        case 3: // RGB (12-bit)
-            r = CGFloat((int >> 8) * 17) / 255.0
-            g = CGFloat((int >> 4 & 0xF) * 17) / 255.0
-            b = CGFloat((int & 0xF) * 17) / 255.0
-        case 6: // RGB (24-bit)
-            r = CGFloat(int >> 16) / 255.0
-            g = CGFloat(int >> 8 & 0xFF) / 255.0
-            b = CGFloat(int & 0xFF) / 255.0
-        default:
-            return UIColor.gray
-        }
-        
-        return UIColor(red: r, green: g, blue: b, alpha: 1.0)
-    }
-    
-    // Aggiungi una flag per evitare doppie transizioni
-    private var isTransitioning = false
-    // Flag statica per tenere traccia se lo splash è già stato mostrato
-    static var hasTransitionedToHome = false
-    
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        return .portrait
-    }
+/// Splash: logo con un velo di grana, poi dissolvenza verso la Home.
+final class LaunchScreenViewController: UIViewController {
+    private static let minimumDuration: TimeInterval = 0.6
+    private static let fadeDuration: TimeInterval = 0.4
+    private var didStart = false
 
-    override var shouldAutorotate: Bool {
-        return false
-    }
-    
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+    override var shouldAutorotate: Bool { false }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        // Imposta solo il background senza altri elementi UI
-        setupBackground()
+        view.backgroundColor = UIColor(red: 0xE5 / 255, green: 0xD8 / 255, blue: 0xC7 / 255, alpha: 1)
+        let logo = UIImageView(image: UIImage(named: "logoBackground"))
+        logo.contentMode = .scaleAspectFill
+        logo.frame = view.bounds
+        view.addSubview(logo)
+        addTexture()
     }
-    
-    // Home creata in anticipo: il suo viewDidLoad gira mentre lo splash è fermo,
-    // non durante la dissolvenza.
-    private var preparedHome: HomeViewController?
-    private var didStartPreparingHome = false
-    private static let minimumSplashDuration: TimeInterval = 0.6
-    private static let fadeDuration: TimeInterval = 0.4
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard !isTransitioning, !didStartPreparingHome else { return }
-        didStartPreparingHome = true
-
+        guard !didStart else { return }
+        didStart = true
         let start = CACurrentMediaTime()
-        // Prossimo giro del run loop: lo splash è già disegnato a schermo.
+        // La Home si crea mentre lo splash è fermo, non durante la dissolvenza. Al prossimo giro del
+        // run loop lo splash è già a schermo.
         DispatchQueue.main.async {
-            let homeVC = HomeViewController()
-            homeVC.modalPresentationStyle = .fullScreen
-            homeVC.loadViewIfNeeded()
-            self.preparedHome = homeVC
+            let home = HomeViewController()
+            home.loadViewIfNeeded()
+            let remaining = max(0, Self.minimumDuration - (CACurrentMediaTime() - start))
+            DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { self.fade(to: home) }
+        }
+    }
 
-            let elapsed = CACurrentMediaTime() - start
-            let remaining = max(0, Self.minimumSplashDuration - elapsed)
-            DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
-                if !self.isTransitioning {
-                    self.transitionToHomeScreen()
-                }
-            }
-        }
-    }
-    
-    // Separa la configurazione dello sfondo per assicurarsi che sia visibile immediatamente
-    private func setupBackground() {
-        // Sfondo beige chiaro (come fallback)
-        view.backgroundColor = Colors.background
-        
-        // Sfondo immagine logo - renderlo immediatamente visibile
-        backgroundImage = UIImageView(image: UIImage(named: "logoBackground"))
-        backgroundImage.contentMode = .scaleAspectFill
-        backgroundImage.frame = view.bounds
-        backgroundImage.alpha = 1.0 // Esplicitamente impostato a visibile
-        view.addSubview(backgroundImage)
-        
-        // Aggiungi texture di grana film sopra lo sfondo
-        addFilmGrainTexture()
-    }
-    
-    // Metodo per aggiungere una sottile texture di grana pellicola (corretto per Main Thread)
-    private func addFilmGrainTexture() {
-        // Cattura le dimensioni della view sul main thread
-        let viewBounds = self.view.bounds
-        
-        // Sposta SOLO la generazione dell'immagine in background
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else { return }
-            
-            // Genera solo il pattern dell'immagine in background
-            let patternImage = self.generateNoisePattern(size: viewBounds.size)
-            
-            // Torna sul main thread per qualsiasi operazione UI
-            DispatchQueue.main.async {
-                let textureView = UIView(frame: viewBounds)
-                textureView.backgroundColor = UIColor.clear
-                textureView.isUserInteractionEnabled = false
-                
-                // Pattern puntinato per simulare la grana fotografica
-                let pattern = UIImageView(frame: viewBounds)
-                pattern.image = patternImage
-                pattern.contentMode = .scaleToFill
-                pattern.alpha = 0.06 // Molto leggero per non disturbare
-                
-                textureView.addSubview(pattern)
-                self.view.addSubview(textureView)
-                
-                // Metti la texture appena sopra lo sfondo ma sotto gli altri elementi
-                if let backgroundImage = self.backgroundImage {
-                    self.view.insertSubview(textureView, aboveSubview: backgroundImage)
-                } else {
-                    self.view.sendSubviewToBack(textureView)
-                }
-            }
-        }
-    }
-    
-    // Genera un pattern di rumore/grana
-    private func generateNoisePattern(size: CGSize) -> UIImage? {
-        let renderer = UIGraphicsImageRenderer(size: size)
-        return renderer.image { ctx in
-            // Crea un pattern di punti casuale
-            for _ in 0..<3000 {
-                let x = CGFloat.random(in: 0..<size.width)
-                let y = CGFloat.random(in: 0..<size.height)
-                let dotSize = CGFloat.random(in: 0.5...1.0)
-                
-                ctx.cgContext.setFillColor(UIColor.black.withAlphaComponent(0.3).cgColor)
-                ctx.cgContext.addEllipse(in: CGRect(x: x, y: y, width: dotSize, height: dotSize))
-                ctx.cgContext.fillPath()
-            }
-        }
-    }
-    
-    private func transitionToHomeScreen() {
-        // Imposta il flag per evitare chiamate multiple
-        isTransitioning = true
-        // Imposta il flag statico per evitare cicli futuri
-        LaunchScreenViewController.hasTransitionedToHome = true
-        
-        // Verifica se siamo stati aggiunti come controller figlio di HomeViewController
-        if let homeVC = self.parent as? HomeViewController {
-            // Dissolvenza simultanea
-            UIView.animate(withDuration: Self.fadeDuration, delay: 0, options: [.curveEaseInOut], animations: {
-                self.view.alpha = 0
-            }) { _ in
-                // Rimuovi completamente il launch screen dalla gerarchia delle view
-                self.willMove(toParent: nil)
-                self.view.removeFromSuperview()
-                self.removeFromParent()
-            }
-        } else {
-            // Comportamento standard con transizione simultanea
-            self.presentHomeScreenWithSimultaneousFade()
-        }
-    }
-    
-    // Dissolvenza simultanea splash → Home
-    private func presentHomeScreenWithSimultaneousFade() {
-        let homeVC = preparedHome ?? HomeViewController()
-        homeVC.modalPresentationStyle = .fullScreen
-        preparedHome = nil
-
-        guard let window = view.window else {
-            present(homeVC, animated: true)
-            return
-        }
-
-        homeVC.view.alpha = 0.0
-        homeVC.view.frame = window.bounds
-        window.addSubview(homeVC.view)
-
-        UIView.animate(withDuration: Self.fadeDuration, delay: 0, options: [.curveEaseInOut], animations: {
-            self.view.alpha = 0.0
-            homeVC.view.alpha = 1.0
+    private func fade(to home: HomeViewController) {
+        guard let window = view.window else { return }
+        home.view.alpha = 0
+        home.view.frame = window.bounds
+        window.addSubview(home.view)
+        UIView.animate(withDuration: Self.fadeDuration, delay: 0, options: .curveEaseInOut, animations: {
+            self.view.alpha = 0
+            home.view.alpha = 1
         }) { _ in
-            // Solo DOPO l'animazione, cambia il root view controller
-            window.rootViewController = homeVC
+            window.rootViewController = home
+        }
+    }
+
+    /// Puntini sparsi, disegnati in background.
+    private func addTexture() {
+        let texture = UIImageView(frame: view.bounds)
+        texture.alpha = 0.06
+        view.addSubview(texture)
+        let size = view.bounds.size
+        DispatchQueue.global(qos: .userInitiated).async { [weak texture] in
+            let image = UIGraphicsImageRenderer(size: size).image { context in
+                context.cgContext.setFillColor(UIColor.black.withAlphaComponent(0.3).cgColor)
+                for _ in 0..<3000 {
+                    let side = CGFloat.random(in: 0.5...1)
+                    context.cgContext.fillEllipse(in: CGRect(x: .random(in: 0..<size.width), y: .random(in: 0..<size.height),
+                                                             width: side, height: side))
+                }
+            }
+            DispatchQueue.main.async { texture?.image = image }
         }
     }
 }

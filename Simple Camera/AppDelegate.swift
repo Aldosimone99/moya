@@ -1,47 +1,10 @@
-//
-//  AppDelegate.swift
-//  Simple Camera
-//
-//  Created by Aldosimone on 10/04/25.
-//
-
 import UIKit
 
+/// La finestra la crea `SceneDelegate`.
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
-    
-    var window: UIWindow?
-    // Flag per tenere traccia se lo splash è già stato mostrato
-    static var splashScreenAlreadyShown = false
-
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-
-        TemporaryPremiumManager.initializeIfNeeded()
-        UserDefaults.standard.set(true, forKey: "isPremiumUser")
-
-        // La window la crea SceneDelegate: qui non va creata
-        // (prima ne nasceva una seconda con un altro splash e un'altra Home).
-        return true
-    }
-
-    // MARK: UISceneSession Lifecycle
-
-    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        // Called when a new scene session is being created.
-        // Use this method to select a configuration to create the new scene with.
-        return UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
-    }
-
-    func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) {
-        // Called when the user discards a scene session.
-        // If any sessions were discarded while the application was not running, this will be called shortly after application:didFinishLaunchingWithOptions.
-        // Use this method to release any resources that were specific to the discarded scenes, as they will not return.
-    }
-    
-    // MARK: - Application Lifecycle
-    
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        print("📱 App became active")
-        UserDefaults.standard.set(true, forKey: "isPremiumUser")
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        UISceneConfiguration(name: "Default Configuration", sessionRole: session.role)
     }
 }

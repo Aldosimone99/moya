@@ -71,6 +71,15 @@ import CoreImage
         #expect(naturalSize == size)
         // 45 frame a 30 fps: ~1,5 s (alcuni frame possono essere scartati, mai tutti)
         #expect(duration > 0.5 && duration < 1.6)
+
+        // Il colore scritto è quello del fotogramma (letto come sRGB)
+        let still = try await AVAssetImageGenerator(asset: asset).image(at: .zero).image
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(still, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        for (value, expected) in zip(pixel, [204, 77, 51]) { #expect(abs(Int(value) - expected) <= 5, "\(pixel)") }
     }
 
     @Test func finishWithoutFramesFails() async {

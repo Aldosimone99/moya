@@ -1,2 +1,5 @@
 /* Camera Usage Description */
 "NSCameraUsageDescription" = "Diese App benötigt Zugriff auf die Kamera, um Fotos mit kinematografischen Filtern aufzunehmen, die in Echtzeit angewendet werden. Zum Beispiel können Sie Selfies oder Landschaftsfotos aufnehmen, während Sie die Wirkung analoger Filter direkt auf dem Kamerabildschirm in der Vorschau betrachten.";
+"NSMicrophoneUsageDescription" = "Das Mikrofon wird verwendet, um den Ton deiner Videos aufzunehmen.";
+"NSPhotoLibraryAddUsageDescription" = "Wird verwendet, um deine Fotos und Videos in der Mediathek zu sichern.";
+"NSPhotoLibraryUsageDescription" = "Wird verwendet, um Fotos und Videos zu importieren, die du ansehen und bearbeiten möchtest.";

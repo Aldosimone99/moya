@@ -13,6 +13,8 @@ import UniformTypeIdentifiers
 
 final class GalleryThumbnailStore {
     static let shared = GalleryThumbnailStore()
+    /// Cartella delle miniature dentro Caches
+    static let directoryName = "GalleryThumbnails"
 
     /// La cella più grande della Home, in punti: la miniatura deve coprirla (iPhone da 440 pt).
     static func cellSize(isLandscape: Bool) -> CGSize {
@@ -31,7 +33,7 @@ final class GalleryThumbnailStore {
         let fm = FileManager.default
         self.documentsURL = documentsURL ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
         self.directoryURL = directoryURL
-            ?? fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("GalleryThumbnails", isDirectory: true)
+            ?? fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(Self.directoryName, isDirectory: true)
         if directoryURL == nil {
             // Le miniature quadrate delle versioni precedenti
             let old = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("GridThumbnails")

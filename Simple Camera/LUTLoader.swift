@@ -6,7 +6,6 @@ import Foundation
 /// `UInt16` o `Float32` little-endian; il tipo si riconosce dalla lunghezza del file
 /// (`Scripts/pack_lut.py` sceglie il più piccolo senza perdita). Restituisce dati RGBA (alpha = 1) pronti per `CIColorCube`.
 enum LUTLoader {
-
     /// Cerca nel bundle il primo `.dat` con uno dei nomi indicati e lo decodifica.
     static func loadDAT(named names: [String], bundle: Bundle = .main) -> (dimension: Int, data: Data)? {
         for name in names {
@@ -16,11 +15,6 @@ enum LUTLoader {
             }
         }
         return nil
-    }
-
-    /// Indica se esiste nel bundle un `.dat` con uno dei nomi indicati.
-    static func datExists(named names: [String], bundle: Bundle = .main) -> Bool {
-        names.contains { bundle.url(forResource: $0, withExtension: "dat") != nil }
     }
 
     static func decodeDAT(at url: URL) -> (dimension: Int, data: Data)? {

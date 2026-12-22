@@ -275,6 +275,8 @@ Opzioni:
       ColorPlus.
 
 ### Fase E — Nell'app
+- [x] Grana per luminosità, con parte di colore e misura legata alla quantità, animata nei video: fatta il
+      22/12/2026 in `FilmGrain`, per tutti i filtri (senza ricetta `.emulation`).
 - [ ] Ricetta `.emulation` in `FilmLook` con `FilmGrainProfile` (ISO, dimensione, grana
       colore/luminanza, dipendenza dalla luminosità) e `HalationProfile`.
 - [ ] Test: grana più fine a ISO bassi, halation solo attorno alle luci, video = foto

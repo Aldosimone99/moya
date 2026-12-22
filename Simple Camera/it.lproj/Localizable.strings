@@ -1,4 +1,3 @@
-"Rimuovi" = "Rimuovi";
 "Intensità" = "Intensità";
 "Originale" = "Originale";
 "Nessuna modifica applicata" = "Nessuna modifica applicata";
@@ -11,73 +10,28 @@
 "Saturazione" = "Saturazione";
 "Esposizione" = "Esposizione";
 "Ombre" = "Ombre";
-"Luci" = "Luci";
 "Indietro" = "Indietro";
-"Salva modifiche?" = "Salva modifiche?";
-"Hai delle modifiche non salvate. Vuoi salvarle prima di uscire?" = "Hai delle modifiche non salvate. Vuoi salvarle prima di uscire?";
-"Elimina modifiche" = "Elimina modifiche";
-"Immagine salvata nell'app" = "Immagine salvata nell'app";
-"Immagine condivisa" = "Immagine condivisa";
 "Filtri" = "Filtri";
 "Strumenti" = "Strumenti";
-"Immagine originale non valida, impossibile applicare filtro" = "Immagine originale non valida, impossibile applicare filtro";
-"Indice filtro non valido: " = "Indice filtro non valido: ";
-"Filtro %@ non disponibile" = "Filtro %@ non disponibile";
-"Impossibile creare CIImage per le regolazioni" = "Impossibile creare CIImage per le regolazioni";
 "Elimina immagine" = "Elimina immagine";
-"Sei sicuro di voler eliminare questa immagine?" = "Sei sicuro di voler eliminare questa immagine?";
 "Permesso negato" = "Permesso negato";
 "Consenti l'accesso alle foto per importare immagini." = "Consenti l'accesso alle foto per importare immagini.";
 "Scatta una foto" = "Scatta una foto";
 "Importa dalla galleria" = "Importa dalla galleria";
-"In-App Purchases" = "Acquisti In-App";
-"Data Management" = "Gestione Dati";
-"Clear Cache" = "Pulizia Cache";
-"Social & Support" = "Social e Supporto";
 "Instagram" = "Instagram";
-"Send Feedback" = "Invia Feedback";
-"Personalisation" = "Personalizzazione";
-"Language" = "Lingua";
 "Annulla" = "Annulla";
 "Elimina" = "Elimina";
-"Sei sicuro di voler eliminare tutti i dati temporanei?" = "Sei sicuro di voler eliminare tutti i dati temporanei?";
-"Cache Cleared" = "Cache Pulita";
-"Sono stati liberati " = "Sono stati liberati ";
 "Email non configurata" = "Email non configurata";
 "Configura un account email nelle Impostazioni per inviare feedback." = "Configura un account email nelle Impostazioni per inviare feedback.";
 "Impossibile aprire impostazioni" = "Impossibile aprire impostazioni";
 "Non è stato possibile aprire le impostazioni di sistema." = "Non è stato possibile aprire le impostazioni di sistema.";
-"Language Changed" = "Lingua Cambiata";
-"Riavvia l'app per applicare la nuova lingua." = "Riavvia l'app per applicare la nuova lingua.";
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID.";
-"Ripristino in corso..." = "Ripristino in corso...";
-"Ripristino Completato" = "Ripristino Completato";
-"I tuoi acquisti sono stati ripristinati con successo." = "I tuoi acquisti sono stati ripristinati con successo.";
 "Errore" = "Errore";
-"Nessun acquisto trovato per questo account." = "Nessun acquisto trovato per questo account.";
 "Salva" = "Salva";
 "Condividi" = "Condividi";
 "Modifica" = "Modifica";
 "OK" = "OK";
 "Errore di salvataggio" = "Errore di salvataggio";
-"Reset" = "Reset";
-"Ripristina Originale" = "Ripristina Originale";
-"Vuoi ripristinare l'immagine originale? Tutte le modifiche verranno perse." = "Vuoi ripristinare l'immagine originale? Tutte le modifiche verranno perse.";
-"Ripristina" = "Ripristina";
-"Restart the app to apply the new language." = "Riavvia l'app per applicare la nuova lingua.";
-"OK" = "OK";
-"Go Premium" = "Passa a Premium";
-"No more ads, exclusive features" = "Niente più pubblicità, funzioni esclusive";
-"Unlock all features, remove ads and support the app development by going Premium!" = "Sblocca tutte le funzionalità, rimuovi la pubblicità e supporta lo sviluppo dell'app passando a Simple Camera Premium!";
-"Discover" = "Scopri";
-"Premium" = "Premium";
-"Premium features coming soon!" = "Funzionalità Premium in arrivo!";
-"Feedback Sent" = "Feedback Inviato";
-"Thank you for your feedback!" = "Grazie per il tuo feedback!";
-"Error" = "Errore";
-"Unable to send feedback. Please try again later." = "Impossibile inviare il feedback. Riprova più tardi.";
 "Home" = "Home";
-"Camera" = "Fotocamera";
 "Vintage" = "Vintage";
 "Flash" = "Flash";
 "Griglia" = "Griglia";
@@ -87,61 +41,18 @@
 "On" = "On";
 "Auto" = "Auto";
 "Blur" = "Blur";
-"FilterAI" = "FilterAI";
 "Dimensione" = "Dimensione";
-"Gallery" = "Galleria";
 "Inizia a catturare i tuoi ricordi" = "Inizia a catturare i tuoi ricordi";
 "Scatta una nuova foto o importane una dalla galleria" = "Scatta una nuova foto o importane una dalla galleria";
-"Nessun filtro" = "Nessun filtro";
-"Errore nel salvataggio: %1$@" = "Errore nel salvataggio: %1$@";
-"Foto salvata!" = "Foto salvata!";
-"Modifica" = "Modifica";
-"Condividi" = "Condividi";
-"Elimina" = "Elimina";
-"Salva" = "Salva";
-"Annulla" = "Annulla";
 
-"Home" = "Home";
-"Camera" = "Fotocamera";
-"Gallery" = "Galleria";
-"Settings" = "Impostazioni";
-"Edit" = "Modifica";
-"Save" = "Salva";
-"Cancel" = "Annulla";
-"Ripristina Acquisti" = "Ripristina Acquisti";
-"Pulizia Cache" = "Pulizia Cache";
 "Invia Feedback" = "Invia Feedback";
 "Lingua" = "Lingua";
-"Acquisti In-App" = "Acquisti In-App";
 "Gestione Dati" = "Gestione Dati";
 "Social e Supporto" = "Social e Supporto";
 "Personalizzazione" = "Personalizzazione";
-"Passa a Premium" = "Passa a Premium";
-"Niente più pubblicità, funzioni esclusive" = "Niente più pubblicità, funzioni esclusive";
-"Sblocca tutte le funzionalità, rimuovi la pubblicità e supporta lo sviluppo dell'app passando a Simple Camera Premium!" = "Sblocca tutte le funzionalità, rimuovi la pubblicità e supporta lo sviluppo dell'app passando a Simple Camera Premium!";
-"Scopri" = "Scopri";
-"Ripristino Acquisti" = "Ripristino Acquisti";
-"Ripristino degli acquisti in corso..." = "Ripristino degli acquisti in corso...";
-"Cache Pulita" = "Cache Pulita";
-"Sono stati liberati %1$@" = "Sono stati liberati %1$@";
-"Lingua Cambiata" = "Lingua Cambiata";
-"Riavvia l'app per applicare la nuova lingua." = "Riavvia l'app per applicare la nuova lingua.";
 "Feedback Inviato" = "Feedback Inviato";
 "Grazie per il tuo feedback!" = "Grazie per il tuo feedback!";
-"Errore" = "Errore";
 "Impossibile inviare il feedback. Riprova più tardi." = "Impossibile inviare il feedback. Riprova più tardi.";
-"Premium" = "Premium";
-"Funzionalità Premium in arrivo!" = "Funzionalità Premium in arrivo!";
-
-// Nuove stringhe per iCloud download
-"Scaricamento da iCloud..." = "Scaricamento da iCloud...";
-"Errore di importazione" = "Errore di importazione";
-"Non è stato possibile scaricare le foto da iCloud. Verifica la connessione internet e riprova." = "Non è stato possibile scaricare le foto da iCloud. Verifica la connessione internet e riprova.";
-"Download da iCloud" = "Download da iCloud";
-"Alcune foto selezionate sono archiviate su iCloud e verranno scaricate. Assicurati di avere una connessione internet stabile." = "Alcune foto selezionate sono archiviate su iCloud e verranno scaricate. Assicurati di avere una connessione internet stabile.";
-"Continua" = "Continua";
-"Download incompleto" = "Download incompleto";
-"Importazione parziale" = "Importazione parziale";
 
 // Popup eliminazione immagine
 "Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa.";
@@ -159,75 +70,23 @@
 // Messaggi eliminazione mista (video + immagini)
 "Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi.";
 
-// Selezione multipla - Toast messaggi salvataggio
-"Immagine salvata nel rullino foto" = "Immagine salvata nel rullino foto";
-"immagini salvate nel rullino foto" = "immagini salvate nel rullino foto";
-
 // Selezione multipla - Messaggi errore
 "Non è stato possibile salvare l'immagine modificata." = "Non è stato possibile salvare l'immagine modificata.";
-"Errore di salvataggio" = "Errore di salvataggio";
-"Non è stato possibile salvare le modifiche. Dettaglio: %@" = "Non è stato possibile salvare le modifiche. Dettaglio: %@";
 
 // Share extension
 "Foto importata dalla condivisione!" = "Foto importata dalla condivisione!";
 
-// Grain intensity controls
-"Intensità grana" = "Intensità grana";
-"percento" = "percento";
-
 // Photo editor controls
 "Grana" = "Grana";
-"Originale" = "Originale";
-
-// Premium banner
-"premium_banner_message" = "✨ Scopri moya Premium: filtri professionali, zero pubblicità e un'esperienza fotografica senza limiti.";
-
-// Premium subscription
-"Sblocca tutte le funzionalità premium di Simple Camera" = "Sblocca tutte le funzionalità premium di moya";
-"📱 Mensile - €1,00/mese" = "📱 Mensile - €1,00/mese";
-"� Annuale - €10,00/anno" = "💎 Annuale - €10,00/anno";
-"Risparmia 17%" = "Risparmia 17%";
-"Abbonamento Mensile" = "Abbonamento Mensile";
-"Abbonamento mensile in fase di implementazione - €1,00/mese" = "Abbonamento mensile in fase di implementazione - €1,00/mese";
-"Abbonamento Annuale" = "Abbonamento Annuale";
-"Abbonamento annuale in fase di implementazione - €10,00/anno" = "Abbonamento annuale in fase di implementazione - €10,00/anno";
 
 // Gallery sort options
 "Per data di creazione" = "Per data di creazione";
 "Per data di aggiunta" = "Per data di aggiunta";
 
-// Premium Features
-"Premium Richiesto" = "Premium Richiesto";
-"I filtri avanzati sono disponibili solo con moya Premium. Sblocca tutti i filtri professionali per trasformare le tue foto." = "I filtri avanzati sono disponibili solo con moya Premium. Sblocca tutti i filtri professionali per trasformare le tue foto.";
-"Le cartelle dei filtri sono una funzionalità premium. Sblocca l'accesso a tutte le collezioni di filtri professionali." = "Le cartelle dei filtri sono una funzionalità premium. Sblocca l'accesso a tutte le collezioni di filtri professionali.";
-"Scopri Premium" = "Scopri Premium";
-"Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni." = "Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni.";
-
-// PhotoEdit Premium Banner
-"Folders Description" = "Le cartelle dei filtri sono una funzionalità premium. Scegli come sbloccare l'accesso:";
-"Discover Premium" = "Scopri Premium";
-"Unlimited Access" = "Accesso illimitato permanente";
-"Watch Ad" = "Guarda Pubblicità";
-"Unlock This Photo" = "Sblocca solo per questa foto";
-"Unlock This Video" = "Sblocca solo per questo video";
-
-/* Global Premium Unlock - 3 minutes for all content */
-"Unlock Premium for 3 Minutes" = "Sblocca Premium per 3 Minuti";
-"3-Minute Global Access" = "Accesso Globale 3 Minuti";
-"Loading Ad" = "Caricamento pubblicità...";
-"Advertisement" = "Pubblicità";
-"Watch Video Unlock" = "Guarda il video per sbloccare\nle cartelle filtri per 5 minuti";
-"Skip" = "Salta";
-"Folders Unlocked" = "Cartelle Sbloccate!";
-"Unlock Success Message" = "Hai accesso a tutte le cartelle filtri\nper i prossimi 3 minuti!";
-"Perfect" = "Perfetto!";
-
 /* Space Optimization */
 "Ottimizza Spazio" = "Ottimizza Spazio";
 "Ottimizzazione Spazio" = "Ottimizzazione Spazio";
-"Spazio liberabile: ~%@\n\n" = "Spazio liberabile: ~%@\n\n";
 "Pulizia Standard" = "Pulizia Standard";
-"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce";
 "Avvia Pulizia Standard" = "Avvia Pulizia Standard";
 "Pulizia Aggressiva" = "Pulizia Aggressiva";
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio";
@@ -239,9 +98,7 @@
 "\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio." = "\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio.";
 
 /* Operation Details */
-"Cache di rete: %@" = "Cache di rete: %@";
 "File temporanei: %@" = "File temporanei: %@";
-"Cache thumbnail: pulita" = "Cache thumbnail: pulita";
 "File orfani: %@" = "File orfani: %@";
 "Ricompressione foto: %@" = "Ricompressione foto: %@";
 "Cache sistema: %@" = "Cache sistema: %@";
@@ -250,35 +107,6 @@
 "Privacy e Termini" = "Privacy e Termini";
 "Privacy Policy" = "Privacy Policy";
 "Termini di Utilizzo" = "Termini di Utilizzo";
-
-/* Updated Premium Popup */
-"Premium" = "Premium";
-"Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni." = "Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni.";
-"📱 Sottoscrizione Mensile" = "📱 Sottoscrizione Mensile";
-"💎 Sottoscrizione Annuale" = "💎 Sottoscrizione Annuale";
-"Si rinnova automaticamente ogni mese" = "Si rinnova automaticamente ogni mese";
-"Si rinnova automaticamente ogni anno" = "Si rinnova automaticamente ogni anno";
-
-/* Premium Banner */
-"premium_banner_message" = "✨ Scopri moya Premium: filtri professionali, zero pubblicità e un'esperienza fotografica senza limiti.";
-"Discover" = "Scopri";
-
-/* Restore Purchases */
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID.";
-"🔄 Ripristina Acquisti" = "🔄 Ripristina Acquisti";
-"I tuoi acquisti sono stati ripristinati con successo." = "I tuoi acquisti sono stati ripristinati con successo.";
-"Nessun acquisto trovato per questo account." = "Nessun acquisto trovato per questo account.";
-
-/* Purchase Completion Messages */
-"Abbonamento mensile attivato con successo!" = "Abbonamento mensile attivato con successo!";
-"Abbonamento annuale attivato con successo!" = "Abbonamento annuale attivato con successo!";
-"Acquisto Completato" = "Acquisto Completato";
-"Errore Acquisto" = "Errore Acquisto";
-"Errore sconosciuto" = "Errore sconosciuto";
-
-/* Time Units */
-"mese" = "mese";
-"anno" = "anno";
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet.";
@@ -295,7 +123,6 @@
 "Salva in App" = "Salva in App";
 "Video salvato in Galleria" = "Video salvato in Galleria";
 "Video salvato nell'app" = "Video salvato nell'app";
-"Video aggiunto alla collezione" = "Video aggiunto alla collezione";
 "Video non trovato" = "Video non trovato";
 "Errore nel caricamento del video" = "Errore nel caricamento del video";
 
@@ -323,7 +150,6 @@
 "Errore fotocamera" = "Errore fotocamera";
 "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app.";
 "Permessi microfono necessari per registrare video" = "Permessi microfono necessari per registrare video";
-"Errore nel salvare il video nell'app" = "Errore nel salvare il video nell'app";
 "Errore durante la registrazione" = "Errore durante la registrazione";
 "Permessi foto necessari per salvare il video" = "Permessi foto necessari per salvare il video";
 "Errore nel salvare il video" = "Errore nel salvare il video";
@@ -398,3 +224,13 @@
 "Pausa" = "Pausa";
 "Posizione nel video" = "Posizione nel video";
 "Foto non trovata" = "Foto non trovata";
+
+"Impossibile aprire la Privacy Policy. Verifica la connessione internet." = "Impossibile aprire la Privacy Policy. Verifica la connessione internet.";
+"Non è stato possibile condividere la foto." = "Non è stato possibile condividere la foto.";
+"Normale" = "Normale";
+"Pulizia in corso..." = "Pulizia in corso...";
+"• Elimina i file temporanei\n• Svuota le miniature (si ricreano da sole)\n• Rimuove i file orfani\n• Sicura e veloce" = "• Elimina i file temporanei\n• Svuota le miniature (si ricreano da sole)\n• Rimuove i file orfani\n• Sicura e veloce";
+"Cache thumbnail: %@" = "Miniature: %@";
+"Sessione camera non attiva" = "La fotocamera non è attiva";
+"Fotocamera non pronta, riprova" = "Fotocamera non pronta, riprova";
+"Errore configurazione registrazione" = "Non è stato possibile avviare la registrazione";

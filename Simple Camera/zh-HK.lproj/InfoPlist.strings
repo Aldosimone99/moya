@@ -1,2 +1,5 @@
 /* Camera Usage Description */
 "NSCameraUsageDescription" = "此應用程式需要存取相機以拍攝即時套用電影濾鏡的照片。例如，您可以在相機螢幕上直接預覽類比濾鏡效果的同時拍攝自拍照或風景照片。";
+"NSMicrophoneUsageDescription" = "麥克風用於錄製你所拍攝影片的聲音。";
+"NSPhotoLibraryAddUsageDescription" = "用於將你的相片和影片儲存到相片圖庫。";
+"NSPhotoLibraryUsageDescription" = "用於匯入你想檢視和編輯的相片和影片。";

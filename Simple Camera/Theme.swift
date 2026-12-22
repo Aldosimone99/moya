@@ -44,45 +44,17 @@ public struct MOYAColors {
     private static let darkTexture = UIColor(red: 30/255, green: 30/255, blue: 30/255, alpha: 1.0)     // Grigio molto scuro
     private static let darkTitleText = UIColor(red: 245/255, green: 213/255, blue: 168/255, alpha: 1.0)   // Oro chiaro per titoli
     
-    static var background: UIColor {
-        guard let themeManager = ThemeManager.shared as ThemeManager? else {
-            return lightBackground // Fallback per evitare crash
-        }
-        return themeManager.isDarkMode ? darkBackground : lightBackground
-    }
-    
-    static var uiElements: UIColor {
-        guard let themeManager = ThemeManager.shared as ThemeManager? else {
-            return lightUIElements // Fallback per evitare crash
-        }
-        return themeManager.isDarkMode ? darkUIElements : lightUIElements
-    }
-    
-    static var buttons: UIColor {
-        guard let themeManager = ThemeManager.shared as ThemeManager? else {
-            return lightButtons // Fallback per evitare crash
-        }
-        return themeManager.isDarkMode ? darkButtons : lightButtons
-    }
-    
-    static var mainText: UIColor {
-        guard let themeManager = ThemeManager.shared as ThemeManager? else {
-            return lightMainText // Fallback per evitare crash
-        }
-        return themeManager.isDarkMode ? darkMainText : lightMainText
-    }
-    
-    static var texture: UIColor {
-        guard let themeManager = ThemeManager.shared as ThemeManager? else {
-            return lightTexture // Fallback per evitare crash
-        }
-        return themeManager.isDarkMode ? darkTexture : lightTexture
-    }
-    
-    static var titleText: UIColor {
-        guard let themeManager = ThemeManager.shared as ThemeManager? else {
-            return lightTitleText // Fallback per evitare crash
-        }
-        return themeManager.isDarkMode ? darkTitleText : lightTitleText
+    static var background: UIColor { ThemeManager.shared.isDarkMode ? darkBackground : lightBackground }
+    static var uiElements: UIColor { ThemeManager.shared.isDarkMode ? darkUIElements : lightUIElements }
+    static var buttons: UIColor { ThemeManager.shared.isDarkMode ? darkButtons : lightButtons }
+    static var mainText: UIColor { ThemeManager.shared.isDarkMode ? darkMainText : lightMainText }
+    static var texture: UIColor { ThemeManager.shared.isDarkMode ? darkTexture : lightTexture }
+    static var titleText: UIColor { ThemeManager.shared.isDarkMode ? darkTitleText : lightTitleText }
+}
+
+extension UIFont {
+    /// Il carattere dei titoli dell'app
+    static func moyaTitle(size: CGFloat) -> UIFont {
+        UIFont(name: "PlayfairDisplay-Bold", size: size) ?? .systemFont(ofSize: size, weight: .bold)
     }
 }

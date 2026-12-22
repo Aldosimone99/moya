@@ -2,7 +2,6 @@ import UIKit
 
 /// Geometria e scorrimento della vista a schermo intero, senza viste: si prova con i test.
 enum GalleryViewerLayout {
-
     /// Il rettangolo del contenuto intero (`aspectRatio` = larghezza / altezza), centrato nello spazio disponibile.
     static func fittedFrame(aspectRatio: CGFloat, in rect: CGRect) -> CGRect {
         guard aspectRatio > 0, aspectRatio.isFinite, rect.width > 0, rect.height > 0 else { return rect }

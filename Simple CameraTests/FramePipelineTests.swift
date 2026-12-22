@@ -91,28 +91,6 @@ import UIKit
         #expect(diff.over8 < 0.01, "\(look.filterName) @\(intensity): \(diff)")
     }
 
-    @Test(arguments: [0.3, 0.8])
-    func liveGrainMatchesLegacyGrain(intensity: CGFloat) throws {
-        let input = Self.testInput
-        let config = CleanGrainConfig(intensity: intensity, size: 1.0, shadowBias: 0.35, blend: .softLight)
-
-        // Vecchio: render → UIImage → CleanGrainProcessor.apply → CIImage
-        let cg = try #require(Self.cameraContext.createCGImage(input, from: input.extent))
-        let legacyUI = try #require(CleanGrainProcessor.shared.apply(to: UIImage(cgImage: cg), config: config))
-        let legacy = try #require(CIImage(image: legacyUI))
-
-        // Nuovo: grafo CIImage
-        let new = CleanGrainProcessor.shared
-            .grainedImage(from: input.clampedToUnitRange(), config: config)
-            .clampedToUnitRange()
-            .cropped(to: input.extent)
-
-        let diff = Self.difference(legacy, new, extent: input.extent)
-        print("CONFRONTO grana @\(intensity): \(diff)")
-        #expect(diff.mean < 1.5, "grana @\(intensity): \(diff)")
-        #expect(diff.over8 < 0.01, "grana @\(intensity): \(diff)")
-    }
-
     @Test func unknownFilterReturnsInput() {
         let input = Self.testInput
         let output = FramePipeline().applyFilter(named: "Filtro inesistente", intensity: 1, to: input)

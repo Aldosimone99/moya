@@ -1,2 +1,5 @@
 /* Camera Usage Description */
 "NSCameraUsageDescription" = "Esta aplicación necesita acceder a la cámara para capturar fotos con filtros cinematográficos aplicados en tiempo real. Por ejemplo, puedes tomar selfies o fotos de paisajes mientras previsualizas el efecto de los filtros analógicos directamente en la pantalla de la cámara.";
+"NSMicrophoneUsageDescription" = "El micrófono se usa para grabar el sonido de los vídeos que haces.";
+"NSPhotoLibraryAddUsageDescription" = "Se usa para guardar tus fotos y vídeos en la fototeca.";
+"NSPhotoLibraryUsageDescription" = "Se usa para importar las fotos y los vídeos que quieres ver y editar.";

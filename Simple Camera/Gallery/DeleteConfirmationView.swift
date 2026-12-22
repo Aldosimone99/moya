@@ -95,13 +95,7 @@ final class DeleteConfirmationView: UIView {
         titleLabel.text = title
         
         // Usa il font Playfair Display se disponibile
-        if let playfairFont = UIFont(name: "PlayfairDisplay-Bold", size: titleFontSize) {
-            titleLabel.font = playfairFont
-        } else if let playfairFont = UIFont(name: "Playfair Display-Bold", size: titleFontSize) {
-            titleLabel.font = playfairFont
-        } else {
-            titleLabel.font = UIFont.boldSystemFont(ofSize: titleFontSize)
-        }
+        titleLabel.font = .moyaTitle(size: titleFontSize)
         
         titleLabel.textColor = MOYAColors.mainText
         titleLabel.textAlignment = .center

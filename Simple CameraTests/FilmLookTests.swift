@@ -90,28 +90,6 @@ struct FilmLookTests {
         #expect(grainVideo.mean < grainPhoto.mean, "\(name): grana foto \(grainPhoto), video \(grainVideo)")
     }
 
-    /// FC5: nell'export (più grande dell'anteprima) la grana del filtro va ingrandita, altrimenti
-    /// ridotta alla misura dell'anteprima quasi sparisce.
-    @Test func scaledGrainMatchesPreviewWhenDownsampled() throws {
-        let look = try #require(FilmLook.named("Expired 4"))
-        let pipeline = FramePipeline()
-        let preview = CGRect(x: 0, y: 0, width: 200, height: 200)
-        let gray = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5))
-        let previewGrain = Self.grain(pipeline.filtered(gray.cropped(to: preview), look: look), extent: preview)
-
-        let export = CGRect(x: 0, y: 0, width: 400, height: 400)
-        func downsampled(_ options: FilmGrainOptions) -> Double {
-            let big = pipeline.filtered(gray.cropped(to: export), look: look, grain: options)
-            let small = big.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: 0.5])
-                .cropped(to: preview)
-            return Self.grain(small, extent: preview.insetBy(dx: 4, dy: 4))
-        }
-        let scaled = downsampled(FilmGrainOptions(scale: 2))
-        let unscaled = downsampled(.standard)
-        #expect(abs(scaled - previewGrain) / previewGrain < 0.35, "anteprima \(previewGrain), export \(scaled)")
-        #expect(unscaled < previewGrain * 0.75, "senza scala \(unscaled)")
-    }
-
     /// Differenza media tra pixel vicini (0…255)
     static func grain(_ image: CIImage, extent: CGRect) -> Double {
         let px = FramePipelineTests.pixels(image, extent: extent)

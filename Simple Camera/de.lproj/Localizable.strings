@@ -1,6 +1,5 @@
 "Galleria" = "Galerie";
 "Impostazioni" = "Einstellungen";
-"Rimuovi" = "Entfernen";
 "Intensità" = "Intensität";
 "Originale" = "Original";
 "Nessuna modifica applicata" = "Keine Änderungen angewendet";
@@ -13,13 +12,7 @@
 "Saturazione" = "Sättigung";
 "Esposizione" = "Belichtung";
 "Ombre" = "Schatten";
-"Luci" = "Lichter";
 "Indietro" = "Zurück";
-"Salva modifiche?" = "Änderungen speichern?";
-"Hai delle modifiche non salvate. Vuoi salvarle prima di uscire?" = "Sie haben ungespeicherte Änderungen. Möchten Sie vor dem Verlassen speichern?";
-"Elimina modifiche" = "Änderungen löschen";
-"Immagine salvata nell'app" = "Bild in der App gespeichert";
-"Immagine condivisa" = "Bild geteilt";
 "Filtri" = "Filter";
 "Strumenti" = "Werkzeuge";
 "Vintage" = "Vintage";
@@ -31,103 +24,37 @@
 "On" = "Ein";
 "Auto" = "Auto";
 "Blur" = "Unschärfe";
-"FilterAI" = "FilterAI";
 "Dimensione" = "Größe";
-"Immagine originale non valida, impossibile applicare filtro" = "Ungültiges Originalbild, Filter kann nicht angewendet werden";
-"Indice filtro non valido: " = "Ungültiger Filterindex: ";
-"Filtro %@ non disponibile" = "Filter %@ nicht verfügbar";
-"Impossibile creare CIImage per le regolazioni" = "CIImage für Anpassungen kann nicht erstellt werden";
 "Elimina immagine" = "Bild löschen";
-"Sei sicuro di voler eliminare questa immagine?" = "Sind Sie sicher, dass Sie dieses Bild löschen möchten?";
 "Permesso negato" = "Zugriff verweigert";
 "Consenti l'accesso alle foto per importare immagini." = "Erlaube den Zugriff auf Fotos, um Bilder zu importieren.";
 "Scatta una foto" = "Foto aufnehmen";
 "Importa dalla galleria" = "Aus Galerie importieren";
-"In-App Purchases" = "In-App-Käufe";
-"Data Management" = "Datenverwaltung";
-"Clear Cache" = "Cache leeren";
-"Social & Support" = "Soziales & Support";
 "Instagram" = "Instagram";
-"Send Feedback" = "Feedback senden";
-"Personalisation" = "Personalisierung";
-"Language" = "Sprache";
 "Annulla" = "Abbrechen";
 "Elimina" = "Löschen";
-"Sei sicuro di voler eliminare tutti i dati temporanei?" = "Sind Sie sicher, dass Sie alle temporären Daten löschen möchten?";
-"Cache Cleared" = "Cache geleert";
-"Sono stati liberati " = "Freigegeben wurden ";
 "Email non configurata" = "E-Mail nicht konfiguriert";
 "Configura un account email nelle Impostazioni per inviare feedback." = "Richte ein E-Mail-Konto in den Einstellungen ein, um Feedback zu senden.";
 "Impossibile aprire impostazioni" = "Einstellungen konnten nicht geöffnet werden";
 "Non è stato possibile aprire le impostazioni di sistema." = "Systemeinstellungen konnten nicht geöffnet werden.";
-"Language Changed" = "Sprache geändert";
-"Restart the app to apply the new language." = "Starte die App neu, um die neue Sprache anzuwenden.";
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Stelle deine vorherigen Käufe wieder her, die mit deiner Apple ID verknüpft sind.";
-"Ripristino in corso..." = "Wiederherstellung läuft...";
-"Ripristino Completato" = "Wiederherstellung abgeschlossen";
-"I tuoi acquisti sono stati ripristinati con successo." = "Deine Käufe wurden erfolgreich wiederhergestellt.";
 "Errore" = "Fehler";
-"Nessun acquisto trovato per questo account." = "Keine Käufe für dieses Konto gefunden.";
 "OK" = "OK";
-"Go Premium" = "Premium werden";
-"No more ads, exclusive features" = "Keine Werbung mehr, exklusive Funktionen";
-"Unlock all features, remove ads and support the app development by going Premium!" = "Schalte alle Funktionen frei, entferne Werbung und unterstütze die App-Entwicklung mit Simple Camera Premium!";
-"Discover" = "Entdecken";
-"Premium" = "Premium";
-"Premium features coming soon!" = "Premium-Funktionen kommen bald!";
 
 // Premium subscription
-"� Annuale - €10,00/anno" = "💎 Jährlich - €10,00/Jahr";
 
-"Feedback Sent" = "Feedback gesendet";
-"Thank you for your feedback!" = "Danke für dein Feedback!";
-"Error" = "Fehler";
-"Unable to send feedback. Please try again later." = "Feedback konnte nicht gesendet werden. Bitte versuche es später erneut.";
 "Home" = "Startseite";
-"Camera" = "Kamera";
-"Gallery" = "Galerie";
 "Inizia a catturare i tuoi ricordi" = "Beginnen Sie, Ihre Erinnerungen festzuhalten";
 "Scatta una nuova foto o importane una dalla galleria" = "Machen Sie ein neues Foto oder importieren Sie eines aus der Galerie";
-"Nessun filtro" = "Kein Filter";
-"Errore nel salvataggio: %1$@" = "Fehler beim Speichern: %1$@";
-"Foto salvata!" = "Foto gespeichert!";
 "Modifica" = "Bearbeiten";
 "Condividi" = "Teilen";
-"Elimina" = "Löschen";
 "Salva" = "Speichern";
-"Annulla" = "Abbrechen";
 
-"Home" = "Startseite";
-"Camera" = "Kamera";
-"Gallery" = "Galerie";
-"Settings" = "Einstellungen";
-"Edit" = "Bearbeiten";
-"Save" = "Speichern";
-"Cancel" = "Abbrechen";
-"Ripristina Acquisti" = "Käufe wiederherstellen";
-"Pulizia Cache" = "Cache leeren";
-"Invia Feedback" = "Feedback senden";
 "Lingua" = "Sprache";
-"Acquisti In-App" = "In-App-Käufe";
 "Gestione Dati" = "Datenverwaltung";
-"Social e Supporto" = "Soziales & Support";
 "Personalizzazione" = "Personalisierung";
-"Passa a Premium" = "Premium werden";
-"Niente più pubblicità, funzioni esclusive" = "Keine Werbung mehr, exklusive Funktionen";
-"Sblocca tutte le funzionalità, rimuovi la pubblicità e supporta lo sviluppo dell'app passando a Simple Camera Premium!" = "Schalte alle Funktionen frei, entferne Werbung und unterstütze die App-Entwicklung mit Simple Camera Premium!";
-"Scopri" = "Entdecken";
-"Ripristino Acquisti" = "Käufe wiederherstellen";
-"Ripristino degli acquisti in corso..." = "Käufe werden wiederhergestellt...";
-"Cache Pulita" = "Cache geleert";
-"Sono stati liberati %1$@" = "%1$@ wurden freigegeben";
-"Lingua Cambiata" = "Sprache geändert";
-"Riavvia l'app per applicare la nuova lingua." = "Starte die App neu, um die neue Sprache anzuwenden.";
 "Feedback Inviato" = "Feedback gesendet";
 "Grazie per il tuo feedback!" = "Danke für dein Feedback!";
-"Errore" = "Fehler";
 "Impossibile inviare il feedback. Riprova più tardi." = "Feedback konnte nicht gesendet werden. Bitte versuche es später erneut.";
-"Premium" = "Premium";
-"Funzionalità Premium in arrivo!" = "Premium-Funktionen kommen bald!";
 "Errore di salvataggio" = "Speicherfehler";
 
 // Popup zur Bestätigung der Bildlöschung
@@ -146,109 +73,34 @@
 // Gemischte Löschnachrichten (Videos + Bilder)
 "Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie ausgewählten Dateien werden aus moya gelöscht. Dateien, die nicht in Ihrer Fotomediathek sind, gehen verloren.";
 
-// Mehrfachauswahl - Speicher-Toast-Nachrichten
-"Immagine salvata nel rullino foto" = "Bild in Fotorolle gespeichert";
-"immagini salvate nel rullino foto" = "Bilder in Fotorolle gespeichert";
-
 // Mehrfachauswahl - Fehlermeldungen
 "Non è stato possibile salvare l'immagine modificata." = "Das bearbeitete Bild konnte nicht gespeichert werden.";
-"Errore di salvataggio" = "Speicherfehler";
-"Non è stato possibile salvare le modifiche. Dettaglio: %@" = "Die Änderungen konnten nicht gespeichert werden. Details: %@";
 
 // Share-Erweiterung
 "Foto importata dalla condivisione!" = "Foto aus Freigabe importiert!";
 
-// Kornintensitäts-Steuerungen
-"Intensità grana" = "Kornintensität";
-"percento" = "Prozent";
-
 // Foto-Editor-Steuerungen
 "Grana" = "Korn";
-"Originale" = "Original";
-
-// Premium banner
-"premium_banner_message" = "✨ Entdecken Sie moya Premium: professionelle Filter, keine Werbung und grenzenlose Fotografie-Erfahrung.";
 
 // Galerie-Sortieroptionen
 "Per data di creazione" = "Nach Erstellungsdatum";
 "Per data di aggiunta" = "Nach Hinzufügungsdatum";
-
-// Premium-Funktionen
-"Premium Richiesto" = "Premium Erforderlich";
-"I filtri avanzati sono disponibili solo con moya Premium. Sblocca tutti i filtri professionali per trasformare le tue foto." = "Erweiterte Filter sind nur mit moya Premium verfügbar. Schalten Sie alle professionellen Filter frei, um Ihre Fotos zu transformieren.";
-"Le cartelle dei filtri sono una funzionalità premium. Sblocca l'accesso a tutte le collezioni di filtri professionali." = "Filter-Ordner sind eine Premium-Funktion. Schalten Sie den Zugang zu allen professionellen Filtersammlungen frei.";
-"Scopri Premium" = "Premium Entdecken";
-"Sblocca tutte le funzionalità premium di moya:\n\n• Filtri live in tempo reale nella fotocamera\n• Collezioni di filtri professionali\n• Rimozione di tutte le pubblicità\n\nPer un'esperienza fotografica senza interruzioni." = "Schalten Sie alle moya Premium-Funktionen frei:\n\n• Echtzeit-Live-Filter in der Kamera\n• Professionelle Filtersammlungen\n• Entfernung aller Werbung\n\nFür ein unterbrechungsfreies Fotografie-Erlebnis.";
-
-// PhotoEdit Premium Banner
-"Folders Description" = "Filter-Ordner sind eine Premium-Funktion. Wählen Sie, wie Sie den Zugang freischalten möchten:";
-"Discover Premium" = "Premium Entdecken";
-"Unlimited Access" = "Unbegrenzter dauerhafter Zugang";
-"Watch Ad" = "Werbung Ansehen";
-"Unlock This Photo" = "Nur für dieses Foto freischalten";
-"Unlock This Video" = "Nur für dieses Video freischalten";
-
-/* Global Premium Unlock - 3 minutes for all content */
-"Unlock Premium for 3 Minutes" = "Premium für 3 Minuten freischalten";
-"3-Minute Global Access" = "3-Minuten-Globalzugang";
-"Loading Ad" = "Werbung wird geladen...";
-"Advertisement" = "Werbung";
-"Watch Video Unlock" = "Video ansehen, um\nFilter-Ordner für 5 Minuten freizuschalten";
-"Skip" = "Überspringen";
-"Folders Unlocked" = "Ordner Freigeschaltet!";
-"Unlock Success Message" = "Sie haben Zugang zu allen Filter-Ordnern\nfür die nächsten 3 Minuten!";
-"Perfect" = "Perfekt!";
 
 /* New Privacy and Terms Section */
 "Privacy e Termini" = "Datenschutz und Bedingungen";
 "Privacy Policy" = "Datenschutzerklärung";
 "Termini di Utilizzo" = "Nutzungsbedingungen";
 
-/* Updated Premium Popup */
-"Premium" = "Premium";
-"📱 Sottoscrizione Mensile" = "📱 Monatsabonnement";
-"💎 Sottoscrizione Annuale" = "💎 Jahresabonnement";
-"Si rinnova automaticamente ogni mese" = "Verlängert sich automatisch jeden Monat";
-"Si rinnova automaticamente ogni anno" = "Verlängert sich automatisch jedes Jahr";
-
-/* Premium Banner */
-"premium_banner_message" = "✨ Entdecken Sie moya Premium: professionelle Filter, keine Werbung und grenzenlose Fotografie-Erfahrung.";
-"Discover" = "Entdecken";
-
-/* Restore Purchases */
-"Ripristina i tuoi acquisti precedenti collegati al tuo account Apple ID." = "Stellen Sie Ihre früheren Käufe wieder her, die mit Ihrer Apple ID verknüpft sind.";
-"🔄 Ripristina Acquisti" = "🔄 Käufe Wiederherstellen";
-"I tuoi acquisti sono stati ripristinati con successo." = "Ihre Käufe wurden erfolgreich wiederhergestellt.";
-"Nessun acquisto trovato per questo account." = "Keine Käufe für dieses Konto gefunden.";
-
-/* Purchase Completion Messages */
-"Abbonamento mensile attivato con successo!" = "Monatsabo erfolgreich aktiviert!";
-"Abbonamento annuale attivato con successo!" = "Jahresabo erfolgreich aktiviert!";
-"Acquisto Completato" = "Kauf Abgeschlossen";
-"Errore Acquisto" = "Kauffehler";
-"Errore sconosciuto" = "Unbekannter Fehler";
-
 /* Updated Settings Sections */
-"Acquisti In-App" = "In-App-Käufe";
-"Ripristina Acquisti" = "Käufe Wiederherstellen";
-"Gestione Dati" = "Datenverwaltung";
 "Ottimizza Spazio" = "Speicher Optimieren";
 "Social e Supporto" = "Social und Support";
 "Invia Feedback" = "Feedback Senden";
-"Personalizzazione" = "Personalisierung";
-"Lingua" = "Sprache";
 "Ottimizzazione Spazio" = "Speicheroptimierung";
 "Pulizia Standard" = "Standard-Bereinigung";
-"• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Löscht Netzwerk-Cache und temporäre Dateien\n• Bereinigt veraltete Thumbnails\n• Entfernt verwaiste Dateien\n• Sicher und schnell";
 "Avvia Pulizia Standard" = "Standard-Bereinigung Starten";
 "Pulizia Aggressiva" = "Aggressive Bereinigung";
 "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Alles von der Standard-Bereinigung\n• Komprimiert Fotos mit reduzierter Qualität (60%)\n• Tiefe System-Cache-Bereinigung\n• Maximale Speicherersparnis";
 "Avvia Pulizia Aggressiva" = "Aggressive Bereinigung Starten";
-"OK" = "OK";
-
-/* Time Units */
-"mese" = "Monat";
-"anno" = "Jahr";
 
 /* Error Messages */
 "Impossibile aprire i Termini di Utilizzo. Verifica la connessione internet." = "Nutzungsbedingungen können nicht geöffnet werden. Überprüfen Sie Ihre Internetverbindung.";
@@ -265,7 +117,6 @@
 "Salva in App" = "In App Speichern";
 "Video salvato in Galleria" = "Video in Galerie gespeichert";
 "Video salvato nell'app" = "Video in App gespeichert";
-"Video aggiunto alla collezione" = "Video zur Sammlung hinzugefügt";
 "Video non trovato" = "Video nicht gefunden";
 "Errore nel caricamento del video" = "Fehler beim Laden des Videos";
 
@@ -293,7 +144,6 @@
 "Errore fotocamera" = "Kamerafehler";
 "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "Die Kamera konnte nicht gestartet werden. Möglicherweise ist der Speicher knapp. Schließe andere Apps.";
 "Permessi microfono necessari per registrare video" = "Für Videoaufnahmen ist die Mikrofonberechtigung nötig";
-"Errore nel salvare il video nell'app" = "Video konnte nicht in der App gespeichert werden";
 "Errore durante la registrazione" = "Fehler bei der Aufnahme";
 "Permessi foto necessari per salvare il video" = "Für das Speichern des Videos ist die Fotos-Berechtigung nötig";
 "Errore nel salvare il video" = "Video konnte nicht gespeichert werden";
@@ -366,3 +216,22 @@
 "Pausa" = "Pause";
 "Posizione nel video" = "Position im Video";
 "Foto non trovata" = "Foto nicht gefunden";
+
+"\n\n⚠️ La qualità delle foto è stata ridotta per massimizzare il risparmio di spazio." = "\n\n⚠️ Die Fotoqualität wurde verringert, um möglichst viel Speicherplatz zu sparen.";
+"Impossibile aprire la Privacy Policy. Verifica la connessione internet." = "Die Datenschutzerklärung konnte nicht geöffnet werden. Prüfe deine Internetverbindung.";
+"Non è stato possibile condividere la foto." = "Das Foto konnte nicht geteilt werden.";
+"Normale" = "Normal";
+"Operazioni eseguite:\n" = "Durchgeführte Schritte:\n";
+"Pulizia Aggressiva Completata" = "Gründliche Bereinigung abgeschlossen";
+"Pulizia Standard Completata" = "Standardbereinigung abgeschlossen";
+"Pulizia in corso..." = "Bereinigung läuft...";
+"Spazio liberato: %@\n\n" = "Freigegebener Speicherplatz: %@\n\n";
+"• Elimina i file temporanei\n• Svuota le miniature (si ricreano da sole)\n• Rimuove i file orfani\n• Sicura e veloce" = "• Löscht temporäre Dateien\n• Leert die Miniaturen (werden automatisch neu erstellt)\n• Entfernt verwaiste Dateien\n• Sicher und schnell";
+"Cache thumbnail: %@" = "Miniaturen: %@";
+"Cache sistema: %@" = "Systemcache: %@";
+"File orfani: %@" = "Verwaiste Dateien: %@";
+"File temporanei: %@" = "Temporäre Dateien: %@";
+"Ricompressione foto: %@" = "Fotos neu komprimiert: %@";
+"Sessione camera non attiva" = "Die Kamera ist nicht aktiv";
+"Fotocamera non pronta, riprova" = "Die Kamera ist nicht bereit, versuche es erneut";
+"Errore configurazione registrazione" = "Die Aufnahme konnte nicht gestartet werden";

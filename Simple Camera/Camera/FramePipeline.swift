@@ -8,7 +8,6 @@ import UIKit
 /// È sicura da usare da più code: non ha stato mutabile oltre alla cache delle LUT,
 /// che è thread-safe.
 final class FramePipeline {
-
     private let luts: LUTFilterCache
 
     init(luts: LUTFilterCache = .shared) {
@@ -50,8 +49,7 @@ final class FramePipeline {
             ?? image
     }
 
-    /// Stesso blend di prima (`createBlendedImage` in CameraViewController):
-    /// maschera uniforme con alpha = intensità.
+    /// Miscela con una maschera uniforme con alpha = intensità.
     private func blend(original: CIImage, filtered: CIImage, intensity: CGFloat) -> CIImage {
         let clamped = max(0, min(1, intensity))
         if clamped >= 1 { return filtered }
@@ -69,7 +67,6 @@ final class FramePipeline {
 // MARK: - Percorso UIImage (miniature, Rullino automatico, vecchi chiamanti)
 
 extension FramePipeline {
-
     static let shared = FramePipeline()
 
     /// Un solo contesto per tutti i filtri (prima ogni classe ne creava uno a ogni chiamata).
