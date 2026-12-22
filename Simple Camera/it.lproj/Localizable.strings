@@ -144,20 +144,20 @@
 "Importazione parziale" = "Importazione parziale";
 
 // Popup eliminazione immagine
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo.";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa.";
 
 // Selezione multipla - Messaggi eliminazione
 "Elimina immagini" = "Elimina immagini";
 "Elimina video" = "Elimina video";
 "Elimina file" = "Elimina file";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse.";
 
 // Messaggi eliminazione per video
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo.";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso.";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi.";
 
 // Messaggi eliminazione mista (video + immagini)
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi.";
 
 // Selezione multipla - Toast messaggi salvataggio
 "Immagine salvata nel rullino foto" = "Immagine salvata nel rullino foto";
@@ -230,7 +230,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce";
 "Avvia Pulizia Standard" = "Avvia Pulizia Standard";
 "Pulizia Aggressiva" = "Pulizia Aggressiva";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio";
 "Avvia Pulizia Aggressiva" = "Avvia Pulizia Aggressiva";
 "Pulizia Standard Completata" = "Pulizia Standard Completata";
 "Pulizia Aggressiva Completata" = "Pulizia Aggressiva Completata";
@@ -298,3 +298,103 @@
 "Video aggiunto alla collezione" = "Video aggiunto alla collezione";
 "Video non trovato" = "Video non trovato";
 "Errore nel caricamento del video" = "Errore nel caricamento del video";
+
+/* Fotocamera: interruzioni della sessione */
+"Fotocamera in uso da un'altra app" = "Fotocamera in uso da un'altra app";
+"Fotocamera non disponibile con più app aperte" = "Fotocamera non disponibile con più app aperte";
+"Fotocamera in pausa: il dispositivo è troppo caldo" = "Fotocamera in pausa: il dispositivo è troppo caldo";
+"Fotocamera non disponibile" = "Fotocamera non disponibile";
+
+/* Fotocamera: accessibilità e errori */
+"Chiudi" = "Chiudi";
+"Menu" = "Menu";
+"Effetti" = "Effetti";
+"Cambia fotocamera" = "Cambia fotocamera";
+"Scatta foto" = "Scatta foto";
+"Registra video" = "Registra video";
+"Ferma registrazione" = "Ferma registrazione";
+"Zoom %@" = "Zoom %@";
+"Impossibile completare lo scatto." = "Impossibile completare lo scatto.";
+"Foto scattata" = "Foto scattata";
+"Riprova" = "Riprova";
+"Errore Video" = "Errore Video";
+"Accesso alla fotocamera richiesto" = "Accesso alla fotocamera richiesto";
+"L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni." = "L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni.";
+"Errore fotocamera" = "Errore fotocamera";
+"Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app.";
+"Permessi microfono necessari per registrare video" = "Permessi microfono necessari per registrare video";
+"Errore nel salvare il video nell'app" = "Errore nel salvare il video nell'app";
+"Errore durante la registrazione" = "Errore durante la registrazione";
+"Permessi foto necessari per salvare il video" = "Permessi foto necessari per salvare il video";
+"Errore nel salvare il video" = "Errore nel salvare il video";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "ritratto";
+"auto_notte" = "notte";
+"auto_tramonto" = "tramonto";
+"auto_mare" = "mare";
+"auto_neve" = "neve";
+"auto_cibo" = "cibo";
+"auto_citta" = "città";
+"auto_natura" = "natura";
+"auto_paesaggio" = "paesaggio";
+"auto_luce_bassa" = "luce bassa";
+"auto_luce_calda" = "toni caldi";
+"auto_luce_fredda" = "toni freddi";
+"auto_scena_piatta" = "scena piatta";
+"auto_contrasto_forte" = "contrasto forte";
+"auto_colori_spenti" = "colori spenti";
+"auto_colori_vivaci" = "colori vivaci";
+"auto_spento" = "Vintage disattivato";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "Alte luci";
+"Calore" = "Calore";
+"Sbiadito" = "Sbiadito";
+"Vignetta" = "Vignetta";
+"Reimposta" = "Reimposta";
+"Annulla modifica" = "Annulla modifica";
+"Ripeti modifica" = "Ripeti modifica";
+"Prima e dopo" = "Prima e dopo";
+
+"Foto e video salvati nel rullino e app pulita!" = "Foto e video salvati nel rullino e app pulita!";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "Alcuni elementi non sono stati salvati: restano nell'app.";
+
+"Importazione %d di %d" = "Importazione %d di %d";
+"Importati: %d di %d" = "Importati: %d di %d";
+"Importazione incompleta" = "Importazione incompleta";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova.";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova.";
+
+"Liberati %.1f MB di spazio" = "Liberati %.1f MB di spazio";
+"Liberati %.1f MB ricomprimendo" = "Liberati %.1f MB ricomprimendo";
+"Spazio di archiviazione" = "Spazio di archiviazione";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio.";
+"Libera spazio" = "Libera spazio";
+"Ottimizza spazio" = "Ottimizza spazio";
+"Scegli come liberare spazio (%@ utilizzati):" = "Scegli come liberare spazio (%@ utilizzati):";
+"Salva tutto nel rullino e pulisci app" = "Salva tutto nel rullino e pulisci app";
+"Ricomprimi foto per risparmiare spazio" = "Ricomprimi foto per risparmiare spazio";
+"Non è stato possibile salvare le modifiche." = "Non è stato possibile salvare le modifiche.";
+"Video aggiunto alla galleria" = "Video aggiunto alla galleria";
+"Salvati nel rullino: %d di %d" = "Salvati nel rullino: %d di %d";
+"Salvato nel rullino" = "Salvato nel rullino";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone.";
+"Tutti gli album" = "Tutti gli album";
+"Galleria" = "Galleria";
+"Fotocamera" = "Fotocamera";
+"Impostazioni" = "Impostazioni";
+"Tema scuro" = "Tema scuro";
+"Tema chiaro" = "Tema chiaro";
+"Importa" = "Importa";
+"Ordina" = "Ordina";
+"Mostra" = "Mostra";
+"Una foto" = "Foto";
+"Un video" = "Video";
+"Con modifiche" = "Con modifiche";
+"Esportazione in corso" = "Esportazione in corso";
+"Seleziona" = "Seleziona";
+"Riproduci" = "Riproduci";
+"Pausa" = "Pausa";
+"Posizione nel video" = "Posizione nel video";
+"Foto non trovata" = "Foto non trovata";

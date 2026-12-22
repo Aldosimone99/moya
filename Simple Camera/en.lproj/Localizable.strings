@@ -106,20 +106,20 @@
 "Importazione parziale" = "Partial Import";
 
 // Delete image confirmation popup
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "This action cannot be undone.\nThe image will be removed from your collection but will remain in the device gallery.";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "This action cannot be undone.\nThe image will be deleted from moya. If it isn't in your photo library, it will be lost.";
 
 // Multi-selection - Delete messages
 "Elimina immagini" = "Delete Images";
 "Elimina video" = "Delete Videos";
 "Elimina file" = "Delete Files";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe %d images will be removed from your collection but will remain in the device gallery.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "This action cannot be undone.\nThe %d images will be deleted from moya. Any that aren't in your photo library will be lost.";
 
 // Delete messages for videos
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "This action cannot be undone.\nThe video will be removed from your collection but will remain in the device gallery.";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe %d videos will be removed from your collection but will remain in the device gallery.";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "This action cannot be undone.\nThe video will be deleted from moya. If it isn't in your photo library, it will be lost.";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "This action cannot be undone.\nThe %d videos will be deleted from moya. Any that aren't in your photo library will be lost.";
 
 // Mixed delete messages (videos + images)
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe selected files will be removed from your collection but will remain in the device gallery.";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "This action cannot be undone.\nThe selected files will be deleted from moya. Any that aren't in your photo library will be lost.";
 
 // Multi-selection - Save toast messages
 "Immagine salvata nel rullino foto" = "Image saved to photo roll";
@@ -202,7 +202,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Removes network cache and temporary files\n• Cleans obsolete thumbnails\n• Removes orphaned files\n• Safe and fast";
 "Avvia Pulizia Standard" = "Start Standard Cleanup";
 "Pulizia Aggressiva" = "Aggressive Cleanup";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Everything from standard cleanup\n• Recompress photos with reduced quality (60%)\n• Deep system cache cleaning\n• Maximum space savings (-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Everything from standard cleanup\n• Recompress photos with reduced quality (60%)\n• Deep system cache cleaning\n• Maximum space savings";
 "Avvia Pulizia Aggressiva" = "Start Aggressive Cleanup";
 "Pulizia Standard Completata" = "Standard Cleanup Completed";
 "Pulizia Aggressiva Completata" = "Aggressive Cleanup Completed";
@@ -274,3 +274,101 @@
 "Video aggiunto alla collezione" = "Video added to collection";
 "Video non trovato" = "Video not found";
 "Errore nel caricamento del video" = "Error loading video";
+
+/* Fotocamera: interruzioni della sessione */
+"Fotocamera in uso da un'altra app" = "Camera in use by another app";
+"Fotocamera non disponibile con più app aperte" = "Camera unavailable with multiple apps open";
+"Fotocamera in pausa: il dispositivo è troppo caldo" = "Camera paused: the device is too hot";
+"Fotocamera non disponibile" = "Camera unavailable";
+
+/* Fotocamera: accessibilità e errori */
+"Chiudi" = "Close";
+"Menu" = "Menu";
+"Effetti" = "Effects";
+"Cambia fotocamera" = "Switch camera";
+"Scatta foto" = "Take photo";
+"Registra video" = "Record video";
+"Ferma registrazione" = "Stop recording";
+"Zoom %@" = "Zoom %@";
+"Impossibile completare lo scatto." = "Couldn't complete the shot.";
+"Foto scattata" = "Photo taken";
+"Riprova" = "Try again";
+"Errore Video" = "Video error";
+"Accesso alla fotocamera richiesto" = "Camera access required";
+"L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni." = "The app needs camera access to work. You can enable it in Settings.";
+"Errore fotocamera" = "Camera error";
+"Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "Couldn't start the camera. This may be due to low device memory. Try closing other apps.";
+"Permessi microfono necessari per registrare video" = "Microphone permission is required to record video";
+"Errore nel salvare il video nell'app" = "Couldn't save the video in the app";
+"Errore durante la registrazione" = "Error while recording";
+"Permessi foto necessari per salvare il video" = "Photos permission is required to save the video";
+"Errore nel salvare il video" = "Couldn't save the video";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "portrait";
+"auto_notte" = "night";
+"auto_tramonto" = "sunset";
+"auto_mare" = "sea";
+"auto_neve" = "snow";
+"auto_cibo" = "food";
+"auto_citta" = "city";
+"auto_natura" = "nature";
+"auto_paesaggio" = "landscape";
+"auto_luce_bassa" = "low light";
+"auto_luce_calda" = "warm tones";
+"auto_luce_fredda" = "cool tones";
+"auto_scena_piatta" = "flat scene";
+"auto_contrasto_forte" = "strong contrast";
+"auto_colori_spenti" = "muted colors";
+"auto_colori_vivaci" = "vivid colors";
+"auto_spento" = "Vintage off";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "Highlights";
+"Calore" = "Warmth";
+"Sbiadito" = "Fade";
+"Vignetta" = "Vignette";
+"Reimposta" = "Reset";
+"Annulla modifica" = "Undo";
+"Ripeti modifica" = "Redo";
+"Prima e dopo" = "Before and after";
+
+"Foto e video salvati nel rullino e app pulita!" = "Photos and videos saved to your library and removed from the app!";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "Some items couldn't be saved: they are still in the app.";
+
+"Importazione %d di %d" = "Importing %d of %d";
+"Importati: %d di %d" = "Imported: %d of %d";
+"Importazione incompleta" = "Import incomplete";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "Imported: %d of %d. The others are not available: if they are on iCloud, check your connection and try again.";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "Imported: %d of %d. Check the free space on your iPhone and try again.";
+
+"Liberati %.1f MB di spazio" = "Freed %.1f MB of space";
+"Liberati %.1f MB ricomprimendo" = "Freed %.1f MB by recompressing";
+"Spazio di archiviazione" = "Storage space";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "The moya gallery takes up %@. You can save your photos to the camera roll and remove them from the app to free up space.";
+"Libera spazio" = "Free up space";
+"Ottimizza spazio" = "Optimize storage";
+"Scegli come liberare spazio (%@ utilizzati):" = "Choose how to free up space (%@ used):";
+"Salva tutto nel rullino e pulisci app" = "Save everything to the camera roll and clear the app";
+"Ricomprimi foto per risparmiare spazio" = "Recompress photos to save space";
+"Non è stato possibile salvare le modifiche." = "The changes could not be saved.";
+"Video aggiunto alla galleria" = "Video added to the gallery";
+"Salvati nel rullino: %d di %d" = "Saved to camera roll: %d of %d";
+"Salvato nel rullino" = "Saved to camera roll";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "To save to the camera roll, allow moya to add photos in iPhone Settings.";
+"Tutti gli album" = "All albums";
+"Fotocamera" = "Camera";
+"Tema scuro" = "Dark theme";
+"Tema chiaro" = "Light theme";
+"Importa" = "Import";
+"Ordina" = "Sort";
+"Mostra" = "Show";
+"Una foto" = "Photo";
+"Un video" = "Video";
+"Con modifiche" = "Edited";
+"Esportazione in corso" = "Exporting";
+"Seleziona" = "Select";
+"Riproduci" = "Play";
+"Pausa" = "Pause";
+"Posizione nel video" = "Position in the video";
+"Foto non trovata" = "Photo not found";

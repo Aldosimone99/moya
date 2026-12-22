@@ -131,20 +131,20 @@
 "Errore di salvataggio" = "Speicherfehler";
 
 // Popup zur Bestätigung der Bildlöschung
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Bild wird aus Ihrer Sammlung entfernt, bleibt aber in der Gerätegalerie.";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Bild wird aus moya gelöscht. Wenn es nicht in Ihrer Fotomediathek ist, geht es verloren.";
 
 // Mehrfachauswahl - Löschnachrichten
 "Elimina immagini" = "Bilder löschen";
 "Elimina video" = "Videos löschen";
 "Elimina file" = "Dateien löschen";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Bilder werden aus Ihrer Sammlung entfernt, bleiben aber in der Gerätegalerie.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Bilder werden aus moya gelöscht. Bilder, die nicht in Ihrer Fotomediathek sind, gehen verloren.";
 
 // Löschnachrichten für Videos
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Video wird aus Ihrer Sammlung entfernt, bleibt aber in der Gerätegalerie.";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Videos werden aus Ihrer Sammlung entfernt, bleiben aber in der Gerätegalerie.";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Video wird aus moya gelöscht. Wenn es nicht in Ihrer Fotomediathek ist, geht es verloren.";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Videos werden aus moya gelöscht. Videos, die nicht in Ihrer Fotomediathek sind, gehen verloren.";
 
 // Gemischte Löschnachrichten (Videos + Bilder)
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie ausgewählten Dateien werden aus Ihrer Sammlung entfernt, bleiben aber in der Gerätegalerie.";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie ausgewählten Dateien werden aus moya gelöscht. Dateien, die nicht in Ihrer Fotomediathek sind, gehen verloren.";
 
 // Mehrfachauswahl - Speicher-Toast-Nachrichten
 "Immagine salvata nel rullino foto" = "Bild in Fotorolle gespeichert";
@@ -242,7 +242,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Löscht Netzwerk-Cache und temporäre Dateien\n• Bereinigt veraltete Thumbnails\n• Entfernt verwaiste Dateien\n• Sicher und schnell";
 "Avvia Pulizia Standard" = "Standard-Bereinigung Starten";
 "Pulizia Aggressiva" = "Aggressive Bereinigung";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Alles von der Standard-Bereinigung\n• Komprimiert Fotos mit reduzierter Qualität (60%)\n• Tiefe System-Cache-Bereinigung\n• Maximale Speicherersparnis (-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Alles von der Standard-Bereinigung\n• Komprimiert Fotos mit reduzierter Qualität (60%)\n• Tiefe System-Cache-Bereinigung\n• Maximale Speicherersparnis";
 "Avvia Pulizia Aggressiva" = "Aggressive Bereinigung Starten";
 "OK" = "OK";
 
@@ -268,3 +268,101 @@
 "Video aggiunto alla collezione" = "Video zur Sammlung hinzugefügt";
 "Video non trovato" = "Video nicht gefunden";
 "Errore nel caricamento del video" = "Fehler beim Laden des Videos";
+
+/* Fotocamera: interruzioni della sessione */
+"Fotocamera in uso da un'altra app" = "Kamera wird von einer anderen App verwendet";
+"Fotocamera non disponibile con più app aperte" = "Kamera bei mehreren geöffneten Apps nicht verfügbar";
+"Fotocamera in pausa: il dispositivo è troppo caldo" = "Kamera pausiert: Das Gerät ist zu heiß";
+"Fotocamera non disponibile" = "Kamera nicht verfügbar";
+
+/* Fotocamera: accessibilità e errori */
+"Chiudi" = "Schließen";
+"Menu" = "Menü";
+"Effetti" = "Effekte";
+"Cambia fotocamera" = "Kamera wechseln";
+"Scatta foto" = "Foto aufnehmen";
+"Registra video" = "Video aufnehmen";
+"Ferma registrazione" = "Aufnahme beenden";
+"Zoom %@" = "Zoom %@";
+"Impossibile completare lo scatto." = "Aufnahme konnte nicht abgeschlossen werden.";
+"Foto scattata" = "Aufgenommenes Foto";
+"Riprova" = "Erneut versuchen";
+"Errore Video" = "Videofehler";
+"Accesso alla fotocamera richiesto" = "Kamerazugriff erforderlich";
+"L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni." = "Die App benötigt Kamerazugriff. Du kannst ihn in den Einstellungen aktivieren.";
+"Errore fotocamera" = "Kamerafehler";
+"Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "Die Kamera konnte nicht gestartet werden. Möglicherweise ist der Speicher knapp. Schließe andere Apps.";
+"Permessi microfono necessari per registrare video" = "Für Videoaufnahmen ist die Mikrofonberechtigung nötig";
+"Errore nel salvare il video nell'app" = "Video konnte nicht in der App gespeichert werden";
+"Errore durante la registrazione" = "Fehler bei der Aufnahme";
+"Permessi foto necessari per salvare il video" = "Für das Speichern des Videos ist die Fotos-Berechtigung nötig";
+"Errore nel salvare il video" = "Video konnte nicht gespeichert werden";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "Porträt";
+"auto_notte" = "Nacht";
+"auto_tramonto" = "Sonnenuntergang";
+"auto_mare" = "Meer";
+"auto_neve" = "Schnee";
+"auto_cibo" = "Essen";
+"auto_citta" = "Stadt";
+"auto_natura" = "Natur";
+"auto_paesaggio" = "Landschaft";
+"auto_luce_bassa" = "wenig Licht";
+"auto_luce_calda" = "warme Töne";
+"auto_luce_fredda" = "kühle Töne";
+"auto_scena_piatta" = "flache Szene";
+"auto_contrasto_forte" = "starker Kontrast";
+"auto_colori_spenti" = "gedämpfte Farben";
+"auto_colori_vivaci" = "kräftige Farben";
+"auto_spento" = "Vintage aus";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "Lichter";
+"Calore" = "Wärme";
+"Sbiadito" = "Verblassen";
+"Vignetta" = "Vignette";
+"Reimposta" = "Zurücksetzen";
+"Annulla modifica" = "Rückgängig";
+"Ripeti modifica" = "Wiederholen";
+"Prima e dopo" = "Vorher und nachher";
+
+"Foto e video salvati nel rullino e app pulita!" = "Fotos und Videos in der Mediathek gesichert und aus der App entfernt!";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "Einige Objekte wurden nicht gesichert: Sie bleiben in der App.";
+
+"Importazione %d di %d" = "Import %d von %d";
+"Importati: %d di %d" = "Importiert: %d von %d";
+"Importazione incompleta" = "Import unvollständig";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "Importiert: %d von %d. Die übrigen sind nicht verfügbar: Falls sie in iCloud liegen, prüfe die Verbindung und versuche es erneut.";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "Importiert: %d von %d. Prüfe den freien Speicherplatz auf dem iPhone und versuche es erneut.";
+
+"Liberati %.1f MB di spazio" = "%.1f MB Speicherplatz freigegeben";
+"Liberati %.1f MB ricomprimendo" = "%.1f MB durch erneutes Komprimieren freigegeben";
+"Spazio di archiviazione" = "Speicherplatz";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "Die moya-Galerie belegt %@. Du kannst die Fotos in „Fotos“ sichern und aus der App entfernen, um Platz zu schaffen.";
+"Libera spazio" = "Speicher freigeben";
+"Ottimizza spazio" = "Speicher optimieren";
+"Scegli come liberare spazio (%@ utilizzati):" = "Wähle, wie Speicher freigegeben wird (%@ belegt):";
+"Salva tutto nel rullino e pulisci app" = "Alles in „Fotos“ sichern und App leeren";
+"Ricomprimi foto per risparmiare spazio" = "Fotos neu komprimieren, um Platz zu sparen";
+"Non è stato possibile salvare le modifiche." = "Die Änderungen konnten nicht gesichert werden.";
+"Video aggiunto alla galleria" = "Video zur Galerie hinzugefügt";
+"Salvati nel rullino: %d di %d" = "In „Fotos“ gesichert: %d von %d";
+"Salvato nel rullino" = "In „Fotos“ gesichert";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "Erlaube moya in den iPhone-Einstellungen, Fotos hinzuzufügen, um sie zu sichern.";
+"Tutti gli album" = "Alle Alben";
+"Fotocamera" = "Kamera";
+"Tema scuro" = "Dunkles Design";
+"Tema chiaro" = "Helles Design";
+"Importa" = "Importieren";
+"Ordina" = "Sortieren";
+"Mostra" = "Anzeigen";
+"Una foto" = "Foto";
+"Un video" = "Video";
+"Con modifiche" = "Bearbeitet";
+"Esportazione in corso" = "Wird exportiert";
+"Seleziona" = "Auswählen";
+"Riproduci" = "Abspielen";
+"Pausa" = "Pause";
+"Posizione nel video" = "Position im Video";
+"Foto non trovata" = "Foto nicht gefunden";

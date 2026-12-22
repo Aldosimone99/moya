@@ -53,13 +53,32 @@ class LaunchScreenViewController: UIViewController {
         setupBackground()
     }
     
+    // Home creata in anticipo: il suo viewDidLoad gira mentre lo splash è fermo,
+    // non durante la dissolvenza.
+    private var preparedHome: HomeViewController?
+    private var didStartPreparingHome = false
+    private static let minimumSplashDuration: TimeInterval = 0.6
+    private static let fadeDuration: TimeInterval = 0.4
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        
-        // Riduci il tempo di splash screen per startup più veloce
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            if !self.isTransitioning {
-                self.transitionToHomeScreen()
+        guard !isTransitioning, !didStartPreparingHome else { return }
+        didStartPreparingHome = true
+
+        let start = CACurrentMediaTime()
+        // Prossimo giro del run loop: lo splash è già disegnato a schermo.
+        DispatchQueue.main.async {
+            let homeVC = HomeViewController()
+            homeVC.modalPresentationStyle = .fullScreen
+            homeVC.loadViewIfNeeded()
+            self.preparedHome = homeVC
+
+            let elapsed = CACurrentMediaTime() - start
+            let remaining = max(0, Self.minimumSplashDuration - elapsed)
+            DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
+                if !self.isTransitioning {
+                    self.transitionToHomeScreen()
+                }
             }
         }
     }
@@ -143,7 +162,7 @@ class LaunchScreenViewController: UIViewController {
         // Verifica se siamo stati aggiunti come controller figlio di HomeViewController
         if let homeVC = self.parent as? HomeViewController {
             // Dissolvenza simultanea
-            UIView.animate(withDuration: 0.8, delay: 0, options: [.curveEaseInOut], animations: {
+            UIView.animate(withDuration: Self.fadeDuration, delay: 0, options: [.curveEaseInOut], animations: {
                 self.view.alpha = 0
             }) { _ in
                 // Rimuovi completamente il launch screen dalla gerarchia delle view
@@ -157,47 +176,27 @@ class LaunchScreenViewController: UIViewController {
         }
     }
     
-    // Nuovo metodo per dissolvenza simultanea
+    // Dissolvenza simultanea splash → Home
     private func presentHomeScreenWithSimultaneousFade() {
-        // Pre-carica la HomeViewController
-        let homeVC = HomeViewController()
+        let homeVC = preparedHome ?? HomeViewController()
         homeVC.modalPresentationStyle = .fullScreen
-        
-        // Trova la window corrente
-        var targetWindow: UIWindow? = nil
-        
-        if let sceneDelegate = UIApplication.shared.connectedScenes.first?.delegate as? SceneDelegate {
-            targetWindow = sceneDelegate.window
-        } else if let appDelegate = UIApplication.shared.delegate as? AppDelegate {
-            targetWindow = appDelegate.window
-        } else {
-            // Cerca la prima window disponibile
-            targetWindow = UIApplication.shared.windows.first
-        }
-        
-        guard let window = targetWindow else {
-            // Fallback con presentazione standard
-            self.present(homeVC, animated: true, completion: {
-                self.presentingViewController?.dismiss(animated: false, completion: nil)
-            })
+        preparedHome = nil
+
+        guard let window = view.window else {
+            present(homeVC, animated: true)
             return
         }
-        
-        // Imposta alpha 0 per la home view
+
         homeVC.view.alpha = 0.0
-        
-        // Aggiungi la home view sopra tutto
-        window.addSubview(homeVC.view)
         homeVC.view.frame = window.bounds
-        
-        // Ora anima simultaneamente: launch screen fade-out e home screen fade-in
-        UIView.animate(withDuration: 0.8, delay: 0, options: [.curveEaseInOut], animations: {
-            self.view.alpha = 0.0          // Launch screen scompare
-            homeVC.view.alpha = 1.0        // Home screen appare
+        window.addSubview(homeVC.view)
+
+        UIView.animate(withDuration: Self.fadeDuration, delay: 0, options: [.curveEaseInOut], animations: {
+            self.view.alpha = 0.0
+            homeVC.view.alpha = 1.0
         }) { _ in
             // Solo DOPO l'animazione, cambia il root view controller
             window.rootViewController = homeVC
-            window.makeKeyAndVisible()
         }
     }
 }

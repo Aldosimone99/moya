@@ -136,20 +136,20 @@
 "Funzionalità Premium in arrivo!" = "尊貴功能即將推出！";
 
 // 刪除圖片確認彈窗
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "此操作無法撤銷。\n圖片將從您的收藏中刪除，但會保留在裝置圖庫中。";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "此操作無法撤銷。\n圖片將從 moya 中刪除。如果它不在您的相片圖庫中，將會遺失。";
 
 // 多選 - 刪除訊息
 "Elimina immagini" = "刪除圖片";
 "Elimina video" = "刪除影片";
 "Elimina file" = "刪除檔案";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作無法撤銷。\n%d張圖片將從您的收藏中刪除，但會保留在裝置圖庫中。";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "此操作無法撤銷。\n%d張圖片將從 moya 中刪除。不在相片圖庫中的圖片將會遺失。";
 
 // 影片刪除訊息
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "此操作無法撤銷。\n影片將從您的收藏中刪除，但會保留在裝置圖庫中。";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作無法撤銷。\n%d個影片將從您的收藏中刪除，但會保留在裝置圖庫中。";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "此操作無法撤銷。\n影片將從 moya 中刪除。如果它不在您的相片圖庫中，將會遺失。";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "此操作無法撤銷。\n%d個影片將從 moya 中刪除。不在相片圖庫中的影片將會遺失。";
 
 // 混合刪除訊息（影片 + 圖片）
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作無法撤銷。\n所選檔案將從您的收藏中刪除，但會保留在裝置圖庫中。";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "此操作無法撤銷。\n所選檔案將從 moya 中刪除。不在相片圖庫中的檔案將會遺失。";
 
 // 顆粒強度控制
 "Intensità grana" = "顆粒強度";
@@ -232,7 +232,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• 刪除網絡緩存和臨時文件\n• 清理過時縮略圖\n• 移除孤立文件\n• 安全快速";
 "Avvia Pulizia Standard" = "開始標準清理";
 "Pulizia Aggressiva" = "激進清理";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• 包含標準清理的所有內容\n• 用降低質量(60%)重新壓縮照片\n• 深度系統緩存清理\n• 最大空間節省(-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• 包含標準清理的所有內容\n• 用降低質量(60%)重新壓縮照片\n• 深度系統緩存清理\n• 最大空間節省";
 "Avvia Pulizia Aggressiva" = "開始激進清理";
 "OK" = "確定";
 
@@ -258,3 +258,103 @@
 "Video aggiunto alla collezione" = "影片已加入收藏";
 "Video non trovato" = "找不到影片";
 "Errore nel caricamento del video" = "影片載入錯誤";
+
+/* Fotocamera: interruzioni della sessione */
+"Fotocamera in uso da un'altra app" = "相機正被其他 App 使用";
+"Fotocamera non disponibile con più app aperte" = "開啟多個 App 時無法使用相機";
+"Fotocamera in pausa: il dispositivo è troppo caldo" = "相機已暫停：裝置溫度過高";
+"Fotocamera non disponibile" = "無法使用相機";
+
+/* Fotocamera: accessibilità e errori */
+"Chiudi" = "關閉";
+"Menu" = "選單";
+"Effetti" = "效果";
+"Cambia fotocamera" = "切換相機";
+"Scatta foto" = "拍照";
+"Registra video" = "錄影";
+"Ferma registrazione" = "停止錄影";
+"Zoom %@" = "變焦 %@";
+"Impossibile completare lo scatto." = "無法完成拍攝。";
+"Foto scattata" = "已拍攝的相片";
+"Riprova" = "重試";
+"Errore Video" = "影片錯誤";
+"Accesso alla fotocamera richiesto" = "需要相機權限";
+"L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni." = "App 需要相機權限才能使用。你可以在「設定」中開啟。";
+"Errore fotocamera" = "相機錯誤";
+"Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "無法啟動相機。可能是裝置記憶體不足，請嘗試關閉其他 App。";
+"Permessi microfono necessari per registrare video" = "錄影需要麥克風權限";
+"Errore nel salvare il video nell'app" = "無法將影片儲存到 App";
+"Errore durante la registrazione" = "錄影時發生錯誤";
+"Permessi foto necessari per salvare il video" = "儲存影片需要「照片」權限";
+"Errore nel salvare il video" = "無法儲存影片";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "人像";
+"auto_notte" = "夜景";
+"auto_tramonto" = "日落";
+"auto_mare" = "海邊";
+"auto_neve" = "雪景";
+"auto_cibo" = "美食";
+"auto_citta" = "城市";
+"auto_natura" = "自然";
+"auto_paesaggio" = "風景";
+"auto_luce_bassa" = "弱光";
+"auto_luce_calda" = "暖色調";
+"auto_luce_fredda" = "冷色調";
+"auto_scena_piatta" = "平淡場景";
+"auto_contrasto_forte" = "強對比";
+"auto_colori_spenti" = "柔和色彩";
+"auto_colori_vivaci" = "鮮艷色彩";
+"auto_spento" = "復古已關閉";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "高光";
+"Calore" = "色溫";
+"Sbiadito" = "褪色";
+"Vignetta" = "暗角";
+"Reimposta" = "重設";
+"Annulla modifica" = "還原";
+"Ripeti modifica" = "重做";
+"Prima e dopo" = "前後對比";
+
+"Foto e video salvati nel rullino e app pulita!" = "相片和影片已儲存到圖庫並從應用程式中移除！";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "部分項目未能儲存，仍保留在應用程式中。";
+
+"Importazione %d di %d" = "正在匯入第 %d 項，共 %d 項";
+"Importati: %d di %d" = "已匯入：%d/%d";
+"Importazione incompleta" = "匯入未完成";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "已匯入：%d/%d。其餘項目無法使用：如果它們儲存在 iCloud，請檢查網絡連線後再試。";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "已匯入：%d/%d。請檢查 iPhone 的可用空間後再試。";
+"Errore di salvataggio" = "儲存錯誤";
+
+"Foto importata dalla condivisione!" = "已從分享匯入照片！";
+"Liberati %.1f MB di spazio" = "已釋放 %.1f MB 空間";
+"Liberati %.1f MB ricomprimendo" = "重新壓縮已釋放 %.1f MB";
+"Spazio di archiviazione" = "儲存空間";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "moya 相簿佔用 %@。你可以將照片儲存到系統相簿並從 App 移除，以釋放空間。";
+"Libera spazio" = "釋放空間";
+"Ottimizza spazio" = "最佳化空間";
+"Scegli come liberare spazio (%@ utilizzati):" = "選擇釋放空間的方式（已用 %@）：";
+"Salva tutto nel rullino e pulisci app" = "全部儲存到系統相簿並清空 App";
+"Ricomprimi foto per risparmiare spazio" = "重新壓縮照片以節省空間";
+"Non è stato possibile salvare le modifiche." = "無法儲存變更。";
+"Video aggiunto alla galleria" = "影片已加入相簿";
+"Salvati nel rullino: %d di %d" = "已儲存到系統相簿：%d/%d";
+"Salvato nel rullino" = "已儲存到系統相簿";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "要儲存到系統相簿，請在 iPhone 設定中允許 moya 加入照片。";
+"Tutti gli album" = "所有相簿";
+"Fotocamera" = "相機";
+"Tema scuro" = "深色主題";
+"Tema chiaro" = "淺色主題";
+"Importa" = "匯入";
+"Ordina" = "排序";
+"Mostra" = "顯示";
+"Una foto" = "照片";
+"Un video" = "影片";
+"Con modifiche" = "已編輯";
+"Esportazione in corso" = "正在匯出";
+"Seleziona" = "選擇";
+"Riproduci" = "播放";
+"Pausa" = "暫停";
+"Posizione nel video" = "影片播放位置";
+"Foto non trovata" = "找不到照片";

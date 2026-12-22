@@ -29,6 +29,9 @@ class VideoEditViewController: UIViewController {
     private var filtersBarHostingController: UIHostingController<AnyView>?
     private let context = CIContext()
     private var selectedFilterIndex = 0
+    /// Miniature dei filtri generate da un fotogramma del video
+    private let filterThumbnails = FilterThumbnailRenderer()
+    private var filterThumbnailGenerator: AVAssetImageGenerator?
     private let filterManager = FilterManager.shared
     private var filters: [String] { filterManager.filters }
     
@@ -66,6 +69,9 @@ class VideoEditViewController: UIViewController {
     // Structure for saving video settings
     private struct VideoSettings: Codable {
         let filterIndex: Int
+        /// Id del filtro: l'indice cambia se si aggiungono o riordinano filtri (assente nei
+        /// salvataggi vecchi)
+        let filterName: String?
         let brightness: CGFloat
         let contrast: CGFloat
         let saturation: CGFloat
@@ -156,7 +162,6 @@ class VideoEditViewController: UIViewController {
     
     // Loading indicators
     private var isLoadingFilters = false
-    private var filtersLoadingIndicator: UIView!
     
     // Alert controller reference for dismissal
     private var currentAlertController: UIViewController?
@@ -237,15 +242,8 @@ class VideoEditViewController: UIViewController {
         setupUI()
         initializeAdvancedSystems()
         
-        // 🔥 CHECK if filters are already cached, if not pre-compile them
-        if VideoFilterCache.shared.getCachedFilterNames().isEmpty {
-            print("⚠️ VideoEdit: No cached filters found, starting pre-compilation...")
-            showFilterLoadingAndPreCompile()
-        } else {
-            print("✅ VideoEdit: Filters already cached (\(VideoFilterCache.shared.getCachedFilterNames().count) filters), ready to use!")
-            isLoadingFilters = false
-            // Filters ready - interface will be shown after video player setup
-        }
+        // I filtri caricano la loro LUT al primo uso: niente pre-caricamento
+        isLoadingFilters = false
         
         print("🎬 VideoEditViewController loaded")
     }
@@ -263,41 +261,6 @@ class VideoEditViewController: UIViewController {
             name: .AVPlayerItemDidPlayToEndTime,
             object: nil
         )
-        
-        // Add grain notification observers
-        // OLD GRAIN SYSTEM OBSERVERS REMOVED
-        /*
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(grainIntensityChanged),
-            name: Notification.Name("MoyaGrainIntensityChanged"),
-            object: nil
-        )
-        
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(grainTypeChanged),
-            name: Notification.Name("MoyaGrainTypeChanged"),
-            object: nil
-        )
-        
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(grainEditingChanged),
-            name: Notification.Name("MoyaGrainEditingChanged"),
-            object: nil
-        )
-        */
-        
-        // All old grain system observers removed
-        /*
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(onGrainDragChanged),
-            name: Notification.Name("MoyaGrainDragChanged"),
-            object: nil
-        )
-        */
         
         print("🎯 Video edit interface ready")
     }
@@ -320,8 +283,9 @@ class VideoEditViewController: UIViewController {
             applyVideoFilter(at: selectedFilterIndex)
         }
         
-        // Old grain system check removed - grain now handled by CleanGrainProcessor
-        updateVideoCompositionWithGrain()
+        // Filtro, grana e regolazioni salvate (anche senza filtro), poi lo stato del pulsante Strumenti
+        refreshVideoCompositionForCurrentState()
+        updateEffectsToolsButtonAppearanceForVideo()
         
         // Start video playbook immediately (UI will update automatically through binding)
         player?.play()
@@ -362,123 +326,6 @@ class VideoEditViewController: UIViewController {
         }
     }
     
-    private func showFilterLoadingAndPreCompile() {
-        print("🔥 VideoEdit: Starting filter loading with UI feedback...")
-        
-        // Show loading indicator
-        showFilterLoadingIndicator()
-        
-        // Pre-compile all filters with completion callback
-        let startTime = CFAbsoluteTimeGetCurrent()
-        
-        VideoFilterCache.shared.preCompileAllAvailableFilters { [weak self] compiledFilters in
-            DispatchQueue.main.async {
-                let totalTime = CFAbsoluteTimeGetCurrent() - startTime
-                print("🎉 VideoEdit: SMART filter pre-compilation completed!")
-                print("   ✅ Compiled: \(compiledFilters.count) filters automatically discovered")
-                print("   ⏱️ Time: \(String(format: "%.2f", totalTime))s")
-                print("   📝 Available filters: \(compiledFilters.sorted())")
-                
-                // Log specifically for "Expired 1" to verify it's working
-                if compiledFilters.contains("Expired 1") {
-                    print("🎯 VideoEdit: 'Expired 1' successfully pre-compiled and cached!")
-                } else {
-                    print("⚠️ VideoEdit: 'Expired 1' not found in compiled filters")
-                    print("🔍 VideoEdit: All discovered filters: \(compiledFilters)")
-                }
-                
-                // Hide loading indicator
-                self?.hideFilterLoadingIndicator()
-                
-                // Enable filter usage
-                self?.isLoadingFilters = false
-                
-                // If video player is already setup, finalize interface
-                if self?.player != nil {
-                    self?.finalizeInterfaceSetup()
-                }
-                
-                print("✅ VideoEdit: Filters ready for immediate use!")
-            }
-        }
-    }
-    
-    private func showFilterLoadingIndicator() {
-        print("📱 VideoEdit: Showing filter loading indicator...")
-        isLoadingFilters = true
-        
-        // Create loading overlay
-        filtersLoadingIndicator = UIView()
-        filtersLoadingIndicator.backgroundColor = UIColor.black.withAlphaComponent(0.8)
-        filtersLoadingIndicator.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(filtersLoadingIndicator)
-        
-        // Loading label
-        let loadingLabel = UILabel()
-        loadingLabel.text = "🎬 Pre-caricamento filtri..."
-        loadingLabel.textColor = .white
-        loadingLabel.font = UIFont.systemFont(ofSize: 18, weight: .medium)
-        loadingLabel.textAlignment = .center
-        loadingLabel.translatesAutoresizingMaskIntoConstraints = false
-        filtersLoadingIndicator.addSubview(loadingLabel)
-        
-        // Activity indicator
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        activityIndicator.color = .white
-        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
-        activityIndicator.startAnimating()
-        filtersLoadingIndicator.addSubview(activityIndicator)
-        
-        // Constraints
-        NSLayoutConstraint.activate([
-            filtersLoadingIndicator.topAnchor.constraint(equalTo: view.topAnchor),
-            filtersLoadingIndicator.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            filtersLoadingIndicator.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            filtersLoadingIndicator.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            
-            loadingLabel.centerXAnchor.constraint(equalTo: filtersLoadingIndicator.centerXAnchor),
-            loadingLabel.centerYAnchor.constraint(equalTo: filtersLoadingIndicator.centerYAnchor),
-            
-            activityIndicator.centerXAnchor.constraint(equalTo: filtersLoadingIndicator.centerXAnchor),
-            activityIndicator.topAnchor.constraint(equalTo: loadingLabel.bottomAnchor, constant: 20)
-        ])
-    }
-    
-    private func hideFilterLoadingIndicator() {
-        print("📱 VideoEdit: Hiding filter loading indicator...")
-        
-        UIView.animate(withDuration: 0.3, animations: {
-            self.filtersLoadingIndicator?.alpha = 0
-        }) { _ in
-            self.filtersLoadingIndicator?.removeFromSuperview()
-            self.filtersLoadingIndicator = nil
-        }
-        
-        isLoadingFilters = false
-    }
-    
-    private func preCompileAllFiltersImmediately() {
-        print("🔥 VideoEdit: Starting SMART IMMEDIATE filter discovery and pre-compilation...")
-        
-        // Use the smart discovery system to automatically find and compile ALL filters
-        let startTime = CFAbsoluteTimeGetCurrent()
-        
-        VideoFilterCache.shared.preCompileAllAvailableFilters { compiledFilters in
-            let totalTime = CFAbsoluteTimeGetCurrent() - startTime
-            print("🎉 VideoEdit: SMART IMMEDIATE pre-compilation completed!")
-            print("   ✅ Compiled: \(compiledFilters.count) filters automatically discovered")
-            print("   ⏱️ Time: \(String(format: "%.2f", totalTime))s")
-            print("   📝 Available filters: \(compiledFilters.sorted())")
-            
-            // Log specifically for "Expired 1" to verify it's working
-            if compiledFilters.contains("Expired 1") {
-                print("🎯 VideoEdit: 'Expired 1' successfully pre-compiled and cached!")
-            } else {
-                print("⚠️ VideoEdit: 'Expired 1' not found in compiled filters")
-            }
-        }
-    }
-
     // MARK: - Interface Loading
     private func showInterfaceWhenReady() {
         // Show main view first
@@ -1288,7 +1135,8 @@ class VideoEditViewController: UIViewController {
             print("   📱 Before loading - current selectedFilterIndex: \(selectedFilterIndex)")
             
             // Apply loaded settings
-            selectedFilterIndex = settings.filterIndex
+            selectedFilterIndex = settings.filterName.flatMap { filterManager.filterIndex(for: $0) }
+                ?? (settings.filterIndex < filters.count ? settings.filterIndex : 0)
             brightness = settings.brightness
             contrast = settings.contrast
             saturation = settings.saturation
@@ -1329,6 +1177,7 @@ class VideoEditViewController: UIViewController {
         
         let settings = VideoSettings(
             filterIndex: selectedFilterIndex,
+            filterName: selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil,
             brightness: brightness,
             contrast: contrast,
             saturation: saturation,
@@ -2442,75 +2291,59 @@ extension VideoEditViewController {
     }
     
     private func createVideoFiltersBarView() -> PhotoEditFiltersBarView {
-        print("🏗️ Creando VideoEditFiltersBarView con selectedFilterIndex: \(selectedFilterIndex)")
+        loadFilterThumbnailSource()
         return PhotoEditFiltersBarView(
-            selectedIndex: Binding(
+            selectedID: Binding(
                 get: { [weak self] in
-                    let currentIndex = self?.selectedFilterIndex ?? 0
-                    print("📖 VideoEditFiltersBarView binding GET called: \(currentIndex)")
-                    return currentIndex
+                    guard let self, self.selectedFilterIndex > 0 else { return nil }
+                    return self.filterManager.filterName(at: self.selectedFilterIndex)
                 },
-                set: { [weak self] newIndex in
-                    guard let self = self else { return }
-                    print("📝 VideoEditFiltersBarView binding SET called: \(newIndex) (old: \(self.selectedFilterIndex))")
-                    if self.selectedFilterIndex != newIndex {
-                        print("✅ Updating selectedFilterIndex from \(self.selectedFilterIndex) to \(newIndex)")
-                        self.selectedFilterIndex = newIndex
-                        print("✅ selectedFilterIndex aggiornato a: \(self.selectedFilterIndex)")
-                        self.applyVideoFilter(at: newIndex)
-                        self.saveVideoSettings()
-                    } else {
-                        print("⚠️ Binding SET called but index is the same: \(newIndex)")
-                    }
-                }
+                set: { _ in }  // la selezione passa da onFilterSelected
             ),
-            onFilterSelected: { [weak self] index in
+            intensity: nil,
+            thumbnails: filterThumbnails,
+            onFilterSelected: { [weak self] id in
                 guard let self = self else { return }
-                print("🎨 Video filter selected via callback: \(index)")
-                
-                // Check for valid index like PhotoEditViewController does
-                guard index >= 0 && index < self.filters.count else {
-                    print("❌ Indice filtro non valido: \(index)")
-                    return
-                }
-                
-                // Update selected filter index immediately
+                let index = id.flatMap { self.filterManager.filterIndex(for: $0) } ?? 0
                 self.selectedFilterIndex = index
-                
-                // Feedback aptico immediato
+
                 let generator = UIImpactFeedbackGenerator(style: .light)
                 generator.impactOccurred()
-                
-                // Aggiorna l'UI subito per responsività (same as PhotoEditViewController)
+
+                // La barra legge la selezione dal binding: va ricreata per vederla
                 self.filtersBarHostingController?.rootView = AnyView(self.createVideoFiltersBarView())
-                
-                // Apply filter and save settings
                 self.selectVideoFilter(at: index)
-            },
-            onPremiumRequired: {
-                UserDefaults.standard.set(true, forKey: "isPremiumUser")
-            },
-            isCurrentPhotoUnlocked: self.isCurrentVideoUnlocked
+            }
         )
     }
-    
+
+    /// Fotogramma del video per le miniature della barra filtri (una volta, in background)
+    private func loadFilterThumbnailSource() {
+        guard filterThumbnailGenerator == nil else { return }
+        let generator = AVAssetImageGenerator(asset: originalVideoAsset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 600, height: 600)
+        filterThumbnailGenerator = generator
+        let seconds = CMTimeGetSeconds(originalVideoAsset.duration)
+        let time = CMTime(seconds: seconds.isFinite ? min(1.0, seconds / 2) : 0, preferredTimescale: 600)
+        generator.generateCGImageAsynchronously(for: time) { [weak self] cgImage, _, _ in
+            guard let cgImage else { return }
+            DispatchQueue.main.async {
+                self?.filterThumbnails.setSource(UIImage(cgImage: cgImage))
+            }
+        }
+    }
+
     private func selectVideoFilter(at index: Int) {
         NSLog("🎬 [VideoEdit] selectVideoFilter chiamato con indice: \(index), attuale: \(selectedFilterIndex)")
         
         // Save settings immediately when filter changes
         saveVideoSettings()
         
-        // Pre-compile the filter for smooth video playback (VSCO-style optimization)
-        if let filterName = filterManager.filterName(at: index) {
-            VideoFilterCache.shared.preCompileFilter(named: filterName) { [weak self] success in
-                if success {
-                    print("🔥 VideoEdit: Filter '\(filterName)' pre-compiled for smooth video!")
-                }
-                
-                // Apply filter to video player in real-time
-                DispatchQueue.main.async {
-                    self?.applyVideoFilter(at: index)
-                }
+        // Carica la LUT in background, poi applica il filtro al player
+        if let filterName = filterManager.filterName(at: index), index > 0 {
+            LUTFilterCache.shared.preload(filterNamed: filterName) { [weak self] _ in
+                self?.applyVideoFilter(at: index)
             }
         } else {
             // Apply filter immediately for non-CUBE filters
@@ -3021,8 +2854,8 @@ extension VideoEditViewController {
         hostingController.view.isHidden = true
         
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
             hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
@@ -3081,11 +2914,14 @@ extension VideoEditViewController {
     }
 
     private func createEffectsToolsBarViewForVideo() -> PhotoEditEffectsToolsBarView {
-        PhotoEditEffectsToolsBarView(
-            grainActive: isFilmGrainControlsVisible || filmGrainIntensity > 0.0,
-            blurActive: isBlurIntensityBarVisible || blurIntensity > 0.0,
-            exposureActive: isExposureIntensityBarVisible || exposure != 0.0,
-            highlightsActive: isHighlightsIntensityBarVisible || highlights != 0.0
+        var active = Set<PhotoEditEffectsToolsBarView.Tool>()
+        if isFilmGrainControlsVisible || filmGrainIntensity > 0.0 { active.insert(.grain) }
+        if isBlurIntensityBarVisible || blurIntensity > 0.0 { active.insert(.blur) }
+        if isExposureIntensityBarVisible || exposure != 0.0 { active.insert(.adjustment(.exposure)) }
+        if isHighlightsIntensityBarVisible || highlights != 0.0 { active.insert(.adjustment(.highlights)) }
+        return PhotoEditEffectsToolsBarView(
+            tools: [.adjustment(.exposure), .adjustment(.highlights), .grain, .blur],
+            activeTools: active
         ) { [weak self] tool in
             self?.handleEffectsToolSelectionForVideo(tool)
         } onClose: { [weak self] in
@@ -3178,10 +3014,10 @@ extension VideoEditViewController {
             showFilmGrainControlsForVideo()
         case .blur:
             showBlurIntensityBarForVideo()
-        case .exposure:
-            showExposureIntensityBarForVideo()
-        case .highlights:
+        case .adjustment(.highlights):
             showHighlightsIntensityBarForVideo()
+        case .adjustment:
+            showExposureIntensityBarForVideo()
         }
     }
 
@@ -3213,8 +3049,8 @@ extension VideoEditViewController {
         hostingController.view.isHidden = true
 
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
             hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
@@ -3291,8 +3127,8 @@ extension VideoEditViewController {
         hostingController.view.isHidden = true
 
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
             hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
@@ -3369,8 +3205,8 @@ extension VideoEditViewController {
         hostingController.view.isHidden = true
 
         NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: floatingAdjustmentPanelBottomInset),
             hostingController.view.heightAnchor.constraint(equalToConstant: floatingAdjustmentPanelHeight)
         ])
@@ -3656,8 +3492,8 @@ extension VideoEditViewController {
             effectsToolsButton.layer.shadowOpacity = 0
         }
 
+        // Qui non si salva: gira anche durante setupUI, prima che le impostazioni siano state lette
         effectsToolsButton.layer.cornerRadius = 22
-        saveVideoSettings()
     }
     
     // MARK: - Video Grain Indicators

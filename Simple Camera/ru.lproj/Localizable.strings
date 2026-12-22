@@ -126,20 +126,20 @@
 "Annulla" = "Отмена";
 
 // Всплывающее окно подтверждения удаления изображения
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Это действие нельзя отменить.\nИзображение будет удалено из вашей коллекции, но останется в галерее устройства.";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "Это действие нельзя отменить.\nИзображение будет удалено из moya. Если его нет в медиатеке, оно будет потеряно.";
 
 // Множественный выбор - Сообщения об удалении
 "Elimina immagini" = "Удалить изображения";
 "Elimina video" = "Удалить видео";
 "Elimina file" = "Удалить файлы";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\n%d изображений будут удалены из вашей коллекции, но останутся в галерее устройства.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "Это действие нельзя отменить.\nИзображения (%d) будут удалены из moya. Те, которых нет в медиатеке, будут потеряны.";
 
 // Сообщения об удалении видео
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Это действие нельзя отменить.\nВидео будет удалено из вашей коллекции, но останется в галерее устройства.";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\n%d видео будут удалены из вашей коллекции, но останутся в галерее устройства.";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "Это действие нельзя отменить.\nВидео будет удалено из moya. Если его нет в медиатеке, оно будет потеряно.";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Это действие нельзя отменить.\nВидео (%d) будут удалены из moya. Те, которых нет в медиатеке, будут потеряны.";
 
 // Смешанные сообщения об удалении (видео + изображения)
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\nВыбранные файлы будут удалены из вашей коллекции, но останутся в галерее устройства.";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Это действие нельзя отменить.\nВыбранные файлы будут удалены из moya. Те, которых нет в медиатеке, будут потеряны.";
 
 // Элементы управления интенсивностью зерна
 "Intensità grana" = "Интенсивность зерна";
@@ -222,7 +222,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Удаляет сетевой кэш и временные файлы\n• Очищает устаревшие миниатюры\n• Удаляет потерянные файлы\n• Безопасно и быстро";
 "Avvia Pulizia Standard" = "Запустить Стандартную Очистку";
 "Pulizia Aggressiva" = "Агрессивная Очистка";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Всё из стандартной очистки\n• Пережимает фото с пониженным качеством (60%)\n• Глубокая очистка системного кэша\n• Максимальная экономия места (-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Всё из стандартной очистки\n• Пережимает фото с пониженным качеством (60%)\n• Глубокая очистка системного кэша\n• Максимальная экономия места";
 "Avvia Pulizia Aggressiva" = "Запустить Агрессивную Очистку";
 "OK" = "ОК";
 
@@ -248,3 +248,103 @@
 "Video aggiunto alla collezione" = "Видео добавлено в коллекцию";
 "Video non trovato" = "Видео не найдено";
 "Errore nel caricamento del video" = "Ошибка при загрузке видео";
+
+/* Fotocamera: interruzioni della sessione */
+"Fotocamera in uso da un'altra app" = "Камера используется другим приложением";
+"Fotocamera non disponibile con più app aperte" = "Камера недоступна при нескольких открытых приложениях";
+"Fotocamera in pausa: il dispositivo è troppo caldo" = "Камера приостановлена: устройство слишком горячее";
+"Fotocamera non disponibile" = "Камера недоступна";
+
+/* Fotocamera: accessibilità e errori */
+"Chiudi" = "Закрыть";
+"Menu" = "Меню";
+"Effetti" = "Эффекты";
+"Cambia fotocamera" = "Сменить камеру";
+"Scatta foto" = "Сделать фото";
+"Registra video" = "Записать видео";
+"Ferma registrazione" = "Остановить запись";
+"Zoom %@" = "Зум %@";
+"Impossibile completare lo scatto." = "Не удалось завершить снимок.";
+"Foto scattata" = "Сделанное фото";
+"Riprova" = "Повторить";
+"Errore Video" = "Ошибка видео";
+"Accesso alla fotocamera richiesto" = "Требуется доступ к камере";
+"L'app ha bisogno dell'accesso alla fotocamera per funzionare. Puoi abilitarlo nelle Impostazioni." = "Для работы приложению нужен доступ к камере. Его можно включить в Настройках.";
+"Errore fotocamera" = "Ошибка камеры";
+"Impossibile avviare la fotocamera. Potrebbe essere dovuto alla memoria limitata del dispositivo. Prova a chiudere altre app." = "Не удалось запустить камеру. Возможно, не хватает памяти устройства. Закройте другие приложения.";
+"Permessi microfono necessari per registrare video" = "Для записи видео нужно разрешение на микрофон";
+"Errore nel salvare il video nell'app" = "Не удалось сохранить видео в приложении";
+"Errore durante la registrazione" = "Ошибка во время записи";
+"Permessi foto necessari per salvare il video" = "Для сохранения видео нужно разрешение на Фото";
+"Errore nel salvare il video" = "Не удалось сохранить видео";
+
+/* Rullino automatico (didascalia del pulsante Vintage) */
+"auto_ritratto" = "портрет";
+"auto_notte" = "ночь";
+"auto_tramonto" = "закат";
+"auto_mare" = "море";
+"auto_neve" = "снег";
+"auto_cibo" = "еда";
+"auto_citta" = "город";
+"auto_natura" = "природа";
+"auto_paesaggio" = "пейзаж";
+"auto_luce_bassa" = "мало света";
+"auto_luce_calda" = "тёплые тона";
+"auto_luce_fredda" = "холодные тона";
+"auto_scena_piatta" = "плоская сцена";
+"auto_contrasto_forte" = "сильный контраст";
+"auto_colori_spenti" = "приглушённые цвета";
+"auto_colori_vivaci" = "яркие цвета";
+"auto_spento" = "Винтаж выключен";
+
+// Editor foto: strumenti, annulla/ripeti, prima e dopo
+"Alte luci" = "Света";
+"Calore" = "Теплота";
+"Sbiadito" = "Выцветание";
+"Vignetta" = "Виньетка";
+"Reimposta" = "Сбросить";
+"Annulla modifica" = "Отменить";
+"Ripeti modifica" = "Повторить";
+"Prima e dopo" = "До и после";
+
+"Foto e video salvati nel rullino e app pulita!" = "Фото и видео сохранены в медиатеку и удалены из приложения!";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "Некоторые объекты не сохранены: они остались в приложении.";
+
+"Importazione %d di %d" = "Импорт: %d из %d";
+"Importati: %d di %d" = "Импортировано: %d из %d";
+"Importazione incompleta" = "Импорт не завершён";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "Импортировано: %d из %d. Остальные недоступны: если они в iCloud, проверьте подключение и повторите попытку.";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "Импортировано: %d из %d. Проверьте свободное место на iPhone и повторите попытку.";
+"Errore di salvataggio" = "Ошибка сохранения";
+
+"Foto importata dalla condivisione!" = "Фото импортировано из общего доступа!";
+"Liberati %.1f MB di spazio" = "Освобождено %.1f МБ";
+"Liberati %.1f MB ricomprimendo" = "Сжатие освободило %.1f МБ";
+"Spazio di archiviazione" = "Место в хранилище";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "Галерея moya занимает %@. Можно сохранить фото в «Фото» и удалить их из приложения, чтобы освободить место.";
+"Libera spazio" = "Освободить место";
+"Ottimizza spazio" = "Оптимизировать место";
+"Scegli come liberare spazio (%@ utilizzati):" = "Выберите, как освободить место (занято %@):";
+"Salva tutto nel rullino e pulisci app" = "Сохранить всё в «Фото» и очистить приложение";
+"Ricomprimi foto per risparmiare spazio" = "Сжать фото для экономии места";
+"Non è stato possibile salvare le modifiche." = "Не удалось сохранить изменения.";
+"Video aggiunto alla galleria" = "Видео добавлено в галерею";
+"Salvati nel rullino: %d di %d" = "Сохранено в «Фото»: %d из %d";
+"Salvato nel rullino" = "Сохранено в «Фото»";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "Чтобы сохранять в «Фото», разрешите moya добавлять фото в Настройках iPhone.";
+"Tutti gli album" = "Все альбомы";
+"Fotocamera" = "Камера";
+"Tema scuro" = "Тёмная тема";
+"Tema chiaro" = "Светлая тема";
+"Importa" = "Импортировать";
+"Ordina" = "Сортировать";
+"Mostra" = "Показывать";
+"Una foto" = "Фото";
+"Un video" = "Видео";
+"Con modifiche" = "Изменено";
+"Esportazione in corso" = "Экспорт";
+"Seleziona" = "Выбрать";
+"Riproduci" = "Воспроизвести";
+"Pausa" = "Пауза";
+"Posizione nel video" = "Позиция в видео";
+"Foto non trovata" = "Фото не найдено";

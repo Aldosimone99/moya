@@ -46,8 +46,25 @@ public struct CleanGrainConfig {
     /// Intensità della grana (0.0 = invisibile, 1.0 = massima)
     public var intensity: CGFloat   // 0...1.0 (suggerito 0.35)
     
-    /// Dimensione della grana (0.75 = grossa a sinistra, 0.38 = fine a destra)
-    public var size: CGFloat        // 0.38...0.75 (invertito per UX naturale)
+    /// Dimensione della grana. Più è piccolo il valore, più il rumore viene ingrandito
+    /// (0.75 = più fine, 0.38 = più grossa). Lo slider dell'editor è invertito
+    /// (`1.13 - size`) così a destra la grana è più grossa.
+    public var size: CGFloat        // 0.38...0.75
+    
+    /// Rapporto tra i pixel dell'immagine e quelli dell'anteprima su cui `size` è tarata.
+    /// 1.0 = anteprima; 2.0 = immagine con il doppio dei pixel per lato (4 volte
+    /// i pixel totali). Serve a far apparire la grana della stessa dimensione relativa
+    /// anche in esportazione. Non viene limitato: il limite di `size` vale solo per l'utente.
+    public var pixelScale: CGFloat
+    
+    /// Quanto viene ingrandito il rumore in pixel dell'immagine.
+    public var noiseScale: CGFloat {
+        pixelScale / max(size, 0.01)
+    }
+    
+    /// Dimensione predefinita (la più fine). Coincide con il comportamento storico:
+    /// il vecchio default 1.0 veniva limitato a 0.75.
+    public static let defaultSize: CGFloat = 0.75
     
     /// Bias verso le ombre (0 = uniforme, 0.35 tipico VSCO)
     public var shadowBias: CGFloat  // 0...1 (0.35 tipico VSCO)
@@ -66,11 +83,13 @@ public struct CleanGrainConfig {
     public init(intensity: CGFloat = 0.35,
                 size: CGFloat = 1.0,
                 shadowBias: CGFloat = 0.35,
-                blend: GrainBlendMode = .softLight) {
+                blend: GrainBlendMode = .softLight,
+                pixelScale: CGFloat = 1.0) {
         self.intensity = max(0.0, min(1.0, intensity))  // Limitato a 1.0 massimo
         self.size = max(0.38, min(0.75, size))          // Range invertito: 0.38...0.75
         self.shadowBias = max(0.0, min(1.0, shadowBias))
         self.blend = blend
+        self.pixelScale = max(1.0, pixelScale)
     }
     
     // Preset VSCO-style
@@ -97,35 +116,45 @@ public final class CleanGrainProcessor {
 
     public func apply(to image: UIImage, config: CleanGrainConfig) -> UIImage? {
         guard let input = CIImage(image: image) else { return nil }
-        
-        print("🎞️ [VSCO Clean] Applicando grana procedurale - intensity: \(config.intensity), size: \(config.size)")
-        print("🔧 CleanGrainProcessor DETTAGLI:")
-        print("   📊 Intensity RAW: \(config.intensity) (range: 0.0-1.0)")
-        print("   📏 Size RAW: \(config.size) (range: 0.25-1.0, sinistra=grossa)")
-        print("   🌑 ShadowBias: \(config.shadowBias)")
-        print("   🎨 Blend: \(config.blend)")
 
         // 🚀 MEMORY & QUALITY FIX: Use autoreleasepool and preserve image scale
         return autoreleasepool {
-            // Preserve original image properties for maximum quality
-            let originalScale = image.scale
-            let originalOrientation = image.imageOrientation
-            let inputSize = input.extent
-            
-            // Per foto ad alta risoluzione, mantieni dettagli fini della grana
-            let maxNoiseSize: CGFloat = max(2048, max(inputSize.width, inputSize.height)) // Aumentato per qualità superiore
-            
-            // 1) Rumore bianco [0,1] e controllo "Dimensione"
-            //    Riduciamo o aumentiamo la frequenza con una trasformazione.
-            //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
-            let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
-            let freqScale = max(config.size, 0.01)
-            let scaleT = CGAffineTransform(scaleX: 1.0/freqScale, y: 1.0/freqScale)
-            var noise = baseNoise.transformed(by: scaleT)
+            let mixed = grainedImage(from: input, config: config)
+
+            // Render con massima qualità preservando proprietà originali
+            guard let cg = context.createCGImage(mixed, from: input.extent) else {
+                print("❌ [VSCO Clean] Fallback all'immagine originale - render fallito")
+                return image
+            }
+
+            // Preserva scala e orientamento originali per qualità massima
+            return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+        }
+    }
+
+    /// Il grafo della grana senza render: da usare per i frame live, dove l'immagine
+    /// resta in `CIImage` fino alla fine. Working space atteso: Display P3, come `context`.
+    /// - Parameter colorSpace: spazio colore dei colori costanti del grafo. `nil` = sRGB (default
+    ///   di `CIColor`, giusto per un contesto P3). Chi inserisce il grafo in un contesto con working
+    ///   space lineare passa quel working space, così i valori restano quelli tarati in P3.
+    public func grainedImage(from input: CIImage, config: CleanGrainConfig, colorSpace: CGColorSpace? = nil) -> CIImage {
+        func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CIColor {
+            if let colorSpace, let c = CIColor(red: r, green: g, blue: b, colorSpace: colorSpace) { return c }
+            return CIColor(red: r, green: g, blue: b)
+        }
+        let inputSize = input.extent
+        
+        // 1) Rumore bianco [0,1] e controllo "Dimensione"
+        //    Riduciamo o aumentiamo la frequenza con una trasformazione.
+        //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
+        let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
+        let noiseScale = config.noiseScale
+        let scaleT = CGAffineTransform(scaleX: noiseScale, y: noiseScale)
+        var noise = baseNoise.transformed(by: scaleT)
 
         // 2) Band-limit: leggero blur per evitare "pixel noise" digitale
         //    (più grande la grana, appena più blur per pulizia)
-        let blurRadius = max(0.0, (config.size - 1.0) * 0.6) + 0.15
+        let blurRadius = (max(0.0, (config.size - 1.0) * 0.6) + 0.15) * config.pixelScale
         noise = noise.applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blurRadius])
 
         // 3) Correzione colore per grana neutra e qualità preservata
@@ -135,11 +164,10 @@ public final class CleanGrainProcessor {
         let amp = baseAmp * config.intensity  // Scala l'ampiezza con intensity (0.0-1.0)
         let bias = 0.5 - 0.5 * amp
         
-        print("🎛️ Ampiezza grana POTENZIATA: \(amp) (baseAmp: \(baseAmp), intensity: \(config.intensity))")
         
         let mono = noise
             .applyingFilter("CIColorMonochrome", parameters: [
-                kCIInputColorKey: CIColor(red: 0.5, green: 0.5, blue: 0.5),
+                kCIInputColorKey: color(0.5, 0.5, 0.5),
                 kCIInputIntensityKey: 1.0
             ])
             .applyingFilter("CIColorMatrix", parameters: [
@@ -178,7 +206,7 @@ public final class CleanGrainProcessor {
         let finalMask: CIImage = {
             guard config.shadowBias > 0.0001 else {
                 // Maschera bianca (applica ovunque)
-                return CIImage(color: .init(red: 1, green: 1, blue: 1, alpha: 1))
+                return CIImage(color: color(1, 1, 1))
                     .cropped(to: input.extent)
             }
             // Luminanza dell'input → invertita → curva di potenza per controllare la caduta
@@ -208,19 +236,7 @@ public final class CleanGrainProcessor {
                 ])
             ])!.outputImage!
         }()
-
-            // Render con massima qualità preservando proprietà originali
-            guard let cg = context.createCGImage(mixed, from: input.extent) else { 
-                print("❌ [VSCO Clean] Fallback all'immagine originale - render fallito")
-                return image 
-            }
-            
-            // Preserva scala e orientamento originali per qualità massima
-            let result = UIImage(cgImage: cg, scale: originalScale, orientation: originalOrientation)
-            
-            print("✅ [VSCO Clean] Grana procedurale applicata - Qualità preservata (scale: \(originalScale))")
-            return result
-        }
+        return mixed
     }
 }
 

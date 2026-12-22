@@ -13,9 +13,11 @@ class GalleryViewController: UIViewController,
     private var assets: [PHAsset] = []
     private var collectionView: UICollectionView!
     private var selectedAssets: Set<PHAsset> = []
-    var onImagesImported: (([UIImage]) -> Void)?
-    var onVideosImported: (([URL]) -> Void)?
-    var onMixedMediaImported: (([UIImage], [URL]) -> Void)?
+    /// Mette in galleria un file importato, appena è pronto.
+    var addToGallery: ((GalleryImporter.File) throws -> Void)?
+    /// Fine dell'import, anche se annullato: qualcosa è stato aggiunto.
+    var onImported: (() -> Void)?
+    private var importTask: Task<Void, Never>?
     private var importButton: UIButton!
     
     // Larghezza visiva effettiva della Tab Bar (come in HomeViewController)
@@ -56,8 +58,19 @@ class GalleryViewController: UIViewController,
         }
     }
 
-    private let cachingManager = PHCachingImageManager()
-    private let lowResThumbnailSize = CGSize(width: 150, height: 150)
+    // Celle e prefetch devono chiedere la stessa misura con le stesse opzioni, o la cache non serve
+    private let thumbnailManager = PHCachingImageManager()
+    private let thumbnailOptions: PHImageRequestOptions = {
+        let options = PHImageRequestOptions()
+        options.deliveryMode = .opportunistic // prima una versione ridotta, poi quella definitiva
+        options.resizeMode = .exact
+        options.isNetworkAccessAllowed = true
+        return options
+    }()
+    private var thumbnailPixelSize: CGSize {
+        let side = (collectionView.bounds.width / 3 * UIScreen.main.scale).rounded()
+        return CGSize(width: side, height: side)
+    }
     
     // MARK: - Loading Indicator Properties
     private var loadingOverlay: UIView?
@@ -101,12 +114,6 @@ class GalleryViewController: UIViewController,
     }
     
     deinit {
-        // Ferma qualsiasi video in riproduzione
-        previewPlayer?.pause()
-        previewPlayer = nil
-        previewPlayerLayer?.removeFromSuperlayer()
-        previewPlayerLayer = nil
-        
         NotificationCenter.default.removeObserver(self, name: .themeChanged, object: nil)
     }
     
@@ -151,6 +158,7 @@ class GalleryViewController: UIViewController,
         importButton = UIButton(type: .system)
         // Rimuovo il testo e aggiungo l'icona +
         importButton.setTitle(nil, for: .normal)
+        importButton.accessibilityLabel = "Importa".loc
         let plusConfig = UIImage.SymbolConfiguration(pointSize: 22, weight: .bold)
         let plusImage = UIImage(systemName: "plus", withConfiguration: plusConfig)
         importButton.setImage(plusImage, for: .normal)
@@ -208,6 +216,7 @@ class GalleryViewController: UIViewController,
 
     private func setupSortButton() {
         sortButton = UIButton(type: .system)
+        sortButton.accessibilityLabel = "Ordina".loc
         sortButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(sortButton)
 
@@ -288,10 +297,12 @@ class GalleryViewController: UIViewController,
         smartAlbums.enumerateObjects { collection, _, _ in
             allAlbums.append(collection)
         }
-        // Filtra solo album con almeno una foto
-        let imageOnlyOptions = PHFetchOptions()
-        imageOnlyOptions.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
-        self.albums = allAlbums.filter { PHAsset.fetchAssets(in: $0, options: imageOnlyOptions).count > 0 }
+        // Solo album con almeno una foto o un video
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "mediaType == %d OR mediaType == %d",
+                                        PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+        options.fetchLimit = 1
+        self.albums = allAlbums.filter { PHAsset.fetchAssets(in: $0, options: options).count > 0 }
         // Seleziona "Rullino foto" o il primo album
         if let cameraRoll = self.albums.first(where: { $0.assetCollectionSubtype == .smartAlbumUserLibrary }) {
             self.selectedAlbum = cameraRoll
@@ -326,8 +337,6 @@ class GalleryViewController: UIViewController,
         // Configura l'ordinamento in base alla selezione dell'utente
         if sortByCreationDate {
             fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        } else {
-            fetchOptions.sortDescriptors = [NSSortDescriptor(key: "modificationDate", ascending: false)]
         }
         
         var fetchResult: PHFetchResult<PHAsset>
@@ -338,25 +347,9 @@ class GalleryViewController: UIViewController,
             fetchResult = PHAsset.fetchAssets(with: fetchOptions)
         }
         
-        var assets: [PHAsset] = []
-        fetchResult.enumerateObjects { [weak self] asset, _, _ in 
-            guard let self = self else { return }
-            // Applica filtro aggiuntivo per i video per evitare false classificazioni
-            if asset.mediaType == .video {
-                // Solo per video, verifica che sia effettivamente un video valido
-                if self.selectedMediaType == .videos || self.selectedMediaType == .all {
-                    if self.isValidVideoAsset(asset) {
-                        assets.append(asset)
-                    }
-                }
-            } else {
-                // Per le immagini, aggiungi sempre (tranne quando filtro è solo video)
-                if self.selectedMediaType != .videos {
-                    assets.append(asset)
-                }
-            }
-        }
-        self.assets = assets
+        // Senza ordinamento Foto dà gli elementi nell'ordine in cui sono stati aggiunti, dal più vecchio
+        let assets = fetchResult.objects(at: IndexSet(integersIn: 0..<fetchResult.count))
+        self.assets = sortByCreationDate ? assets : assets.reversed()
         DispatchQueue.main.async {
             self.collectionView.reloadData()
         }
@@ -366,7 +359,7 @@ class GalleryViewController: UIViewController,
 
     private func updateAlbumButtonTitle() {
         // Configure the pill using UIButton.Configuration so the chevron aligns with the text
-        let title = selectedAlbum?.localizedTitle ?? "Tutti gli album"
+        let title = selectedAlbum?.localizedTitle ?? "Tutti gli album".loc
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = MOYAColors.buttons
         config.baseForegroundColor = MOYAColors.mainText
@@ -427,6 +420,8 @@ class GalleryViewController: UIViewController,
         config.imagePlacement = .all
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
         
+        mediaTypeButton.accessibilityLabel = "Mostra".loc
+        mediaTypeButton.accessibilityValue = selectedMediaType.title
         // Rimuovi il testo
         config.title = nil
         config.attributedTitle = nil
@@ -540,7 +535,7 @@ class GalleryViewController: UIViewController,
 
         // Aggiungi gesture long press
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
-        longPressGesture.minimumPressDuration = 0.1  // iOS gallery style - reattività immediata
+        longPressGesture.minimumPressDuration = 0.3 // meno, e un tocco un po' lento apriva l'anteprima invece di selezionare
         collectionView.addGestureRecognizer(longPressGesture)
     }
     
@@ -576,270 +571,28 @@ class GalleryViewController: UIViewController,
         cell.layer.shadowOffset = .zero
         cell.layer.masksToBounds = false
 
-        // Load image
-        let manager = PHImageManager.default()
-        let options = PHImageRequestOptions()
-        options.isSynchronous = false
-        options.deliveryMode = .opportunistic // Carica prima la thumbnail, poi l'alta qualità se disponibile
-        options.resizeMode = .exact
-        options.isNetworkAccessAllowed = true // Permette download da iCloud per le thumbnail
-        
-        let cellSize = self.collectionView(collectionView, layout: collectionView.collectionViewLayout, sizeForItemAt: indexPath)
-        let targetSize = CGSize(width: cellSize.width * UIScreen.main.scale,
-                               height: cellSize.height * UIScreen.main.scale)
-        
-        manager.requestImage(for: asset,
-                             targetSize: targetSize,
-                             contentMode: .aspectFill,
-                             options: options) { image, info in
-            DispatchQueue.main.async {
-                // Verifica se questa cella è ancora visibile e corrisponde all'asset corretto
-                if let currentIndexPath = collectionView.indexPath(for: cell),
-                   currentIndexPath == indexPath,
-                   let image = image {
-                    cell.configure(with: image)
-                }
-                
-                // Log per debug delle foto iCloud
-                if let info = info {
-                    let isInCloud = (info[PHImageResultIsInCloudKey] as? Bool) ?? false
-                    let isDegraded = (info[PHImageResultIsDegradedKey] as? Bool) ?? false
-                    if isInCloud {
-                        print("☁️ Thumbnail caricata da iCloud: degraded=\(isDegraded)")
-                    }
-                }
-            }
+        thumbnailManager.requestImage(for: asset, targetSize: thumbnailPixelSize, contentMode: .aspectFill,
+                                      options: thumbnailOptions) { [weak self, weak cell] image, _ in
+            // La cella può essere già passata a un altro elemento
+            guard let self = self, let cell = cell, let image = image,
+                  let current = collectionView.indexPath(for: cell),
+                  current.item < self.assets.count, self.assets[current.item] == asset else { return }
+            cell.configure(with: image)
         }
 
         // Aggiungi icona video se necessario - con validazione rigorosa
-        if asset.mediaType == .video && isValidVideoAsset(asset) {
+        if asset.mediaType == .video {
             cell.showVideoIndicator(duration: asset.duration)
         } else {
             cell.hideVideoIndicator()
         }
         
+        cell.describe(isVideo: asset.mediaType == .video, duration: asset.duration, date: asset.creationDate)
         // Reflect selection state
         cell.setSelected(selectedAssets.contains(asset))
 
         return cell
     }
-    
-    private func isValidVideoAsset(_ asset: PHAsset) -> Bool {
-        // Verifica che sia effettivamente un video con durata significativa
-        guard asset.mediaType == .video else { return false }
-        
-        // CONTROLLO PRIMARIO: esclude Live Photos che potrebbero essere classificate come video
-        // Le Live Photos hanno sempre il flag photoLive attivo
-        if asset.mediaSubtypes.contains(.photoLive) {
-            print("🚫 Asset ignorato: è una Live Photo (non un video)")
-            return false
-        }
-        
-        // CONTROLLO DURATA: i video veri hanno durata > 1 secondo
-        // Le foto, incluse quelle classificate erroneamente, hanno durata molto breve o zero
-        // Alziamo la soglia a 1 secondo per maggiore sicurezza
-        guard asset.duration >= 1.0 else { 
-            print("🚫 Asset ignorato: durata \(String(format: "%.2f", asset.duration))s troppo breve - probabilmente una foto")
-            return false 
-        }
-        
-        // CONTROLLO RISOLUZIONE: verifica dimensioni minime per video validi
-        // Video reali hanno risoluzioni ragionevoli (almeno 480p)
-        guard asset.pixelWidth >= 480 && asset.pixelHeight >= 270 else {
-            print("🚫 Asset ignorato: risoluzione \(asset.pixelWidth)x\(asset.pixelHeight) troppo bassa - potrebbe essere una foto o thumbnail")
-            return false
-        }
-        
-        // CONTROLLO BURST/SEQUENZE: le foto burst possono avere mediaType video
-        if asset.mediaSubtypes.contains(.photoPanorama) || 
-           asset.mediaSubtypes.contains(.photoHDR) ||
-           asset.burstIdentifier != nil {
-            print("🚫 Asset ignorato: è una foto speciale (burst/panorama/HDR) classificata come video")
-            return false
-        }
-        
-        print("✅ Video valido: durata=\(String(format: "%.1f", asset.duration))s, \(asset.pixelWidth)x\(asset.pixelHeight)")
-        return true
-    }
-    
-    private func importMixedMediaAssets(imageAssets: [PHAsset], videoAssets: [PHAsset]) {
-        guard !imageAssets.isEmpty || !videoAssets.isEmpty else { return }
-        
-        // Mostra un indicatore di caricamento
-        showLoadingIndicator()
-        updateLoadingLabel("Importazione di foto e video...")
-        
-        var importedImages: [UIImage] = []
-        var importedVideos: [URL] = []
-        
-        let totalAssets = imageAssets.count + videoAssets.count
-        var completedRequests = 0
-        var hasAtLeastOneSuccess = false
-        
-        // Callback di completamento condiviso
-        let handleCompletion = { [weak self] in
-            guard let self = self else { return }
-            
-            DispatchQueue.main.async {
-                self.hideLoadingIndicator()
-                
-                let totalImported = importedImages.count + importedVideos.count
-                
-                if !hasAtLeastOneSuccess {
-                    self.showImportError()
-                } else if totalImported < totalAssets {
-                    self.showPartialImportAlert(importedCount: totalImported, totalSelected: totalAssets)
-                }
-                
-                // Importa attraverso il callback misto se entrambi i tipi sono presenti
-                if !importedImages.isEmpty && !importedVideos.isEmpty {
-                    self.onMixedMediaImported?(importedImages, importedVideos)
-                } else if !importedImages.isEmpty {
-                    self.onImagesImported?(importedImages)
-                } else if !importedVideos.isEmpty {
-                    self.onVideosImported?(importedVideos)
-                }
-                
-                print("📱 Importazione completata: \(importedImages.count) foto, \(importedVideos.count) video")
-                
-                self.dismiss(animated: true)
-                self.selectedAssets.removeAll()
-                self.updateImportButtonVisibility()
-            }
-        }
-        
-        // Timeout per evitare attese infinite
-        let timeoutTimer = Timer.scheduledTimer(withTimeInterval: 60.0, repeats: false) { _ in
-            print("⏰ Timeout raggiunto per l'importazione mista")
-            handleCompletion()
-        }
-        
-        // Importa le immagini
-        if !imageAssets.isEmpty {
-            importImages(imageAssets) { [weak self] images in
-                importedImages = images
-                if !images.isEmpty { hasAtLeastOneSuccess = true }
-                completedRequests += imageAssets.count
-                
-                DispatchQueue.main.async {
-                    self?.updateLoadingProgress(Double(completedRequests) / Double(totalAssets))
-                }
-                
-                if completedRequests >= totalAssets {
-                    timeoutTimer.invalidate()
-                    handleCompletion()
-                }
-            }
-        }
-        
-        // Importa i video
-        if !videoAssets.isEmpty {
-            importVideos(videoAssets) { [weak self] videos in
-                importedVideos = videos
-                if !videos.isEmpty { hasAtLeastOneSuccess = true }
-                completedRequests += videoAssets.count
-                
-                DispatchQueue.main.async {
-                    self?.updateLoadingProgress(Double(completedRequests) / Double(totalAssets))
-                }
-                
-                if completedRequests >= totalAssets {
-                    timeoutTimer.invalidate()
-                    handleCompletion()
-                }
-            }
-        }
-    }
-    
-    // Versione helper per importare solo immagini con callback
-    private func importImages(_ imageAssets: [PHAsset], completion: @escaping ([UIImage]) -> Void) {
-        var imagesToImport: [UIImage] = []
-        let totalAssets = imageAssets.count
-        var completedRequests = 0
-        
-        let manager = PHImageManager.default()
-        let options = PHImageRequestOptions()
-        options.isSynchronous = false
-        options.deliveryMode = .highQualityFormat
-        options.isNetworkAccessAllowed = true
-        options.resizeMode = .exact
-        
-        for (index, asset) in imageAssets.enumerated() {
-            manager.requestImage(for: asset, 
-                               targetSize: PHImageManagerMaximumSize, 
-                               contentMode: .aspectFit, 
-                               options: options) { image, info in
-                
-                completedRequests += 1
-                
-                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
-                let hasError = (info?[PHImageErrorKey] != nil)
-                
-                if let img = image, !isDegraded, !cancelled, !hasError {
-                    imagesToImport.append(img)
-                    print("✅ Immagine \(index + 1) aggiunta alla collezione mista")
-                }
-                
-                if completedRequests >= totalAssets {
-                    completion(imagesToImport)
-                }
-            }
-        }
-    }
-    
-    // Versione helper per importare solo video con callback  
-    private func importVideos(_ videoAssets: [PHAsset], completion: @escaping ([URL]) -> Void) {
-        var videosToImport: [URL] = []
-        let totalAssets = videoAssets.count
-        var completedRequests = 0
-        
-        let manager = PHImageManager.default()
-        let options = PHVideoRequestOptions()
-        options.isNetworkAccessAllowed = true
-        options.deliveryMode = .highQualityFormat
-        options.version = .original
-        
-        for (index, asset) in videoAssets.enumerated() {
-            manager.requestAVAsset(forVideo: asset, options: options) { avAsset, _, info in
-                
-                completedRequests += 1
-                
-                let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
-                let hasError = (info?[PHImageErrorKey] != nil)
-                
-                if let urlAsset = avAsset as? AVURLAsset, !cancelled, !hasError {
-                    let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-                    let fileName = "video_\(UUID().uuidString).mov"
-                    let destinationURL = documentsPath.appendingPathComponent(fileName)
-                    
-                    do {
-                        try FileManager.default.copyItem(at: urlAsset.url, to: destinationURL)
-                        let copiedAsset = AVAsset(url: destinationURL)
-                        if copiedAsset.isReadable {
-                            videosToImport.append(destinationURL)
-                            print("✅ Video \(index + 1) aggiunto alla collezione mista")
-                        } else {
-                            try? FileManager.default.removeItem(at: destinationURL)
-                        }
-                    } catch {
-                        videosToImport.append(urlAsset.url)
-                        print("⚠️ Usando URL originale per video \(index + 1) nella collezione mista")
-                    }
-                }
-                
-                if completedRequests >= totalAssets {
-                    completion(videosToImport)
-                }
-            }
-        }
-    }
-    
-    private func updateLoadingLabel(_ text: String) {
-        loadingLabel?.text = text
-    }
-    
-    // headerTapped removed
     
     // MARK: - UICollectionViewDelegateFlowLayout
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
@@ -851,554 +604,122 @@ class GalleryViewController: UIViewController,
         let itemWidth = (availableWidth - totalSpacing) / itemsPerRow
         return CGSize(width: itemWidth, height: itemWidth)
     }
-    // MARK: - Preview Overlay
-    private var previewOverlay: UIView?
-    private var previewPlayer: AVPlayer?
-    private var previewPlayerLayer: AVPlayerLayer?
+    // MARK: - Anteprima (pressione lunga)
+    private weak var previewOverlay: MediaPreviewOverlay?
+    private var isPreviewing = false
 
     @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
-        let point = gesture.location(in: collectionView)
-        guard let indexPath = collectionView.indexPathForItem(at: point) else { return }
-        let asset = assets[indexPath.item]
-        
-        if gesture.state == .began {
-            // Determine the cell's frame in view coordinates
-            let attributes = collectionView.layoutAttributesForItem(at: indexPath)
-            let cellFrameInCollection = attributes?.frame ?? .zero
-            let originFrame = collectionView.convert(cellFrameInCollection, to: view)
-            
-            // Se è un video valido, mostra l'overlay video con riproduzione
-            if asset.mediaType == .video && isValidVideoAsset(asset) {
-                showVideoPreviewOverlay(for: asset, from: originFrame)
+        switch gesture.state {
+        case .began:
+            guard let indexPath = collectionView.indexPathForItem(at: gesture.location(in: collectionView)),
+                  let attributes = collectionView.layoutAttributesForItem(at: indexPath) else { return }
+            let asset = assets[indexPath.item]
+            let originFrame = collectionView.convert(attributes.frame, to: view)
+            isPreviewing = true
+            previewOverlay?.close()
+            if asset.mediaType == .video {
+                previewVideo(asset, from: originFrame)
             } else {
-                // Se è un'immagine, carica e mostra l'overlay immagine normale
-                showImagePreviewOverlay(for: asset, from: originFrame)
+                previewPhoto(asset, from: originFrame)
             }
-        } else if gesture.state == .ended || gesture.state == .cancelled {
-            hidePreviewOverlay()
+        case .ended, .cancelled:
+            isPreviewing = false
+            previewOverlay?.close()
+        default:
+            break
         }
     }
 
-    private func showVideoPreviewOverlay(for asset: PHAsset, from originFrame: CGRect) {
-        // Remove any existing overlay and stop any playing video
-        previewOverlay?.removeFromSuperview()
-        previewPlayer?.pause()
-        previewPlayer = nil
-        previewPlayerLayer?.removeFromSuperlayer()
-        previewPlayerLayer = nil
-
-        // Dimmed background overlay - IDENTICO alle foto
-        let overlay = UIView(frame: view.bounds)
-        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.8)
-        overlay.isUserInteractionEnabled = true
-
-        // Container per il video che inizia dalla posizione della cella - IDENTICO alle foto
-        let videoContainer = UIView(frame: originFrame)
-        videoContainer.backgroundColor = UIColor.black
-        videoContainer.layer.cornerRadius = 18
-        videoContainer.clipsToBounds = true
-        overlay.addSubview(videoContainer)
-
-        view.addSubview(overlay)
-        previewOverlay = overlay
-
-        // Add gestures to close - IDENTICO alle foto
-        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
-        overlay.addGestureRecognizer(tapGesture)
-        let swipeGesture = UISwipeGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
-        swipeGesture.direction = .down
-        overlay.addGestureRecognizer(swipeGesture)
-
-        // Richiedi il video da PHAsset
-        let manager = PHImageManager.default()
-        let videoOptions = PHVideoRequestOptions()
-        videoOptions.isNetworkAccessAllowed = true
-        videoOptions.deliveryMode = .highQualityFormat
-        videoOptions.version = .original
-
-        manager.requestAVAsset(forVideo: asset, options: videoOptions) { [weak self] (avAsset, audioMix, info) in
-            DispatchQueue.main.async {
-                guard let self = self, 
-                      let avAsset = avAsset else { 
-                    self?.hidePreviewOverlay()
-                    return 
-                }
-                
-                // Calcola dimensioni finali per il video mantenendo aspect ratio
-                let maxWidth = self.view.bounds.width * 0.85
-                let maxHeight = self.view.bounds.height * 0.7
-                
-                // Ottieni aspect ratio del video usando le tracks
-                avAsset.loadValuesAsynchronously(forKeys: ["tracks"]) {
-                    DispatchQueue.main.async {
-                        var targetWidth: CGFloat = maxWidth
-                        var targetHeight: CGFloat = maxWidth * (9.0/16.0) // Default 16:9
-                        
-                        if avAsset.statusOfValue(forKey: "tracks", error: nil) == .loaded {
-                            let videoTracks = avAsset.tracks(withMediaType: .video)
-                            if let videoTrack = videoTracks.first {
-                                let videoSize = videoTrack.naturalSize
-                                let transform = videoTrack.preferredTransform
-                                
-                                // Gestisce correttamente la rotazione del video
-                                var actualSize = videoSize
-                                if transform.a == 0 && abs(transform.b) == 1 && transform.c == -transform.b && transform.d == 0 {
-                                    // Video ruotato di 90 o 270 gradi, scambia larghezza e altezza
-                                    actualSize = CGSize(width: videoSize.height, height: videoSize.width)
-                                }
-                                
-                                let videoAspectRatio = actualSize.width / actualSize.height
-                                
-                                // Calcola dimensioni mantenendo l'aspect ratio
-                                if videoAspectRatio > (maxWidth / maxHeight) {
-                                    // Video più largo: limita dalla larghezza
-                                    targetWidth = maxWidth
-                                    targetHeight = maxWidth / videoAspectRatio
-                                } else {
-                                    // Video più alto: limita dall'altezza
-                                    targetHeight = maxHeight
-                                    targetWidth = maxHeight * videoAspectRatio
-                                }
-                            }
-                        }
-                        
-                        let targetOrigin = CGPoint(x: (self.view.bounds.width - targetWidth) / 2,
-                                                 y: (self.view.bounds.height - targetHeight) / 2)
-                        let targetFrame = CGRect(origin: targetOrigin, size: CGSize(width: targetWidth, height: targetHeight))
-
-                        // Configura AVPlayer per il video PRIMA dell'animazione
-                        let playerItem = AVPlayerItem(asset: avAsset)
-                        self.previewPlayer = AVPlayer(playerItem: playerItem)
-                        self.previewPlayerLayer = AVPlayerLayer(player: self.previewPlayer)
-                        self.previewPlayerLayer?.videoGravity = .resizeAspect  // Mantiene le proporzioni
-                        
-                        // IMPORTANTE: Imposta il frame finale subito per evitare scatti durante l'animazione
-                        self.previewPlayerLayer?.frame = CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight)
-                        videoContainer.layer.addSublayer(self.previewPlayerLayer!)
-
-                        // ANIMAZIONE IDENTICA alle foto con spring damping - SOLO del container
-                        UIView.animate(withDuration: 0.4,
-                                       delay: 0,
-                                       usingSpringWithDamping: 0.75,
-                                       initialSpringVelocity: 0.3,
-                                       options: [.curveEaseOut],
-                                       animations: {
-                            // Anima SOLO il container, non il player layer
-                            videoContainer.frame = targetFrame
-                        }, completion: { _ in
-                            // DELAY prima di far partire il video (0.6 secondi come le foto)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                                self.previewPlayer?.play()
-                            }
-                        })
-                    }
-                }
-            }
+    private func previewVideo(_ asset: PHAsset, from originFrame: CGRect) {
+        let options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .highQualityFormat
+        options.version = .current // la stessa che si importa
+        previewOverlay = MediaPreviewOverlay.showVideo(from: originFrame, in: view) { completion in
+            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, _ in completion(avAsset) }
         }
     }
 
-    private func showImagePreviewOverlay(for asset: PHAsset, from originFrame: CGRect) {
-        let manager = PHImageManager.default()
+    private func previewPhoto(_ asset: PHAsset, from originFrame: CGRect) {
         let options = PHImageRequestOptions()
-        options.isSynchronous = false
         options.deliveryMode = .highQualityFormat
         options.isNetworkAccessAllowed = true
-
-        manager.requestImage(for: asset, targetSize: CGSize(width: 900, height: 900), contentMode: .aspectFit, options: options) { [weak self] image, info in
-            guard let self = self, let image = image else { return }
-            
+        PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 900, height: 900),
+                                              contentMode: .aspectFit, options: options) { [weak self] image, _ in
             DispatchQueue.main.async {
-                self.showPreviewOverlay(with: image, from: originFrame)
-            }
-            
-            // Log per debug
-            if let info = info {
-                let isInCloud = (info[PHImageResultIsInCloudKey] as? Bool) ?? false
-                if isInCloud {
-                    print("☁️ Anteprima caricata da iCloud")
-                }
+                // Con iCloud la foto può arrivare quando il dito si è già alzato
+                guard let self = self, self.isPreviewing, let image = image else { return }
+                self.previewOverlay?.close()
+                self.previewOverlay = MediaPreviewOverlay.showPhoto(image, from: originFrame, in: self.view)
             }
         }
-    }
-
-    private func showPreviewOverlay(with image: UIImage, from originFrame: CGRect) {
-        // Remove any existing overlay
-        previewOverlay?.removeFromSuperview()
-
-        // Dimmed background overlay
-        let overlay = UIView(frame: view.bounds)
-        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.8)
-        overlay.isUserInteractionEnabled = true
-
-        // Image view starting at the tapped cell's frame
-        let imageView = UIImageView(image: image)
-        imageView.contentMode = .scaleAspectFit
-        imageView.layer.cornerRadius = 18
-        imageView.clipsToBounds = true
-        imageView.frame = originFrame
-        overlay.addSubview(imageView)
-
-        view.addSubview(overlay)
-        previewOverlay = overlay
-
-        // Add gestures to close
-        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
-        overlay.addGestureRecognizer(tapGesture)
-        let swipeDown = UISwipeGestureRecognizer(target: self, action: #selector(hidePreviewOverlay))
-        swipeDown.direction = .down
-        overlay.addGestureRecognizer(swipeDown)
-
-        // Animate zoom
-        let maxWidth = view.bounds.width * 0.85
-        let aspectRatio = image.size.height / image.size.width
-        let targetSize = CGSize(width: maxWidth, height: maxWidth * aspectRatio)
-        let targetOrigin = CGPoint(x: (view.bounds.width - targetSize.width) / 2,
-                                   y: (view.bounds.height - targetSize.height) / 2)
-        UIView.animate(withDuration: 0.4,
-                       delay: 0,
-                       usingSpringWithDamping: 0.8,
-                       initialSpringVelocity: 0,
-                       options: [],
-                       animations: {
-            imageView.frame = CGRect(origin: targetOrigin, size: targetSize)
-        }, completion: nil)
-    }
-
-    @objc private func hidePreviewOverlay() {
-        // Ferma il video se sta riproducendo
-        previewPlayer?.pause()
-        previewPlayer = nil
-        previewPlayerLayer?.removeFromSuperlayer()
-        previewPlayerLayer = nil
-        
-        previewOverlay?.removeFromSuperview()
-        previewOverlay = nil
     }
 
     // MARK: - UICollectionViewDelegate
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        collectionView.deselectItem(at: indexPath, animated: false) // la spunta la gestisce la cella
         let asset = assets[indexPath.item]
         if selectedAssets.contains(asset) {
             selectedAssets.remove(asset)
         } else {
             selectedAssets.insert(asset)
         }
-        collectionView.reloadItems(at: [indexPath])
+        (collectionView.cellForItem(at: indexPath) as? ImageCell)?.setSelected(selectedAssets.contains(asset))
         updateImportButtonVisibility()
     }
-    
+
     private func updateImportButtonVisibility() {
         importButton.isHidden = selectedAssets.isEmpty
     }
 
+    // MARK: - Import
+
     @objc private func importSelectedImages() {
-        guard !selectedAssets.isEmpty else { return }
-        
-        // Verifica se ci sono foto di iCloud che potrebbero richiedere connessione
-        checkiCloudAvailability { [weak self] hasCloudPhotos in
-            if hasCloudPhotos {
-                self?.showCloudDownloadWarning {
-                    self?.performImport()
-                }
-            } else {
-                self?.performImport()
-            }
+        guard importTask == nil, !selectedAssets.isEmpty, let addToGallery = addToGallery else { return }
+        // Ogni elemento va in cima alla galleria: importando dal più vecchio resta in alto il più recente
+        let sources = selectedAssets.sorted { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
+
+        showLoadingIndicator()
+        importTask = Task { @MainActor in
+            let outcome = await GalleryImporter.run(sources, load: { try await GalleryImporter.load($0, onProgress: $1) },
+                                                    add: addToGallery, onProgress: { self.showProgress($0) })
+            importTask = nil
+            finishImport(outcome, total: sources.count)
         }
     }
-    
-    private func checkiCloudAvailability(completion: @escaping (Bool) -> Void) {
-        let manager = PHImageManager.default()
-        let options = PHImageRequestOptions()
-        options.isSynchronous = true
-        options.deliveryMode = .fastFormat
-        options.isNetworkAccessAllowed = false // Non permettere download per il check
-        
-        var hasCloudPhotos = false
-        
-        // Controlla solo il primo asset per velocità
-        if let firstAsset = selectedAssets.first {
-            manager.requestImage(for: firstAsset, targetSize: CGSize(width: 1, height: 1), contentMode: .aspectFit, options: options) { _, info in
-                let isInCloud = (info?[PHImageResultIsInCloudKey] as? Bool) ?? false
-                hasCloudPhotos = isInCloud
-            }
+
+    /// Resta selezionato solo ciò che non è stato importato, così si può riprovare.
+    private func finishImport(_ outcome: GalleryImporter.Outcome<PHAsset>, total: Int) {
+        hideLoadingIndicator()
+        selectedAssets.subtract(outcome.imported)
+        updateImportButtonVisibility()
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            (collectionView.cellForItem(at: indexPath) as? ImageCell)?.setSelected(selectedAssets.contains(assets[indexPath.item]))
         }
-        
-        completion(hasCloudPhotos)
+        if !outcome.imported.isEmpty { onImported?() }
+
+        let count = outcome.imported.count
+        if count == total {
+            dismiss(animated: true)
+        } else if outcome.saveError != nil {
+            showAlert(title: "Errore di salvataggio".loc,
+                      message: String(format: "Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova.".loc, count, total))
+        } else if outcome.wasCancelled {
+            if count > 0 { view.showToast(message: String(format: "Importati: %d di %d".loc, count, total)) }
+        } else {
+            showAlert(title: "Importazione incompleta".loc,
+                      message: String(format: "Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova.".loc, count, total))
+        }
     }
-    
-    private func showCloudDownloadWarning(completion: @escaping () -> Void) {
-        let alert = UIAlertController(
-            title: "Download da iCloud",
-            message: "Alcune foto selezionate sono archiviate su iCloud e verranno scaricate. Assicurati di avere una connessione internet stabile.",
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "Annulla".loc, style: .cancel))
-        alert.addAction(UIAlertAction(title: "Continua", style: .default) { _ in
-            completion()
-        })
-        
+
+    private func showAlert(title: String, message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
         present(alert, animated: true)
     }
-    
-    private func performImport() {
-        guard !selectedAssets.isEmpty else { return }
-        
-        // Separa i media per tipo con validazione per i video
-        let imageAssets = selectedAssets.filter { $0.mediaType == .image }
-        let videoAssets = selectedAssets.filter { $0.mediaType == .video && isValidVideoAsset($0) }
-        
-        // Se ci sono solo video
-        if !videoAssets.isEmpty && imageAssets.isEmpty {
-            importVideoAssets(Array(videoAssets))
-            return
-        }
-        
-        // Se ci sono solo immagini
-        if !imageAssets.isEmpty && videoAssets.isEmpty {
-            importImageAssets(Array(imageAssets))
-            return
-        }
-        
-        // Se ci sono entrambi, importa entrambi contemporaneamente
-        if !imageAssets.isEmpty && !videoAssets.isEmpty {
-            importMixedMediaAssets(imageAssets: Array(imageAssets), videoAssets: Array(videoAssets))
-            return
-        }
-    }
-    
-    private func importImageAssets(_ imageAssets: [PHAsset]) {
-        guard !imageAssets.isEmpty else { return }
-        
-        // Mostra un indicatore di caricamento
-        showLoadingIndicator()
-        
-        var imagesToImport: [UIImage] = []
-        let totalAssets = imageAssets.count
-        var completedRequests = 0
-        var hasAtLeastOneSuccess = false
-        
-        let manager = PHImageManager.default()
-        let options = PHImageRequestOptions()
-        
-        // RISOLTO: Configura le opzioni per scaricare da iCloud
-        options.isSynchronous = false // Importante: asincrono per permettere il download da iCloud
-        options.deliveryMode = .highQualityFormat
-        options.isNetworkAccessAllowed = true // Permette il download da iCloud
-        options.resizeMode = .exact
-        
-        // Callback di progresso per foto di iCloud
-        options.progressHandler = { [weak self] (progress, error, _, _) in
-            DispatchQueue.main.async {
-                self?.updateLoadingProgress(progress)
-                if let error = error {
-                    print("❌ Errore nel download da iCloud: \(error.localizedDescription)")
-                }
-            }
-        }
-        
-        // Timeout per evitare attese infinite
-        let timeoutTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: false) { [weak self] _ in
-            print("⏰ Timeout raggiunto per il download delle immagini")
-            DispatchQueue.main.async {
-                self?.handleImportCompletion(
-                    imagesToImport: imagesToImport,
-                    hasAtLeastOneSuccess: hasAtLeastOneSuccess,
-                    isTimeout: true
-                )
-            }
-        }
-        
-        for (index, asset) in imageAssets.enumerated() {
-            let requestID = manager.requestImage(for: asset, 
-                                               targetSize: PHImageManagerMaximumSize, 
-                                               contentMode: .aspectFit, 
-                                               options: options) { [weak self] image, info in
-                
-                completedRequests += 1
-                
-                // Controlla se questa è l'immagine finale (non degradata)
-                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                let isInCloud = (info?[PHImageResultIsInCloudKey] as? Bool) ?? false
-                let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
-                let hasError = (info?[PHImageErrorKey] != nil)
-                
-                print("📸 Asset \(index + 1)/\(totalAssets): degraded=\(isDegraded), inCloud=\(isInCloud), cancelled=\(cancelled), error=\(hasError)")
-                
-                // Aggiungi l'immagine solo se non è degradata e non ci sono errori
-                if let img = image, !isDegraded, !cancelled, !hasError {
-                    imagesToImport.append(img)
-                    hasAtLeastOneSuccess = true
-                    print("✅ Immagine \(index + 1) aggiunta: \(img.size)")
-                } else if hasError {
-                    print("❌ Errore nell'asset \(index + 1): \(String(describing: info?[PHImageErrorKey]))")
-                }
-                
-                // Completa l'import quando tutte le richieste sono finite
-                if completedRequests >= totalAssets {
-                    timeoutTimer.invalidate()
-                    DispatchQueue.main.async {
-                        self?.handleImportCompletion(
-                            imagesToImport: imagesToImport,
-                            hasAtLeastOneSuccess: hasAtLeastOneSuccess,
-                            isTimeout: false
-                        )
-                    }
-                }
-            }
-            
-            // Log del request ID per debug
-            print("🔄 Avviata richiesta \(requestID) per asset \(index + 1)/\(totalAssets)")
-        }
-    }
-    
-    private func handleImportCompletion(imagesToImport: [UIImage], hasAtLeastOneSuccess: Bool, isTimeout: Bool) {
-        hideLoadingIndicator()
-        
-        let totalSelected = imagesToImport.count
-        let importedCount = imagesToImport.count
-        
-        if isTimeout {
-            showTimeoutAlert(importedCount: importedCount, totalSelected: totalSelected)
-        } else if !hasAtLeastOneSuccess {
-            showImportError()
-        } else if importedCount < totalSelected {
-            showPartialImportAlert(importedCount: importedCount, totalSelected: totalSelected)
-        }
-        
-        // Importa le immagini che sono riuscite a scaricarsi
-        if !imagesToImport.isEmpty {
-            onImagesImported?(imagesToImport)
-            print("📷 Importate \(importedCount) immagini su \(totalSelected) selezionate")
-        }
-        
-        dismiss(animated: true)
-        selectedAssets.removeAll()
-        updateImportButtonVisibility()
-    }
-    
-    private func importVideoAssets(_ videoAssets: [PHAsset]) {
-        guard !videoAssets.isEmpty else { return }
-        
-        // Mostra un indicatore di caricamento
-        showLoadingIndicator()
-        
-        var videosToImport: [URL] = []
-        let totalAssets = videoAssets.count
-        var completedRequests = 0
-        var hasAtLeastOneSuccess = false
-        
-        let manager = PHImageManager.default()
-        let options = PHVideoRequestOptions()
-        
-        // Configura le opzioni per scaricare da iCloud
-        options.isNetworkAccessAllowed = true
-        options.deliveryMode = .highQualityFormat
-        options.version = .original  // Importante: usa la versione originale
-        
-        // Progress handler per video di iCloud
-        options.progressHandler = { [weak self] (progress, error, _, _) in
-            DispatchQueue.main.async {
-                self?.updateLoadingProgress(progress)
-                if let error = error {
-                    print("❌ Errore nel download video da iCloud: \(error.localizedDescription)")
-                }
-            }
-        }
-        
-        // Timeout per evitare attese infinite
-        let timeoutTimer = Timer.scheduledTimer(withTimeInterval: 60.0, repeats: false) { [weak self] _ in
-            print("⏰ Timeout raggiunto per il download dei video")
-            DispatchQueue.main.async {
-                self?.handleVideoImportCompletion(
-                    videosToImport: videosToImport,
-                    hasAtLeastOneSuccess: hasAtLeastOneSuccess,
-                    isTimeout: true
-                )
-            }
-        }
-        
-        for (index, asset) in videoAssets.enumerated() {
-            let requestID = manager.requestAVAsset(forVideo: asset, options: options) { [weak self] avAsset, _, info in
-                
-                completedRequests += 1
-                
-                let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
-                let hasError = (info?[PHImageErrorKey] != nil)
-                
-                print("🎥 Video Asset \(index + 1)/\(totalAssets): cancelled=\(cancelled), error=\(hasError)")
-                
-                if let urlAsset = avAsset as? AVURLAsset, !cancelled, !hasError {
-                    // Copia il video nella directory documenti dell'app per un accesso più stabile
-                    let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-                    let fileName = "video_\(UUID().uuidString).mov"
-                    let destinationURL = documentsPath.appendingPathComponent(fileName)
-                    
-                    do {
-                        // Copia il file video
-                        try FileManager.default.copyItem(at: urlAsset.url, to: destinationURL)
-                        
-                        // Verifica che il file copiato sia valido
-                        let copiedAsset = AVAsset(url: destinationURL)
-                        if copiedAsset.isReadable {
-                            videosToImport.append(destinationURL)
-                            hasAtLeastOneSuccess = true
-                            print("✅ Video \(index + 1) copiato e verificato: \(fileName)")
-                        } else {
-                            print("❌ Video copiato non è leggibile: \(fileName)")
-                            // Rimuovi il file corrotto
-                            try? FileManager.default.removeItem(at: destinationURL)
-                        }
-                    } catch {
-                        print("❌ Errore nella copia del video: \(error.localizedDescription)")
-                        // Fallback: usa l'URL originale
-                        videosToImport.append(urlAsset.url)
-                        hasAtLeastOneSuccess = true
-                        print("⚠️ Usando URL originale come fallback per video \(index + 1)")
-                    }
-                } else if hasError {
-                    print("❌ Errore nel video asset \(index + 1): \(String(describing: info?[PHImageErrorKey]))")
-                }
-                
-                // Completa l'import quando tutte le richieste sono finite
-                if completedRequests >= totalAssets {
-                    timeoutTimer.invalidate()
-                    DispatchQueue.main.async {
-                        self?.handleVideoImportCompletion(
-                            videosToImport: videosToImport,
-                            hasAtLeastOneSuccess: hasAtLeastOneSuccess,
-                            isTimeout: false
-                        )
-                    }
-                }
-            }
-            
-            print("🔄 Avviata richiesta video \(requestID) per asset \(index + 1)/\(totalAssets)")
-        }
-    }
-    
-    private func handleVideoImportCompletion(videosToImport: [URL], hasAtLeastOneSuccess: Bool, isTimeout: Bool) {
-        hideLoadingIndicator()
-        
-        let importedCount = videosToImport.count
-        
-        if isTimeout {
-            showTimeoutAlert(importedCount: importedCount, totalSelected: selectedAssets.count)
-        } else if !hasAtLeastOneSuccess {
-            showImportError()
-        } else if importedCount < selectedAssets.count {
-            showPartialImportAlert(importedCount: importedCount, totalSelected: selectedAssets.count)
-        }
-        
-        // Importa i video che sono riusciti a scaricarsi
-        if !videosToImport.isEmpty {
-            onVideosImported?(videosToImport)
-            print("🎬 Importati \(importedCount) video su \(selectedAssets.count) selezionati")
-        }
-        
-        dismiss(animated: true)
-        selectedAssets.removeAll()
-        updateImportButtonVisibility()
+
+    @objc private func cancelImport() {
+        importTask?.cancel()
     }
     
     // MARK: - Loading Indicator
@@ -1409,6 +730,7 @@ class GalleryViewController: UIViewController,
         
         // Crea overlay semi-trasparente
         let overlay = UIView(frame: view.bounds)
+        overlay.accessibilityViewIsModal = true
         overlay.backgroundColor = UIColor.black.withAlphaComponent(0.7)
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         
@@ -1428,7 +750,6 @@ class GalleryViewController: UIViewController,
         
         // Label di testo
         let label = UILabel()
-        label.text = "Scaricamento da iCloud...".loc
         label.textColor = MOYAColors.background
         label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
         label.textAlignment = .center
@@ -1448,12 +769,19 @@ class GalleryViewController: UIViewController,
         view.addSubview(overlay)
         self.loadingOverlay = overlay
         
+        let cancelButton = UIButton(type: .system)
+        cancelButton.setTitle("Annulla".loc, for: .normal)
+        cancelButton.setTitleColor(MOYAColors.background, for: .normal)
+        cancelButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        cancelButton.addTarget(self, action: #selector(cancelImport), for: .touchUpInside)
+        cancelButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(cancelButton)
+
         // Layout constraints
         NSLayoutConstraint.activate([
             container.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             container.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
             container.widthAnchor.constraint(equalToConstant: 280),
-            container.heightAnchor.constraint(equalToConstant: 120),
             
             activityIndicator.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
             activityIndicator.centerXAnchor.constraint(equalTo: container.centerXAnchor),
@@ -1465,7 +793,12 @@ class GalleryViewController: UIViewController,
             progress.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 12),
             progress.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
             progress.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
-            progress.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16)
+
+            cancelButton.topAnchor.constraint(equalTo: progress.bottomAnchor, constant: 8),
+            cancelButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            cancelButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
+            cancelButton.heightAnchor.constraint(equalToConstant: 44),
+            cancelButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4)
         ])
         
         // Animazione di apparizione
@@ -1475,12 +808,9 @@ class GalleryViewController: UIViewController,
         }
     }
     
-    private func updateLoadingProgress(_ progress: Double) {
-        progressView?.progress = Float(progress)
-        
-        if progress > 0 {
-            loadingLabel?.text = "Scaricamento: \(Int(progress * 100))%"
-        }
+    private func showProgress(_ progress: GalleryImporter.Progress) {
+        loadingLabel?.text = String(format: "Importazione %d di %d".loc, progress.current, progress.total)
+        progressView?.setProgress(Float(progress.overall), animated: true)
     }
     
     private func hideLoadingIndicator() {
@@ -1497,61 +827,18 @@ class GalleryViewController: UIViewController,
         progressView = nil
     }
     
-    private func showImportError() {
-        let alert = UIAlertController(
-            title: "Errore di importazione".loc,
-            message: "Non è stato possibile scaricare le foto da iCloud. Verifica la connessione internet e riprova.".loc,
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
-        present(alert, animated: true)
-    }
-    
-    private func showTimeoutAlert(importedCount: Int, totalSelected: Int) {
-        let message: String
-        if importedCount > 0 {
-            message = "Timeout raggiunto. Importate \(importedCount) di \(totalSelected) foto. Le rimanenti potrebbero richiedere più tempo per il download da iCloud."
-        } else {
-            message = "Timeout raggiunto. Nessuna foto è stata importata. Verifica la connessione internet e riprova."
-        }
-        
-        let alert = UIAlertController(
-            title: "Download incompleto",
-            message: message,
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
-        present(alert, animated: true)
-    }
-    
-    private func showPartialImportAlert(importedCount: Int, totalSelected: Int) {
-        let message = "Importate \(importedCount) di \(totalSelected) foto. Alcune foto potrebbero non essere disponibili o richiedere più tempo per il download da iCloud."
-        
-        let alert = UIAlertController(
-            title: "Importazione parziale",
-            message: message,
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
-        present(alert, animated: true)
-    }
     // MARK: - UICollectionViewDataSourcePrefetching
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        let assetsToCache = indexPaths.compactMap { $0.item < assets.count ? assets[$0.item] : nil }
-        cachingManager.startCachingImages(for: assetsToCache,
-                                          targetSize: lowResThumbnailSize,
-                                          contentMode: .aspectFill,
-                                          options: nil)
+        thumbnailManager.startCachingImages(for: assets(at: indexPaths), targetSize: thumbnailPixelSize,
+                                            contentMode: .aspectFill, options: thumbnailOptions)
     }
 
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
-        let assetsToCancel = indexPaths.compactMap { $0.item < assets.count ? assets[$0.item] : nil }
-        cachingManager.stopCachingImages(for: assetsToCancel,
-                                         targetSize: lowResThumbnailSize,
-                                         contentMode: .aspectFill,
-                                         options: nil)
+        thumbnailManager.stopCachingImages(for: assets(at: indexPaths), targetSize: thumbnailPixelSize,
+                                           contentMode: .aspectFill, options: thumbnailOptions)
+    }
+
+    private func assets(at indexPaths: [IndexPath]) -> [PHAsset] {
+        indexPaths.compactMap { $0.item < assets.count ? assets[$0.item] : nil }
     }
 }

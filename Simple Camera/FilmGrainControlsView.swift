@@ -18,6 +18,7 @@ struct FilmGrainControlsView: View {
     let onIntensityChanged: (CGFloat) -> Void
     let onSizeChanged: (CGFloat) -> Void
     let onEditingChanged: ((Bool) -> Void)?
+    var onClose: (() -> Void)? = nil
     
     @State private var isDraggingIntensity = false
     @State private var isDraggingSize = false
@@ -43,8 +44,10 @@ struct FilmGrainControlsView: View {
         isVisible: Binding<Bool>,
         onIntensityChanged: @escaping (CGFloat) -> Void,
         onSizeChanged: @escaping (CGFloat) -> Void,
-        onEditingChanged: ((Bool) -> Void)? = nil
+        onEditingChanged: ((Bool) -> Void)? = nil,
+        onClose: (() -> Void)? = nil
     ) {
+        self.onClose = onClose
         self._intensity = intensity
         self._grainSize = grainSize
         self._isVisible = isVisible
@@ -54,63 +57,58 @@ struct FilmGrainControlsView: View {
     }
     
     var body: some View {
-        VStack(spacing: 0) {
-            if isVisible {
-                grainControlsContent
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: isVisible)
-    }
-    
-    private var grainControlsContent: some View {
-        PhotoEditControlPanel(horizontalPadding: 18, verticalPadding: 14) {
-            VStack(spacing: 16) {
-                controlTypeSelector
+        PhotoEditPanelRow(onBack: onClose) {
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    controlTypeSelector
+                    Spacer(minLength: 4)
+                    Text(currentValueText)
+                        .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                        .foregroundColor(PhotoEditControlPalette.accent)
+                        .padding(.trailing, PhotoEditControlPalette.sliderInset)
+                }
                 currentSliderView
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 18)
+        .opacity(isVisible ? 1 : 0)
+        .animation(.easeOut(duration: 0.2), value: isVisible)
     }
-    
+
+    private var currentValueText: String {
+        switch selectedControl {
+        case .intensity:
+            return "\(Int(intensity * 100))%"
+        case .size:
+            // La dimensione va da fine (0%) a grossa (100%), come lo slider
+            return "\(Int(((0.75 - grainSize) / 0.37) * 100))%"
+        }
+    }
+
     @ViewBuilder
     private var controlTypeSelector: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(ControlType.allCases, id: \.self) { controlType in
+                let isSelected = selectedControl == controlType
                 Button(action: { selectControl(controlType) }) {
-                    HStack(spacing: 8) {
-                        Image(systemName: controlType.icon)
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(controlType.rawValue.loc)
-                            .font(.system(size: 13, weight: .semibold))
-                    }
-                    .foregroundColor(selectedControl == controlType ? 
-                        PhotoEditControlPalette.accent :
-                        PhotoEditControlPalette.title
-                    )
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(selectedControl == controlType ? 
-                                PhotoEditControlPalette.accentSoft :
-                                Color.clear
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(selectedControl == controlType ? PhotoEditControlPalette.accent.opacity(0.18) : Color.clear, lineWidth: 1)
-                    )
+                    Text(controlType.rawValue.loc)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(isSelected ? PhotoEditControlPalette.accent : Color.white.opacity(0.75))
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(Capsule().fill(isSelected ? Color(PhotoEditPalette.activeSegment) : Color.clear))
+                        .overlay(Capsule().stroke(isSelected ? PhotoEditControlPalette.accent.opacity(0.6) : Color.clear,
+                                                  lineWidth: 1))
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.white.opacity(0.045))
-        )
+        .padding(2)
+        .background(Capsule().fill(PhotoEditControlPalette.buttonFill))
     }
-    
+
     @ViewBuilder
     private var currentSliderView: some View {
         Group {
@@ -135,12 +133,6 @@ struct FilmGrainControlsView: View {
     @ViewBuilder
     private var intensitySliderView: some View {
         VStack(spacing: 12) {
-            PhotoEditControlHeader(
-                icon: "dial.low",
-                title: "Intensità".loc,
-                value: "\(Int(intensity * 100))%"
-            )
-            
             PhotoEditValueSlider(
                 value: $intensity,
                 range: 0.0...1.0,
@@ -162,12 +154,6 @@ struct FilmGrainControlsView: View {
     @ViewBuilder
     private var sizeSliderView: some View {
         VStack(spacing: 12) {
-            PhotoEditControlHeader(
-                icon: "circle.dotted",
-                title: "Dimensione".loc,
-                value: ""
-            )
-            
             PhotoEditValueSlider(
                 value: Binding(
                 get: { 1.13 - grainSize },  // Inverte: sinistra=grossa(0.75), destra=fine(0.38)
@@ -175,7 +161,6 @@ struct FilmGrainControlsView: View {
             ),
                 range: 0.38...0.75,
                 step: 0.01,
-                accent: Color(MOYAColors.uiElements),
                 onEditingChanged: { editing in
                     isDraggingSize = editing
                     onEditingChanged?(editing)
@@ -322,36 +307,15 @@ struct FilmGrainControlsViewWrapper: View {
     }
     
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Controlli principali come sfondo
-            VStack(spacing: 0) {
-                // Spazio per il bottone di chiusura
-                if onClose != nil {
-                    Rectangle()
-                        .fill(Color.clear)
-                        .frame(height: CloseButtonView.reservedHeight)
-                }
-                
-                // Controlli principali
-                FilmGrainControlsView(
-                    intensity: $intensity,
-                    grainSize: $grainSize,
-                    isVisible: $isVisible,
-                    onIntensityChanged: onIntensityChanged,
-                    onSizeChanged: onSizeChanged,
-                    onEditingChanged: onEditingChanged
-                )
-            }
-            
-            // Bottone di chiusura in primo piano
-            if let onClose = onClose {
-                CloseButtonView(action: onClose)
-                    .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
-                    .padding(.top, CloseButtonView.topInset)
-                    .padding(.leading, CloseButtonView.leadingInset)
-                    .zIndex(1000) // Portalo in primo piano
-            }
-        }
+        FilmGrainControlsView(
+            intensity: $intensity,
+            grainSize: $grainSize,
+            isVisible: $isVisible,
+            onIntensityChanged: onIntensityChanged,
+            onSizeChanged: onSizeChanged,
+            onEditingChanged: onEditingChanged,
+            onClose: onClose
+        )
     }
 }
 

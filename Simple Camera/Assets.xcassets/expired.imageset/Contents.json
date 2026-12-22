@@ -1,23 +1,12 @@
 {
-  "images" : [
+  "images": [
     {
-      "filename" : "expiredfilm.png",
-      "idiom" : "universal",
-      "scale" : "1x"
-    },
-    {
-      "filename" : "expiredfilm 1.png",
-      "idiom" : "universal",
-      "scale" : "2x"
-    },
-    {
-      "filename" : "expiredfilm 2.png",
-      "idiom" : "universal",
-      "scale" : "3x"
+      "filename": "expiredfilm.png",
+      "idiom": "universal"
     }
   ],
-  "info" : {
-    "author" : "xcode",
-    "version" : 1
+  "info": {
+    "author": "xcode",
+    "version": 1
   }
 }

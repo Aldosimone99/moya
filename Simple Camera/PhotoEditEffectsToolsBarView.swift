@@ -1,135 +1,106 @@
 import SwiftUI
 
+/// Pannello "Strumenti": tutti gli strumenti in una fila scorrevole (T1). Grana e blur aprono
+/// i loro pannelli; le altre regolazioni il pannello unico `PhotoEditAdjustmentPanelView`.
 struct PhotoEditEffectsToolsBarView: View {
-    enum Tool: String, CaseIterable {
+    enum Tool: Hashable, Identifiable {
         case grain
         case blur
-        case exposure
-        case highlights
+        case adjustment(PhotoEditAdjustment)
+
+        static let all: [Tool] = [.adjustment(.exposure), .adjustment(.brightness), .adjustment(.contrast),
+                                  .adjustment(.highlights), .adjustment(.shadows), .adjustment(.saturation),
+                                  .adjustment(.warmth), .adjustment(.fade), .adjustment(.vignette),
+                                  .grain, .blur]
+
+        var id: String {
+            switch self {
+            case .grain: return "grain"
+            case .blur: return "blur"
+            case .adjustment(let a): return a.rawValue
+            }
+        }
 
         var title: String {
             switch self {
-            case .grain:
-                return "Grana".loc
-            case .blur:
-                return "Blur".loc
-            case .exposure:
-                return "Esposizione".loc
-            case .highlights:
-                return "Alte luci".loc
+            case .grain: return "Grana".loc
+            case .blur: return "Blur".loc
+            case .adjustment(let a): return a.title
             }
         }
 
         var icon: String {
             switch self {
-            case .grain:
-                return "sparkles"
-            case .blur:
-                return "camera.filters"
-            case .exposure:
-                return "camera.aperture"
-            case .highlights:
-                return "sun.max.fill"
+            case .grain: return "sparkles"
+            case .blur: return "camera.filters"
+            case .adjustment(let a): return a.icon
             }
         }
-
     }
 
-    let grainActive: Bool
-    let blurActive: Bool
-    let exposureActive: Bool
-    let highlightsActive: Bool
+    /// Strumenti mostrati (l'editor video ne ha solo alcuni)
+    var tools: [Tool] = Tool.all
+    /// Strumenti con un valore diverso dal neutro (o col pannello aperto)
+    let activeTools: Set<Tool>
     let onToolSelected: (Tool) -> Void
     let onClose: (() -> Void)?
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                if let _ = onClose {
-                    Rectangle()
-                        .fill(Color.clear)
-                        .frame(height: CloseButtonView.reservedHeight)
-                }
-
-                VStack(spacing: 6) {
-                    HStack(spacing: 6) {
-                        toolButton(.grain, isActive: grainActive)
-                        toolButton(.blur, isActive: blurActive)
-                    }
-                    HStack(spacing: 6) {
-                        toolButton(.exposure, isActive: exposureActive)
-                        toolButton(.highlights, isActive: highlightsActive)
-                    }
-                }
-                .padding(8)
-                .background(panelBackground)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
-            }
-
+        HStack(spacing: 0) {
             if let onClose {
-                CloseButtonView(action: onClose)
-                    .frame(width: CloseButtonView.layoutSize, height: CloseButtonView.layoutSize)
-                    .padding(.top, CloseButtonView.topInset)
-                    .padding(.leading, CloseButtonView.leadingInset)
-                    .zIndex(1000)
+                PhotoEditRoundButton(systemImage: "chevron.left", label: "Indietro".loc, action: onClose)
+                    .padding(.leading, 20)
+                    .padding(.trailing, 4)
             }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(tools) { tool in
+                        toolButton(tool, isActive: activeTools.contains(tool))
+                    }
+                }
+                .padding(.leading, 10)
+                .padding(.trailing, 44)
+            }
+            // La fila sfuma ai bordi: si capisce che continua
+            .mask(
+                LinearGradient(stops: [.init(color: .clear, location: 0),
+                                       .init(color: .black, location: 0.04),
+                                       .init(color: .black, location: 0.88),
+                                       .init(color: .clear, location: 1)],
+                               startPoint: .leading, endPoint: .trailing)
+            )
         }
+        .frame(height: PhotoEditControlPalette.rowHeight)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func toolButton(_ tool: Tool, isActive: Bool) -> some View {
         Button {
+            UISelectionFeedbackGenerator().selectionChanged()
             onToolSelected(tool)
         } label: {
-            HStack(spacing: 9) {
+            VStack(spacing: 7) {
                 Image(systemName: tool.icon)
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 20, height: 20)
-
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(isActive ? PhotoEditControlPalette.accent : .white)
+                    .frame(width: 50, height: 50)
+                    .background(Circle().fill(PhotoEditControlPalette.buttonFill))
+                    .overlay(
+                        Circle().stroke(isActive ? PhotoEditControlPalette.accent : PhotoEditControlPalette.buttonStroke,
+                                        lineWidth: isActive ? 1.5 : 1)
+                    )
                 Text(tool.title)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(isActive ? PhotoEditControlPalette.accent : Color.white.opacity(0.85))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-
-                Spacer(minLength: 0)
+                    .minimumScaleFactor(0.8)
             }
-            .foregroundColor(isActive ? activeAccentColor : Color.white.opacity(0.92))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(isActive ? activeAccentColor.opacity(0.10) : PhotoEditControlPalette.cardFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(isActive ? activeAccentColor.opacity(0.20) : PhotoEditControlPalette.cardStroke, lineWidth: 1)
-            )
+            .frame(width: 68)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private var panelBackground: some View {
-        RoundedRectangle(cornerRadius: 24)
-            .fill(PhotoEditControlPalette.panelFill)
-            .background(
-                RoundedRectangle(cornerRadius: 24)
-                    .fill(.ultraThinMaterial)
-            )
-            .overlay(
-                ZStack {
-                    RoundedRectangle(cornerRadius: 24)
-                        .stroke(PhotoEditControlPalette.panelStroke, lineWidth: 1.2)
-
-                    RoundedRectangle(cornerRadius: 24)
-                        .inset(by: 1)
-                        .stroke(PhotoEditControlPalette.panelInnerStroke, lineWidth: 0.6)
-                }
-            )
-            .shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 10)
-    }
-
-    private var activeAccentColor: Color {
-        Color(red: 0.95, green: 0.82, blue: 0.59)
+        .accessibilityLabel(Text(tool.title))
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 }

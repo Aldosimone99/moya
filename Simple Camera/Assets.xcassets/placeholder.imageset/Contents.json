@@ -1,23 +1,12 @@
 {
-  "images" : [
+  "images": [
     {
-      "filename" : "30FFDAF4-079A-4A19-B28A-4343561A367B.png",
-      "idiom" : "universal",
-      "scale" : "1x"
-    },
-    {
-      "filename" : "30FFDAF4-079A-4A19-B28A-4343561A367B 1.png",
-      "idiom" : "universal",
-      "scale" : "2x"
-    },
-    {
-      "filename" : "30FFDAF4-079A-4A19-B28A-4343561A367B 2.png",
-      "idiom" : "universal",
-      "scale" : "3x"
+      "filename": "30FFDAF4-079A-4A19-B28A-4343561A367B.png",
+      "idiom": "universal"
     }
   ],
-  "info" : {
-    "author" : "xcode",
-    "version" : 1
+  "info": {
+    "author": "xcode",
+    "version": 1
   }
 }

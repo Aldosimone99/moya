@@ -1,0 +1,17 @@
+# macOS
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Node
+node_modules/
+
+# Backup files
+*.backup
+
+# Python
+__pycache__/

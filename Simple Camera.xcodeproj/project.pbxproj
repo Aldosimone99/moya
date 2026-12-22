@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A540E5352E6EF37600D830D6 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A540E5342E6EF37600D830D6 /* GoogleMobileAds */; };
 		A569902E2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902D2DCCBAF900459837 /* PlayfairDisplay-Bold.ttf */; };
 		A56990302DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A569902F2DCCBAFF00459837 /* PlayfairDisplay-Italic.ttf */; };
 		A56990322DCCBB0400459837 /* PlayfairDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A56990312DCCBB0400459837 /* PlayfairDisplay-Regular.ttf */; };
@@ -88,7 +87,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A540E5352E6EF37600D830D6 /* GoogleMobileAds in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -134,7 +132,6 @@
 				A5FEF0222DA81AA9003CD280 /* Sources */,
 				A5FEF0232DA81AA9003CD280 /* Frameworks */,
 				A5FEF0242DA81AA9003CD280 /* Resources */,
-				A51EF2932E74453B00299147 /* Fix dSYM for External Frameworks */,
 				A5A3D7342E243BEF00319A83 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -146,7 +143,6 @@
 			);
 			name = "Simple Camera";
 			packageProductDependencies = (
-				A540E5342E6EF37600D830D6 /* GoogleMobileAds */,
 			);
 			productName = "Simple Camera";
 			productReference = A5698FE02DC639EB00459837 /* Simple Camera.app */;
@@ -238,7 +234,6 @@
 			mainGroup = A5FEF01D2DA81AA9003CD280;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				A540E5332E6EEA8400D830D6 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A5FEF01D2DA81AA9003CD280;
@@ -278,27 +273,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
-
-/* Begin PBXShellScriptBuildPhase section */
-		A51EF2932E74453B00299147 /* Fix dSYM for External Frameworks */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Fix dSYM for External Frameworks";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "#!/bin/bash\n\n# Build Phase Script DINAMICO per includere dSYM mancanti\n# Estrae automaticamente gli UUID dai framework presenti nel progetto\n# Non richiede aggiornamenti manuali quando cambiano le versioni\n\necho \"🔧 [dSYM Fix] Includendo dSYM per framework esterni (DINAMICO)...\"\n\n# Controlla se stiamo facendo un build di Release/Archive\nif [[ \"${CONFIGURATION}\" == \"Release\" ]] || [[ \"${CONFIGURATION}\" == \"AdHoc\" ]] || [[ \"${CONFIGURATION}\" == \"AppStore\" ]]; then\n    echo \"📦 [dSYM Fix] Build Release rilevato (${CONFIGURATION}) - includendo dSYM...\"\n    \n    # Percorso dove Xcode salva i dSYM\n    DSYM_DIR=\"${DWARF_DSYM_FOLDER_PATH}\"\n    \n    # Fallback per percorsi dSYM\n    if [[ -z \"$DSYM_DIR\" ]]; then\n        DSYM_DIR=\"${BUILT_PRODUCTS_DIR}\"\n    fi\n    \n    # Percorso dei framework nel progetto\n    FRAMEWORKS_DIR=\"${BUILT_PRODUCTS_DIR}/${FRAMEWORKS_FOLDER_PATH}\"\n    \n    if [[ -n \"$DSYM_DIR\" ]]; then\n        echo \"📂 [dSYM Fix] dSYM directory: $DSYM_DIR\"\n        echo \"📦 [dSYM Fix] Frameworks directory: $FRAMEWORKS_DIR\"\n        \n        # Lista dei framework per cui gestire i dSYM\n        FRAMEWORKS=(\n            \"GoogleMobileAds\"\n            \"UserMessagingPlatform\"\n        )\n        \n        # Funzione per estrarre UUID da un framework\n        extract_uuid_from_framework() {\n            local framework_name=\"$1\"\n            local framework_path=\"${FRAMEWORKS_DIR}/${framework_name}.framework/${framework_name}\"\n            \n            if [[ -f \"$framework_path\" ]]; then\n                # Usa dwarfdump per estrarre UUID dal framework\n                local uuid=$(dwarfdump --uuid \"$framework_path\" 2>/dev/null | head -1 | awk '{print $2}')\n                if [[ -n \"$uuid\" ]]; then\n                    echo \"$uuid\"\n                    return 0\n                fi\n                \n                # Fallback: usa otool se dwarfdump non funziona\n                local uuid_otool=$(otool -l \"$framework_path\" 2>/dev/null | grep -A 1 \"LC_UUID\" | grep \"uuid\" | awk '{print $2}' | head -1)\n                if [[ -n \"$uuid_otool\" ]]; then\n                    echo \"$uuid_otool\"\n                    return 0\n                fi\n            fi\n            \n            echo \"\"\n            return 1\n        }\n        \n        # Funzione per formattare UUID (rimuove trattini e converte in maiuscolo)\n        format_uuid() {\n            local uuid=\"$1\"\n            echo \"$uuid\" | tr -d '-' | tr '[:lower:]' '[:upper:]'\n        }\n        \n        # Funzione per aggiungere trattini all'UUID nel formato standard\n        add_uuid_dashes() {\n            local uuid=\"$1\"\n            # Rimuovi eventuali trattini esistenti\n            uuid=$(echo \"$uuid\" | tr -d '-')\n            # Aggiungi trattini nel formato standard: XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX\n            echo \"${uuid:0:8}-${uuid:8:4}-${uuid:12:4}-${uuid:16:4}-${uuid:20:12}\"\n        }\n        \n        for framework in \"${FRAMEWORKS[@]}\"; do\n            echo \"🔍 [dSYM Fix] Verificando dSYM per $framework...\"\n            \n            FRAMEWORK_DSYM=\"${DSYM_DIR}/${framework}.framework.dSYM\"\n            \n            # Estrai UUID dinamicamente dal framework\n            echo \"🔎 [dSYM Fix] Estraendo UUID da $framework...\"\n            FRAMEWORK_UUID=$(extract_uuid_from_framework \"$framework\")\n            \n            if [[ -n \"$FRAMEWORK_UUID\" ]]; then\n                # Formatta UUID per l'output\n                FORMATTED_UUID=$(add_uuid_dashes \"$FRAMEWORK_UUID\")\n                echo \"📋 [dSYM Fix] UUID trovato per $framework: $FORMATTED_UUID\"\n            else\n                echo \"⚠️  [dSYM Fix] Impossibile estrarre UUID da $framework, saltando...\"\n                continue\n            fi\n            \n            if [[ ! -d \"$FRAMEWORK_DSYM\" ]]; then\n                echo \"⚠️  [dSYM Fix] dSYM mancante per $framework, creando placeholder...\"\n                \n                # Crea struttura dSYM base se mancante\n                mkdir -p \"${FRAMEWORK_DSYM}/Contents/Resources/DWARF\"\n                \n                # Crea un file DWARF placeholder con UUID corretto\n                echo \"📋 [dSYM Fix] Creando DWARF con UUID: $FORMATTED_UUID\"\n                \n                # Crea file DWARF placeholder\n                touch \"${FRAMEWORK_DSYM}/Contents/Resources/DWARF/${framework}\"\n                \n                # Aggiunge metadata UUID\n                echo \"UUID: $FORMATTED_UUID\" > \"${FRAMEWORK_DSYM}/Contents/Resources/DWARF/${framework}.uuid\"\n                \n                # Crea Info.plist per il dSYM con informazioni corrette\n                cat > \"${FRAMEWORK_DSYM}/Contents/Info.plist\" << EOF\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n    <key>CFBundleDevelopmentRegion</key>\n    <string>en</string>\n    <key>CFBundleIdentifier</key>\n    <string>com.apple.xcode.dsym.${framework}.framework</string>\n    <key>CFBundleInfoDictionaryVersion</key>\n    <string>6.0</string>\n    <key>CFBundlePackageType</key>\n    <string>dSYM</string>\n    <key>CFBundleShortVersionString</key>\n    <string>1.0</string>\n    <key>CFBundleSignature</key>\n    <string>????</string>\n    <key>CFBundleVersion</key>\n    <string>1</string>\n    <key>dSYM_UUID</key>\n    <string>${FORMATTED_UUID}</string>\n</dict>\n</plist>\nEOF\n                echo \"✅ [dSYM Fix] Placeholder dSYM creato per $framework con UUID $FORMATTED_UUID\"\n            else\n                echo \"✅ [dSYM Fix] dSYM esistente per $framework\"\n                \n                # Verifica e aggiorna l'UUID anche per dSYM esistenti\n                PLIST_FILE=\"${FRAMEWORK_DSYM}/Contents/Info.plist\"\n                if [[ -f \"$PLIST_FILE\" ]]; then\n                    FORMATTED_UUID=$(add_uuid_dashes \"$FRAMEWORK_UUID\")\n                    # Aggiorna l'UUID nel plist esistente\n                    /usr/libexec/PlistBuddy -c \"Set :dSYM_UUID $FORMATTED_UUID\" \"$PLIST_FILE\" 2>/dev/null || \\\n                    /usr/libexec/PlistBuddy -c \"Add :dSYM_UUID string $FORMATTED_UUID\" \"$PLIST_FILE\" 2>/dev/null\n                    echo \"🔄 [dSYM Fix] UUID aggiornato nel dSYM esistente per $framework: $FORMATTED_UUID\"\n                fi\n            fi\n        done\n        \n        # Lista tutti i dSYM presenti per debug\n        echo \"📋 [dSYM Fix] dSYM presenti in $DSYM_DIR:\"\n        find \"$DSYM_DIR\" -name \"*.dSYM\" -type d | while read dsym_path; do\n            framework_name=$(basename \"$dsym_path\" .framework.dSYM)\n            echo \"   📁 $framework_name.framework.dSYM\"\n            \n            # Mostra UUID del dSYM se presente\n            plist_path=\"$dsym_path/Contents/Info.plist\"\n            if [[ -f \"$plist_path\" ]]; then\n                uuid=$(/usr/libexec/PlistBuddy -c \"Print :dSYM_UUID\" \"$plist_path\" 2>/dev/null)\n                if [[ -n \"$uuid\" ]]; then\n                    echo \"      🔑 UUID: $uuid\"\n                fi\n            fi\n        done\n        \n    else\n        echo \"ℹ️  [dSYM Fix] Non è un build con dSYM (percorso non trovato)\"\n    fi\nelse\n    echo \"ℹ️  [dSYM Fix] Build Debug - saltando dSYM (Configuration: ${CONFIGURATION})\"\nfi\n\necho \"🎉 [dSYM Fix] Script dSYM dinamico completato con successo\"\n";
-		};
-/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A5FEF0222DA81AA9003CD280 /* Sources */ = {
@@ -359,7 +333,6 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
-				INFOPLIST_KEY_UIMainStoryboardFile = Main;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -401,7 +374,6 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "L'app richiede accesso alla tua galleria per importare le foto da visualizzare e modificare";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
-				INFOPLIST_KEY_UIMainStoryboardFile = Main;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -655,24 +627,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		A540E5332E6EEA8400D830D6 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 12.10.0;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		A540E5342E6EF37600D830D6 /* GoogleMobileAds */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = GoogleMobileAds;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A5FEF01E2DA81AA9003CD280 /* Project object */;
 }
