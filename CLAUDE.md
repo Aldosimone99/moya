@@ -8,7 +8,8 @@ App iOS di fotocamera ed editing con look "pellicola", pubblicata come **moya**
 (display name `moya`, bundle id `com.aldosimones.moya`, categoria Photography).
 Il progetto Xcode e la cartella si chiamano ancora "Simple Camera".
 
-Funzioni principali: scatto foto e video con filtri live, galleria interna,
+Funzioni principali: scatto foto e video con filtri live, galleria interna
+(tocco = schermo intero, pressione lunga o "Seleziona" = selezione),
 editing foto (filtri, intensità, 9 regolazioni, blur, grana, annulla/ripeti, prima/dopo, condividi),
 editing video con filtri e grana, impostazioni e scelta lingua.
 
@@ -49,6 +50,7 @@ se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono,
 `VideoEditSettingsTests` (aprire l'editor video non perde le impostazioni salvate) e
 `GalleryImporterTests` (ordine, annullamento, metadati e colore dei file importati, condivisione senza posizione) e
 `GalleryStoreTests` (elenco, file e indice sempre d'accordo; modifica ed eliminazione per id) e
+`GalleryViewerTests` (schermo intero: geometria, voce mostrata dopo eliminazioni, decodifica) e
 `GalleryStorageTests` (indice rovinato, pulizia, eliminazione e ricompressione: nessuna foto persa) e
 `FilterComparisonSheetTests` (fogli JPEG di confronto dei filtri, gira solo con
 `TEST_RUNNER_FILTER_SHEET_OUTPUT`, vedi `task-filtri.md`);
@@ -65,8 +67,9 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   LaunchScreenViewController   # splash animato → HomeViewController
 
   # Schermate (view controller molto grandi)
-  HomeViewController.swift     # ~960 righe: griglia, selezione, apertura di camera/import/editor.
-                               #   Elenco e file li cambia solo `GalleryStore`, mai la Home; griglia = diffable su `stableID`
+  HomeViewController.swift     # ~980 righe: griglia, selezione, apertura di camera/import/editor.
+                               #   Elenco e file li cambia solo `GalleryStore`, mai la Home; griglia = diffable su `stableID`.
+                               #   Per aprire schermate usare `frontController` (sopra può esserci lo schermo intero)
   CameraViewController.swift   # ~7.500 righe: UI della camera; usa CameraService (sessione),
                                #   CameraPreviewView (preview Metal) e VideoRecorder (video)
   PhotoEditViewController.swift# ~2.700 righe: editor foto; un pannello in basso alla volta
@@ -86,7 +89,10 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   Gallery/GalleryStorage.swift # eliminazione, unica pulizia degli orfani (Home e Impostazioni), ricompressione
   Gallery/ImageCell, GalleryActionBarView, GalleryEmptyStateView, DeleteConfirmationView, GalleryFeedback
                                # viste della Home (cella, barra azioni, galleria vuota, conferma, toast)
-  Gallery/MediaPreviewOverlay.swift # anteprima della pressione lunga, comune a Home e import
+  Gallery/GalleryViewerViewController.swift # schermo intero (tocco nella Home): scorrimento, barre, chiusura; le azioni le fa la Home
+  Gallery/GalleryViewerPages.swift, GalleryViewerLayout.swift, VideoScrubberView.swift
+                               # pagina foto (zoom) e video (player), geometria pura, cursore del video
+  Gallery/MediaPreviewOverlay.swift # anteprima della pressione lunga nell'import
   HomeTabBarView.swift, Theme.swift # tab bar; ThemeManager, MOYAColors e .themeChanged
 
   # Barre e controlli UI

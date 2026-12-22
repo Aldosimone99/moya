@@ -86,9 +86,7 @@ una; **nessuna pulizia se l'indice non è stato letto per intero**; file orfani 
 2. ✅ **`GalleryItem` e `GalleryStore`**: fatta il 22/12/2026, vedi sotto.
 3. ✅ **Import** (G10–G18): fatta il 22/12/2026, vedi sotto.
 4. ✅ **Griglia** (G19, G21–G25): fatta il 22/12/2026, vedi sotto.
-5. **Esperienza** (G20): tocco = schermo intero con scorrimento, "Seleziona" o pressione lunga = selezione.
-
-La fase 5 cambia il comportamento dell'app: va decisa prima di iniziarla.
+5. ✅ **Esperienza** (G20): fatta il 22/12/2026, vedi sotto.
 
 ## 8. Fase 1: cosa è cambiato
 
@@ -152,3 +150,20 @@ Non provati: scatto dalla fotocamera reale, video girato con moya, "Salva" e "Co
 Test: `GalleryImporterTests`, `GalleryThumbnailStoreTests`. Provati nel simulatore: import di JPEG, HEIC, PNG e video (anche da
 1,5 GB), annullamento, foto ruotata, modifica, esportazione video, salvataggio, condivisione, eliminazione.
 Non provati: download da iCloud, RAW, video modificati in Foto, spazio esaurito, permesso negato, scatto dalla fotocamera reale.
+
+## 12. Fase 5: cosa è cambiato
+
+- **Un tocco apre a schermo intero** (`Gallery/GalleryViewerViewController.swift`, pagine in `GalleryViewerPages.swift`): si scorre
+  tra foto e video, zoom con due dita o doppio tocco, un tocco nasconde le barre, si trascina in basso per chiudere. La foto cresce
+  dalla sua cella e ci torna; la griglia si sposta su quella da cui si esce.
+- **Selezione** con "Seleziona" in alto o con la pressione lunga (0,35 s). Resta aperta finché non si tocca Annulla; le voci
+  non segnate mostrano un cerchio vuoto.
+- **Stesse azioni nei due casi** (Modifica, Condividi, Salva, Elimina): le esegue la Home. Dopo una modifica la vista mostra la foto nuova,
+  dopo un'eliminazione passa alla vicina, durante un'esportazione mostra lo spinner. Mentre si scorre i pulsanti sono fermi, o
+  agirebbero sulla voce precedente.
+- **Video**: non partono da soli; play, cursore e tempo (`VideoScrubberView`). Si sentono anche in modalità silenziosa, come in Foto.
+- **Memoria**: la foto si decodifica alla misura dello schermo e, solo quando si ingrandisce, fino a 6144 px di lato.
+- L'anteprima con pressione lunga (`MediaPreviewOverlay`) resta solo nell'import, dove il tocco seleziona.
+
+Test: `GalleryViewerTests`. Provati nel simulatore anche tema scuro, tedesco e galleria svuotata dalla vista. Da provare su iPhone:
+fluidità con foto da 48 MP, audio in silenzioso, vibrazione della pressione lunga, VoiceOver.

@@ -635,7 +635,7 @@ class GalleryViewController: UIViewController,
         options.isNetworkAccessAllowed = true
         options.deliveryMode = .highQualityFormat
         options.version = .current // la stessa che si importa
-        previewOverlay = MediaPreviewOverlay.showVideo(from: originFrame, in: view, style: .importer) { completion in
+        previewOverlay = MediaPreviewOverlay.showVideo(from: originFrame, in: view) { completion in
             PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, _ in completion(avAsset) }
         }
     }
@@ -650,7 +650,7 @@ class GalleryViewController: UIViewController,
                 // Con iCloud la foto può arrivare quando il dito si è già alzato
                 guard let self = self, self.isPreviewing, let image = image else { return }
                 self.previewOverlay?.close()
-                self.previewOverlay = MediaPreviewOverlay.showPhoto(image, from: originFrame, in: self.view, style: .importer)
+                self.previewOverlay = MediaPreviewOverlay.showPhoto(image, from: originFrame, in: self.view)
             }
         }
     }

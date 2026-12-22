@@ -12,7 +12,8 @@ class HomeViewController: UIViewController {
 
     // Identificatori e non posizioni: un video che arriva a selezione aperta sposta le celle
     private var selectedIDs = Set<String>()
-    private var isSelectionMode: Bool { !selectedIDs.isEmpty }
+    /// Con la selezione aperta un tocco segna la voce, altrimenti la apre a schermo intero.
+    private var isSelecting = false
     private var selectedItems: [GalleryItem] {
         store.items.filter { selectedIDs.contains($0.stableID) }
     }
@@ -25,6 +26,7 @@ class HomeViewController: UIViewController {
     private var titleLabel: UILabel!
     private var darkModeButton: UIButton!
     private let settingsButton = UIButton(type: .system)
+    private let selectButton = UIButton(type: .system)
     private var collectionView: UICollectionView!
     /// La griglia lavora su `stableID`; `gridItems` sono le voci mostrate adesso.
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
@@ -32,7 +34,7 @@ class HomeViewController: UIViewController {
     private lazy var emptyStateView = GalleryEmptyStateView(tabBarWidth: tabBarVisualWidth)
     /// Il video in esportazione.
     private var processingID: String?
-    private weak var previewOverlay: MediaPreviewOverlay?
+    private weak var viewer: GalleryViewerViewController?
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
     override var shouldAutorotate: Bool { false }
@@ -107,6 +109,9 @@ class HomeViewController: UIViewController {
         }
         
         titleLabel.textColor = MOYAColors.titleText
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.6
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
         
@@ -125,6 +130,14 @@ class HomeViewController: UIViewController {
         settingsButton.translatesAutoresizingMaskIntoConstraints = false
         settingsButton.addTarget(self, action: #selector(settingsButtonTapped), for: .touchUpInside)
         view.addSubview(settingsButton)
+
+        selectButton.setTitle("Seleziona".loc, for: .normal)
+        selectButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        selectButton.tintColor = MOYAColors.uiElements
+        selectButton.isHidden = store.items.isEmpty
+        selectButton.translatesAutoresizingMaskIntoConstraints = false
+        selectButton.addAction(UIAction { [weak self] _ in self?.startSelection() }, for: .touchUpInside)
+        view.addSubview(selectButton)
         
         // Vincoli per posizionare l'etichetta in alto a sinistra e i pulsanti in alto a destra
         NSLayoutConstraint.activate([
@@ -139,7 +152,13 @@ class HomeViewController: UIViewController {
             darkModeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             darkModeButton.trailingAnchor.constraint(equalTo: settingsButton.leadingAnchor, constant: -12),
             darkModeButton.widthAnchor.constraint(equalToConstant: 32),
-            darkModeButton.heightAnchor.constraint(equalToConstant: 32)
+            darkModeButton.heightAnchor.constraint(equalToConstant: 32),
+
+            selectButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            selectButton.trailingAnchor.constraint(equalTo: darkModeButton.leadingAnchor, constant: -14),
+            selectButton.heightAnchor.constraint(equalToConstant: 44),
+            // "Startseite" e "Auswählen" insieme non entrano sugli iPhone stretti: si riduce il titolo
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: selectButton.leadingAnchor, constant: -10)
         ])
     }
 
@@ -205,9 +224,9 @@ class HomeViewController: UIViewController {
         view.addSubview(collectionView)
         setupDataSource()
 
-        // Aggiungi gesture long press per preview 3D Touch
+        // Pressione lunga: apre la selezione con quella voce già segnata
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPressOnPhoto(_:)))
-        longPressGesture.minimumPressDuration = 0.3 // meno, e un tocco un po' lento apriva l'anteprima invece di selezionare
+        longPressGesture.minimumPressDuration = 0.35
         collectionView.addGestureRecognizer(longPressGesture)
 
         // Aggiungi contraints per posizionare la collezione
@@ -231,6 +250,7 @@ class HomeViewController: UIViewController {
 
     private func updateEmptyStateVisibility() {
         let shouldShowEmptyState = store.items.isEmpty
+        selectButton.isHidden = shouldShowEmptyState || isSelecting
         
         // Se è la prima volta o lo stato dovrebbe cambiare
         if shouldShowEmptyState != !emptyStateView.isHidden {
@@ -280,7 +300,7 @@ class HomeViewController: UIViewController {
         cell.configure(with: thumbnail ?? ImageCell.placeholder, isModified: item.isModified)
         if thumbnail == nil { loadThumbnail(for: item.imagePath) }
 
-        cell.setSelected(selectedIDs.contains(item.stableID))
+        cell.setSelected(selectedIDs.contains(item.stableID), isSelecting: isSelecting)
         cell.isProcessing = item.stableID == processingID
         if item.isVideo {
             cell.showVideoIndicator(duration: item.duration)
@@ -300,6 +320,8 @@ class HomeViewController: UIViewController {
         gridItems = Dictionary(store.items.map { ($0.stableID, $0) }, uniquingKeysWith: { first, _ in first })
         snapshot.reconfigureItems(dataSource.snapshot().itemIdentifiers.filter(seen.contains))
         dataSource.apply(snapshot, animatingDifferences: animated, completion: completion)
+        viewer?.update(items: store.items)
+        viewer?.processingID = processingID
     }
 
     private func item(at indexPath: IndexPath) -> GalleryItem? {
@@ -330,12 +352,16 @@ class HomeViewController: UIViewController {
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
-            // Può esserci sopra la camera o l'editor
-            var presenter: UIViewController = self
-            while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
-            presenter.present(alert, animated: true)
+            frontController.present(alert, animated: true)
             return nil
         }
+    }
+
+    /// La schermata davanti a tutte: può esserci sopra la vista a schermo intero, la camera o l'editor.
+    private var frontController: UIViewController {
+        var front: UIViewController = self
+        while let next = front.presentedViewController, !next.isBeingDismissed { front = next }
+        return front
     }
 
     // MARK: - Miniature
@@ -457,6 +483,7 @@ class HomeViewController: UIViewController {
             self.updateDarkModeButtonIcon(self.darkModeButton)
             
             self.settingsButton.tintColor = MOYAColors.uiElements
+            self.selectButton.tintColor = MOYAColors.uiElements
         }) { _ in
             // Aggiorna le celle della collection view con animazione fluida
             self.updateCollectionViewForTheme()
@@ -534,26 +561,43 @@ class HomeViewController: UIViewController {
     @objc private func handleBackgroundTap(_ gesture: UITapGestureRecognizer) {
         // Sulle celle ci pensa la collection view
         guard collectionView.indexPathForItem(at: gesture.location(in: collectionView)) == nil else { return }
-        if isSelectionMode { cancelSelection() }
+        if isSelecting { cancelSelection() }
+    }
+
+    private func startSelection(with id: String? = nil) {
+        isSelecting = true
+        selectButton.isHidden = true
+        if let id = id { selectedIDs.insert(id) }
+        updateVisibleSelection()
+        updateActionBar()
     }
 
     private func toggleSelection(at indexPath: IndexPath) {
         guard let id = dataSource.itemIdentifier(for: indexPath) else { return }
         let isSelected = !selectedIDs.contains(id)
         if isSelected { selectedIDs.insert(id) } else { selectedIDs.remove(id) }
-        (collectionView.cellForItem(at: indexPath) as? ImageCell)?.setSelected(isSelected)
+        (collectionView.cellForItem(at: indexPath) as? ImageCell)?.setSelected(isSelected, isSelecting: true)
         updateActionBar()
     }
 
     private func cancelSelection() {
+        isSelecting = false
         selectedIDs.removeAll()
-        for case let cell as ImageCell in collectionView.visibleCells { cell.setSelected(false) }
+        selectButton.isHidden = store.items.isEmpty
+        updateVisibleSelection()
         updateActionBar()
     }
 
-    /// La barra delle azioni prende il posto della tab bar finché c'è una selezione.
+    private func updateVisibleSelection() {
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard let id = dataSource.itemIdentifier(for: indexPath) else { continue }
+            (collectionView.cellForItem(at: indexPath) as? ImageCell)?.setSelected(selectedIDs.contains(id), isSelecting: isSelecting)
+        }
+    }
+
+    /// La barra delle azioni prende il posto della tab bar finché la selezione è aperta.
     private func updateActionBar() {
-        if !isSelectionMode {
+        if !isSelecting {
             hideActionBar()
         } else if let actionBarController = actionBarController {
             actionBarController.rootView = makeActionBar()
@@ -565,10 +609,14 @@ class HomeViewController: UIViewController {
     private func makeActionBar() -> GalleryActionBarView {
         GalleryActionBarView(
             selectedCount: selectedIDs.count,
-            onEdit: { [weak self] in self?.editSelectedItem() },
-            onShare: { [weak self] in self?.shareSelectedItems() },
-            onDelete: { [weak self] in self?.deleteSelectedItems() },
-            onSave: { [weak self] in self?.saveSelectedItemsToPhotos() },
+            onEdit: { [weak self] in
+                // L'editing è disponibile solo per un singolo media
+                guard let self = self, self.selectedItems.count == 1, let item = self.selectedItems.first else { return }
+                self.edit(item)
+            },
+            onShare: { [weak self] in self.map { $0.share($0.selectedItems) } },
+            onDelete: { [weak self] in self.map { $0.confirmDelete($0.selectedItems) } },
+            onSave: { [weak self] in self.map { $0.saveToPhotos($0.selectedItems) } },
             onCancel: { [weak self] in self?.cancelSelection() }
         )
     }
@@ -578,7 +626,7 @@ class HomeViewController: UIViewController {
             self.customTabBarController?.view.alpha = 0
         }, completion: { _ in
             // La selezione può essere già finita durante l'animazione
-            if self.isSelectionMode { self.customTabBarController?.view.isHidden = true }
+            if self.isSelecting { self.customTabBarController?.view.isHidden = true }
         })
 
         let hostingController = UIHostingController(rootView: makeActionBar())
@@ -614,7 +662,7 @@ class HomeViewController: UIViewController {
         actionBarController = nil
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            guard !self.isSelectionMode else { return }
+            guard !self.isSelecting else { return }
             self.customTabBarController?.view.isHidden = false
             UIView.animate(withDuration: 0.25, delay: 0.0, options: [.curveEaseOut], animations: {
                 self.customTabBarController?.view.alpha = 1
@@ -622,17 +670,15 @@ class HomeViewController: UIViewController {
         }
     }
 
-    // MARK: - Azioni sulla selezione
+    // MARK: - Azioni (dalla selezione e dalla vista a schermo intero)
 
-    private func editSelectedItem() {
-        // L'editing è disponibile solo per un singolo media
-        guard selectedItems.count == 1, let item = selectedItems.first else { return }
+    private func edit(_ item: GalleryItem) {
         if item.isVideo { editVideo(item) } else { editPhoto(item) }
     }
 
     private func editVideo(_ item: GalleryItem) {
         guard let videoURL = item.videoURL() else {
-            view.showToast(message: "Video non trovato".loc)
+            frontController.view.showToast(message: "Video non trovato".loc)
             return
         }
         let id = item.stableID
@@ -646,11 +692,14 @@ class HomeViewController: UIViewController {
                 self.updateGrid()
             }
         }
-        present(editor, animated: true)
+        frontController.present(editor, animated: true)
     }
 
     private func editPhoto(_ item: GalleryItem) {
-        guard let image = item.loadImage() else { return }
+        guard let image = item.loadImage() else {
+            frontController.view.showToast(message: "Foto non trovata".loc)
+            return
+        }
         let id = item.stableID
         let editor = PhotoEditViewController(image: image, identifier: item.photoEditIdentifier, imageFileURL: item.imageURL())
         editor.modalPresentationStyle = .fullScreen
@@ -660,24 +709,23 @@ class HomeViewController: UIViewController {
             self.saving { try self.store.replacePhoto(id: id, with: editedImage, jpegData: jpegData) }
             DispatchQueue.main.async { self.updateGrid() }
         }
-        present(editor, animated: true)
+        frontController.present(editor, animated: true)
     }
 
-    private func shareSelectedItems() {
-        let items = selectedItems
+    private func share(_ items: [GalleryItem]) {
+        let presenter = frontController
         // Togliere la posizione da molte foto richiede un attimo: fuori dal main thread
         DispatchQueue.global(qos: .userInitiated).async {
             let urls = items.compactMap { GalleryExport.shareableURL(for: $0) }
             DispatchQueue.main.async {
-                guard !urls.isEmpty, self.presentedViewController == nil else { return }
-                self.present(UIActivityViewController(activityItems: urls, applicationActivities: nil), animated: true)
+                guard !urls.isEmpty, presenter.presentedViewController == nil, presenter.viewIfLoaded?.window != nil else { return }
+                presenter.present(UIActivityViewController(activityItems: urls, applicationActivities: nil), animated: true)
             }
         }
     }
 
-    private func deleteSelectedItems() {
-        // La selezione al momento della richiesta: il popup resta aperto mentre la galleria può cambiare
-        let items = selectedItems
+    /// `items` è la scelta al momento della richiesta: il popup resta aperto mentre la galleria può cambiare.
+    private func confirmDelete(_ items: [GalleryItem]) {
         guard !items.isEmpty else { return }
         let ids = Set(items.map(\.stableID))
         let videoCount = items.filter { $0.isVideo }.count
@@ -712,16 +760,15 @@ class HomeViewController: UIViewController {
             }
         }
 
-        DeleteConfirmationView.show(in: view, title: titleText, message: messageText) { [weak self] in
+        DeleteConfirmationView.show(in: frontController.view, title: titleText, message: messageText) { [weak self] in
             guard let self = self, self.saving({ try self.store.delete(ids: ids) }) != nil else { return }
-            self.cancelSelection()
+            if self.isSelecting { self.cancelSelection() }
             self.updateGrid(animated: true)
             self.updateEmptyStateVisibility()
         }
     }
 
-    private func saveSelectedItemsToPhotos() {
-        let items = selectedItems
+    private func saveToPhotos(_ items: [GalleryItem]) {
         guard !items.isEmpty else { return }
 
         Task { @MainActor in
@@ -729,9 +776,9 @@ class HomeViewController: UIViewController {
             if result.isDenied {
                 showPhotoLibraryDenied()
             } else if result.savedIDs.count == items.count {
-                view.showSuccessPopup()
+                frontController.view.showSuccessPopup()
             } else {
-                view.showToast(message: String(format: "Salvati nel rullino: %d di %d".loc, result.savedIDs.count, items.count))
+                frontController.view.showToast(message: String(format: "Salvati nel rullino: %d di %d".loc, result.savedIDs.count, items.count))
             }
         }
     }
@@ -743,32 +790,46 @@ class HomeViewController: UIViewController {
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
-        present(alert, animated: true)
+        frontController.present(alert, animated: true)
     }
 
-    // MARK: - Anteprima (pressione lunga)
+    // MARK: - Schermo intero e pressione lunga
+
+    private func openViewer(on item: GalleryItem) {
+        guard presentedViewController == nil else { return }
+        let viewer = GalleryViewerViewController(
+            items: store.items,
+            currentID: item.stableID,
+            actions: .init(
+                edit: { [weak self] in self?.edit($0) },
+                share: { [weak self] in self?.share([$0]) },
+                save: { [weak self] in self?.saveToPhotos([$0]) },
+                delete: { [weak self] in self?.confirmDelete([$0]) }
+            ),
+            cellFrame: { [weak self] id, reveal in self?.cellFrame(of: id, reveal: reveal) }
+        )
+        viewer.processingID = processingID
+        self.viewer = viewer
+        present(viewer, animated: true)
+    }
+
+    /// Dove si trova la cella sullo schermo; con `reveal` la griglia ci scorre, se non si vede tutta.
+    private func cellFrame(of id: String, reveal: Bool) -> CGRect? {
+        guard let indexPath = dataSource.indexPath(for: id) else { return nil }
+        if reveal, let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame, !collectionView.bounds.contains(frame) {
+            collectionView.scrollToItem(at: indexPath, at: .centeredVertically, animated: false)
+            collectionView.layoutIfNeeded()
+        }
+        guard let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return nil }
+        return collectionView.convert(frame, to: nil)
+    }
 
     @objc private func handleLongPressOnPhoto(_ gesture: UILongPressGestureRecognizer) {
-        switch gesture.state {
-        case .began:
-            guard let indexPath = collectionView.indexPathForItem(at: gesture.location(in: collectionView)),
-                  let attributes = collectionView.layoutAttributesForItem(at: indexPath),
-                  let item = self.item(at: indexPath) else { return }
-            let originFrame = collectionView.convert(attributes.frame, to: view)
-            previewOverlay?.removeFromSuperview()
-            if item.isVideo {
-                guard let videoURL = item.videoURL() else { return }
-                previewOverlay = MediaPreviewOverlay.showVideo(from: originFrame, in: view, style: .home) { completion in
-                    completion(AVAsset(url: videoURL))
-                }
-            } else if let image = item.loadImage() {
-                previewOverlay = MediaPreviewOverlay.showPhoto(image, from: originFrame, in: view, style: .home)
-            }
-        case .ended, .cancelled:
-            previewOverlay?.close()
-        default:
-            break
-        }
+        guard gesture.state == .began,
+              let indexPath = collectionView.indexPathForItem(at: gesture.location(in: collectionView)),
+              let id = dataSource.itemIdentifier(for: indexPath) else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        isSelecting ? toggleSelection(at: indexPath) : startSelection(with: id)
     }
 
     // MARK: - Spazio occupato
@@ -834,7 +895,7 @@ class HomeViewController: UIViewController {
                 return
             }
             guard saving({ try store.delete(ids: result.savedIDs) }) != nil else { return }
-            if isSelectionMode { cancelSelection() }
+            if isSelecting { cancelSelection() }
             reloadGallery()
             view.showToast(message: result.savedIDs.count == items.count
                 ? "Foto e video salvati nel rullino e app pulita!".loc
@@ -877,10 +938,12 @@ extension HomeViewController: UICollectionViewDelegateFlowLayout {
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        // Basta che il file esista: decodificare la foto intera qui bloccava il tocco.
         collectionView.deselectItem(at: indexPath, animated: false) // la spunta la gestisce la cella
-        guard let item = self.item(at: indexPath), FileManager.default.fileExists(atPath: item.imageURL().path) else { return }
-        toggleSelection(at: indexPath)
+        if isSelecting {
+            toggleSelection(at: indexPath)
+        } else if let item = item(at: indexPath) {
+            openViewer(on: item)
+        }
     }
 }
 

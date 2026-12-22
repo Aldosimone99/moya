@@ -138,10 +138,13 @@ final class ImageCell: UICollectionViewCell {
         modifiedIndicator.isHidden = !isModified
     }
     
-    func setSelected(_ selected: Bool) {
+    /// Con la selezione aperta le voci non segnate mostrano un cerchio vuoto.
+    func setSelected(_ selected: Bool, isSelecting: Bool = false) {
         isMarked = selected
         selectionBorder.isHidden = !selected
-        checkmarkIcon.isHidden = !selected
+        checkmarkIcon.isHidden = !(selected || isSelecting)
+        checkmarkIcon.image = UIImage(systemName: selected ? "checkmark.circle.fill" : "circle")
+        checkmarkIcon.tintColor = selected ? MOYAColors.uiElements : .white
         
         // Aggiungi un'animazione più pronunciata per enfatizzare la selezione
         if selected {
@@ -162,6 +165,10 @@ final class ImageCell: UICollectionViewCell {
 
     /// Cosa legge VoiceOver, es. "Video, 0:16, modificato".
     func describe(isVideo: Bool, duration: TimeInterval?, isModified: Bool = false, date: Date? = nil) {
+        mediaDescription = Self.mediaDescription(isVideo: isVideo, duration: duration, isModified: isModified, date: date)
+    }
+
+    static func mediaDescription(isVideo: Bool, duration: TimeInterval?, isModified: Bool, date: Date? = nil) -> String {
         var parts = [isVideo ? "Un video".loc : "Una foto".loc]
         if isVideo, let duration = duration {
             let formatter = DateComponentsFormatter()
@@ -171,7 +178,7 @@ final class ImageCell: UICollectionViewCell {
         }
         if isModified { parts.append("Con modifiche".loc) }
         if let date = date { parts.append(DateFormatter.localizedString(from: date, dateStyle: .long, timeStyle: .short)) }
-        mediaDescription = parts.joined(separator: ", ")
+        return parts.joined(separator: ", ")
     }
 
     override var isAccessibilityElement: Bool {

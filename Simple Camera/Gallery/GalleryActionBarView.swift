@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Barra delle azioni sulla selezione: prende il posto della tab bar.
+/// Barra delle azioni: nella selezione prende il posto della tab bar, a schermo intero sta sotto la foto.
 struct GalleryActionBarView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     let selectedCount: Int
@@ -9,7 +9,8 @@ struct GalleryActionBarView: View {
     var onShare: () -> Void
     var onDelete: () -> Void
     var onSave: () -> Void
-    var onCancel: () -> Void
+    /// `nil` a schermo intero, dove si esce con la chiusura: il pulsante non c'è.
+    var onCancel: (() -> Void)?
 
     private struct ActionItemButton: View {
         let title: String
@@ -56,7 +57,7 @@ struct GalleryActionBarView: View {
             let innerPadding: CGFloat = max(12, min(22, round(width * 0.045))) // 4.5% interno
 
             // Calcola una dimensione font uniforme che entri nello slot di ciascun bottone
-            let titles = ["Annulla".loc, "Modifica".loc, "Condividi".loc, "Salva".loc, "Elimina".loc]
+            let titles = (onCancel == nil ? [] : ["Annulla".loc]) + ["Modifica".loc, "Condividi".loc, "Salva".loc, "Elimina".loc]
             let uiFont = UIFont.systemFont(ofSize: baseFontSize, weight: .medium)
             let maxTitleWidth = titles.map { (s) -> CGFloat in
                 (s as NSString).size(withAttributes: [.font: uiFont]).width
@@ -64,8 +65,8 @@ struct GalleryActionBarView: View {
 
             let totalHorizontalPadding = sidePadding * 2 + innerPadding * 2
             let contentWidth = width - totalHorizontalPadding
-            let totalSpacing = hSpacing * 4
-            let slotWidth = max(1, (contentWidth - totalSpacing) / 5)
+            let totalSpacing = hSpacing * CGFloat(titles.count - 1)
+            let slotWidth = max(1, (contentWidth - totalSpacing) / CGFloat(titles.count))
 
             let scale = min(1.0, slotWidth / maxTitleWidth)
             let uniformFontSize = max(9, baseFontSize * scale) // non scendere sotto 9pt
@@ -74,15 +75,17 @@ struct GalleryActionBarView: View {
 
             ZStack {
                 HStack(spacing: hSpacing) {
-                    ActionItemButton(
-                        title: "Annulla".loc, 
-                        systemName: "xmark.circle", 
-                        color: Color(MOYAColors.uiElements), 
-                        iconSize: adjustedIconSize, 
-                        fontSize: uniformFontSize, 
-                        isEnabled: true,
-                        action: onCancel
-                    )
+                    if let onCancel = onCancel {
+                        ActionItemButton(
+                            title: "Annulla".loc,
+                            systemName: "xmark.circle",
+                            color: Color(MOYAColors.uiElements),
+                            iconSize: adjustedIconSize,
+                            fontSize: uniformFontSize,
+                            isEnabled: true,
+                            action: onCancel
+                        )
+                    }
                     ActionItemButton(
                         title: "Modifica".loc, 
                         systemName: "pencil", 
@@ -98,7 +101,7 @@ struct GalleryActionBarView: View {
                         color: Color(MOYAColors.uiElements), 
                         iconSize: adjustedIconSize, 
                         fontSize: uniformFontSize, 
-                        isEnabled: true,
+                        isEnabled: selectedCount > 0,
                         action: onShare
                     )
                     ActionItemButton(
@@ -107,7 +110,7 @@ struct GalleryActionBarView: View {
                         color: Color(MOYAColors.uiElements), 
                         iconSize: adjustedIconSize, 
                         fontSize: uniformFontSize, 
-                        isEnabled: true,
+                        isEnabled: selectedCount > 0,
                         action: onSave
                     )
                     ActionItemButton(
@@ -116,7 +119,7 @@ struct GalleryActionBarView: View {
                         color: .red, 
                         iconSize: adjustedIconSize, 
                         fontSize: uniformFontSize, 
-                        isEnabled: true,
+                        isEnabled: selectedCount > 0,
                         action: onDelete
                     )
                 }

@@ -1,31 +1,23 @@
 import AVFoundation
 import UIKit
 
-/// Anteprima ingrandita della pressione lunga, usata dalla Home e dall'import.
+/// Anteprima ingrandita della pressione lunga nell'import (nella Home un tocco apre a schermo intero).
 /// La foto o il video parte dalla cella e cresce fino al centro; un tocco o uno swipe in basso chiude.
 final class MediaPreviewOverlay: UIView {
-    enum Style {
-        /// Sfondo sfocato per le foto, chiusura in dissolvenza.
-        case home
-        /// Sfondo scuro, chiusura immediata.
-        case importer
-    }
-
-    private let style: Style
     private var player: AVPlayer?
     private var isClosed = false
 
-    static func showPhoto(_ image: UIImage, from originFrame: CGRect, in view: UIView, style: Style) -> MediaPreviewOverlay {
-        let overlay = MediaPreviewOverlay(frame: view.bounds, style: style, blurred: style == .home)
+    static func showPhoto(_ image: UIImage, from originFrame: CGRect, in view: UIView) -> MediaPreviewOverlay {
+        let overlay = MediaPreviewOverlay(frame: view.bounds)
         view.addSubview(overlay)
         overlay.showPhoto(image, from: originFrame)
         return overlay
     }
 
     /// `load` consegna il video quando è pronto, da qualunque thread (`nil` = non disponibile).
-    static func showVideo(from originFrame: CGRect, in view: UIView, style: Style,
+    static func showVideo(from originFrame: CGRect, in view: UIView,
                           load: (@escaping (AVAsset?) -> Void) -> Void) -> MediaPreviewOverlay {
-        let overlay = MediaPreviewOverlay(frame: view.bounds, style: style, blurred: false)
+        let overlay = MediaPreviewOverlay(frame: view.bounds)
         view.addSubview(overlay)
 
         let container = UIView(frame: originFrame)
@@ -44,23 +36,9 @@ final class MediaPreviewOverlay: UIView {
         return overlay
     }
 
-    private init(frame: CGRect, style: Style, blurred: Bool) {
-        self.style = style
+    override private init(frame: CGRect) {
         super.init(frame: frame)
-
-        if blurred {
-            let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
-            let dimView = UIView()
-            dimView.backgroundColor = UIColor.black.withAlphaComponent(0.18)
-            for background in [blurView, dimView] {
-                background.frame = bounds
-                background.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-                addSubview(background)
-            }
-        } else {
-            backgroundColor = UIColor.black.withAlphaComponent(0.8)
-        }
-
+        backgroundColor = UIColor.black.withAlphaComponent(0.8)
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(close)))
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(close))
         swipe.direction = .down
@@ -73,8 +51,7 @@ final class MediaPreviewOverlay: UIView {
         guard !isClosed else { return }
         isClosed = true
         player?.pause()
-        guard style == .home else { return removeFromSuperview() }
-        UIView.animate(withDuration: 0.22, animations: { self.alpha = 0 }) { _ in self.removeFromSuperview() }
+        removeFromSuperview()
     }
 
     // MARK: - Foto
