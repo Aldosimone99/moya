@@ -144,20 +144,20 @@
 "Importazione parziale" = "Importazione parziale";
 
 // Popup eliminazione immagine
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo.";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa.";
 
 // Selezione multipla - Messaggi eliminazione
 "Elimina immagini" = "Elimina immagini";
 "Elimina video" = "Elimina video";
 "Elimina file" = "Elimina file";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse.";
 
 // Messaggi eliminazione per video
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo.";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso.";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi.";
 
 // Messaggi eliminazione mista (video + immagini)
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi.";
 
 // Selezione multipla - Toast messaggi salvataggio
 "Immagine salvata nel rullino foto" = "Immagine salvata nel rullino foto";
@@ -230,7 +230,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce";
 "Avvia Pulizia Standard" = "Avvia Pulizia Standard";
 "Pulizia Aggressiva" = "Pulizia Aggressiva";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio";
 "Avvia Pulizia Aggressiva" = "Avvia Pulizia Aggressiva";
 "Pulizia Standard Completata" = "Pulizia Standard Completata";
 "Pulizia Aggressiva Completata" = "Pulizia Aggressiva Completata";
@@ -356,3 +356,6 @@
 "Annulla modifica" = "Annulla modifica";
 "Ripeti modifica" = "Ripeti modifica";
 "Prima e dopo" = "Prima e dopo";
+
+"Foto e video salvati nel rullino e app pulita!" = "Foto e video salvati nel rullino e app pulita!";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "Alcuni elementi non sono stati salvati: restano nell'app.";

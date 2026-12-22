@@ -126,20 +126,20 @@
 "Annulla" = "Отмена";
 
 // Всплывающее окно подтверждения удаления изображения
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Это действие нельзя отменить.\nИзображение будет удалено из вашей коллекции, но останется в галерее устройства.";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "Это действие нельзя отменить.\nИзображение будет удалено из moya. Если его нет в медиатеке, оно будет потеряно.";
 
 // Множественный выбор - Сообщения об удалении
 "Elimina immagini" = "Удалить изображения";
 "Elimina video" = "Удалить видео";
 "Elimina file" = "Удалить файлы";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\n%d изображений будут удалены из вашей коллекции, но останутся в галерее устройства.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "Это действие нельзя отменить.\nИзображения (%d) будут удалены из moya. Те, которых нет в медиатеке, будут потеряны.";
 
 // Сообщения об удалении видео
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Это действие нельзя отменить.\nВидео будет удалено из вашей коллекции, но останется в галерее устройства.";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\n%d видео будут удалены из вашей коллекции, но останутся в галерее устройства.";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "Это действие нельзя отменить.\nВидео будет удалено из moya. Если его нет в медиатеке, оно будет потеряно.";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Это действие нельзя отменить.\nВидео (%d) будут удалены из moya. Те, которых нет в медиатеке, будут потеряны.";
 
 // Смешанные сообщения об удалении (видео + изображения)
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Это действие нельзя отменить.\nВыбранные файлы будут удалены из вашей коллекции, но останутся в галерее устройства.";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Это действие нельзя отменить.\nВыбранные файлы будут удалены из moya. Те, которых нет в медиатеке, будут потеряны.";
 
 // Элементы управления интенсивностью зерна
 "Intensità grana" = "Интенсивность зерна";
@@ -222,7 +222,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Удаляет сетевой кэш и временные файлы\n• Очищает устаревшие миниатюры\n• Удаляет потерянные файлы\n• Безопасно и быстро";
 "Avvia Pulizia Standard" = "Запустить Стандартную Очистку";
 "Pulizia Aggressiva" = "Агрессивная Очистка";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Всё из стандартной очистки\n• Пережимает фото с пониженным качеством (60%)\n• Глубокая очистка системного кэша\n• Максимальная экономия места (-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Всё из стандартной очистки\n• Пережимает фото с пониженным качеством (60%)\n• Глубокая очистка системного кэша\n• Максимальная экономия места";
 "Avvia Pulizia Aggressiva" = "Запустить Агрессивную Очистку";
 "OK" = "ОК";
 
@@ -306,3 +306,6 @@
 "Annulla modifica" = "Отменить";
 "Ripeti modifica" = "Повторить";
 "Prima e dopo" = "До и после";
+
+"Foto e video salvati nel rullino e app pulita!" = "Фото и видео сохранены в медиатеку и удалены из приложения!";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "Некоторые объекты не сохранены: они остались в приложении.";

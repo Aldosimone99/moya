@@ -106,20 +106,20 @@
 "Importazione parziale" = "Partial Import";
 
 // Delete image confirmation popup
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "This action cannot be undone.\nThe image will be removed from your collection but will remain in the device gallery.";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "This action cannot be undone.\nThe image will be deleted from moya. If it isn't in your photo library, it will be lost.";
 
 // Multi-selection - Delete messages
 "Elimina immagini" = "Delete Images";
 "Elimina video" = "Delete Videos";
 "Elimina file" = "Delete Files";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe %d images will be removed from your collection but will remain in the device gallery.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "This action cannot be undone.\nThe %d images will be deleted from moya. Any that aren't in your photo library will be lost.";
 
 // Delete messages for videos
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "This action cannot be undone.\nThe video will be removed from your collection but will remain in the device gallery.";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe %d videos will be removed from your collection but will remain in the device gallery.";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "This action cannot be undone.\nThe video will be deleted from moya. If it isn't in your photo library, it will be lost.";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "This action cannot be undone.\nThe %d videos will be deleted from moya. Any that aren't in your photo library will be lost.";
 
 // Mixed delete messages (videos + images)
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "This action cannot be undone.\nThe selected files will be removed from your collection but will remain in the device gallery.";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "This action cannot be undone.\nThe selected files will be deleted from moya. Any that aren't in your photo library will be lost.";
 
 // Multi-selection - Save toast messages
 "Immagine salvata nel rullino foto" = "Image saved to photo roll";
@@ -202,7 +202,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Removes network cache and temporary files\n• Cleans obsolete thumbnails\n• Removes orphaned files\n• Safe and fast";
 "Avvia Pulizia Standard" = "Start Standard Cleanup";
 "Pulizia Aggressiva" = "Aggressive Cleanup";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Everything from standard cleanup\n• Recompress photos with reduced quality (60%)\n• Deep system cache cleaning\n• Maximum space savings (-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Everything from standard cleanup\n• Recompress photos with reduced quality (60%)\n• Deep system cache cleaning\n• Maximum space savings";
 "Avvia Pulizia Aggressiva" = "Start Aggressive Cleanup";
 "Pulizia Standard Completata" = "Standard Cleanup Completed";
 "Pulizia Aggressiva Completata" = "Aggressive Cleanup Completed";
@@ -332,3 +332,6 @@
 "Annulla modifica" = "Undo";
 "Ripeti modifica" = "Redo";
 "Prima e dopo" = "Before and after";
+
+"Foto e video salvati nel rullino e app pulita!" = "Photos and videos saved to your library and removed from the app!";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "Some items couldn't be saved: they are still in the app.";

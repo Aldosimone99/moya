@@ -136,20 +136,20 @@
 "Funzionalità Premium in arrivo!" = "尊貴功能即將推出！";
 
 // 刪除圖片確認彈窗
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "此操作無法撤銷。\n圖片將從您的收藏中刪除，但會保留在裝置圖庫中。";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "此操作無法撤銷。\n圖片將從 moya 中刪除。如果它不在您的相片圖庫中，將會遺失。";
 
 // 多選 - 刪除訊息
 "Elimina immagini" = "刪除圖片";
 "Elimina video" = "刪除影片";
 "Elimina file" = "刪除檔案";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作無法撤銷。\n%d張圖片將從您的收藏中刪除，但會保留在裝置圖庫中。";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "此操作無法撤銷。\n%d張圖片將從 moya 中刪除。不在相片圖庫中的圖片將會遺失。";
 
 // 影片刪除訊息
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "此操作無法撤銷。\n影片將從您的收藏中刪除，但會保留在裝置圖庫中。";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作無法撤銷。\n%d個影片將從您的收藏中刪除，但會保留在裝置圖庫中。";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "此操作無法撤銷。\n影片將從 moya 中刪除。如果它不在您的相片圖庫中，將會遺失。";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "此操作無法撤銷。\n%d個影片將從 moya 中刪除。不在相片圖庫中的影片將會遺失。";
 
 // 混合刪除訊息（影片 + 圖片）
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作無法撤銷。\n所選檔案將從您的收藏中刪除，但會保留在裝置圖庫中。";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "此操作無法撤銷。\n所選檔案將從 moya 中刪除。不在相片圖庫中的檔案將會遺失。";
 
 // 顆粒強度控制
 "Intensità grana" = "顆粒強度";
@@ -232,7 +232,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• 刪除網絡緩存和臨時文件\n• 清理過時縮略圖\n• 移除孤立文件\n• 安全快速";
 "Avvia Pulizia Standard" = "開始標準清理";
 "Pulizia Aggressiva" = "激進清理";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• 包含標準清理的所有內容\n• 用降低質量(60%)重新壓縮照片\n• 深度系統緩存清理\n• 最大空間節省(-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• 包含標準清理的所有內容\n• 用降低質量(60%)重新壓縮照片\n• 深度系統緩存清理\n• 最大空間節省";
 "Avvia Pulizia Aggressiva" = "開始激進清理";
 "OK" = "確定";
 
@@ -316,3 +316,6 @@
 "Annulla modifica" = "還原";
 "Ripeti modifica" = "重做";
 "Prima e dopo" = "前後對比";
+
+"Foto e video salvati nel rullino e app pulita!" = "相片和影片已儲存到圖庫並從應用程式中移除！";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "部分項目未能儲存，仍保留在應用程式中。";

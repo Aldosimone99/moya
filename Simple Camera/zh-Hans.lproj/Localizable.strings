@@ -131,20 +131,20 @@
 "Funzionalità Premium in arrivo!" = "高级功能即将推出！";
 
 // 删除图片确认弹窗
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "此操作无法撤销。\n图片将从您的收藏中删除，但会保留在设备图库中。";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "此操作无法撤销。\n图片将从 moya 中删除。如果它不在您的照片图库中，将会丢失。";
 
 // 多选 - 删除消息
 "Elimina immagini" = "删除图片";
 "Elimina video" = "删除视频";
 "Elimina file" = "删除文件";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作无法撤销。\n%d张图片将从您的收藏中删除，但会保留在设备图库中。";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "此操作无法撤销。\n%d张图片将从 moya 中删除。不在照片图库中的图片将会丢失。";
 
 // 视频删除消息
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "此操作无法撤销。\n视频将从您的收藏中删除，但会保留在设备图库中。";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作无法撤销。\n%d个视频将从您的收藏中删除，但会保留在设备图库中。";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "此操作无法撤销。\n视频将从 moya 中删除。如果它不在您的照片图库中，将会丢失。";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "此操作无法撤销。\n%d个视频将从 moya 中删除。不在照片图库中的视频将会丢失。";
 
 // 混合删除消息（视频 + 图片）
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "此操作无法撤销。\n所选文件将从您的收藏中删除，但会保留在设备图库中。";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "此操作无法撤销。\n所选文件将从 moya 中删除。不在照片图库中的文件将会丢失。";
 
 // 颗粒强度控制
 "Intensità grana" = "颗粒强度";
@@ -227,7 +227,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• 删除网络缓存和临时文件\n• 清理过时缩略图\n• 移除孤立文件\n• 安全快速";
 "Avvia Pulizia Standard" = "开始标准清理";
 "Pulizia Aggressiva" = "激进清理";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• 包含标准清理的所有内容\n• 用降低质量(60%)重新压缩照片\n• 深度系统缓存清理\n• 最大空间节省(-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• 包含标准清理的所有内容\n• 用降低质量(60%)重新压缩照片\n• 深度系统缓存清理\n• 最大空间节省";
 "Avvia Pulizia Aggressiva" = "开始激进清理";
 "OK" = "确定";
 
@@ -311,3 +311,6 @@
 "Annulla modifica" = "撤销";
 "Ripeti modifica" = "重做";
 "Prima e dopo" = "前后对比";
+
+"Foto e video salvati nel rullino e app pulita!" = "照片和视频已保存到图库并从应用中移除！";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "部分项目未能保存，仍保留在应用中。";

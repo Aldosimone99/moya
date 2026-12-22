@@ -45,6 +45,7 @@ se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono,
 (anteprima dell'editor sugli stessi iPhone) e
 `CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
 `GalleryThumbnailStoreTests` (ritaglio, orientamento e cache su disco delle miniature) e
+`GalleryStorageTests` (indice rovinato, pulizia, eliminazione e ricompressione: nessuna foto persa) e
 `FilterComparisonSheetTests` (fogli JPEG di confronto dei filtri, gira solo con
 `TEST_RUNNER_FILTER_SHEET_OUTPUT`, vedi `task-filtri.md`);
 si lanciano con `xcodebuild test ... -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`. La fotocamera reale richiede un dispositivo:
@@ -71,6 +72,10 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   FullScreenImageViewController, PhotoPreviewViewController, PhotoReviewViewController (anteprima foto appena scattata)
   SettingsViewController.swift # impostazioni (~1.900 righe)
   LanguageSelectionViewController.swift
+
+  # Galleria interna (piano in GALLERY_REFACTORING.md)
+  Gallery/GalleryIndex.swift   # legge l'indice in UserDefaults e lo ripara dai file se è rovinato
+  Gallery/GalleryStorage.swift # eliminazione, unica pulizia degli orfani (Home e Impostazioni), ricompressione
 
   # Barre e controlli UI
   FiltersBarView, FiltersPagingBarView, CameraFiltersBarView, PhotoEditFiltersBarView

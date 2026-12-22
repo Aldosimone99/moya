@@ -131,20 +131,20 @@
 "Errore di salvataggio" = "Speicherfehler";
 
 // Popup zur Bestätigung der Bildlöschung
-"Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Bild wird aus Ihrer Sammlung entfernt, bleibt aber in der Gerätegalerie.";
+"Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Bild wird aus moya gelöscht. Wenn es nicht in Ihrer Fotomediathek ist, geht es verloren.";
 
 // Mehrfachauswahl - Löschnachrichten
 "Elimina immagini" = "Bilder löschen";
 "Elimina video" = "Videos löschen";
 "Elimina file" = "Dateien löschen";
-"Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Bilder werden aus Ihrer Sammlung entfernt, bleiben aber in der Gerätegalerie.";
+"Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Bilder werden aus moya gelöscht. Bilder, die nicht in Ihrer Fotomediathek sind, gehen verloren.";
 
 // Löschnachrichten für Videos
-"Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Video wird aus Ihrer Sammlung entfernt, bleibt aber in der Gerätegalerie.";
-"Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Videos werden aus Ihrer Sammlung entfernt, bleiben aber in der Gerätegalerie.";
+"Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDas Video wird aus moya gelöscht. Wenn es nicht in Ihrer Fotomediathek ist, geht es verloren.";
+"Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie %d Videos werden aus moya gelöscht. Videos, die nicht in Ihrer Fotomediathek sind, gehen verloren.";
 
 // Gemischte Löschnachrichten (Videos + Bilder)
-"Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie ausgewählten Dateien werden aus Ihrer Sammlung entfernt, bleiben aber in der Gerätegalerie.";
+"Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi." = "Diese Aktion kann nicht rückgängig gemacht werden.\nDie ausgewählten Dateien werden aus moya gelöscht. Dateien, die nicht in Ihrer Fotomediathek sind, gehen verloren.";
 
 // Mehrfachauswahl - Speicher-Toast-Nachrichten
 "Immagine salvata nel rullino foto" = "Bild in Fotorolle gespeichert";
@@ -242,7 +242,7 @@
 "• Elimina cache di rete e file temporanei\n• Pulisce thumbnail obsolete\n• Rimuove file orfani\n• Sicura e veloce" = "• Löscht Netzwerk-Cache und temporäre Dateien\n• Bereinigt veraltete Thumbnails\n• Entfernt verwaiste Dateien\n• Sicher und schnell";
 "Avvia Pulizia Standard" = "Standard-Bereinigung Starten";
 "Pulizia Aggressiva" = "Aggressive Bereinigung";
-"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)" = "• Alles von der Standard-Bereinigung\n• Komprimiert Fotos mit reduzierter Qualität (60%)\n• Tiefe System-Cache-Bereinigung\n• Maximale Speicherersparnis (-70-80%)";
+"• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio" = "• Alles von der Standard-Bereinigung\n• Komprimiert Fotos mit reduzierter Qualität (60%)\n• Tiefe System-Cache-Bereinigung\n• Maximale Speicherersparnis";
 "Avvia Pulizia Aggressiva" = "Aggressive Bereinigung Starten";
 "OK" = "OK";
 
@@ -326,3 +326,6 @@
 "Annulla modifica" = "Rückgängig";
 "Ripeti modifica" = "Wiederholen";
 "Prima e dopo" = "Vorher und nachher";
+
+"Foto e video salvati nel rullino e app pulita!" = "Fotos und Videos in der Mediathek gesichert und aus der App entfernt!";
+"Alcuni elementi non sono stati salvati: restano nell'app." = "Einige Objekte wurden nicht gesichert: Sie bleiben in der App.";

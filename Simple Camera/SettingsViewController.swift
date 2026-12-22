@@ -346,7 +346,7 @@ extension SettingsViewController {
         let aggressiveOption = createOptionView(
             icon: "",
             title: "Pulizia Aggressiva".loc,
-            description: "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio (-70-80%)".loc,
+            description: "• Tutto quello della pulizia standard\n• Ricomprimi foto con qualità ridotta (60%)\n• Pulizia cache sistema profonda\n• Massimo risparmio spazio".loc,
             buttonTitle: "Avvia Pulizia Aggressiva".loc,
             buttonColor: UIColor.systemOrange,
             action: { [weak self] in
@@ -651,103 +651,14 @@ extension SettingsViewController {
         NotificationCenter.default.post(name: NSNotification.Name("CleanImageCaches"), object: nil)
     }
     
-    // Pulisci file orfani (implementazione simile a HomeViewController)
+    // Pulisci file orfani: stessa pulizia della Home (gli originali delle foto modificate restano)
     private func cleanOrphanedImageFiles() -> Int64 {
-        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        var totalFreed: Int64 = 0
-        
-        do {
-            // Ottieni i file salvati dall'utente
-            let userDefaults = UserDefaults.standard
-            let selectedImagesData = userDefaults.data(forKey: "selectedImagesData")
-            var activeFiles = Set<String>()
-            
-            if let data = selectedImagesData {
-                if let imageItems = try? JSONDecoder().decode([ImageItemProxy].self, from: data) {
-                    activeFiles = Set(imageItems.map { $0.imagePath })
-                }
-            }
-            
-            // Trova e rimuovi file orfani
-            let allFiles = try FileManager.default.contentsOfDirectory(at: documentsDirectory, includingPropertiesForKeys: [.fileSizeKey])
-            let imageFiles = allFiles.filter { $0.pathExtension.lowercased() == "jpg" }
-            
-            for fileURL in imageFiles {
-                let fileName = fileURL.lastPathComponent
-                if !activeFiles.contains(fileName) {
-                    do {
-                        if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                            totalFreed += Int64(size)
-                        }
-                        try FileManager.default.removeItem(at: fileURL)
-                    } catch {
-                        print("❌ Errore rimozione file orfano: \(error)")
-                    }
-                }
-            }
-        } catch {
-            print("❌ Errore pulizia file orfani: \(error)")
-        }
-        
-        return totalFreed
+        GalleryStorage.removeOrphans(indexData: UserDefaults.standard.data(forKey: GalleryIndex.userDefaultsKey))
     }
     
-    // Ricomprimi tutte le foto con qualità più bassa
+    // Ricomprimi le foto con qualità più bassa, senza toccare risoluzione, metadati e originali
     private func recompressAllPhotosWithLowerQuality() -> Int64 {
-        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        var totalFreed: Int64 = 0
-        
-        do {
-            let imageFiles = try FileManager.default.contentsOfDirectory(at: documentsDirectory, includingPropertiesForKeys: [.fileSizeKey])
-                .filter { $0.pathExtension.lowercased() == "jpg" }
-            
-            for fileURL in imageFiles {
-                do {
-                    // Dimensione originale
-                    let originalSize = try fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                    
-                    // Carica, ricomprimi e salva
-                    if let image = UIImage(contentsOfFile: fileURL.path) {
-                        // Applica compressione VSCO + qualità ridotta
-                        let compressedImage = compressImageVSCOStyle(image)
-                        if let compressedData = compressedImage.jpegData(compressionQuality: 0.6) { // Qualità molto ridotta
-                            try compressedData.write(to: fileURL)
-                            
-                            // Calcola spazio liberato
-                            let newSize = try fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                            totalFreed += Int64(originalSize - newSize)
-                        }
-                    }
-                } catch {
-                    print("❌ Errore ricompressione \(fileURL.lastPathComponent): \(error)")
-                }
-            }
-        } catch {
-            print("❌ Errore accesso file per ricompressione: \(error)")
-        }
-        
-        return totalFreed
-    }
-    
-    // Applica compressione VSCO-style (copia della logica da HomeViewController)
-    private func compressImageVSCOStyle(_ image: UIImage) -> UIImage {
-        let maxDimension: CGFloat = 2048
-        let currentMax = max(image.size.width, image.size.height)
-        
-        if currentMax <= maxDimension {
-            return image
-        }
-        
-        let scale = maxDimension / currentMax
-        let newSize = CGSize(
-            width: round(image.size.width * scale),
-            height: round(image.size.height * scale)
-        )
-        
-        let renderer = UIGraphicsImageRenderer(size: newSize)
-        return renderer.image { _ in
-            image.draw(in: CGRect(origin: .zero, size: newSize))
-        }
+        GalleryStorage.recompressPhotos(indexData: UserDefaults.standard.data(forKey: GalleryIndex.userDefaultsKey))
     }
     
     // Pulisci cache di sistema più profonde
@@ -773,12 +684,6 @@ extension SettingsViewController {
         }
         
         return totalFreed
-    }
-
-    // Struct proxy per decodificare ImageItem senza dipendenze
-    private struct ImageItemProxy: Codable {
-        let imagePath: String
-        let aspectRatio: CGFloat
     }
 
     // Mostra popup con risultati della pulizia

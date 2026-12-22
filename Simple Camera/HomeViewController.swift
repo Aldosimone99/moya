@@ -278,7 +278,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Modalità di selezione multipla
     private var isSelectionMode = false
-    private var selectedImageIndices = Set<Int>()
+    // Identificatori e non posizioni: un video che arriva a selezione aperta sposta le celle
+    private var selectedIDs = Set<String>()
+    private var selectedItems: [ImageItem] {
+        selectedImages.filter { selectedIDs.contains($0.stableID) }
+    }
     
     // Aggiunta proprietà per la collezione di foto e le immagini selezionate
     private var collectionView: UICollectionView!
@@ -337,7 +341,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         // Inizializzatore per immagini
         init(image: UIImage, savePath: String? = nil, originalIdentifier: String? = nil, skipCompression: Bool = false, encodedData: Data? = nil) {
-            self.aspectRatio = image.size.width / image.size.height
+            self.aspectRatio = Self.aspectRatio(of: image.size)
             self.originalIdentifier = originalIdentifier
             self.mediaType = .image
             self.videoPath = nil
@@ -384,27 +388,47 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             }
             
             self.imagePath = thumbnailFileName
-            self.aspectRatio = thumbnail.size.width / thumbnail.size.height
+            self.aspectRatio = Self.aspectRatio(of: thumbnail.size)
             self.originalIdentifier = originalIdentifier
             self.mediaType = .video
-            self.videoPath = videoURL.lastPathComponent
             self.isModified = originalIdentifier != nil // Se ha originalIdentifier, è modificato
             
-            // Ottieni la durata del video
-            let asset = AVAsset(url: videoURL)
-            self.duration = CMTimeGetSeconds(asset.duration)
-            
-            // Copia il video nella directory dei documenti
-            let videoFileName = UUID().uuidString + ".mp4"
-            let videoFileURL = documentsDirectory.appendingPathComponent(videoFileName)
-            do {
-                try FileManager.default.copyItem(at: videoURL, to: videoFileURL)
-                print("📹 Video salvato: \(videoFileName)")
-            } catch {
-                print("❌ Errore nel salvare video: \(error)")
+            // Una durata non numerica farebbe fallire il salvataggio dell'intero indice
+            let seconds = CMTimeGetSeconds(AVAsset(url: videoURL).duration)
+            self.duration = seconds.isFinite ? seconds : nil
+
+            // Il file già nell'app si usa così com'è; solo quelli esterni vanno copiati
+            if GalleryStorage.isStored(videoURL) {
+                self.videoPath = videoURL.lastPathComponent
+            } else {
+                let fileExtension = videoURL.pathExtension.isEmpty ? "mp4" : videoURL.pathExtension
+                let videoFileName = "video_" + UUID().uuidString + "." + fileExtension
+                do {
+                    try FileManager.default.copyItem(at: videoURL, to: documentsDirectory.appendingPathComponent(videoFileName))
+                } catch {
+                    print("❌ Errore nel salvare video: \(error)")
+                }
+                self.videoPath = videoFileName
             }
         }
-        
+
+        /// Identifica la voce anche se cambia posizione nella griglia. I video modificati cambiano
+        /// file ma tengono l'identificatore originale; le foto modificate riscrivono lo stesso file.
+        var stableID: String {
+            isVideo ? (originalIdentifier ?? imagePath) : imagePath
+        }
+
+        /// La stessa voce nel formato dell'indice, per le operazioni sui file.
+        var indexEntry: GalleryIndexEntry {
+            GalleryIndexEntry(imagePath: imagePath, aspectRatio: Double(aspectRatio), originalIdentifier: originalIdentifier,
+                              mediaType: isVideo ? .video : .image, videoPath: videoPath, duration: duration, isModified: isModified)
+        }
+
+        /// Sempre un numero valido: con 0/0 il salvataggio dell'intero indice fallirebbe.
+        private static func aspectRatio(of size: CGSize) -> CGFloat {
+            size.width > 0 && size.height > 0 ? size.width / size.height : 1
+        }
+
         // Ottieni l'URL del video salvato
         var videoURL: URL? {
             guard let videoPath = videoPath else { 
@@ -501,7 +525,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     private let cacheQueue = DispatchQueue(label: "com.simplecamera.cache", qos: .userInitiated)
     
     // Chiave per UserDefaults
-    private let userDefaultsKey = "selectedImagesData"
+    private let userDefaultsKey = GalleryIndex.userDefaultsKey
+    // Video trovati su disco mentre si riparava un indice rovinato
+    private var recoveredVideoURLs: [URL] = []
     
     // Componenti per la visualizzazione ingrandita
     private var previewImageView: UIImageView?
@@ -1642,16 +1668,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         present(galleryVC, animated: true)
     }
     
-    private func openVideoEditViewController(with videoURL: URL, editingIndex: Int? = nil) {
+    private func openVideoEditViewController(with videoURL: URL, videoIdentifier: String) {
         // Niente pre-caricamento: ogni filtro carica la sua LUT al primo uso (LUTFilterCache)
         let videoAsset = AVAsset(url: videoURL)
-        
-        // Determina l'identifier del video per il caricamento delle modifiche
-        var videoIdentifier: String?
-        if let index = editingIndex {
-            let imageItem = selectedImages[index]
-            videoIdentifier = imageItem.originalIdentifier ?? imageItem.imagePath
-        }
         
         let videoEditVC = VideoEditViewController(videoAsset: videoAsset, identifier: videoIdentifier)
         videoEditVC.modalPresentationStyle = UIModalPresentationStyle.fullScreen
@@ -1661,41 +1680,23 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             guard let self = self else { return }
             
             DispatchQueue.main.async {
-                if let index = editingIndex {
-                    // 🔄 SOVRASCRIVI il video esistente (comportamento VSCO-style)
-                    print("🔄 Sovrascrivendo video esistente all'indice \(index)")
-                    
-                    // Ottieni l'identifier originale per preservare le impostazioni
-                    let oldItem = self.selectedImages[index]
-                    let originalIdentifier = oldItem.originalIdentifier ?? oldItem.imagePath
-                    print("🎬 PRESERVING video identifier: \(originalIdentifier)")
-                    
-                    // Rimuovi il file video precedente se esiste
-                    if let oldVideoURL = oldItem.videoURL {
-                        self.removeVideoFile(at: oldVideoURL)
-                    }
-                    
-                    // Crea ImageItem per il video PRESERVANDO l'identifier originale
-                    let videoItem = ImageItem(videoURL: editedVideoURL, thumbnail: thumbnail, originalIdentifier: originalIdentifier)
-                    print("🎬 Created new video item with preserved identifier: \(videoItem.originalIdentifier ?? "nil")")
-                    
-                    // Sostituisci l'elemento esistente
-                    self.selectedImages[index] = videoItem
-                    
-                    // Aggiorna solo quella cella specifica per performance migliori
-                    let indexPath = IndexPath(item: index, section: 0)
-                    self.collectionView.reloadItems(at: [indexPath])
-                    
-                    print("✅ Video esistente sostituito con successo all'indice \(index)")
-                } else {
-                    // ➕ AGGIUNGI nuovo video (quando importato da gallery)
-                    let newVideoItem = ImageItem(videoURL: editedVideoURL, thumbnail: thumbnail, originalIdentifier: nil)
-                    self.selectedImages.insert(newVideoItem, at: 0)
-                    self.collectionView.reloadData()
-                    print("✅ Nuovo video aggiunto alla collezione: \(editedVideoURL)")
+                // L'esportazione continua dopo la chiusura dell'editor: la voce si cerca adesso,
+                // perché nel frattempo può essersi spostata o essere stata eliminata.
+                guard let index = self.selectedImages.firstIndex(where: { $0.isVideo && $0.stableID == videoIdentifier }) else {
+                    print("🗑️ Video eliminato durante l'esportazione: scarto il risultato")
+                    self.removeVideoFile(at: editedVideoURL)
+                    return
                 }
-                
+
+                let oldItem = self.selectedImages[index]
+                self.selectedImages[index] = ImageItem(videoURL: editedVideoURL, thumbnail: thumbnail, originalIdentifier: videoIdentifier)
                 self.saveImages()
+                self.collectionView.reloadItems(at: [IndexPath(item: index, section: 0)])
+
+                // Il file vecchio si toglie solo dopo che l'indice punta a quello nuovo
+                if let oldVideoURL = oldItem.videoURL, oldVideoURL.lastPathComponent != editedVideoURL.lastPathComponent {
+                    self.removeVideoFile(at: oldVideoURL)
+                }
             }
         }
         
@@ -1745,13 +1746,23 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     // Nuovo metodo per caricare le immagini salvate
     private func loadSavedImages() {
-        guard let data = UserDefaults.standard.data(forKey: userDefaultsKey) else { return }
-        
+        let data = UserDefaults.standard.data(forKey: userDefaultsKey)
+        let documentsURL = GalleryStorage.documentsURL
+        let result = GalleryIndex.load(from: data, documentsURL: documentsURL)
+
         do {
-            // Decodifica l'array di ImageItem dai dati salvati
-            selectedImages = try JSONDecoder().decode([ImageItem].self, from: data)
+            selectedImages = try JSONDecoder().decode([ImageItem].self, from: JSONEncoder().encode(result.entries))
         } catch {
             print("Errore nel caricare le immagini salvate: \(error)")
+            return
+        }
+
+        if result.wasDamaged {
+            // Si tiene da parte l'indice rovinato e si salva quello ricostruito dai file
+            print("⚠️ Indice della galleria rovinato: recuperate \(result.entries.count) voci")
+            try? data?.write(to: documentsURL.appendingPathComponent("gallery_index_damaged.json"), options: .atomic)
+            recoveredVideoURLs = result.recoveredVideos
+            saveImages()
         }
     }
     
@@ -1760,15 +1771,11 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let videosDirectory = documentsPath.appendingPathComponent("Videos")
         
-        guard FileManager.default.fileExists(atPath: videosDirectory.path) else {
-            print("📁 Directory Videos non esiste ancora")
-            return
-        }
-        
         do {
-            let videoFiles = try FileManager.default.contentsOfDirectory(at: videosDirectory, includingPropertiesForKeys: [.creationDateKey], options: [.skipsHiddenFiles])
-            
-            print("📱 Trovati \(videoFiles.count) video nella directory Videos")
+            let shotVideos = FileManager.default.fileExists(atPath: videosDirectory.path)
+                ? try FileManager.default.contentsOfDirectory(at: videosDirectory, includingPropertiesForKeys: [.creationDateKey], options: [.skipsHiddenFiles])
+                : []
+            let videoFiles = shotVideos + recoveredVideoURLs
             
             for videoURL in videoFiles {
                 // Controlla se questo video è già nella collezione
@@ -1941,7 +1948,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
 
         // Imposta lo stato di selezione della cella
-        let isSelected = selectedImageIndices.contains(indexPath.item)
+        let isSelected = selectedIDs.contains(imageItem.stableID)
         cell.setSelected(isSelected)
         
         // 📹 Mostra icona play per i video
@@ -2043,15 +2050,15 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         
         if isSelectionMode {
             // Toggle della selezione per l'immagine corrente
-            if selectedImageIndices.contains(indexPath.item) {
+            if selectedIDs.contains(imageItem.stableID) {
                 // Deseleziona l'immagine
-                selectedImageIndices.remove(indexPath.item)
+                selectedIDs.remove(imageItem.stableID)
                 if let cell = collectionView.cellForItem(at: indexPath) as? ImageCell {
                     cell.setSelected(false)
                 }
                 
                 // Se non ci sono più immagini selezionate, esci dalla modalità selezione
-                if selectedImageIndices.isEmpty {
+                if selectedIDs.isEmpty {
                     isSelectionMode = false
                     updateActionBar(visible: false)
                 } else {
@@ -2060,13 +2067,13 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                 }
             } else {
                 // Seleziona la nuova immagine
-                selectedImageIndices.insert(indexPath.item)
+                selectedIDs.insert(imageItem.stableID)
                 if let cell = collectionView.cellForItem(at: indexPath) as? ImageCell {
                     cell.setSelected(true)
                 }
                 
                 // Se è la prima immagine selezionata, mostra l'action bar
-                if selectedImageIndices.count == 1 {
+                if selectedIDs.count == 1 {
                     updateActionBar(visible: true)
                 } else {
                     // Altrimenti aggiorna solo il contenuto
@@ -2076,7 +2083,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         } else {
             // Entra in modalità selezione
             isSelectionMode = true
-            selectedImageIndices.insert(indexPath.item)
+            selectedIDs.insert(imageItem.stableID)
             if let cell = collectionView.cellForItem(at: indexPath) as? ImageCell {
                 cell.setSelected(true)
             }
@@ -2089,7 +2096,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     private func updateSelectedCellsVisibility() {
         // Aggiorna la visualizzazione di tutte le celle selezionate
-        for index in selectedImageIndices {
+        for index in selectedImages.indices where selectedIDs.contains(selectedImages[index].stableID) {
             let indexPath = IndexPath(item: index, section: 0)
             if let cell = collectionView?.cellForItem(at: indexPath) as? ImageCell {
                 cell.setSelected(true)
@@ -2143,7 +2150,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         })
         
         // Crea la barra delle azioni
-        let selectedCount = selectedImageIndices.count
+        let selectedCount = selectedIDs.count
         let actionBar = ActionBarView(
             selectedCount: selectedCount,
             onEdit: { [weak self] in self?.editSelectedImage() },
@@ -2188,7 +2195,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         // Aggiorna solo il contenuto dell'action bar esistente
         guard let hostingController = actionBarController else { return }
         
-        let selectedCount = selectedImageIndices.count
+        let selectedCount = selectedIDs.count
         let newActionBar = ActionBarView(
             selectedCount: selectedCount,
             onEdit: { [weak self] in self?.editSelectedImage() },
@@ -2227,13 +2234,8 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     // Azioni per la barra delle azioni
     private func editSelectedImage() {
         // L'editing è disponibile solo per un singolo media
-        guard selectedImageIndices.count == 1,
-              let index = selectedImageIndices.first else { return }
-
-        let imageItem = selectedImages[index]
-        
-        // Salva l'indice in una variabile locale per evitare problemi di cancellazione
-        let editingIndex = index
+        guard selectedItems.count == 1, let imageItem = selectedItems.first else { return }
+        let editingID = imageItem.stableID
         
         // 📹 Se è un video, apri VideoEditViewController
         if imageItem.isVideo {
@@ -2251,9 +2253,9 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
                     return
                 }
                 
-                openVideoEditViewController(with: videoURL, editingIndex: editingIndex)
+                openVideoEditViewController(with: videoURL, videoIdentifier: editingID)
             } else {
-                print("❌ ERRORE: videoURL è nil per il video all'indice \(editingIndex)")
+                print("❌ ERRORE: videoURL è nil per il video \(editingID)")
                 showToast(message: "Errore nel caricamento del video")
             }
             return
@@ -2287,6 +2289,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         editVC.onImageEdited = { [weak self] editedImage, jpegData in
             guard let self = self else { return }
 
+            guard let editingIndex = self.selectedImages.firstIndex(where: { $0.stableID == editingID }) else { return }
             let currentImageItem = self.selectedImages[editingIndex]
             let originalPath = currentImageItem.imagePath
             
@@ -2323,9 +2326,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func shareSelectedImages() {
-        let selectedItems = selectedImageIndices.compactMap { index in
-            selectedImages[index]
-        }
+        let selectedItems = self.selectedItems
         
         guard !selectedItems.isEmpty else { return }
         
@@ -2354,20 +2355,20 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func deleteSelectedImages() {
-        guard !selectedImageIndices.isEmpty else { return }
+        guard !selectedIDs.isEmpty else { return }
         
         // 🔧 FIX: Evita chiamate multiple se un popup è già visibile
         if view.viewWithTag(999) != nil {
             return // Popup già visibile, evita duplicati
         }
         
-        let selectedCount = selectedImageIndices.count
+        let selectedCount = selectedIDs.count
         
-        // 🔧 FIX: Salva gli indici selezionati PRIMA di mostrare il popup
-        let indicesToDelete = Array(selectedImageIndices)
+        // La selezione al momento della richiesta: il popup resta aperto mentre la galleria può cambiare
+        let idsToDelete = selectedIDs
         
         // Analizza i tipi di media selezionati
-        let selectedItems = indicesToDelete.map { selectedImages[$0] }
+        let selectedItems = self.selectedItems
         let videoCount = selectedItems.filter { $0.isVideo }.count
         let imageCount = selectedCount - videoCount
         
@@ -2378,25 +2379,25 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
             // Un solo elemento
             if selectedItems.first?.isVideo == true {
                 titleText = "Elimina video".loc
-                messageText = "Questa azione non può essere annullata.\nIl video verrà rimosso dalla tua collezione ma rimarrà nella galleria del dispositivo.".loc
+                messageText = "Questa azione non può essere annullata.\nIl video verrà eliminato da moya. Se non è nel rullino, andrà perso.".loc
             } else {
                 titleText = "Elimina immagine".loc
-                messageText = "Questa azione non può essere annullata.\nL'immagine verrà rimossa dalla tua collezione ma rimarrà nella galleria del dispositivo.".loc
+                messageText = "Questa azione non può essere annullata.\nL'immagine verrà eliminata da moya. Se non è nel rullino, andrà persa.".loc
             }
         } else {
             // Più elementi
             if videoCount == selectedCount {
                 // Solo video
                 titleText = "Elimina video".loc
-                messageText = String(format: "Questa azione non può essere annullata.\nI %d video verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.".loc, videoCount)
+                messageText = String(format: "Questa azione non può essere annullata.\nI %d video verranno eliminati da moya. Quelli che non sono nel rullino andranno persi.".loc, videoCount)
             } else if imageCount == selectedCount {
                 // Solo immagini
                 titleText = "Elimina immagini".loc
-                messageText = String(format: "Questa azione non può essere annullata.\nLe %d immagini verranno rimosse dalla tua collezione ma rimarranno nella galleria del dispositivo.".loc, imageCount)
+                messageText = String(format: "Questa azione non può essere annullata.\nLe %d immagini verranno eliminate da moya. Quelle che non sono nel rullino andranno perse.".loc, imageCount)
             } else {
                 // Mix di video e immagini
                 titleText = "Elimina file".loc
-                messageText = "Questa azione non può essere annullata.\nI file selezionati verranno rimossi dalla tua collezione ma rimarranno nella galleria del dispositivo.".loc
+                messageText = "Questa azione non può essere annullata.\nI file selezionati verranno eliminati da moya. Quelli che non sono nel rullino andranno persi.".loc
             }
         }
         
@@ -2404,52 +2405,10 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         showMOYADeleteConfirmation(title: titleText, message: messageText) { [weak self] confirmed in
             guard confirmed, let self = self else { return }
             
-            // Ordina gli indici in ordine decrescente per rimuovere dal fondo verso l'alto
-            let sortedIndices = indicesToDelete.sorted(by: >)
-            
-            // Rimuovi le immagini dall'array e pulisci i file associati
-            for index in sortedIndices {
-                let imageItem = self.selectedImages[index]
-                
-                // 🗑️ PULIZIA: Rimuovi file video e immagini salvati
-                let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-                
-                // Rimuovi il file principale (immagine o video)
-                let mainFileURL = documentsDirectory.appendingPathComponent(imageItem.imagePath)
-                if FileManager.default.fileExists(atPath: mainFileURL.path) {
-                    try? FileManager.default.removeItem(at: mainFileURL)
-                }
-                
-                // Per i video, rimuovi anche il file video originale se esiste
-                if imageItem.isVideo, let videoPath = imageItem.videoPath {
-                    let videoFileURL = documentsDirectory.appendingPathComponent(videoPath)
-                    if FileManager.default.fileExists(atPath: videoFileURL.path) {
-                        try? FileManager.default.removeItem(at: videoFileURL)
-                    }
-                }
-                
-                // 🗑️ PULIZIA: Rimuovi anche il file originale se esiste (per immagini modificate)
-                if let originalId = imageItem.originalIdentifier {
-                    let originalImageURL = documentsDirectory.appendingPathComponent("original_\(originalId).jpg")
-                    
-                    if FileManager.default.fileExists(atPath: originalImageURL.path) {
-                        try? FileManager.default.removeItem(at: originalImageURL)
-                    }
-
-                    // Anche le modifiche salvate (edit_<id>.json e la vecchia voce in UserDefaults)
-                    PhotoEditStore.delete(identifier: originalId)
-                }
-                
-                self.selectedImages.remove(at: index)
-            }
-            
-            print("🗑️ Deletion completed. Saving changes...")
+            self.removeItems(withIDs: idsToDelete)
             
             // 🔧 FIX: Nascondi l'indicatore di elaborazione video se presente
             self.hideVideoProcessingIndicator()
-            
-            // Salva le modifiche
-            self.saveImages()
             
             // Aggiorna la collezione
             self.collectionView.reloadData()
@@ -2462,6 +2421,22 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
         }
     }
     
+    /// Toglie le voci dalla galleria e cancella tutti i loro file.
+    private func removeItems(withIDs ids: Set<String>) {
+        let removed = selectedImages.filter { ids.contains($0.stableID) }
+        selectedImages.removeAll { ids.contains($0.stableID) }
+        // Prima l'indice, poi i file: se l'app si chiude a metà resta al più un file orfano
+        saveImages()
+        for item in removed {
+            GalleryStorage.deleteFiles(of: item.indexEntry)
+            thumbnails.invalidate(path: item.imagePath)
+            if let originalId = item.originalIdentifier {
+                // Anche le modifiche salvate (edit_<id>.json e la vecchia voce in UserDefaults)
+                PhotoEditStore.delete(identifier: originalId)
+            }
+        }
+    }
+
     @objc private func handleBackgroundTap(_ gesture: UITapGestureRecognizer) {
         let tapLocation = gesture.location(in: collectionView)
         
@@ -2479,14 +2454,14 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     
     private func cancelSelection() {
         // Deseleziona tutte le immagini correntemente selezionate
-        for index in selectedImageIndices {
+        for index in selectedImages.indices where selectedIDs.contains(selectedImages[index].stableID) {
             if let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? ImageCell {
                 cell.setSelected(false)
             }
         }
         
         // Resetta lo stato
-        selectedImageIndices.removeAll()
+        selectedIDs.removeAll()
         isSelectionMode = false
         
         // Nascondi la barra delle azioni e mostra la tab bar normale
@@ -2495,9 +2470,7 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
 
     // Salva le immagini e video selezionati nel rullino foto
     private func saveSelectedImagesToGallery() {
-        let selectedItems = selectedImageIndices.compactMap { index in
-            selectedImages[index]
-        }
+        let selectedItems = self.selectedItems
         
         guard !selectedItems.isEmpty else { return }
         
@@ -2771,59 +2744,22 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     // MARK: - 🚀 VSCO-style Smart Cleanup System
     
     private func performSmartCleanup() {
-        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        
-        do {
-            let allFiles = try FileManager.default.contentsOfDirectory(
-                at: documentsDirectory,
-                includingPropertiesForKeys: [.fileSizeKey, .creationDateKey]
-            )
-            let imageFiles = allFiles.filter { $0.pathExtension.lowercased() == "jpg" }
-            
-            // File attualmente referenziati nell'app
-            let activeFiles = Set(selectedImages.map { $0.imagePath })
-            thumbnails.removeOrphans(keeping: activeFiles)
-            
-            var totalCleaned: Int64 = 0
-            var cleanedCount = 0
-            
-            for fileURL in imageFiles {
-                let fileName = fileURL.lastPathComponent
-                
-                // ❌ SKIP: Non rimuovere MAI i file originali (necessari per re-editing)
-                if fileName.hasPrefix("original_") {
-                    continue
-                }
-                
-                // Rimuovi file orfani (non più referenziati)
-                if !activeFiles.contains(fileName) {
-                    if let fileSize = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                        try? FileManager.default.removeItem(at: fileURL)
-                        totalCleaned += Int64(fileSize)
-                        cleanedCount += 1
-                    }
-                }
+        // L'indice salvato, non `selectedImages`: qui siamo in background
+        let indexData = UserDefaults.standard.data(forKey: userDefaultsKey)
+        guard let entries = GalleryIndex.completeEntries(from: indexData) else { return }
+
+        thumbnails.removeOrphans(keeping: Set(entries.map { $0.imagePath }))
+        let cleanedMB = Double(GalleryStorage.removeOrphans(indexData: indexData)) / (1024 * 1024)
+
+        // Mostra notifica solo se significativo (>10MB)
+        if cleanedMB > 10 {
+            DispatchQueue.main.async {
+                self.showToast(message: String(format: "Liberati %.1f MB di spazio".loc, cleanedMB))
             }
-            
-            if cleanedCount > 0 {
-                let cleanedMB = Double(totalCleaned) / (1024 * 1024)
-                print("🧹 VSCO-style cleanup: \(cleanedCount) file rimossi, \(String(format: "%.1f", cleanedMB)) MB liberati")
-                
-                // Mostra notifica solo se significativo (>10MB)
-                if cleanedMB > 10 {
-                    DispatchQueue.main.async {
-                        let message = String(format: "Liberati %.1f MB di spazio".loc, cleanedMB)
-                        self.showToast(message: message)
-                    }
-                }
-            }
-            
-            // Monitora lo spazio totale usato
-            monitorStorageUsage()
-            
-        } catch {
-            print("❌ Errore durante smart cleanup: \(error)")
         }
+
+        // Monitora lo spazio totale usato
+        monitorStorageUsage()
     }
     
     // MARK: - Video File Management
@@ -2932,56 +2868,45 @@ class HomeViewController: UIViewController, UIImagePickerControllerDelegate, UIN
     }
     
     private func saveAllToGalleryAndClean() {
-        // Implementazione per salvare tutto nel rullino (immagini e video)
-        for item in selectedImages {
-            if item.isVideo {
-                // 📹 Salva video
-                if let videoURL = item.videoURL {
-                    UISaveVideoAtPathToSavedPhotosAlbum(videoURL.path, nil, nil, nil)
+        let items = selectedImages
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
+            guard status == .authorized || status == .limited else {
+                self?.finishSaveAll(savedIDs: [], total: items.count)
+                return
+            }
+            // Un elemento alla volta, dal file: si toglie dall'app solo ciò che è arrivato nel rullino
+            DispatchQueue.global(qos: .userInitiated).async {
+                var savedIDs = Set<String>()
+                for item in items {
+                    let url = item.isVideo ? item.videoURL : GalleryStorage.documentsURL.appendingPathComponent(item.imagePath)
+                    guard let url = url, FileManager.default.fileExists(atPath: url.path) else { continue }
+                    let saved = (try? PHPhotoLibrary.shared().performChangesAndWait {
+                        PHAssetCreationRequest.forAsset().addResource(with: item.isVideo ? .video : .photo, fileURL: url, options: nil)
+                    }) != nil
+                    if saved { savedIDs.insert(item.stableID) }
                 }
-            } else {
-                // 📸 Salva immagine
-                if let image = item.image {
-                    UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-                }
+                self?.finishSaveAll(savedIDs: savedIDs, total: items.count)
             }
         }
-        
-        // Pulisci tutto dopo il salvataggio
-        selectedImages.removeAll()
-        saveImages()
-        collectionView.reloadData()
-        updateEmptyStateVisibility()
-        
-        showToast(message: "Foto e video salvati nel rullino e app pulita!".loc)
+    }
+
+    private func finishSaveAll(savedIDs: Set<String>, total: Int) {
+        DispatchQueue.main.async {
+            self.removeItems(withIDs: savedIDs)
+            self.collectionView.reloadData()
+            if self.isSelectionMode { self.cancelSelection() }
+            self.updateEmptyStateVisibility()
+            self.showToast(message: savedIDs.count == total
+                ? "Foto e video salvati nel rullino e app pulita!".loc
+                : "Alcuni elementi non sono stati salvati: restano nell'app.".loc)
+        }
     }
     
     private func recompressAllImages() {
-        // Ricomprimi tutte le immagini con qualità più bassa
+        let indexData = UserDefaults.standard.data(forKey: userDefaultsKey)
         DispatchQueue.global(qos: .background).async {
-            var spaceFreed: Int64 = 0
-            
-            for (_, imageItem) in self.selectedImages.enumerated() {
-                if let image = imageItem.image {
-                    // Comprimi con qualità più bassa (0.6 invece della normale)
-                    let compressedImage = ImageItem.vscoStyleCompression(image: image)
-                    if let data = compressedImage.jpegData(compressionQuality: 0.6) {
-                        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-                        let fileURL = documentsDirectory.appendingPathComponent(imageItem.imagePath)
-                        
-                        // Calcola spazio liberato
-                        let oldSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? 0
-                        
-                        try? data.write(to: fileURL)
-                        
-                        let newSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? 0
-                        spaceFreed += (oldSize - newSize)
-                    }
-                }
-            }
-            
+            let freedMB = Double(GalleryStorage.recompressPhotos(indexData: indexData)) / (1024 * 1024)
             DispatchQueue.main.async {
-                let freedMB = Double(spaceFreed) / (1024 * 1024)
                 self.showToast(message: String(format: "Liberati %.1f MB ricomprimendo".loc, freedMB))
                 
                 // Pulisci cache per ricaricare le immagini ricompresse
