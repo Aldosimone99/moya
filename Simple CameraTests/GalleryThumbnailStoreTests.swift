@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 struct GalleryThumbnailStoreTests {
 
     private let scale: CGFloat = 2
-    private var sidePixels: Int { Int(GalleryThumbnailStore.thumbnailSide * scale) }
 
     // MARK: - Supporto
 
@@ -56,42 +55,31 @@ struct GalleryThumbnailStoreTests {
 
     // MARK: - Test
 
-    @Test func landscapePhotoIsCroppedToCenteredSquare() {
+    @Test func thumbnailKeepsProportionsAndCoversItsCell() {
         let dirs = makeDirectories()
-        writeJPEG(to: dirs.docs.appendingPathComponent("a.jpg"), size: CGSize(width: 1200, height: 600), left: .red, right: .blue)
         let store = GalleryThumbnailStore(documentsURL: dirs.docs, directoryURL: dirs.thumbs, scale: scale)
-
-        let thumb = store.thumbnail(for: "a.jpg")!
-        #expect(thumb.size == CGSize(width: 300, height: 300))
-        #expect(thumb.cgImage!.width == sidePixels && thumb.cgImage!.height == sidePixels)
-        // Quadrato centrale: metà sinistra rossa, metà destra blu.
-        #expect(isRed(pixel(thumb, x: sidePixels / 4, y: sidePixels / 2)))
-        #expect(isBlue(pixel(thumb, x: sidePixels * 3 / 4, y: sidePixels / 2)))
+        for (name, size) in [("4x3.jpg", CGSize(width: 1600, height: 1200)), ("3x4.jpg", CGSize(width: 1200, height: 1600)),
+                             ("16x9.jpg", CGSize(width: 1920, height: 1080)), ("alta.jpg", CGSize(width: 900, height: 2000))] {
+            writeJPEG(to: dirs.docs.appendingPathComponent(name), size: size, left: .red, right: .blue)
+            let thumb = store.thumbnail(for: name)!
+            let cell = GalleryThumbnailStore.cellSize(isLandscape: size.width > size.height)
+            #expect(abs(thumb.size.width / thumb.size.height - size.width / size.height) < 0.01)
+            #expect(thumb.size.width >= cell.width - 1 && thumb.size.height >= cell.height - 1)
+            // Non più grande del necessario: un lato combacia con la cella
+            #expect(thumb.size.width <= cell.width + 1 || thumb.size.height <= cell.height + 1)
+            // Si vedono anche i bordi, prima tagliati
+            let width = thumb.cgImage!.width, height = thumb.cgImage!.height
+            #expect(isRed(pixel(thumb, x: 4, y: height / 2)) && isBlue(pixel(thumb, x: width - 5, y: height / 2)))
+        }
     }
 
-    @Test func matchesOldFullResolutionThumbnail() {
+    @Test func smallAndVeryWidePhotosStayWithinLimits() {
         let dirs = makeDirectories()
-        let url = dirs.docs.appendingPathComponent("b.jpg")
-        writeJPEG(to: url, size: CGSize(width: 900, height: 1600), left: .red, right: .blue)
         let store = GalleryThumbnailStore(documentsURL: dirs.docs, directoryURL: dirs.thumbs, scale: scale)
-        let thumb = store.thumbnail(for: "b.jpg")!
-
-        // Vecchio percorso (createVSCOThumbnail): foto intera disegnata in aspect fill.
-        let full = UIImage(contentsOfFile: url.path)!
-        let format = UIGraphicsImageRendererFormat(); format.scale = scale
-        let legacy = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300), format: format).image { ctx in
-            let aspect = full.size.width / full.size.height
-            let h = 300 / aspect
-            ctx.cgContext.clip(to: CGRect(x: 0, y: 0, width: 300, height: 300))
-            full.draw(in: CGRect(x: 0, y: (300 - h) / 2, width: 300, height: h))
-        }
-
-        for x in stride(from: 20, to: sidePixels, by: 70) {
-            let a = pixel(thumb, x: x, y: sidePixels / 2)
-            let b = pixel(legacy, x: x, y: sidePixels / 2)
-            // Il bordo rosso/blu cade nello stesso punto: stessi colori a parte il rumore JPEG.
-            #expect(isRed(a) == isRed(b) && isBlue(a) == isBlue(b), "x=\(x): \(a) vs \(b)")
-        }
+        writeJPEG(to: dirs.docs.appendingPathComponent("piccola.jpg"), size: CGSize(width: 100, height: 80), left: .red, right: .blue)
+        #expect(store.thumbnail(for: "piccola.jpg")!.cgImage!.width == 100)
+        writeJPEG(to: dirs.docs.appendingPathComponent("panorama.jpg"), size: CGSize(width: 6000, height: 600), left: .red, right: .blue)
+        #expect(store.thumbnail(for: "panorama.jpg")!.cgImage!.width == Int(GalleryThumbnailStore.maximumPixels))
     }
 
     @Test func appliesExifOrientation() {
@@ -102,8 +90,10 @@ struct GalleryThumbnailStoreTests {
                   left: .red, right: .blue, orientation: 6)
         let store = GalleryThumbnailStore(documentsURL: dirs.docs, directoryURL: dirs.thumbs, scale: scale)
         let thumb = store.thumbnail(for: "c.jpg")!
-        #expect(isRed(pixel(thumb, x: sidePixels / 2, y: sidePixels / 4)))
-        #expect(isBlue(pixel(thumb, x: sidePixels / 2, y: sidePixels * 3 / 4)))
+        let cg = thumb.cgImage!
+        #expect(cg.width < cg.height)
+        #expect(isRed(pixel(thumb, x: cg.width / 2, y: cg.height / 4)))
+        #expect(isBlue(pixel(thumb, x: cg.width / 2, y: cg.height * 3 / 4)))
     }
 
     @Test func secondLaunchReadsThumbnailFromDisk() throws {
@@ -121,8 +111,7 @@ struct GalleryThumbnailStoreTests {
         let second = GalleryThumbnailStore(documentsURL: dirs.docs, directoryURL: dirs.thumbs, scale: scale)
         #expect(second.cachedThumbnail(for: "d.jpg") == nil)
         let thumb = try #require(second.thumbnail(for: "d.jpg"))
-        #expect(thumb.cgImage!.width == sidePixels)
-        #expect(isRed(pixel(thumb, x: sidePixels / 4, y: sidePixels / 2)))
+        #expect(isRed(pixel(thumb, x: 20, y: thumb.cgImage!.height / 2)))
         let readAt = try FileManager.default.attributesOfItem(atPath: thumbURL.path)[.modificationDate] as! Date
         #expect(readAt == writtenAt)
     }
@@ -140,7 +129,7 @@ struct GalleryThumbnailStoreTests {
 
         let fresh = GalleryThumbnailStore(documentsURL: dirs.docs, directoryURL: dirs.thumbs, scale: scale)
         let thumb = try #require(fresh.thumbnail(for: "e.jpg"))
-        #expect(isGreen(pixel(thumb, x: sidePixels / 2, y: sidePixels / 2)))
+        #expect(isGreen(pixel(thumb, x: 100, y: 100)))
     }
 
     @Test func invalidateAndOrphansRemoveFiles() {

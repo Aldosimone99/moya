@@ -314,3 +314,37 @@
 
 "Foto e video salvati nel rullino e app pulita!" = "照片和视频已保存到图库并从应用中移除！";
 "Alcuni elementi non sono stati salvati: restano nell'app." = "部分项目未能保存，仍保留在应用中。";
+
+"Importazione %d di %d" = "正在导入第 %d 项，共 %d 项";
+"Importati: %d di %d" = "已导入：%d/%d";
+"Importazione incompleta" = "导入未完成";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "已导入：%d/%d。其余项目不可用：如果它们存储在 iCloud 中，请检查网络连接后重试。";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "已导入：%d/%d。请检查 iPhone 的可用空间后重试。";
+"Errore di salvataggio" = "保存出错";
+
+"Foto importata dalla condivisione!" = "已从共享导入照片！";
+"Liberati %.1f MB di spazio" = "已释放 %.1f MB 空间";
+"Liberati %.1f MB ricomprimendo" = "重新压缩已释放 %.1f MB";
+"Spazio di archiviazione" = "存储空间";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "moya 相册占用 %@。你可以将照片保存到系统相册并从 App 中移除，以释放空间。";
+"Libera spazio" = "释放空间";
+"Ottimizza spazio" = "优化空间";
+"Scegli come liberare spazio (%@ utilizzati):" = "选择释放空间的方式（已用 %@）：";
+"Salva tutto nel rullino e pulisci app" = "全部保存到系统相册并清空 App";
+"Ricomprimi foto per risparmiare spazio" = "重新压缩照片以节省空间";
+"Non è stato possibile salvare le modifiche." = "无法保存更改。";
+"Video aggiunto alla galleria" = "视频已添加到相册";
+"Salvati nel rullino: %d di %d" = "已保存到系统相册：%d/%d";
+"Salvato nel rullino" = "已保存到系统相册";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "要保存到系统相册，请在 iPhone 设置中允许 moya 添加照片。";
+"Tutti gli album" = "所有相册";
+"Fotocamera" = "相机";
+"Tema scuro" = "深色主题";
+"Tema chiaro" = "浅色主题";
+"Importa" = "导入";
+"Ordina" = "排序";
+"Mostra" = "显示";
+"Una foto" = "照片";
+"Un video" = "视频";
+"Con modifiche" = "已编辑";
+"Esportazione in corso" = "正在导出";

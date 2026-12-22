@@ -10,11 +10,11 @@ public enum TabbedItems: Int, CaseIterable {
     var title: String {
         switch self {
         case .camera:
-            return "Camera"
+            return "Fotocamera".loc
         case .home:
-            return "Home"
+            return "Home".loc
         case .gallery:
-            return "Galleria"
+            return "Galleria".loc
         }
     }
     
@@ -95,6 +95,8 @@ public struct TabBarView: View {
                                 )
                             }
                         }
+                        .accessibilityLabel(item.title)
+                        .accessibilityAddTraits(selectedTab == item.rawValue ? .isSelected : [])
                     }
                 }
                 .padding(.all, max(4, round(6 * s)))

@@ -9,17 +9,21 @@ extension UIView {
         toastLabel.textAlignment = .center
         toastLabel.font = UIFont.systemFont(ofSize: 16)
         toastLabel.text = message
+        toastLabel.numberOfLines = 0
         toastLabel.alpha = 0.0
         toastLabel.layer.cornerRadius = 10
         toastLabel.clipsToBounds = true
         
-        let toastWidth: CGFloat = 250
-        let toastHeight: CGFloat = 40
+        // I messaggi lunghi vanno a capo invece di essere tagliati
+        let textSize = toastLabel.sizeThatFits(CGSize(width: bounds.width - 72, height: .greatestFiniteMagnitude))
+        let toastWidth = max(250, ceil(textSize.width) + 24)
+        let toastHeight = max(40, ceil(textSize.height) + 16)
         let toastX = (bounds.size.width - toastWidth) / 2
-        let toastY = bounds.size.height - 150
+        let toastY = bounds.size.height - 110 - toastHeight
         
         toastLabel.frame = CGRect(x: toastX, y: toastY, width: toastWidth, height: toastHeight)
         addSubview(toastLabel)
+        UIAccessibility.post(notification: .announcement, argument: message)
         
         UIView.animate(withDuration: 0.5, delay: 0.0, options: .curveEaseOut, animations: {
             toastLabel.alpha = 1.0
@@ -51,6 +55,7 @@ extension UIView {
         popupView.addSubview(checkmark)
 
         addSubview(popupView)
+        UIAccessibility.post(notification: .announcement, argument: "Salvato nel rullino".loc)
 
         // Animazione di apparizione
         UIView.animate(withDuration: 0.3, animations: {

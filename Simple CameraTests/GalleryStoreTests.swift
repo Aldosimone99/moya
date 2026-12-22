@@ -149,14 +149,14 @@ struct GalleryStoreTests {
 
     @Test func videosInsideTheAppAreNotCopied() async throws {
         let store = openStore()
-        try store.importVideo(at: try await makeVideo("a.mp4"))
+        try store.addVideo(at: try await makeVideo("a.mp4"), thumbnail: image())
         #expect(store.items[0].videoPath == "a.mp4")
         #expect(abs((store.items[0].duration ?? 0) - 2) < 0.6)
 
         // Uno esterno invece va copiato: l'originale non è nostro
         let outside = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
         try FileManager.default.copyItem(at: docs.appendingPathComponent("a.mp4"), to: outside)
-        try store.importVideo(at: outside)
+        try store.add(.video(outside, thumbnail: image()))
         #expect(store.items[0].videoPath != outside.lastPathComponent && exists(store.items[0].videoPath))
         #expect(FileManager.default.fileExists(atPath: outside.path))
     }

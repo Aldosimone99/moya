@@ -44,9 +44,10 @@ se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono,
 `PhotoEditExporterTests` (P3, metadati, orientamento del JPEG salvato) e `PhotoEditLayoutTests`
 (anteprima dell'editor sugli stessi iPhone) e
 `CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
-`GalleryThumbnailStoreTests` (ritaglio, orientamento e cache su disco delle miniature) e
+`GalleryThumbnailStoreTests` (proporzioni, orientamento e cache su disco delle miniature) e
 `HalationTests` (alone rosso di Cine 800T) e
 `VideoEditSettingsTests` (aprire l'editor video non perde le impostazioni salvate) e
+`GalleryImporterTests` (ordine, annullamento, metadati e colore dei file importati, condivisione senza posizione) e
 `GalleryStoreTests` (elenco, file e indice sempre d'accordo; modifica ed eliminazione per id) e
 `GalleryStorageTests` (indice rovinato, pulizia, eliminazione e ricompressione: nessuna foto persa) e
 `FilterComparisonSheetTests` (fogli JPEG di confronto dei filtri, gira solo con
@@ -65,7 +66,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
 
   # Schermate (view controller molto grandi)
   HomeViewController.swift     # ~960 righe: griglia, selezione, apertura di camera/import/editor.
-                               #   Elenco e file li cambia solo `GalleryStore`, mai la Home
+                               #   Elenco e file li cambia solo `GalleryStore`, mai la Home; griglia = diffable su `stableID`
   CameraViewController.swift   # ~7.500 righe: UI della camera; usa CameraService (sessione),
                                #   CameraPreviewView (preview Metal) e VideoRecorder (video)
   PhotoEditViewController.swift# ~2.700 righe: editor foto; un pannello in basso alla volta
@@ -78,7 +79,9 @@ Simple Camera/                 # sorgenti dell'app (target principale)
 
   # Galleria interna (piano in GALLERY_REFACTORING.md)
   Gallery/GalleryItem.swift    # modello di una voce (campi = JSON dell'indice: non rinominarli), `stableID`
-  Gallery/GalleryStore.swift   # unico che modifica elenco, indice e file (add, replace, delete, import video)
+  Gallery/GalleryStore.swift   # unico che modifica elenco, indice e file (add, replace, delete)
+  Gallery/GalleryImporter.swift # import dal rullino: un file alla volta, originale, annullabile (HEIC → JPEG)
+  Gallery/GalleryExport.swift  # "Salva" nel rullino e "Condividi" (senza posizione), sempre dal file
   Gallery/GalleryIndex.swift   # legge l'indice in UserDefaults e lo ripara dai file se è rovinato
   Gallery/GalleryStorage.swift # eliminazione, unica pulizia degli orfani (Home e Impostazioni), ricompressione
   Gallery/ImageCell, GalleryActionBarView, GalleryEmptyStateView, DeleteConfirmationView, GalleryFeedback
@@ -135,7 +138,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   SmartCacheManager, AdvancedMemoryManager, IntensityCache,
   PhotoEditPreloader, BackgroundProcessor, MetalGPUManager
   GalleryThumbnailStore        # miniature griglia Home: ImageIO + cache su disco in
-                               #   Caches/GridThumbnails (rigenerate se la foto è più recente)
+                               #   Caches/GalleryThumbnails (rigenerate se la foto è più recente)
 
   # Monetizzazione (oggi disattivata, vedi sotto)
   PremiumConfig, StoreKitManager, StoreKitConstants, AdManager,
@@ -223,5 +226,6 @@ uno stub.
   tutti i `.dat` nella root del bundle e `LUTFilterCache` li cerca da lì.
 - I filtri Core Image "fotografici" (`CIPhotoEffect*`) dipendono dallo spazio di lavoro del contesto: se se ne
   aggiunge uno a una ricetta va calcolato sempre in sRGB. Oggi nessuna ricetta li usa.
+- `CGImageDestinationCopyImageSource` senza `kCGImageDestinationMetadata` perde anche EXIF e orientamento.
 - Gli imageset hanno un'unica immagine "universal" (senza scale): non
   reintrodurre copie identiche 1x/2x/3x.

@@ -329,3 +329,35 @@
 
 "Foto e video salvati nel rullino e app pulita!" = "Fotos und Videos in der Mediathek gesichert und aus der App entfernt!";
 "Alcuni elementi non sono stati salvati: restano nell'app." = "Einige Objekte wurden nicht gesichert: Sie bleiben in der App.";
+
+"Importazione %d di %d" = "Import %d von %d";
+"Importati: %d di %d" = "Importiert: %d von %d";
+"Importazione incompleta" = "Import unvollständig";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "Importiert: %d von %d. Die übrigen sind nicht verfügbar: Falls sie in iCloud liegen, prüfe die Verbindung und versuche es erneut.";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "Importiert: %d von %d. Prüfe den freien Speicherplatz auf dem iPhone und versuche es erneut.";
+
+"Liberati %.1f MB di spazio" = "%.1f MB Speicherplatz freigegeben";
+"Liberati %.1f MB ricomprimendo" = "%.1f MB durch erneutes Komprimieren freigegeben";
+"Spazio di archiviazione" = "Speicherplatz";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "Die moya-Galerie belegt %@. Du kannst die Fotos in „Fotos“ sichern und aus der App entfernen, um Platz zu schaffen.";
+"Libera spazio" = "Speicher freigeben";
+"Ottimizza spazio" = "Speicher optimieren";
+"Scegli come liberare spazio (%@ utilizzati):" = "Wähle, wie Speicher freigegeben wird (%@ belegt):";
+"Salva tutto nel rullino e pulisci app" = "Alles in „Fotos“ sichern und App leeren";
+"Ricomprimi foto per risparmiare spazio" = "Fotos neu komprimieren, um Platz zu sparen";
+"Non è stato possibile salvare le modifiche." = "Die Änderungen konnten nicht gesichert werden.";
+"Video aggiunto alla galleria" = "Video zur Galerie hinzugefügt";
+"Salvati nel rullino: %d di %d" = "In „Fotos“ gesichert: %d von %d";
+"Salvato nel rullino" = "In „Fotos“ gesichert";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "Erlaube moya in den iPhone-Einstellungen, Fotos hinzuzufügen, um sie zu sichern.";
+"Tutti gli album" = "Alle Alben";
+"Fotocamera" = "Kamera";
+"Tema scuro" = "Dunkles Design";
+"Tema chiaro" = "Helles Design";
+"Importa" = "Importieren";
+"Ordina" = "Sortieren";
+"Mostra" = "Anzeigen";
+"Una foto" = "Foto";
+"Un video" = "Video";
+"Con modifiche" = "Bearbeitet";
+"Esportazione in corso" = "Wird exportiert";

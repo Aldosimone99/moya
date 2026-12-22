@@ -2,11 +2,9 @@
 //  GalleryThumbnailStore.swift
 //  Simple Camera
 //
-//  Miniature della griglia Home.
-//  Prima ogni miniatura decodificava la foto intera (12–48 MP) a ogni avvio.
-//  Ora: ImageIO legge solo una versione ridotta del JPEG, la ritaglia come prima
-//  (quadrato 300 pt, aspect fill centrato) e la salva in Caches. All'avvio dopo
-//  si legge già pronta dal disco.
+//  Miniature della griglia Home, con le proporzioni della foto: il ritaglio lo fa solo la cella.
+//  ImageIO legge una versione ridotta del JPEG e la salva in Caches; all'avvio dopo si legge già
+//  pronta dal disco.
 //
 
 import UIKit
@@ -16,8 +14,12 @@ import UniformTypeIdentifiers
 final class GalleryThumbnailStore {
     static let shared = GalleryThumbnailStore()
 
-    /// Lato del quadrato in punti (identico alla vecchia createVSCOThumbnail).
-    static let thumbnailSide: CGFloat = 300
+    /// La cella più grande della Home, in punti: la miniatura deve coprirla (iPhone da 440 pt).
+    static func cellSize(isLandscape: Bool) -> CGSize {
+        isLandscape ? CGSize(width: 400, height: 200) : CGSize(width: 195, height: 300)
+    }
+    /// Limite per le foto molto allungate (panorami), in pixel.
+    static let maximumPixels: Double = 2400
 
     private let memory = NSCache<NSString, UIImage>()
     private let documentsURL: URL
@@ -29,14 +31,18 @@ final class GalleryThumbnailStore {
         let fm = FileManager.default
         self.documentsURL = documentsURL ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
         self.directoryURL = directoryURL
-            ?? fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("GridThumbnails", isDirectory: true)
+            ?? fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("GalleryThumbnails", isDirectory: true)
+        if directoryURL == nil {
+            // Le miniature quadrate delle versioni precedenti
+            let old = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("GridThumbnails")
+            DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: old) }
+        }
         // Stessa scala che usava UIGraphicsImageRenderer di default (schermo principale).
         self.scale = scale ?? UIGraphicsImageRendererFormat.preferred().scale
         try? fm.createDirectory(at: self.directoryURL, withIntermediateDirectories: true)
 
-        // ~200 miniature da 900×900 px ≈ 650 MB sarebbero troppe: il limite vero è il costo in byte.
-        memory.countLimit = 200
-        memory.totalCostLimit = 60 * 1024 * 1024
+        // Una miniatura pesa 2–4 MB: circa 40 in memoria, le altre si rileggono dal disco
+        memory.totalCostLimit = 120 * 1024 * 1024
     }
 
     // MARK: - Lettura
@@ -59,7 +65,7 @@ final class GalleryThumbnailStore {
             return image
         }
 
-        guard let image = Self.makeThumbnail(fromFileAt: sourceURL, side: Self.thumbnailSide, scale: scale) else {
+        guard let image = Self.makeThumbnail(fromFileAt: sourceURL, scale: scale) else {
             return nil
         }
         if let cgImage = image.cgImage {
@@ -121,49 +127,28 @@ final class GalleryThumbnailStore {
         memory.setObject(image, forKey: path as NSString, cost: cost)
     }
 
-    /// Quadrato side×side pt, aspect fill centrato: stessa geometria di createVSCOThumbnail,
-    /// ma partendo da una versione ridotta del JPEG invece della foto intera.
-    static func makeThumbnail(fromFileAt url: URL, side: CGFloat, scale: CGFloat) -> UIImage? {
+    /// Foto intera ridotta quanto basta per coprire la sua cella, dritta (orientamento EXIF applicato).
+    static func makeThumbnail(fromFileAt url: URL, scale: CGFloat) -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
-              let height = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              var width = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              var height = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
               width > 0, height > 0
         else { return nil }
+        if (props[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1 > 4 { swap(&width, &height) }
 
-        // Il lato corto deve coprire il quadrato in pixel: il lato lungo cresce in proporzione.
-        let targetPixels = Double(side * scale)
+        let cell = cellSize(isLandscape: width > height)
+        let ratio = max(Double(cell.width * scale) / width, Double(cell.height * scale) / height)
         let longSide = max(width, height)
-        let shortSide = min(width, height)
-        let maxPixelSize = min(longSide, ceil(targetPixels * longSide / shortSide))
 
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true, // applica l'orientamento EXIF
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+            kCGImageSourceThumbnailMaxPixelSize: min(longSide, ceil(longSide * ratio), maximumPixels)
         ]
-        guard let reduced = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-
-        let reducedImage = UIImage(cgImage: reduced)
-        let thumbnailSize = CGSize(width: side, height: side)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        format.opaque = true
-
-        return UIGraphicsImageRenderer(size: thumbnailSize, format: format).image { context in
-            let imageAspect = reducedImage.size.width / reducedImage.size.height
-            let rect: CGRect
-            if imageAspect > 1 {
-                let scaledWidth = side * imageAspect
-                rect = CGRect(x: (side - scaledWidth) / 2, y: 0, width: scaledWidth, height: side)
-            } else {
-                let scaledHeight = side / imageAspect
-                rect = CGRect(x: 0, y: (side - scaledHeight) / 2, width: side, height: scaledHeight)
-            }
-            context.cgContext.clip(to: CGRect(origin: .zero, size: thumbnailSize))
-            reducedImage.draw(in: rect)
-        }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            .map { UIImage(cgImage: $0, scale: scale, orientation: .up) }
     }
 
     private static func writeJPEG(_ cgImage: CGImage, to url: URL) {

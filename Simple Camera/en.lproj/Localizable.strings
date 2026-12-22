@@ -335,3 +335,35 @@
 
 "Foto e video salvati nel rullino e app pulita!" = "Photos and videos saved to your library and removed from the app!";
 "Alcuni elementi non sono stati salvati: restano nell'app." = "Some items couldn't be saved: they are still in the app.";
+
+"Importazione %d di %d" = "Importing %d of %d";
+"Importati: %d di %d" = "Imported: %d of %d";
+"Importazione incompleta" = "Import incomplete";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "Imported: %d of %d. The others are not available: if they are on iCloud, check your connection and try again.";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "Imported: %d of %d. Check the free space on your iPhone and try again.";
+
+"Liberati %.1f MB di spazio" = "Freed %.1f MB of space";
+"Liberati %.1f MB ricomprimendo" = "Freed %.1f MB by recompressing";
+"Spazio di archiviazione" = "Storage space";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "The moya gallery takes up %@. You can save your photos to the camera roll and remove them from the app to free up space.";
+"Libera spazio" = "Free up space";
+"Ottimizza spazio" = "Optimize storage";
+"Scegli come liberare spazio (%@ utilizzati):" = "Choose how to free up space (%@ used):";
+"Salva tutto nel rullino e pulisci app" = "Save everything to the camera roll and clear the app";
+"Ricomprimi foto per risparmiare spazio" = "Recompress photos to save space";
+"Non è stato possibile salvare le modifiche." = "The changes could not be saved.";
+"Video aggiunto alla galleria" = "Video added to the gallery";
+"Salvati nel rullino: %d di %d" = "Saved to camera roll: %d of %d";
+"Salvato nel rullino" = "Saved to camera roll";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "To save to the camera roll, allow moya to add photos in iPhone Settings.";
+"Tutti gli album" = "All albums";
+"Fotocamera" = "Camera";
+"Tema scuro" = "Dark theme";
+"Tema chiaro" = "Light theme";
+"Importa" = "Import";
+"Ordina" = "Sort";
+"Mostra" = "Show";
+"Una foto" = "Photo";
+"Un video" = "Video";
+"Con modifiche" = "Edited";
+"Esportazione in corso" = "Exporting";

@@ -10,6 +10,8 @@ final class ImageCell: UICollectionViewCell {
     private let videoIndicatorView = UIView()
     private let playIcon = UIImageView()
     private let durationLabel = UILabel()
+    private let processingSpinner = UIActivityIndicatorView(style: .large)
+    private var mediaDescription = ""
     private let modifiedIndicator = UIView() // Indicatore per video/immagini modificati
     
     override init(frame: CGRect) {
@@ -49,6 +51,9 @@ final class ImageCell: UICollectionViewCell {
         processingOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         processingOverlay.isHidden = true
         imageView.addSubview(processingOverlay)
+        processingSpinner.color = UIColor(red: 0.9, green: 0.7, blue: 0.5, alpha: 1.0) // Marroncino chiaro e visibile
+        processingSpinner.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin]
+        processingOverlay.addSubview(processingSpinner)
         
         // Crea il bordo di selezione - Migliorato per maggiore visibilità
         selectionBorder.backgroundColor = .clear
@@ -134,6 +139,7 @@ final class ImageCell: UICollectionViewCell {
     }
     
     func setSelected(_ selected: Bool) {
+        isMarked = selected
         selectionBorder.isHidden = !selected
         checkmarkIcon.isHidden = !selected
         
@@ -149,6 +155,38 @@ final class ImageCell: UICollectionViewCell {
         }
     }
     
+    // MARK: - VoiceOver
+
+    /// Segnata con la spunta. `isSelected` di UIKit non c'entra: dice solo qual è l'ultima cella toccata.
+    private var isMarked = false
+
+    /// Cosa legge VoiceOver, es. "Video, 0:16, modificato".
+    func describe(isVideo: Bool, duration: TimeInterval?, isModified: Bool = false, date: Date? = nil) {
+        var parts = [isVideo ? "Un video".loc : "Una foto".loc]
+        if isVideo, let duration = duration {
+            let formatter = DateComponentsFormatter()
+            formatter.unitsStyle = .full
+            formatter.allowedUnits = [.minute, .second]
+            if let text = formatter.string(from: duration) { parts.append(text) }
+        }
+        if isModified { parts.append("Con modifiche".loc) }
+        if let date = date { parts.append(DateFormatter.localizedString(from: date, dateStyle: .long, timeStyle: .short)) }
+        mediaDescription = parts.joined(separator: ", ")
+    }
+
+    override var isAccessibilityElement: Bool {
+        get { true }
+        set {}
+    }
+    override var accessibilityLabel: String? {
+        get { isProcessing ? mediaDescription + ", " + "Esportazione in corso".loc : mediaDescription }
+        set {}
+    }
+    override var accessibilityTraits: UIAccessibilityTraits {
+        get { isMarked ? [.button, .selected] : .button }
+        set {}
+    }
+
     // MARK: - Video Indicator
     
     private func setupVideoIndicator() {
@@ -221,12 +259,14 @@ final class ImageCell: UICollectionViewCell {
     
     // MARK: - Elaborazione in corso
 
-    /// Scurisce la cella del video che si sta esportando.
+    /// Scurisce la cella del video che si sta esportando e mostra lo spinner.
     var isProcessing = false {
         didSet {
             guard isProcessing != oldValue else { return }
             processingOverlay.frame = imageView.bounds
             processingOverlay.isHidden = !isProcessing
+            processingSpinner.center = CGPoint(x: processingOverlay.bounds.midX, y: processingOverlay.bounds.midY)
+            isProcessing ? processingSpinner.startAnimating() : processingSpinner.stopAnimating()
         }
     }
 

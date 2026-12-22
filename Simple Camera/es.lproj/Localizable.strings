@@ -319,3 +319,35 @@
 
 "Foto e video salvati nel rullino e app pulita!" = "¡Fotos y videos guardados en la fototeca y eliminados de la app!";
 "Alcuni elementi non sono stati salvati: restano nell'app." = "Algunos elementos no se han guardado: siguen en la app.";
+
+"Importazione %d di %d" = "Importando %d de %d";
+"Importati: %d di %d" = "Importados: %d de %d";
+"Importazione incompleta" = "Importación incompleta";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "Importados: %d de %d. Los demás no están disponibles: si están en iCloud, comprueba la conexión e inténtalo de nuevo.";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "Importados: %d de %d. Comprueba el espacio libre en el iPhone e inténtalo de nuevo.";
+
+"Liberati %.1f MB di spazio" = "Se han liberado %.1f MB de espacio";
+"Liberati %.1f MB ricomprimendo" = "Se han liberado %.1f MB al recomprimir";
+"Spazio di archiviazione" = "Espacio de almacenamiento";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "La galería de moya ocupa %@. Puedes guardar las fotos en el carrete y quitarlas de la app para liberar espacio.";
+"Libera spazio" = "Liberar espacio";
+"Ottimizza spazio" = "Optimizar espacio";
+"Scegli come liberare spazio (%@ utilizzati):" = "Elige cómo liberar espacio (%@ en uso):";
+"Salva tutto nel rullino e pulisci app" = "Guardar todo en el carrete y vaciar la app";
+"Ricomprimi foto per risparmiare spazio" = "Recomprimir las fotos para ahorrar espacio";
+"Non è stato possibile salvare le modifiche." = "No se han podido guardar los cambios.";
+"Video aggiunto alla galleria" = "Vídeo añadido a la galería";
+"Salvati nel rullino: %d di %d" = "Guardados en el carrete: %d de %d";
+"Salvato nel rullino" = "Guardado en el carrete";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "Para guardar en el carrete, permite que moya añada fotos en los Ajustes del iPhone.";
+"Tutti gli album" = "Todos los álbumes";
+"Fotocamera" = "Cámara";
+"Tema scuro" = "Tema oscuro";
+"Tema chiaro" = "Tema claro";
+"Importa" = "Importar";
+"Ordina" = "Ordenar";
+"Mostra" = "Mostrar";
+"Una foto" = "Foto";
+"Un video" = "Vídeo";
+"Con modifiche" = "Editado";
+"Esportazione in corso" = "Exportando";

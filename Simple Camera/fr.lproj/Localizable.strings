@@ -328,3 +328,35 @@
 
 "Foto e video salvati nel rullino e app pulita!" = "Photos et vidéos enregistrées dans la photothèque et retirées de l'app !";
 "Alcuni elementi non sono stati salvati: restano nell'app." = "Certains éléments n'ont pas été enregistrés : ils restent dans l'app.";
+
+"Importazione %d di %d" = "Importation %d sur %d";
+"Importati: %d di %d" = "Importés : %d sur %d";
+"Importazione incompleta" = "Importation incomplète";
+"Importati: %d di %d. Gli altri non sono disponibili: se sono su iCloud, controlla la connessione e riprova." = "Importés : %d sur %d. Les autres ne sont pas disponibles : s'ils sont sur iCloud, vérifiez la connexion et réessayez.";
+"Importati: %d di %d. Controlla lo spazio libero sull'iPhone e riprova." = "Importés : %d sur %d. Vérifiez l'espace libre sur l'iPhone et réessayez.";
+
+"Liberati %.1f MB di spazio" = "%.1f Mo d'espace libérés";
+"Liberati %.1f MB ricomprimendo" = "%.1f Mo libérés par recompression";
+"Spazio di archiviazione" = "Espace de stockage";
+"La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio." = "La galerie moya occupe %@. Vous pouvez enregistrer les photos dans la pellicule et les retirer de l'app pour libérer de l'espace.";
+"Libera spazio" = "Libérer de l'espace";
+"Ottimizza spazio" = "Optimiser l'espace";
+"Scegli come liberare spazio (%@ utilizzati):" = "Choisissez comment libérer de l'espace (%@ utilisés) :";
+"Salva tutto nel rullino e pulisci app" = "Tout enregistrer dans la pellicule et vider l'app";
+"Ricomprimi foto per risparmiare spazio" = "Recompresser les photos pour gagner de l'espace";
+"Non è stato possibile salvare le modifiche." = "Impossible d'enregistrer les modifications.";
+"Video aggiunto alla galleria" = "Vidéo ajoutée à la galerie";
+"Salvati nel rullino: %d di %d" = "Enregistrés dans la pellicule : %d sur %d";
+"Salvato nel rullino" = "Enregistré dans la pellicule";
+"Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone." = "Pour enregistrer dans la pellicule, autorisez moya à ajouter des photos dans les Réglages de l'iPhone.";
+"Tutti gli album" = "Tous les albums";
+"Fotocamera" = "Appareil photo";
+"Tema scuro" = "Thème sombre";
+"Tema chiaro" = "Thème clair";
+"Importa" = "Importer";
+"Ordina" = "Trier";
+"Mostra" = "Afficher";
+"Una foto" = "Photo";
+"Un video" = "Vidéo";
+"Con modifiche" = "Modifié";
+"Esportazione in corso" = "Exportation en cours";

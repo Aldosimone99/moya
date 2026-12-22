@@ -1,6 +1,5 @@
 import UIKit
 import SwiftUI
-import Photos
 import AVFoundation
 
 /// La schermata principale: griglia della galleria, selezione e apertura di camera, import ed editor.
@@ -27,8 +26,12 @@ class HomeViewController: UIViewController {
     private var darkModeButton: UIButton!
     private let settingsButton = UIButton(type: .system)
     private var collectionView: UICollectionView!
+    /// La griglia lavora su `stableID`; `gridItems` sono le voci mostrate adesso.
+    private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
+    private var gridItems: [String: GalleryItem] = [:]
     private lazy var emptyStateView = GalleryEmptyStateView(tabBarWidth: tabBarVisualWidth)
-    private var videoProcessingSpinner: UIActivityIndicatorView?
+    /// Il video in esportazione.
+    private var processingID: String?
     private weak var previewOverlay: MediaPreviewOverlay?
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
@@ -116,6 +119,7 @@ class HomeViewController: UIViewController {
         view.addSubview(darkModeButton)
         
         // Pulsante ingranaggio per le impostazioni
+        settingsButton.accessibilityLabel = "Impostazioni".loc
         settingsButton.setImage(UIImage(systemName: "gearshape.fill"), for: .normal)
         settingsButton.tintColor = MOYAColors.uiElements
         settingsButton.translatesAutoresizingMaskIntoConstraints = false
@@ -193,17 +197,17 @@ class HomeViewController: UIViewController {
         // Inizializza la collezione
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.delegate = self
-        collectionView.dataSource = self
         collectionView.backgroundColor = .clear
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.register(ImageCell.self, forCellWithReuseIdentifier: "ImageCell")
         collectionView.contentInsetAdjustmentBehavior = .always // Assicura che il contenuto rispetti i safe area
         collectionView.showsVerticalScrollIndicator = false // Nasconde la barra di scorrimento verticale
         view.addSubview(collectionView)
+        setupDataSource()
 
         // Aggiungi gesture long press per preview 3D Touch
         let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPressOnPhoto(_:)))
-        longPressGesture.minimumPressDuration = 0.1  // iOS gallery style - reattività immediata
+        longPressGesture.minimumPressDuration = 0.3 // meno, e un tocco un po' lento apriva l'anteprima invece di selezionare
         collectionView.addGestureRecognizer(longPressGesture)
 
         // Aggiungi contraints per posizionare la collezione
@@ -262,9 +266,49 @@ class HomeViewController: UIViewController {
         }
     }
 
+    private func setupDataSource() {
+        dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, id in
+            let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "ImageCell", for: indexPath)
+            if let cell = cell as? ImageCell, let item = self?.gridItems[id] { self?.configure(cell, with: item) }
+            return cell
+        }
+        updateGrid()
+    }
+
+    private func configure(_ cell: ImageCell, with item: GalleryItem) {
+        let thumbnail = thumbnails.cachedThumbnail(for: item.imagePath)
+        cell.configure(with: thumbnail ?? ImageCell.placeholder, isModified: item.isModified)
+        if thumbnail == nil { loadThumbnail(for: item.imagePath) }
+
+        cell.setSelected(selectedIDs.contains(item.stableID))
+        cell.isProcessing = item.stableID == processingID
+        if item.isVideo {
+            cell.showVideoIndicator(duration: item.duration)
+        } else {
+            cell.hideVideoIndicator()
+        }
+        cell.describe(isVideo: item.isVideo, duration: item.duration, isModified: item.isModified)
+    }
+
+    /// Porta la griglia allo stato attuale della galleria, aggiornando anche le celle già presenti.
+    private func updateGrid(animated: Bool = false, completion: (() -> Void)? = nil) {
+        var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
+        snapshot.appendSections([0])
+        // Un indice delle vecchie versioni potrebbe avere due voci uguali, e qui sarebbero un crash
+        var seen = Set<String>()
+        snapshot.appendItems(store.items.map(\.stableID).filter { seen.insert($0).inserted })
+        gridItems = Dictionary(store.items.map { ($0.stableID, $0) }, uniquingKeysWith: { first, _ in first })
+        snapshot.reconfigureItems(dataSource.snapshot().itemIdentifiers.filter(seen.contains))
+        dataSource.apply(snapshot, animatingDifferences: animated, completion: completion)
+    }
+
+    private func item(at indexPath: IndexPath) -> GalleryItem? {
+        dataSource.itemIdentifier(for: indexPath).flatMap { gridItems[$0] }
+    }
+
     private func reloadGallery(scrollToTop: Bool = false) {
         updateEmptyStateVisibility()
-        collectionView.reloadData()
+        updateGrid()
         if scrollToTop { scrollToFirstItem() }
     }
 
@@ -282,7 +326,7 @@ class HomeViewController: UIViewController {
             camLog("❌ Errore nel salvare la galleria: \(error)")
             let alert = UIAlertController(
                 title: "Errore di salvataggio".loc,
-                message: "Non è stato possibile salvare le modifiche. Dettaglio: \(error.localizedDescription)",
+                message: "Non è stato possibile salvare le modifiche.".loc + "\n" + error.localizedDescription,
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
@@ -313,9 +357,9 @@ class HomeViewController: UIViewController {
     /// Mette la miniatura nella cella visibile che mostra ancora quel file.
     private func showThumbnail(_ thumbnail: UIImage, forPath path: String) {
         for indexPath in collectionView.indexPathsForVisibleItems {
-            guard indexPath.item < store.items.count, store.items[indexPath.item].imagePath == path,
+            guard let item = self.item(at: indexPath), item.imagePath == path,
                   let cell = collectionView.cellForItem(at: indexPath) as? ImageCell else { continue }
-            cell.configure(with: thumbnail, isModified: store.items[indexPath.item].isModified)
+            cell.configure(with: thumbnail, isModified: item.isModified)
         }
     }
 
@@ -342,24 +386,9 @@ class HomeViewController: UIViewController {
     private func openGallery() {
         let galleryVC = GalleryViewController()
         galleryVC.modalPresentationStyle = .fullScreen
-        galleryVC.onMediaImported = { [weak self] images, videoURLs in
-            self?.addImported(images: images, videoURLs: videoURLs)
-        }
+        galleryVC.addToGallery = { [weak self] file in try self?.store.add(file) }
+        galleryVC.onImported = { [weak self] in self?.reloadGallery(scrollToTop: true) }
         present(galleryVC, animated: true)
-    }
-
-    private func addImported(images: [UIImage], videoURLs: [URL]) {
-        saving {
-            for image in images { try store.addPhoto(image) }
-        }
-        for url in videoURLs {
-            do {
-                try store.importVideo(at: url)
-            } catch {
-                camLog("❌ Video non importato: \(error)")
-            }
-        }
-        reloadGallery(scrollToTop: true)
     }
 
     @objc private func settingsButtonTapped() {
@@ -410,6 +439,7 @@ class HomeViewController: UIViewController {
     private func updateDarkModeButtonIcon(_ button: UIButton) {
         let iconName = ThemeManager.shared.isDarkMode ? "sun.max.fill" : "moon.fill"
         button.setImage(UIImage(systemName: iconName), for: .normal)
+        button.accessibilityLabel = ThemeManager.shared.isDarkMode ? "Tema chiaro".loc : "Tema scuro".loc
     }
 
     private func performSmoothThemeTransition(completion: @escaping () -> Void) {
@@ -457,7 +487,7 @@ class HomeViewController: UIViewController {
         
         // Ricarica i dati dopo un breve ritardo per aggiornare i colori delle nuove celle
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            self.collectionView.reloadData()
+            self.updateGrid()
         }
     }
 
@@ -471,7 +501,7 @@ class HomeViewController: UIViewController {
                   let thumbnail = notification.userInfo?["thumbnail"] as? UIImage,
                   self.saving({ try self.store.addVideo(at: videoURL, thumbnail: thumbnail) }) != nil else { return }
             self.reloadGallery()
-            self.view.showToast(message: "Video aggiunto alla collezione")
+            self.view.showToast(message: "Video aggiunto alla galleria".loc)
         }
     }
 
@@ -484,44 +514,19 @@ class HomeViewController: UIViewController {
         DispatchQueue.main.async { [weak self] in self?.hideVideoProcessingIndicator() }
     }
 
-    /// Spinner sulla cella del video in esportazione (sull'ultimo video se non si trova, al centro se non è visibile).
+    /// Spinner nella cella del video in esportazione (nell'ultimo video se non si trova): la segue se si scorre.
     private func showVideoProcessingIndicator(for videoURL: URL?) {
-        guard videoProcessingSpinner == nil else { return }
-
-        let index = store.items.firstIndex { $0.isVideo && $0.videoPath == videoURL?.lastPathComponent }
-            ?? store.items.lastIndex { $0.isVideo }
-        let cell = index.flatMap { collectionView.cellForItem(at: IndexPath(item: $0, section: 0)) as? ImageCell }
-        cell?.isProcessing = true
-
-        let spinner = UIActivityIndicatorView(style: .large)
-        spinner.color = UIColor(red: 0.9, green: 0.7, blue: 0.5, alpha: 1.0) // Marroncino chiaro e visibile
-        spinner.frame = CGRect(x: 0, y: 0, width: 50, height: 50)
-        spinner.center = cell.map { collectionView.convert($0.center, to: view) } ?? CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-        spinner.alpha = 0.0
-        spinner.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
-        view.addSubview(spinner)
-        videoProcessingSpinner = spinner
-        spinner.startAnimating()
-
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.5, options: [.curveEaseOut], animations: {
-            spinner.alpha = 1.0
-            spinner.transform = .identity
-        })
+        guard processingID == nil else { return }
+        let video = store.items.first { $0.isVideo && $0.videoPath == videoURL?.lastPathComponent }
+            ?? store.items.last { $0.isVideo }
+        processingID = video?.stableID
+        updateGrid()
     }
 
     private func hideVideoProcessingIndicator() {
-        guard let spinner = videoProcessingSpinner else { return }
-        spinner.stopAnimating()
-        for case let cell as ImageCell in collectionView.visibleCells { cell.isProcessing = false }
-        collectionView.reloadData()
-
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseIn], animations: {
-            spinner.alpha = 0.0
-            spinner.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        }, completion: { _ in
-            spinner.removeFromSuperview()
-            self.videoProcessingSpinner = nil
-        })
+        guard processingID != nil else { return }
+        processingID = nil
+        updateGrid()
     }
 
     // MARK: - Selezione
@@ -533,7 +538,7 @@ class HomeViewController: UIViewController {
     }
 
     private func toggleSelection(at indexPath: IndexPath) {
-        let id = store.items[indexPath.item].stableID
+        guard let id = dataSource.itemIdentifier(for: indexPath) else { return }
         let isSelected = !selectedIDs.contains(id)
         if isSelected { selectedIDs.insert(id) } else { selectedIDs.remove(id) }
         (collectionView.cellForItem(at: indexPath) as? ImageCell)?.setSelected(isSelected)
@@ -627,7 +632,7 @@ class HomeViewController: UIViewController {
 
     private func editVideo(_ item: GalleryItem) {
         guard let videoURL = item.videoURL() else {
-            view.showToast(message: "Video non trovato")
+            view.showToast(message: "Video non trovato".loc)
             return
         }
         let id = item.stableID
@@ -636,10 +641,9 @@ class HomeViewController: UIViewController {
         editor.onVideoEdited = { [weak self] editedURL, thumbnail in
             // L'esportazione continua dopo la chiusura dell'editor: lo store cerca la voce adesso
             DispatchQueue.main.async {
-                guard let self = self,
-                      let index = self.saving({ try self.store.replaceVideo(id: id, with: editedURL, thumbnail: thumbnail) }) ?? nil
-                else { return }
-                self.collectionView.reloadItems(at: [IndexPath(item: index, section: 0)])
+                guard let self = self else { return }
+                self.saving { try self.store.replaceVideo(id: id, with: editedURL, thumbnail: thumbnail) }
+                self.updateGrid()
             }
         }
         present(editor, animated: true)
@@ -652,27 +656,23 @@ class HomeViewController: UIViewController {
         editor.modalPresentationStyle = .fullScreen
         editor.onImageEdited = { [weak self] editedImage, jpegData in
             // Il JPEG arriva già codificato dall'editor (P3, con i metadati): si scrive così com'è
-            guard let self = self,
-                  let index = self.saving({ try self.store.replacePhoto(id: id, with: editedImage, jpegData: jpegData) }) ?? nil
-            else { return }
-            DispatchQueue.main.async {
-                self.collectionView.reloadItems(at: [IndexPath(item: index, section: 0)])
-            }
+            guard let self = self else { return }
+            self.saving { try self.store.replacePhoto(id: id, with: editedImage, jpegData: jpegData) }
+            DispatchQueue.main.async { self.updateGrid() }
         }
         present(editor, animated: true)
     }
 
     private func shareSelectedItems() {
-        var itemsToShare: [Any] = []
-        for item in selectedItems {
-            if item.isVideo {
-                if let videoURL = item.videoURL() { itemsToShare.append(videoURL) }
-            } else if let image = item.loadImage() {
-                itemsToShare.append(image)
+        let items = selectedItems
+        // Togliere la posizione da molte foto richiede un attimo: fuori dal main thread
+        DispatchQueue.global(qos: .userInitiated).async {
+            let urls = items.compactMap { GalleryExport.shareableURL(for: $0) }
+            DispatchQueue.main.async {
+                guard !urls.isEmpty, self.presentedViewController == nil else { return }
+                self.present(UIActivityViewController(activityItems: urls, applicationActivities: nil), animated: true)
             }
         }
-        guard !itemsToShare.isEmpty else { return }
-        present(UIActivityViewController(activityItems: itemsToShare, applicationActivities: nil), animated: true)
     }
 
     private func deleteSelectedItems() {
@@ -714,9 +714,8 @@ class HomeViewController: UIViewController {
 
         DeleteConfirmationView.show(in: view, title: titleText, message: messageText) { [weak self] in
             guard let self = self, self.saving({ try self.store.delete(ids: ids) }) != nil else { return }
-            self.hideVideoProcessingIndicator()
-            self.collectionView.reloadData()
             self.cancelSelection()
+            self.updateGrid(animated: true)
             self.updateEmptyStateVisibility()
         }
     }
@@ -725,33 +724,26 @@ class HomeViewController: UIViewController {
         let items = selectedItems
         guard !items.isEmpty else { return }
 
-        var savedCount = 0
-        for item in items {
-            if item.isVideo {
-                guard let videoURL = item.videoURL() else { continue }
-                UISaveVideoAtPathToSavedPhotosAlbum(videoURL.path, self, #selector(video(_:didFinishSavingWithError:contextInfo:)), nil)
+        Task { @MainActor in
+            let result = await GalleryExport.saveToPhotoLibrary(items)
+            if result.isDenied {
+                showPhotoLibraryDenied()
+            } else if result.savedIDs.count == items.count {
+                view.showSuccessPopup()
             } else {
-                guard let image = item.loadImage() else { continue }
-                UIImageWriteToSavedPhotosAlbum(image, self, #selector(image(_:didFinishSavingWithError:contextInfo:)), nil)
+                view.showToast(message: String(format: "Salvati nel rullino: %d di %d".loc, result.savedIDs.count, items.count))
             }
-            savedCount += 1
-        }
-
-        if savedCount > 0 {
-            view.showSuccessPopup()
-        } else {
-            view.showToast(message: "Errore: Nessun elemento da salvare")
         }
     }
 
-    @objc private func image(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
-        guard let error = error else { return }
-        view.showToast(message: "Errore nel salvataggio immagine: \(error.localizedDescription)")
-    }
-
-    @objc private func video(_ videoPath: String, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
-        guard let error = error else { return }
-        view.showToast(message: "Errore nel salvataggio video: \(error.localizedDescription)")
+    private func showPhotoLibraryDenied() {
+        let alert = UIAlertController(
+            title: "Permesso negato".loc,
+            message: "Per salvare nel rullino consenti a moya di aggiungere foto, nelle Impostazioni di iPhone.".loc,
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
+        present(alert, animated: true)
     }
 
     // MARK: - Anteprima (pressione lunga)
@@ -760,8 +752,8 @@ class HomeViewController: UIViewController {
         switch gesture.state {
         case .began:
             guard let indexPath = collectionView.indexPathForItem(at: gesture.location(in: collectionView)),
-                  let attributes = collectionView.layoutAttributesForItem(at: indexPath) else { return }
-            let item = store.items[indexPath.item]
+                  let attributes = collectionView.layoutAttributesForItem(at: indexPath),
+                  let item = self.item(at: indexPath) else { return }
             let originFrame = collectionView.convert(attributes.frame, to: view)
             previewOverlay?.removeFromSuperview()
             if item.isVideo {
@@ -806,7 +798,7 @@ class HomeViewController: UIViewController {
         let size = String(format: "%.2f GB", Double(photosSize) / (1024 * 1024 * 1024))
         let alert = UIAlertController(
             title: "Spazio di archiviazione".loc,
-            message: "La tua collezione occupa \(size). Considera di salvare le foto nel rullino e rimuoverle dall'app per liberare spazio.".loc,
+            message: String(format: "La galleria di moya occupa %@. Puoi salvare le foto nel rullino e toglierle dall'app per liberare spazio.".loc, size),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
@@ -819,7 +811,7 @@ class HomeViewController: UIViewController {
     private func showSpaceCleanupOptions(size: String) {
         let alert = UIAlertController(
             title: "Ottimizza spazio".loc,
-            message: "Scegli come liberare spazio (\(size) utilizzati):".loc,
+            message: String(format: "Scegli come liberare spazio (%@ utilizzati):".loc, size),
             preferredStyle: .actionSheet
         )
         alert.addAction(UIAlertAction(title: "Salva tutto nel rullino e pulisci app".loc, style: .default) { _ in
@@ -834,34 +826,17 @@ class HomeViewController: UIViewController {
 
     private func saveAllToGalleryAndClean() {
         let items = store.items
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
-            guard status == .authorized || status == .limited else {
-                self?.finishSaveAll(savedIDs: [], total: items.count)
+        Task { @MainActor in
+            // Si toglie dall'app solo ciò che è arrivato nel rullino
+            let result = await GalleryExport.saveToPhotoLibrary(items)
+            if result.isDenied {
+                showPhotoLibraryDenied()
                 return
             }
-            // Un elemento alla volta, dal file: si toglie dall'app solo ciò che è arrivato nel rullino
-            DispatchQueue.global(qos: .userInitiated).async {
-                var savedIDs = Set<String>()
-                for item in items {
-                    let url = item.isVideo ? item.videoURL() : item.imageURL()
-                    guard let url = url, FileManager.default.fileExists(atPath: url.path) else { continue }
-                    let saved = (try? PHPhotoLibrary.shared().performChangesAndWait {
-                        PHAssetCreationRequest.forAsset().addResource(with: item.isVideo ? .video : .photo, fileURL: url, options: nil)
-                    }) != nil
-                    if saved { savedIDs.insert(item.stableID) }
-                }
-                self?.finishSaveAll(savedIDs: savedIDs, total: items.count)
-            }
-        }
-    }
-
-    private func finishSaveAll(savedIDs: Set<String>, total: Int) {
-        DispatchQueue.main.async {
-            guard self.saving({ try self.store.delete(ids: savedIDs) }) != nil else { return }
-            self.collectionView.reloadData()
-            if self.isSelectionMode { self.cancelSelection() }
-            self.updateEmptyStateVisibility()
-            self.view.showToast(message: savedIDs.count == total
+            guard saving({ try store.delete(ids: result.savedIDs) }) != nil else { return }
+            if isSelectionMode { cancelSelection() }
+            reloadGallery()
+            view.showToast(message: result.savedIDs.count == items.count
                 ? "Foto e video salvati nel rullino e app pulita!".loc
                 : "Alcuni elementi non sono stati salvati: restano nell'app.".loc)
         }
@@ -874,7 +849,7 @@ class HomeViewController: UIViewController {
                 self.view.showToast(message: String(format: "Liberati %.1f MB ricomprimendo".loc, freedMB))
                 // Le miniature vanno rilette dalle foto ricompresse
                 self.thumbnails.removeAllFromMemory()
-                self.collectionView.reloadData()
+                self.updateGrid()
             }
         }
     }
@@ -882,35 +857,13 @@ class HomeViewController: UIViewController {
 
 // MARK: - Griglia
 
-extension HomeViewController: UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
-
-    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        store.items.count
-    }
-
-    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "ImageCell", for: indexPath) as? ImageCell else {
-            return UICollectionViewCell()
-        }
-        let item = store.items[indexPath.item]
-        let thumbnail = thumbnails.cachedThumbnail(for: item.imagePath)
-        cell.configure(with: thumbnail ?? ImageCell.placeholder, isModified: item.isModified)
-        if thumbnail == nil { loadThumbnail(for: item.imagePath) }
-
-        cell.setSelected(selectedIDs.contains(item.stableID))
-        if item.isVideo {
-            cell.showVideoIndicator(duration: item.duration)
-        } else {
-            cell.hideVideoIndicator()
-        }
-        return cell
-    }
+extension HomeViewController: UICollectionViewDelegateFlowLayout {
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         // Ottieni la larghezza disponibile per la collezione
         let availableWidth = collectionView.bounds.width
         // Controlla se l'immagine è orizzontale o verticale
-        let isHorizontal = store.items[indexPath.item].aspectRatio > 1.0
+        let isHorizontal = (item(at: indexPath)?.aspectRatio ?? 1) > 1.0
         
         if isHorizontal {
             // Immagini orizzontali occupano l'intera riga
@@ -925,7 +878,8 @@ extension HomeViewController: UICollectionViewDataSource, UICollectionViewDelega
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         // Basta che il file esista: decodificare la foto intera qui bloccava il tocco.
-        guard FileManager.default.fileExists(atPath: store.items[indexPath.item].imageURL().path) else { return }
+        collectionView.deselectItem(at: indexPath, animated: false) // la spunta la gestisce la cella
+        guard let item = self.item(at: indexPath), FileManager.default.fileExists(atPath: item.imageURL().path) else { return }
         toggleSelection(at: indexPath)
     }
 }
@@ -940,14 +894,11 @@ extension HomeViewController: CameraViewControllerDelegate {
         DispatchQueue.main.async {
             self.updateEmptyStateVisibility()
             
-            // Se era vuoto prima, evita l'animazione di inserimento perché è già gestita da updateEmptyStateVisibility
+            // Se era vuota, l'animazione è già quella di updateEmptyStateVisibility
             if self.store.items.count == 1 {
-                self.collectionView.reloadData()
+                self.updateGrid()
             } else {
-                // Animazione di inserimento della nuova immagine in cima
-                self.collectionView.performBatchUpdates({
-                    self.collectionView.insertItems(at: [IndexPath(item: 0, section: 0)])
-                }) { _ in
+                self.updateGrid(animated: true) {
                     // Animazione dell'immagine appena inserita
                     if let cell = self.collectionView.cellForItem(at: IndexPath(item: 0, section: 0)) {
                         cell.alpha = 0.0

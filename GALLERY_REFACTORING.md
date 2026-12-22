@@ -84,8 +84,8 @@ una; **nessuna pulizia se l'indice non è stato letto per intero**; file orfani 
 
 1. ✅ **Sicurezza dei dati** (G1–G9): fatta il 22/12/2026, vedi sotto.
 2. ✅ **`GalleryItem` e `GalleryStore`**: fatta il 22/12/2026, vedi sotto.
-3. **Import** (G10–G18): file originale, uno alla volta, annullabile, con avanzamento reale.
-4. **Griglia** (G19, G21–G25): miniature con le proporzioni vere, diffable data source, accessibilità, testi.
+3. ✅ **Import** (G10–G18): fatta il 22/12/2026, vedi sotto.
+4. ✅ **Griglia** (G19, G21–G25): fatta il 22/12/2026, vedi sotto.
 5. **Esperienza** (G20): tocco = schermo intero con scorrimento, "Seleziona" o pressione lunga = selezione.
 
 La fase 5 cambia il comportamento dell'app: va decisa prima di iniziarla.
@@ -120,8 +120,35 @@ oltre 1 GB) e G9.
   sempre al rilascio e non si apre dopo (G21).
 - **Codice morto** tolto, compresi `FullScreenImageViewController` e `PhotoPreviewViewController`. Resta l'import dalla
   condivisione, che senza App Group nelle entitlements non può partire.
-- Da fare nella fase 4: lo spinner di esportazione è fermo sullo schermo e non segue la cella se si scorre.
+- Rimandato alla fase 4 (fatto): lo spinner di esportazione era fermo sullo schermo e non seguiva la cella.
 
 Test: `GalleryStoreTests`. Confronto con la versione precedente su iPhone 17: vuota, piena, selezione ed eliminazione identiche
 pixel per pixel. Provati nel simulatore: modifica di foto e video, eliminazione, riavvio, tema, anteprime, import misto.
 Non provati: scatto dalla fotocamera reale, video girato con moya, "Salva" e "Condividi".
+
+## 10. Fase 3: cosa è cambiato
+
+- **`Gallery/GalleryImporter.swift`**: un elemento alla volta, dal file originale. I JPEG e i video arrivano identici byte per
+  byte; HEIC, PNG e TIFF diventano JPEG (0,95) con gli stessi EXIF, data, posizione e profilo colore; i RAW li sviluppa Foto (G10, G11).
+- **Niente più timeout**: c'è "Importazione 2 di 5" con l'avanzamento e il pulsante Annulla. Ciò che è già arrivato resta in
+  galleria, il resto rimane selezionato per riprovare (G12). Gli avvisi compaiono davvero e con i numeri giusti (G13, G14).
+- Le più recenti finiscono in cima. Tolto l'avviso iCloud preventivo, che guardava un solo elemento (G15).
+- Compaiono tutti i video e gli album di soli video (G16). "Per data di aggiunta" segue l'ordine vero del rullino (G17).
+- Prefetch e celle chiedono la stessa miniatura (G18).
+- **Se un elemento è stato modificato in Foto si importa la versione modificata**, anche per i video (prima l'originale).
+- Trovato provando: l'anteprima scattava dopo 0,1 s, quindi un tocco un po' lento non selezionava. Ora 0,3 s, in Home e import.
+
+## 11. Fase 4: cosa è cambiato
+
+- **Miniature con le proporzioni della foto**, ritagliate solo dalla cella (G19); cartella nuova `GalleryThumbnails`, la vecchia
+  si cancella da sola. In memoria fino a 120 MB, circa 40 miniature (G25).
+- **Griglia con diffable data source** sugli `stableID`: uno scatto e un aggiornamento insieme non possono più farla andare in crash.
+- Lo spinner di esportazione sta nella cella e la segue.
+- **`Gallery/GalleryExport.swift`**: "Salva" e "Condividi" usano il file. La spunta compare solo a salvataggio riuscito; se manca
+  il permesso lo dice (G22). La foto condivisa perde solo la posizione, come nell'editor.
+- **VoiceOver** legge celle (tipo, durata, modifiche, data) e pulsanti (G23).
+- Testi di Home, import e avvisi tradotti nelle 8 lingue; i messaggi lunghi vanno a capo (G24).
+
+Test: `GalleryImporterTests`, `GalleryThumbnailStoreTests`. Provati nel simulatore: import di JPEG, HEIC, PNG e video (anche da
+1,5 GB), annullamento, foto ruotata, modifica, esportazione video, salvataggio, condivisione, eliminazione.
+Non provati: download da iCloud, RAW, video modificati in Foto, spazio esaurito, permesso negato, scatto dalla fotocamera reale.

@@ -1,4 +1,5 @@
 import AVFoundation
+import ImageIO
 import UIKit
 
 /// L'unico proprietario dell'elenco della galleria e dei suoi file: chi mostra la galleria legge
@@ -56,6 +57,22 @@ final class GalleryStore {
         try commit([item] + items)
     }
 
+    /// Aggiunge in cima una copia di un JPEG già pronto, senza ricodificarlo.
+    func addPhoto(fileURL: URL) throws {
+        guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Double,
+              let height = properties[kCGImagePropertyPixelHeight] as? Double else { throw CocoaError(.fileReadCorruptFile) }
+        // Orientamenti EXIF 5–8: a schermo la foto è ruotata di 90°
+        let isRotated = (properties[kCGImagePropertyOrientation] as? Int ?? 1) > 4
+        let size = isRotated ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+
+        let path = UUID().uuidString + ".jpg"
+        try FileManager.default.copyItem(at: fileURL, to: documentsURL.appendingPathComponent(path))
+        try commit([GalleryItem(imagePath: path, aspectRatio: GalleryItem.aspectRatio(of: size), originalIdentifier: nil,
+                                mediaType: .image, videoPath: nil, duration: nil, isModified: false)] + items)
+    }
+
     /// Riscrive una foto modificata nello stesso file. Restituisce la sua posizione, o `nil` se
     /// nel frattempo è stata eliminata.
     func replacePhoto(id: String, with image: UIImage, jpegData: Data) throws -> Int? {
@@ -85,11 +102,12 @@ final class GalleryStore {
         try commit([try makeVideoItem(url: url, thumbnail: thumbnail, originalIdentifier: nil)] + items)
     }
 
-    /// Aggiunge in cima un video importato, con il primo fotogramma come miniatura.
-    func importVideo(at url: URL) throws {
-        let generator = AVAssetImageGenerator(asset: AVAsset(url: url))
-        generator.appliesPreferredTrackTransform = true
-        try addVideo(at: url, thumbnail: UIImage(cgImage: try generator.copyCGImage(at: .zero, actualTime: nil)))
+    /// Aggiunge in cima un elemento importato dal rullino.
+    func add(_ file: GalleryImporter.File) throws {
+        switch file {
+        case .photo(let url): try addPhoto(fileURL: url)
+        case .video(let url, let thumbnail): try addVideo(at: url, thumbnail: thumbnail)
+        }
     }
 
     /// Mette il video esportato dall'editor al posto di quello di prima. Restituisce la posizione,
