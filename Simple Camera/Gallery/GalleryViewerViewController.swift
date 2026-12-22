@@ -30,8 +30,8 @@ final class GalleryViewerViewController: UIViewController {
     private let scrubber = VideoScrubberView()
     private var actionBar: UIView!
     private var isChromeHidden = false
-    /// Il video in esportazione: finché non è pronto si vede ancora quello di prima, e lo si dice.
-    var processingID: String? { didSet { updateProcessing() } }
+    /// I video in esportazione: finché non sono pronti si vede ancora quello di prima, e lo si dice.
+    var processingIDs: Set<String> = [] { didSet { updateProcessing() } }
 
     init(items: [GalleryItem], currentID: String, actions: Actions, cellFrame: @escaping (String, Bool) -> CGRect?) {
         self.items = items
@@ -185,7 +185,7 @@ final class GalleryViewerViewController: UIViewController {
     }
 
     private func updateProcessing() {
-        let isProcessing = processingID != nil && items.indices.contains(currentIndex) && items[currentIndex].stableID == processingID
+        let isProcessing = items.indices.contains(currentIndex) && processingIDs.contains(items[currentIndex].stableID)
         isProcessing ? processingSpinner.startAnimating() : processingSpinner.stopAnimating()
     }
 

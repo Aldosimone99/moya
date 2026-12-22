@@ -18,7 +18,6 @@ class VideoEditViewController: UIViewController {
     private var playerLayer: AVPlayerLayer!
     private var player: AVPlayer!
     private var playerItem: AVPlayerItem!
-    private var progressAlert: UIAlertController?
     
     // Video controls
     // Removed time indicator - using tap for play/pause and long press for before/after preview
@@ -35,24 +34,15 @@ class VideoEditViewController: UIViewController {
     private let filterManager = FilterManager.shared
     private var filters: [String] { filterManager.filters }
     
-    // Prevenzione loop infinito
-    private var isApplyingFilter: Bool = false
-    
+
     // Video-specific properties
-    private var videoComposition: AVMutableVideoComposition?
     private var ciContext: CIContext!
-    private var isExporting = false
-    private var exportProgress: Float = 0.0
     
     // Performance optimization properties
-    private var filterApplicationQueue = DispatchQueue(label: "com.simplecamera.filterApplication", qos: .userInteractive)
-    private var debounceTimer: Timer?
-    private var pendingFilterIndex: Int?
-    private var lastAppliedFilterIndex: Int = -1
-    private var isTransitioningFilter = false
     
     // Callback for video editing completion
-    var onVideoEdited: ((URL, UIImage) -> Void)?
+    /// `true` se il video in galleria è stato sostituito.
+    var onVideoEdited: ((URL, UIImage) -> Bool)?
     
     // Video identifier
     private var videoIdentifier: String?
@@ -150,10 +140,6 @@ class VideoEditViewController: UIViewController {
     // Video playback state
     private var isPlaying = false
     private var timeObserver: Any?
-    
-    // Pre-processed video composition for instant save (Tezza-style optimization)
-    private var preProcessedComposition: AVVideoComposition?
-    private var isCompositionReady = false
     
     // Cancellation and operations
     private var currentFilterOperation: DispatchWorkItem?
@@ -277,11 +263,6 @@ class VideoEditViewController: UIViewController {
         
         // Setup filters bar AFTER loading settings so it shows the correct selection
         setupFiltersBarWithManager()
-        
-        // Apply loaded settings to the video
-        if selectedFilterIndex > 0 {
-            applyVideoFilter(at: selectedFilterIndex)
-        }
         
         // Filtro, grana e regolazioni salvate (anche senza filtro), poi lo stato del pulsante Strumenti
         refreshVideoCompositionForCurrentState()
@@ -631,10 +612,7 @@ class VideoEditViewController: UIViewController {
                         
                         // Try to recover by removing and reapplying the composition
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                            if self.lastAppliedFilterIndex > 0 {
-                                print("🔄 [RECOVERY] Reapplying filter after error...")
-                                self.createVideoCompositionWithFilterOptimized(at: self.lastAppliedFilterIndex)
-                            }
+                            self.refreshVideoCompositionForCurrentState()
                         }
                         return // Never show error alert during video editing
                     }
@@ -728,9 +706,7 @@ class VideoEditViewController: UIViewController {
         // Rimuoviamo questa funzione dato che non usiamo più i bottoni delle modalità
         return UIButton()
     }
-    
 
-    
     // MARK: - Video Control Actions
     
     @objc private func videoPreviewTapped() {
@@ -767,8 +743,8 @@ class VideoEditViewController: UIViewController {
     }
     
     @objc private func videoPreviewLongPressed(_ gesture: UILongPressGestureRecognizer) {
-        // Only show before/after if a filter is applied
-        guard selectedFilterIndex > 0 else { return }
+        // Prima/dopo solo se c'è un filtro o una regolazione
+        guard !currentParameters.isNeutral else { return }
         
         switch gesture.state {
         case .began:
@@ -796,11 +772,7 @@ class VideoEditViewController: UIViewController {
     }
     
     private func restoreFilteredVideo() {
-        // Restore the current filter
-        if selectedFilterIndex > 0 {
-            createVideoCompositionWithFilterOptimized(at: selectedFilterIndex)
-            print("🎬 Restored filter at index \(selectedFilterIndex)")
-        }
+        refreshVideoCompositionForCurrentState()
     }
     
     @objc private func playPauseButtonTapped() {
@@ -907,21 +879,6 @@ class VideoEditViewController: UIViewController {
 
     // Old grain system notification methods removed
 
-    @objc private func onGrainDragChanged(_ note: Notification) {
-        // OLD GRAIN SYSTEM - DEPRECATED
-        let dragging = (note.userInfo?["isDragging"] as? Bool) ?? false
-        // isDraggingGrain = dragging
-        print("🎞️ onGrainDragChanged video: isDragging=\(dragging) - DEPRECATED")
-        
-        // Quando finiamo di trascinare, aggiorna la composizione video per qualità finale
-        if !dragging {
-            print("🎞️ Fine trascinamento video: aggiorno composizione finale")
-            DispatchQueue.main.async { [weak self] in
-                self?.updateVideoCompositionWithGrain()
-            }
-        }
-    }
-    
     // Helper per ottenere il frame corrente del video come CIImage
     private func getCurrentVideoFrame() -> CIImage? {
         guard let playerItem = playerItem else { return nil }
@@ -932,151 +889,7 @@ class VideoEditViewController: UIViewController {
         let ciImage = CIImage(color: CIColor.black).cropped(to: CGRect(origin: .zero, size: size))
         return ciImage
     }
-    
-    // Aggiorna la composizione video per includere la grana
-    private func updateVideoCompositionWithGrain() {
-        print("🎞️ updateVideoCompositionWithGrain: using new film grain system")
-        
-        // 🔧 FIX: Prevent multiple simultaneous composition updates to avoid flickering
-        guard !isApplyingFilter else {
-            print("🎞️ 🚀 PERFORMANCE: Skipping composition update - filter application in progress")
-            return
-        }
-        
-        isApplyingFilter = true
-        print("🎞️ 🚀 PERFORMANCE: Starting composition update with grain optimization")
-        
-        // Se abbiamo già un filtro applicato, riapplicalo con il nuovo sistema di grana
-        if selectedFilterIndex > 0 {
-            createVideoCompositionWithFilterOptimized(at: selectedFilterIndex)
-        } else if filmGrainIntensity > 0.0 {
-            // Applica solo la grana con il nuovo sistema VSCO
-            createVideoCompositionWithNewGrainOnly()
-        } else {
-            // Rimuovi tutto
-            removeVideoCompositionOptimized()
-        }
-        
-        // 🚀 PERFORMANCE: Reset flag faster to allow quicker subsequent updates
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-            self?.isApplyingFilter = false
-            print("🎞️ 🚀 PERFORMANCE: Composition update completed, ready for next update")
-        }
-    }
-    
-    // Crea una composizione video con solo il nuovo sistema di grana VSCO
-    private func createVideoCompositionWithNewGrainOnly() {
-        guard filmGrainIntensity > 0.0 else {
-            removeVideoCompositionOptimized()
-            return
-        }
-        
-        print("🎞️ [VideoEdit] Creating video composition with new VSCO grain: intensity=\(filmGrainIntensity), size=\(filmGrainSize)")
-        
-        let videoComposition = AVMutableVideoComposition()
-        
-        // Set up basic composition properties
-        if let track = originalVideoAsset.tracks(withMediaType: .video).first {
-            let naturalSize = track.naturalSize
-            let transform = track.preferredTransform
-            
-            // 🔧 FIX 4K: Calcolo corretto delle dimensioni per video 4K e tutti i formati
-            var renderSize: CGSize
-            
-            // Analizza il transform per determinare l'orientamento
-            let isPortrait = transform.b != 0 || transform.c != 0
-            
-            if isPortrait {
-                // Video portrait: scambia width e height
-                renderSize = CGSize(width: naturalSize.height, height: naturalSize.width)
-            } else {
-                // Video landscape: usa dimensioni naturali
-                renderSize = naturalSize
-            }
-            
-            // Assicurati che le dimensioni siano positive e multiple di 2 (requisito video)
-            renderSize.width = max(2, ceil(abs(renderSize.width) / 2) * 2)
-            renderSize.height = max(2, ceil(abs(renderSize.height) / 2) * 2)
-            
-            print("🎞️ [VideoEdit] 🎨 Video composition grain-only:")
-            print("🎞️ [VideoEdit]    📹 Natural size: \(naturalSize)")
-            print("🎞️ [VideoEdit]    📹 Transform: \(transform)")
-            print("🎞️ [VideoEdit]    📹 Is portrait: \(isPortrait)")
-            print("🎞️ [VideoEdit]    📹 Final render size: \(renderSize)")
-            
-            // Use final render size to maintain video quality and proper 4K display
-            videoComposition.renderSize = renderSize
-            
-            // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate ma con timescale corretto
-            // Per evitare arrotondamenti, usa un timescale alto (600 o 1000)
-            let originalFrameRate = track.nominalFrameRate
-            let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
-            
-            // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
-            // 600 è lo standard usato da iOS per video NTSC
-            let timescale: CMTimeScale = 600
-            let frameDurationValue = Int64(Double(timescale) / Double(fps))
-            videoComposition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
-            
-            print("🎞️ [VideoEdit] Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
-            print("🎞️ [VideoEdit] Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
-            
-            // Create custom video composition instruction with only grain parameters
-            let grainInstruction = VideoFilterInstruction(
-                timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
-                sourceTrackID: track.trackID,
-                videoTransform: transform,
-                filterName: nil, // No filter, only grain
-                filterIndex: 0,
-                brightness: brightness,
-                contrast: contrast,
-                saturation: saturation,
-                blurIntensity: blurIntensity,
-                exposure: exposure,
-                shadows: shadows,
-                highlights: highlights,
-                temperature: temperature,
-                tint: tint,
-                filmGrainIntensity: filmGrainIntensity,
-                filmGrainSize: filmGrainSize
-                // grainType: selectedGrainType, // OLD GRAIN SYSTEM REMOVED
-                // grainIntensity: grainIntensity // OLD GRAIN SYSTEM REMOVED
-            )
-            
-            videoComposition.instructions = [grainInstruction]
-            
-            // Custom compositor for Core Image processing
-            videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
-            
-            // Apply the composition to the player
-            print("🎞️ [VideoEdit] ✅ Applying grain-only video composition to player item")
-            
-            // 🔧 FIX: Apply new composition directly without clearing first to avoid flash/flicker
-            playerItem.videoComposition = videoComposition
-            
-            // ⚡ INSTANT SAVE: Cache grain-only composition too
-            preProcessedComposition = videoComposition
-            isCompositionReady = true
-            print("⚡ Grain-only composition cached for instant save")
-            
-            // 🔧 FIX 4K: Force player layer update after composition change
-            DispatchQueue.main.async { [weak self] in
-                self?.forcePlayerLayerUpdate()
-            }
-            
-            // NEVER seek during playback to prevent errors - only when paused
-            if !isPlaying {
-                if let currentTime = player?.currentTime() {
-                    player?.seek(to: currentTime, toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
-                }
-            } else {
-                print("🎞️ [VideoEdit] ⚡ Applying grain during playback - no seek needed for seamless transition")
-            }
-        } else {
-            print("❌ [VideoEdit] No video track found for grain composition")
-        }
-    }
-    
+
     // RIMOSSO: Metodo per i controlli grana
     /*
     // Ricreare la barra dell'intensità per aggiornare il binding
@@ -1169,13 +982,8 @@ class VideoEditViewController: UIViewController {
         }
     }
     
-    private func saveVideoSettings() {
-        guard let settingsKey = videoSettingsKey else {
-            print("⚠️ No video identifier - cannot save settings")
-            return
-        }
-        
-        let settings = VideoSettings(
+    private func currentVideoSettings() -> VideoSettings {
+        VideoSettings(
             filterIndex: selectedFilterIndex,
             filterName: selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil,
             brightness: brightness,
@@ -1194,14 +1002,12 @@ class VideoEditViewController: UIViewController {
             filmGrainIntensity: filmGrainIntensity,
             filmGrainSize: filmGrainSize
         )
-        
+    }
+
+    private func saveVideoSettings(_ settings: VideoSettings) {
+        guard let settingsKey = videoSettingsKey else { return }
         do {
-            let data = try JSONEncoder().encode(settings)
-            UserDefaults.standard.set(data, forKey: settingsKey)
-            print("✅ Video settings saved for: \(videoIdentifier ?? "unknown")")
-            print("   🎨 Saved filter index: \(selectedFilterIndex)")
-            // print("   🌾 Saved grain: \(selectedGrainType.rawValue) intensity: \(grainIntensity)") // OLD GRAIN SYSTEM
-            print("   🎞️ Saved strumenti: grana=\(filmGrainIntensity), blur=\(blurIntensity), esposizione=\(exposure), alteLuci=\(highlights)")
+            UserDefaults.standard.set(try JSONEncoder().encode(settings), forKey: settingsKey)
         } catch {
             print("❌ Failed to save video settings: \(error)")
         }
@@ -1277,12 +1083,6 @@ class VideoEditViewController: UIViewController {
         currentFilterOperation?.cancel()
         currentAdjustmentOperation?.cancel()
         adjustmentTimer?.invalidate()
-        debounceTimer?.invalidate()
-        
-        // Cancel any pending filter applications
-        pendingFilterIndex = nil
-        isApplyingFilter = false
-        isTransitioningFilter = false
     }
     
     private func performFinalCleanup() {
@@ -1332,934 +1132,77 @@ extension VideoEditViewController {
     }
     
     @objc private func saveVideoButtonTapped() {
-        print("🎬 SAVE BUTTON TAPPED - Starting instant save process...")
-        print("🎬 Current video asset: \(currentVideoAsset)")
-        print("🎬 Player item: \(String(describing: playerItem))")
-        print("🎬 Video composition ready: \(isCompositionReady)")
-        
-        // Provide immediate haptic feedback
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-        
-        // ⚡ INSTANT SAVE: No loading indicator - immediate action like Tezza
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         saveVideoInstantly()
     }
-    
-    private func showProgressIndicator() {
-        // Create and show a simple alert with loading message
-        progressAlert = UIAlertController(title: "Salvando video", message: "Applicando filtri e salvando...\n\n", preferredStyle: .alert)
-        
-        // Add activity indicator programmatically to the message area
-        let loadingIndicator = UIActivityIndicatorView(style: .medium)
-        loadingIndicator.hidesWhenStopped = true
-        loadingIndicator.startAnimating()
-        loadingIndicator.translatesAutoresizingMaskIntoConstraints = false
-        
-        progressAlert?.view.addSubview(loadingIndicator)
-        NSLayoutConstraint.activate([
-            loadingIndicator.centerXAnchor.constraint(equalTo: progressAlert!.view.centerXAnchor),
-            loadingIndicator.bottomAnchor.constraint(equalTo: progressAlert!.view.bottomAnchor, constant: -50)
-        ])
-        
-        present(progressAlert!, animated: true)
-    }
-    
-    private func hideProgressIndicator() {
-        progressAlert?.dismiss(animated: true) {
-            self.progressAlert = nil
-        }
-    }
-    
 
-    
     // MARK: - Direct Video Save (Immediate)
-    
-    private func saveVideoDirectly() {
-        print("🎬 INSTANT SAVE: Starting immediate video save (Tezza-style)...")
-        
-        // Instant save strategy: Use the current playerItem's composition
-        // which is already being applied in real-time
-        saveVideoInstantly()
-    }
-    
+
+    /// Chiude subito l'editor: l'avanzamento e l'esito li mostra la Home, sul video in galleria.
     private func saveVideoInstantly() {
-        print("⚡ INSTANT SAVE: Implementing elegant video save...")
-        
-        // ✨ ELEGANT STRATEGY: Always show immediate success and return home
-        // Let the HomeViewController handle the processing indicator
-        
-        if selectedFilterIndex == 0 && !hasAnyVideoAdjustments() {
-            // No filters applied - save original
-            startBackgroundSaveForOriginalVideo()
-        } else {
-            // Filters applied - save with processing
-            startBackgroundSaveForFilteredVideo()
-        }
-        
-        // Always return to home immediately with elegant feedback
-        showElegantSuccessAndDismiss()
+        saveInBackground(asset: currentVideoAsset, parameters: currentParameters, settings: currentVideoSettings())
+        dismiss(animated: true)
     }
-    
-    private func showElegantSuccessAndDismiss() {
-        print("✨ ELEGANT: Showing success and returning home...")
-        
-        // Immediate haptic feedback
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-        
-        // Show elegant popup like PhotoEditViewController
-        let popupSize: CGFloat = 110
-        let popupView = UIView(frame: CGRect(x: 0, y: 0, width: popupSize, height: popupSize))
-        popupView.backgroundColor = MOYAColors.buttons.withAlphaComponent(0.92)
-        popupView.layer.cornerRadius = popupSize / 2
-        popupView.layer.shadowColor = MOYAColors.uiElements.cgColor
-        popupView.layer.shadowOffset = CGSize(width: 0, height: 4)
-        popupView.layer.shadowRadius = 12
-        popupView.layer.shadowOpacity = 0.18
-        popupView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-        popupView.alpha = 0.0
-        popupView.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
 
-        // Checkmark
-        let checkmark = UIImageView(image: UIImage(systemName: "checkmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 38, weight: .bold)))
-        checkmark.tintColor = MOYAColors.uiElements
-        checkmark.contentMode = .scaleAspectFit
-        checkmark.translatesAutoresizingMaskIntoConstraints = false
-        popupView.addSubview(checkmark)
+    /// Le impostazioni si salvano solo a video sostituito: annullando, o se l'esportazione fallisce,
+    /// restano quelle che corrispondono al file in galleria.
+    /// `self` resta in vita fino alla fine, perché `onVideoEdited` arriva dopo la chiusura.
+    private func saveInBackground(asset: AVAsset, parameters: VideoEditParameters, settings: VideoSettings) {
+        let sourceURL = (asset as? AVURLAsset)?.url
+        if let sourceURL { saveOriginalVideoForRetroactivity(sourceURL: sourceURL) }
 
-        NSLayoutConstraint.activate([
-            checkmark.centerXAnchor.constraint(equalTo: popupView.centerXAnchor),
-            checkmark.centerYAnchor.constraint(equalTo: popupView.centerYAnchor),
-            checkmark.widthAnchor.constraint(equalToConstant: 44),
-            checkmark.heightAnchor.constraint(equalToConstant: 44)
-        ])
+        var userInfo: [String: Any] = [:]
+        userInfo["identifier"] = videoIdentifier
+        NotificationCenter.default.post(name: .init("VideoSaveStarted"), object: nil, userInfo: userInfo)
 
-        view.addSubview(popupView)
-        popupView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-
-        UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.45, options: [.curveEaseOut], animations: {
-            popupView.alpha = 1.0
-            popupView.transform = .identity
-        }, completion: { _ in
-            UIView.animate(withDuration: 0.22, delay: 0.7, options: [], animations: {
-                popupView.alpha = 0.0
-            }, completion: { _ in
-                popupView.removeFromSuperview()
-            })
-        })
-        
-        // Return to home after animation completes
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-            self?.dismiss(animated: true)
-        }
-    }
-    
-    private func startBackgroundSaveForOriginalVideo() {
-        print("📁 ELEGANT: Starting background save for original video...")
-        
-        guard let urlAsset = currentVideoAsset as? AVURLAsset else {
-            startBackgroundSaveForFilteredVideo()
-            return
-        }
-        
-        let originalURL = urlAsset.url
-        
-        // 🔧 RETROATTIVITÀ: Salva il video originale per permettere la retroattività futura
-        saveOriginalVideoForRetroactivity(sourceURL: originalURL)
-        
-        // Post notification to HomeViewController to show processing indicator
-        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveStarted"), object: nil, userInfo: [
-            "isOriginal": true,
-            "estimatedDuration": 2.0, // Quick copy
-            "videoURL": originalURL
-        ])
-        
-        DispatchQueue.global(qos: .userInitiated).async {
-            let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            let destinationURL = documentsPath.appendingPathComponent("elegant_original_\(Date().timeIntervalSince1970).mov")
-            
-            do {
-                if FileManager.default.fileExists(atPath: destinationURL.path) {
-                    try FileManager.default.removeItem(at: destinationURL)
-                }
-                
-                try FileManager.default.copyItem(at: originalURL, to: destinationURL)
-                print("✅ Original video copied successfully")
-                
-                DispatchQueue.main.async {
-                    // Generate thumbnail for the video
-                    let asset = AVAsset(url: destinationURL)
-                    let imageGenerator = AVAssetImageGenerator(asset: asset)
-                    imageGenerator.appliesPreferredTrackTransform = true
-                    let time = CMTime(seconds: 1.0, preferredTimescale: 600)
-                    
-                    if let cgImage = try? imageGenerator.copyCGImage(at: time, actualTime: nil) {
-                        let thumbnail = UIImage(cgImage: cgImage)
-                        
-                        // Use callback to show in gallery instead of saving to photo library
-                        self.onVideoEdited?(destinationURL, thumbnail)
-                    }
-                    
-                    // Notify completion
-                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                        "success": true
-                    ])
-                }
-                
-            } catch {
-                print("❌ Copy failed: \(error.localizedDescription)")
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                        "success": false
-                    ])
-                }
-            }
-        }
-    }
-    
-    private func startBackgroundSaveForFilteredVideo() {
-        print("🎨 ELEGANT: Starting background save for filtered video...")
-        
-        // 🔧 RETROATTIVITÀ: Salva il video originale per permettere la retroattività futura
-        if let urlAsset = currentVideoAsset as? AVURLAsset {
-            saveOriginalVideoForRetroactivity(sourceURL: urlAsset.url)
-        }
-        
-        // Post notification to HomeViewController to show processing indicator
-        var notificationUserInfo: [String: Any] = [
-            "isOriginal": false,
-            "estimatedDuration": 30.0 // Longer for filtering
-        ]
-        
-        // Includi l'URL del video per identificarlo correttamente
-        if let urlAsset = currentVideoAsset as? AVURLAsset {
-            notificationUserInfo["videoURL"] = urlAsset.url
-        }
-        
-        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveStarted"), object: nil, userInfo: notificationUserInfo)
-        
-        let videoAssetToSave = currentVideoAsset
-        let compositionToSave = isCompositionReady ? preProcessedComposition : playerItem?.videoComposition
-        
-        DispatchQueue.global(qos: .background).async {
-            // 🚀 MEMORY FIX: Use autoreleasepool for export to prevent memory buildup
-            autoreleasepool {
-                // 🚀 HIGH QUALITY: Always use highest quality for better user experience
-                let presetName = AVAssetExportPresetHighestQuality
-                
-                guard let exportSession = AVAssetExportSession(
-                    asset: videoAssetToSave,
-                    presetName: presetName
-                ) else {
-                    print("❌ Export session creation failed")
-                    DispatchQueue.main.async {
-                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                            "success": false
-                        ])
-                    }
-                    return
-                }
-                
-                // Configure export for MAXIMUM QUALITY
-                exportSession.outputFileType = .mp4
-                exportSession.shouldOptimizeForNetworkUse = false  // Don't compress for streaming
-                exportSession.canPerformMultiplePassesOverSourceMediaData = true  // Better quality encoding
-                
-                let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-                let outputURL = documentsPath.appendingPathComponent("elegant_filtered_\(Date().timeIntervalSince1970).mp4")
-                exportSession.outputURL = outputURL
-                
-                if let composition = compositionToSave {
-                    exportSession.videoComposition = composition
-                }
-            
-            // Start export
-            let semaphore = DispatchSemaphore(value: 0)
-            exportSession.exportAsynchronously {
-                semaphore.signal()
-            }
-                semaphore.wait()
-                
-                if exportSession.status == .completed,
-                   let outputURL = exportSession.outputURL {
-                    print("✅ Filtered video exported successfully")
-                    
-                    DispatchQueue.main.async {
-                        // Generate thumbnail for the video
-                        let asset = AVAsset(url: outputURL)
-                        let imageGenerator = AVAssetImageGenerator(asset: asset)
-                        imageGenerator.appliesPreferredTrackTransform = true
-                        let time = CMTime(seconds: 1.0, preferredTimescale: 600)
-                        
-                        if let cgImage = try? imageGenerator.copyCGImage(at: time, actualTime: nil) {
-                            let thumbnail = UIImage(cgImage: cgImage)
-                            
-                            // Use callback to show in gallery instead of saving to photo library
-                            self.onVideoEdited?(outputURL, thumbnail)
-                        }
-                        
-                        // Notify completion
-                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                            "success": true
-                        ])
-                    }
+        let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let finish: (Result<URL, Error>) -> Void = { result in
+            var success = false
+            if case .success(let url) = result {
+                if let thumbnail = Self.thumbnail(of: url) {
+                    success = true
+                    if self.onVideoEdited?(url, thumbnail) == true { self.saveVideoSettings(settings) }
                 } else {
-                    print("❌ Export failed: \(exportSession.error?.localizedDescription ?? "Unknown")")
-                    DispatchQueue.main.async {
-                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                            "success": false
-                        ])
-                    }
+                    try? FileManager.default.removeItem(at: url)
                 }
-            } // End autoreleasepool
-        }
-    }
-    
-    private func saveOriginalVideoInstantly() {
-        print("🚀 INSTANT SAVE: Saving original video (no processing needed)...")
-        
-        // Get the original video URL directly
-        guard let urlAsset = currentVideoAsset as? AVURLAsset else {
-            print("❌ Cannot get original URL - falling back to export")
-            saveFilteredVideoWithPreviewQuality()
-            return
-        }
-        
-        let originalURL = urlAsset.url
-        print("🚀 Original video URL: \(originalURL)")
-        
-        // Copy original file to Documents for Photos Library save
-        startBackgroundSaveForOriginalVideo()
-    }
-    
-    private func saveFilteredVideoWithPreviewQuality() {
-        print("🚀 INSTANT SAVE: Using PREVIEW QUALITY for speed...")
-        
-        // 🎯 TEZZA STRATEGY: Show success immediately and process in background
-        showSuccessAndDismissImmediately()
-        
-        // Continue processing in background for the actual save
-        processVideoInBackground()
-    }
-    
-    private func showSuccessAndDismissImmediately() {
-        print("⚡ INSTANT UX: Showing immediate success like Tezza...")
-        
-        // Immediate haptic feedback
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-        
-        // Show brief success indicator
-        let successView = UIView()
-        successView.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.9)
-        successView.layer.cornerRadius = 8
-        successView.translatesAutoresizingMaskIntoConstraints = false
-        
-        let label = UILabel()
-        label.text = "Video Salvato ✓"
-        label.textColor = .white
-        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        
-        successView.addSubview(label)
-        view.addSubview(successView)
-        
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: successView.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: successView.centerYAnchor),
-            label.leadingAnchor.constraint(equalTo: successView.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: successView.trailingAnchor, constant: -16),
-            
-            successView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            successView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100),
-            successView.heightAnchor.constraint(equalToConstant: 44)
-        ])
-        
-        // Fade in quickly
-        successView.alpha = 0
-        UIView.animate(withDuration: 0.2) {
-            successView.alpha = 1
-        }
-        
-        // Dismiss after 1 second
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            UIView.animate(withDuration: 0.3, animations: {
-                successView.alpha = 0
-            }) { _ in
-                successView.removeFromSuperview()
-                // Return to HomeViewController immediately
-                self?.dismiss(animated: true)
             }
+            userInfo["success"] = success
+            NotificationCenter.default.post(name: .init("VideoSaveCompleted"), object: nil, userInfo: userInfo)
         }
-    }
-    
-    private func processVideoInBackground() {
-        // This method is no longer needed - replaced with elegant notifications
-        print("🔄 DEPRECATED: This method has been replaced with elegant background saving")
-    }
-    
-    private func saveToPhotoLibraryInBackground(url: URL) {
-        PHPhotoLibrary.requestAuthorization { status in
-            guard status == .authorized else {
-                print("❌ Photo library authorization denied in background")
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                        "success": false
-                    ])
-                }
-                return
+
+        if parameters.isNeutral, let sourceURL {
+            // Nessuna modifica: torna il file originale, senza ricodificarlo
+            let fileExtension = sourceURL.pathExtension.isEmpty ? "mov" : sourceURL.pathExtension
+            let outputURL = documentsURL.appendingPathComponent("elegant_original_\(UUID().uuidString).\(fileExtension)")
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try FileManager.default.copyItem(at: sourceURL, to: outputURL) }.map { outputURL }
+                DispatchQueue.main.async { finish(result) }
             }
-            
-            PHPhotoLibrary.shared().performChanges({
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-            }) { success, error in
-                if success {
-                    print("✅ Video saved to photo library in background")
-                    DispatchQueue.main.async {
-                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                            "success": true
-                        ])
-                    }
-                } else {
-                    print("❌ Background photo library save failed: \(error?.localizedDescription ?? "Unknown")")
-                    DispatchQueue.main.async {
-                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                            "success": false
-                        ])
-                    }
-                }
-                
-                // Clean up temporary file
-                try? FileManager.default.removeItem(at: url)
-            }
-        }
-    }
-    
-    // MARK: - Deprecated Methods (Cleaned Up)
-    
-    private func setupInstantExportSession(_ exportSession: AVAssetExportSession, composition: AVVideoComposition?) {
-        print("⚡ SETUP EXPORT SESSION: Starting configuration...")
-        
-        // ⚡ AGGRESSIVE OPTIMIZATION for Tezza-style instant save
-        exportSession.outputFileType = .mp4
-        
-        // Create output URL in optimized location
-        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        let outputURL = documentsPath.appendingPathComponent("instant_video_\(Date().timeIntervalSince1970).mp4")
-        exportSession.outputURL = outputURL
-        
-        print("⚡ OUTPUT URL SET: \(outputURL)")
-        
-        // Apply the pre-cached composition (this is the secret to speed!)
-        if let composition = composition {
-            exportSession.videoComposition = composition
-            print("⚡ INSTANT SAVE: Using optimized composition (already processed)")
         } else {
-            print("⚡ INSTANT SAVE: No composition - exporting original video")
-        }
-        
-        // MAXIMUM SPEED SETTINGS - Tezza-style optimizations
-        exportSession.shouldOptimizeForNetworkUse = false  // Skip web optimization for speed
-        exportSession.canPerformMultiplePassesOverSourceMediaData = false  // Single pass only
-        
-        // Additional speed optimizations
-        if #available(iOS 15.0, *) {
-            exportSession.canPerformMultiplePassesOverSourceMediaData = false
-        }
-        
-        print("⚡ INSTANT export session configured with MAXIMUM SPEED settings")
-        print("⚡ Ready to start export to: \(outputURL)")
-    }
-    
-    private func handleInstantExportCompletion(_ exportSession: AVAssetExportSession) {
-        switch exportSession.status {
-        case .completed:
-            if let outputURL = exportSession.outputURL {
-                print("⚡ INSTANT SAVE COMPLETED - Video saved instantly!")
-                // Save to photo library without any UI feedback - just like Tezza
-                saveVideoToPhotoLibraryInstantly(url: outputURL)
-            } else {
-                print("❌ Export completed but no output URL")
-                showSaveErrorAlert(message: "Errore durante il salvataggio del video")
-            }
-        case .failed:
-            print("❌ Export failed: \(exportSession.error?.localizedDescription ?? "Unknown error")")
-            showSaveErrorAlert(message: "Errore durante il salvataggio del video")
-        case .cancelled:
-            print("⚠️ Export cancelled")
-        default:
-            print("⚠️ Export status: \(exportSession.status)")
-        }
-    }
-    
-    private func saveVideoToPhotoLibraryInstantly(url: URL) {
-        print("📸 SAVE TO PHOTO LIBRARY: Starting authorization check...")
-        
-        PHPhotoLibrary.requestAuthorization { [weak self] status in
-            print("📸 AUTHORIZATION STATUS: \(status.rawValue)")
-            
-            guard status == .authorized else {
-                print("❌ AUTHORIZATION DENIED: Status = \(status)")
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                        "success": false
-                    ])
-                }
-                return
-            }
-            
-            print("✅ AUTHORIZATION GRANTED: Starting photo library save...")
-            
-            PHPhotoLibrary.shared().performChanges({
-                print("📸 CREATING ASSET REQUEST: \(url)")
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-            }) { [weak self] success, error in
-                print("📸 PHOTO LIBRARY SAVE RESULT: Success = \(success)")
-                if let error = error {
-                    print("❌ PHOTO LIBRARY ERROR: \(error.localizedDescription)")
-                }
-                
-                DispatchQueue.main.async {
-                    if success {
-                        print("⚡ Video saved to photo library instantly!")
-                        // Show final success notification
-                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                            "success": true
-                        ])
-                    } else {
-                        print("❌ Failed to save to photo library: \(error?.localizedDescription ?? "Unknown error")")
-                        NotificationCenter.default.post(name: NSNotification.Name("VideoSaveCompleted"), object: nil, userInfo: [
-                            "success": false
-                        ])
+            // In galleria arriva solo il file completo: se l'app viene chiusa a metà, i pezzi restano tra i temporanei
+            let name = "elegant_filtered_\(UUID().uuidString).mp4"
+            let temporaryURL = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            VideoEditExporter.export(asset, parameters: parameters, to: temporaryURL) { result in
+                finish(result.flatMap { url in
+                    Result {
+                        let outputURL = documentsURL.appendingPathComponent(name)
+                        try FileManager.default.moveItem(at: url, to: outputURL)
+                        return outputURL
                     }
-                }
-                
-                // Clean up temporary file
-                try? FileManager.default.removeItem(at: url)
+                })
             }
         }
-    }
-    
-    private func showSuccessAndDismiss() {
-        // Show success message with haptic feedback
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-        
-        // Create success alert
-        let alert = UIAlertController(
-            title: "✅ Video Salvato",
-            message: "Il video è stato salvato nella galleria con successo!",
-            preferredStyle: .alert
-        )
-        
-        // Add OK action that dismisses to home
-        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
-            // Return to HomeViewController
-            self?.dismiss(animated: true)
-        })
-        
-        // Present the alert
-        present(alert, animated: true)
-        
-        // Auto-dismiss after 2 seconds if user doesn't tap OK
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            if alert.presentingViewController != nil {
-                alert.dismiss(animated: true) {
-                    self?.dismiss(animated: true)
-                }
-            }
-        }
-    }
-    
-    private func showBriefSuccessIndicator() {
-        // Very brief success indicator like Tezza - just a quick visual confirmation
-        let successView = UIView()
-        successView.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.9)
-        successView.layer.cornerRadius = 8
-        successView.translatesAutoresizingMaskIntoConstraints = false
-        
-        let label = UILabel()
-        label.text = "Video Salvato ✓"
-        label.textColor = .white
-        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        
-        successView.addSubview(label)
-        view.addSubview(successView)
-        
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: successView.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: successView.centerYAnchor),
-            label.leadingAnchor.constraint(equalTo: successView.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: successView.trailingAnchor, constant: -16),
-            
-            successView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            successView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -100),
-            successView.heightAnchor.constraint(equalToConstant: 44)
-        ])
-        
-        // Fade in quickly
-        successView.alpha = 0
-        UIView.animate(withDuration: 0.2) {
-            successView.alpha = 1
-        }
-        
-        // Fade out after brief display
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            UIView.animate(withDuration: 0.3, animations: {
-                successView.alpha = 0
-            }) { _ in
-                successView.removeFromSuperview()
-            }
-        }
-    }
-    
-    private func handleInstantSaveSuccess(outputURL: URL) {
-        // Generate thumbnail quickly
-        let thumbnail = generateVideoThumbnail(from: outputURL, at: 1.0) ?? UIImage()
-        
-        // Save to Photos Library instantly
-        saveVideoToPhotosLibrary(url: outputURL)
-        
-        // Call completion callback immediately
-        onVideoEdited?(outputURL, thumbnail)
-        
-        // Show success message
-        showSaveSuccessAlert()
-        
-        print("⚡ INSTANT SAVE COMPLETED: Video processing finished instantly")
-    }
-    
-    private func saveOriginalVideoDirectly() {
-        print("🎬 DIRECT SAVE: Saving original video...")
-        
-        // Get the original video URL
-        guard let assetURL = getOriginalVideoURL() else {
-            hideProgressIndicator()
-            showExportErrorAlert(message: "Cannot access original video")
-            return
-        }
-        
-        // Generate thumbnail immediately
-        let thumbnail = generateVideoThumbnail(from: assetURL) ?? UIImage()
-        
-        // Call completion callback immediately
-        DispatchQueue.main.async { [weak self] in
-            self?.hideProgressIndicator()
-            self?.onVideoEdited?(assetURL, thumbnail)
-            
-            // Show success and dismiss
-            self?.showSaveSuccessAlert()
-        }
-    }
-    
-    private func saveFilteredVideoDirectly() {
-        print("🎬 DIRECT SAVE: Creating filtered video...")
-        
-        // Quick export with current filter
-        exportVideoWithFilters()
-    }
-    
-    private func getOriginalVideoURL() -> URL? {
-        // Try to get URL from AVAsset
-        if let urlAsset = originalVideoAsset as? AVURLAsset {
-            return urlAsset.url
-        }
-        
-        // Fallback: create temporary file with current video
-        return createTemporaryVideoFile()
-    }
-    
-    private func createTemporaryVideoFile() -> URL? {
-        // Create a temporary file URL
-        let tempDirectory = FileManager.default.temporaryDirectory
-        let tempURL = tempDirectory.appendingPathComponent("temp_video_\(UUID().uuidString).mp4")
-        
-        // For now, return the temp URL - this would need proper implementation
-        // based on how the original video is stored
-        return tempURL
     }
 
-    // MARK: - Video Export Methods (Fallback)
-    
-    private func exportVideoWithFilters() {
-        print("🎬 Starting video export with filters...")
-        
-        // Create export session
-        guard let exportSession = createExportSession() else {
-            hideProgressIndicator()
-            showExportErrorAlert(message: "Failed to create export session")
-            return
-        }
-        
-        // Setup export session
-        setupExportSession(exportSession)
-        
-        // Start export
-        exportSession.exportAsynchronously { [weak self] in
-            DispatchQueue.main.async {
-                self?.handleExportCompletion(exportSession)
-            }
-        }
+    private static func thumbnail(of url: URL) -> UIImage? {
+        let asset = AVAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        let seconds = CMTimeGetSeconds(asset.duration)
+        let time = CMTime(seconds: seconds.isFinite ? min(1, seconds / 2) : 0, preferredTimescale: 600)
+        return (try? generator.copyCGImage(at: time, actualTime: nil)).map { UIImage(cgImage: $0) }
     }
-    
-    private func createExportSession() -> AVAssetExportSession? {
-        guard let exportSession = AVAssetExportSession(
-            asset: originalVideoAsset,
-            presetName: AVAssetExportPresetHighestQuality
-        ) else {
-            print("❌ Failed to create AVAssetExportSession")
-            return nil
-        }
-        
-        return exportSession
-    }
-    
-    private func setupExportSession(_ exportSession: AVAssetExportSession) {
-        // Set output file type
-        exportSession.outputFileType = .mp4
-        
-        // Set quality settings for maximum quality
-        exportSession.shouldOptimizeForNetworkUse = false
-        exportSession.canPerformMultiplePassesOverSourceMediaData = true
-        
-        // Create output URL
-        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        let outputURL = documentsPath.appendingPathComponent("edited_video_\(UUID().uuidString).mp4")
-        exportSession.outputURL = outputURL
-        
-        // Apply video composition if filters are active
-        if selectedFilterIndex > 0 || hasAnyVideoAdjustments() {
-            exportSession.videoComposition = createFinalVideoComposition()
-        }
-        
-        print("🎬 Export session configured with output URL: \(outputURL)")
-    }
-    
-    private func createFinalVideoComposition() -> AVMutableVideoComposition? {
-        guard let track = originalVideoAsset.tracks(withMediaType: .video).first else {
-            return nil
-        }
-        
-        let videoComposition = AVMutableVideoComposition()
-        let naturalSize = track.naturalSize
-        let transform = track.preferredTransform
-        
-        // Determine the correct size and transform
-        let videoSize = naturalSize.applying(transform)
-        let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
-        
-        // Use original render size to maintain proper aspect ratio and avoid zoom
-        videoComposition.renderSize = renderSize
-        
-        // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate con timescale corretto
-        // Per evitare arrotondamenti, usa un timescale alto (600 o 1000) durante l'esportazione
-        let originalFrameRate = track.nominalFrameRate
-        let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
-        
-        // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
-        // 600 è lo standard usato da iOS per video NTSC
-        let timescale: CMTimeScale = 600
-        let frameDurationValue = Int64(Double(timescale) / Double(fps))
-        videoComposition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
-        
-        print("🎬 Export - Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
-        print("🎬 Export - Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
-        
-        // Create custom video composition instruction with filter parameters
-        let instruction = VideoFilterInstruction(
-            timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
-            sourceTrackID: track.trackID,
-            videoTransform: transform,
-            filterName: filterManager.filterName(at: selectedFilterIndex),
-            filterIndex: selectedFilterIndex,
-            brightness: brightness,
-            contrast: contrast,
-            saturation: saturation,
-            blurIntensity: blurIntensity,
-            exposure: exposure,
-            shadows: shadows,
-            highlights: highlights,
-            temperature: temperature,
-            tint: tint,
-            filmGrainIntensity: filmGrainIntensity,
-            filmGrainSize: filmGrainSize
-            // grainType: selectedGrainType, // OLD GRAIN SYSTEM REMOVED
-            // grainIntensity: grainIntensity // OLD GRAIN SYSTEM REMOVED
-        )
-        
-        videoComposition.instructions = [instruction]
-        
-        // Custom compositor for Core Image filters
-        videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
-        
-        return videoComposition
-    }
-    
-    private func hasAnyVideoAdjustments() -> Bool {
-        return brightness != 0.0 || contrast != 1.0 || saturation != 1.0 ||
-               blurIntensity > 0.0 || exposure != 0.0 || shadows != 0.0 || highlights != 0.0 ||
-               temperature != 0.0 || tint != 0.0 || filmGrainIntensity > 0.0
-               // || selectedGrainType != .none || grainIntensity > 0.0 // OLD GRAIN SYSTEM REMOVED
-    }
-    
 
-    
-    private func handleExportCompletion(_ exportSession: AVAssetExportSession) {
-        hideProgressIndicator()
-        
-        switch exportSession.status {
-        case .completed:
-            print("✅ Video export completed successfully")
-            handleExportSuccess(outputURL: exportSession.outputURL!)
-            
-        case .failed:
-            print("❌ Video export failed: \(exportSession.error?.localizedDescription ?? "Unknown error")")
-            showExportErrorAlert(message: exportSession.error?.localizedDescription ?? "Export failed")
-            
-        case .cancelled:
-            print("⚠️ Video export was cancelled")
-            showExportErrorAlert(message: "Export was cancelled")
-            
-        default:
-            print("⚠️ Video export finished with unknown status: \(exportSession.status.rawValue)")
-            showExportErrorAlert(message: "Export finished with unknown status")
-        }
-    }
-    
-    private func handleExportSuccess(outputURL: URL) {
-        DispatchQueue.main.async {
-            // Generate thumbnail for the video
-            guard let thumbnail = self.generateVideoThumbnail(from: outputURL) else {
-                self.showExportErrorAlert(message: "Failed to generate video thumbnail")
-                return
-            }
-            
-            // Call completion callback with video URL and thumbnail
-            // HomeViewController will create the ImageItem internally
-            self.onVideoEdited?(outputURL, thumbnail)
-            
-            // Provide haptic feedback
-            let generator = UINotificationFeedbackGenerator()
-            generator.notificationOccurred(.success)
-            
-            // Show success message and dismiss
-            self.showSaveSuccessAlert()
-        }
-    }
-    
-    private func saveVideoToPhotosLibrary(url: URL) {
-        // Check authorization
-        PHPhotoLibrary.requestAuthorization { status in
-            DispatchQueue.main.async {
-                switch status {
-                case .authorized, .limited:
-                    // Save the video
-                    PHPhotoLibrary.shared().performChanges({
-                        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-                    }) { success, error in
-                        DispatchQueue.main.async {
-                            if success {
-                                print("✅ Video saved to Photos library successfully")
-                                self.showSaveSuccessAlert()
-                            } else {
-                                print("❌ Failed to save video: \(error?.localizedDescription ?? "Unknown error")")
-                                self.showSaveErrorAlert(message: error?.localizedDescription ?? "Failed to save video")
-                            }
-                        }
-                    }
-                    
-                case .denied, .restricted:
-                    self.showSaveErrorAlert(message: "Access to photo library is required to save videos")
-                    
-                case .notDetermined:
-                    self.showSaveErrorAlert(message: "Photo library access not determined")
-                    
-                @unknown default:
-                    self.showSaveErrorAlert(message: "Unknown photo library authorization status")
-                }
-            }
-        }
-    }
-    
-    private func showSaveSuccessAlert() {
-        let alert = UIAlertController(
-            title: "Video Salvato",
-            message: "Il video è stato salvato nella tua galleria foto con successo!",
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
-            self.dismiss(animated: true)
-        })
-        
-        present(alert, animated: true)
-    }
-    
-    private func showSaveErrorAlert(message: String) {
-        let alert = UIAlertController(
-            title: "Errore nel Salvataggio",
-            message: message,
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
-    }
-    
-    private func showExportErrorAlert(message: String) {
-        let alert = UIAlertController(
-            title: "Errore nell'Export",
-            message: message,
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
-    }
-    
-    // MARK: - Export UI Helpers
-    
-    private func showExportProgressIndicator() {
-        // Create and show progress indicator
-        let progressView = UIView()
-        progressView.backgroundColor = UIColor.black.withAlphaComponent(0.8)
-        progressView.layer.cornerRadius = 12
-        progressView.tag = 9999 // Tag for easy removal
-        progressView.translatesAutoresizingMaskIntoConstraints = false
-        
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        activityIndicator.color = .white
-        activityIndicator.startAnimating()
-        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
-        
-        let label = UILabel()
-        label.text = "Esportando video..."
-        label.textColor = .white
-        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        label.textAlignment = .center
-        label.translatesAutoresizingMaskIntoConstraints = false
-        
-        progressView.addSubview(activityIndicator)
-        progressView.addSubview(label)
-        view.addSubview(progressView)
-        
-        NSLayoutConstraint.activate([
-            progressView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            progressView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            progressView.widthAnchor.constraint(equalToConstant: 200),
-            progressView.heightAnchor.constraint(equalToConstant: 100),
-            
-            activityIndicator.centerXAnchor.constraint(equalTo: progressView.centerXAnchor),
-            activityIndicator.topAnchor.constraint(equalTo: progressView.topAnchor, constant: 20),
-            
-            label.centerXAnchor.constraint(equalTo: progressView.centerXAnchor),
-            label.topAnchor.constraint(equalTo: activityIndicator.bottomAnchor, constant: 12),
-            label.leadingAnchor.constraint(equalTo: progressView.leadingAnchor, constant: 12),
-            label.trailingAnchor.constraint(equalTo: progressView.trailingAnchor, constant: -12)
-        ])
-    }
-    
     // MARK: - Filters Bar Setup
     
     private func setupFiltersBarWithManager() {
@@ -2335,131 +1278,21 @@ extension VideoEditViewController {
     }
 
     private func selectVideoFilter(at index: Int) {
-        NSLog("🎬 [VideoEdit] selectVideoFilter chiamato con indice: \(index), attuale: \(selectedFilterIndex)")
-        
-        // Save settings immediately when filter changes
-        saveVideoSettings()
-        
         // Carica la LUT in background, poi applica il filtro al player
-        if let filterName = filterManager.filterName(at: index), index > 0 {
+        if index > 0, let filterName = filterManager.filterName(at: index) {
             LUTFilterCache.shared.preload(filterNamed: filterName) { [weak self] _ in
-                self?.applyVideoFilter(at: index)
+                // Nel frattempo può essere stato scelto un altro filtro
+                guard self?.selectedFilterIndex == index else { return }
+                self?.scheduleVideoCompositionRefresh()
             }
         } else {
-            // Apply filter immediately for non-CUBE filters
-            applyVideoFilter(at: index)
-        }
-        
-        // Provide haptic feedback
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-    }
-    
-    private func applyVideoFilter(at index: Int) {
-        // Performance optimized filter application with debouncing
-        print("🎬 [VideoEdit] applyVideoFilter chiamato con indice: \(index)")
-        print("🎬 [VideoEdit] 📱 Current selectedFilterIndex: \(selectedFilterIndex) -> updating to: \(index)")
-        
-        // Update selectedFilterIndex immediately for UI consistency
-        selectedFilterIndex = index
-        
-        // Cancel previous debounce timer
-        debounceTimer?.invalidate()
-        
-        // Store pending filter index
-        pendingFilterIndex = index
-        
-        // Skip if same filter is already applied
-        if index == lastAppliedFilterIndex && !isTransitioningFilter {
-            print("🎬 [VideoEdit] ⚡ Filter already applied, skipping")
-            return
-        }
-        
-        // Prevenzione loop infinito
-        guard !isApplyingFilter else {
-            print("🎬 [VideoEdit] ⚠️  Prevenzione loop infinito - filtro già in applicazione")
-            return
-        }
-        
-        guard index >= 0 && index < filters.count else { 
-            print("🎬 [VideoEdit] ❌ Invalid filter index: \(index), available: \(filters.count)")
-            return 
-        }
-        
-        // Debounce rapid filter changes for better performance
-        debounceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
-            self?.applyFilterDebounced()
+            scheduleVideoCompositionRefresh()
         }
     }
-    
-    private func applyFilterDebounced() {
-        guard let index = pendingFilterIndex else { return }
-        
-        // Block filter application while filters are still loading
-        if isLoadingFilters {
-            print("⏸️ VideoEdit: Filter application blocked - filters still loading...")
-            return
-        }
-        
-        // Clear pending
-        pendingFilterIndex = nil
-        
-        // Skip if already applied
-        if index == lastAppliedFilterIndex && !isTransitioningFilter {
-            return
-        }
-        
-        isApplyingFilter = true
-        isTransitioningFilter = true
-        
-        print("🎬 [VideoEdit] 🎨 Applying debounced video filter at index: \(index)")
-        
-        // Apply on background queue to avoid UI blocking
-        filterApplicationQueue.async { [weak self] in
-            guard let self = self else { return }
-            
-            DispatchQueue.main.async {
-                if index == 0 {
-                    // Remove all filters (normal)
-                    print("🎬 [VideoEdit] 🔄 Removing video composition (normal filter)")
-                    self.removeVideoCompositionOptimized()
-                } else {
-                    // Apply filter using video composition
-                    print("🎬 [VideoEdit] 🔄 Creating video composition with filter")
-                    self.createVideoCompositionWithFilterOptimized(at: index)
-                }
-                
-                // Update tracking
-                self.lastAppliedFilterIndex = index
-                self.isApplyingFilter = false
-                self.isTransitioningFilter = false
-                
-                // Save settings for retroactive editing
-                self.saveVideoSettings()
-                
-                // Note: UI selection is automatically updated through binding - no need to manually refresh
-            }
-        }
-    }
-    
-    private func removeVideoComposition() {
-        NSLog("🔄 [VideoEdit] Removing video composition (normal filter)")
-        // Force reset of video composition
-        playerItem.videoComposition = nil
-        
-        // Force seek to refresh the player
-        if let currentTime = player?.currentTime() {
-            player?.seek(to: currentTime, toleranceBefore: .zero, toleranceAfter: .zero)
-        }
-    }
-    
+
     private func removeVideoCompositionOptimized() {
         print("🔄 [VideoEdit] Removing video composition (optimized)")
         
-        // Clear cached composition for instant save
-        preProcessedComposition = nil
-        isCompositionReady = false
-        print("⚡ Cleared cached composition - will rebuild on next filter application")
         
         // 🔧 CRITICAL FIX: Force player item replacement to ensure original video shows
         let currentTime = player?.currentTime() ?? .zero
@@ -2502,233 +1335,6 @@ extension VideoEditViewController {
         }
         
         print("🎬 [VideoEdit] ✅ Player item replaced with original - filter completely removed")
-    }
-    
-    private func createVideoCompositionWithFilter(at index: Int) {
-        NSLog("🎬 [VideoEdit] createVideoCompositionWithFilter chiamato con indice: \(index)")
-        
-        guard let filterName = filterManager.filterName(at: index) else {
-            NSLog("🎬 [VideoEdit] ❌ No filter name found for index: \(index)")
-            return
-        }
-        
-        NSLog("🎬 [VideoEdit] 🎨 Creating video composition with filter: '\(filterName)' at index: \(index)")
-        
-        let videoComposition = AVMutableVideoComposition()
-        
-        // Set up basic composition properties
-        if let track = originalVideoAsset.tracks(withMediaType: .video).first {
-            let naturalSize = track.naturalSize
-            let transform = track.preferredTransform
-            
-            // Determine the correct size and transform
-            let videoSize = naturalSize.applying(transform)
-            let renderSize = CGSize(width: abs(videoSize.width), height: abs(videoSize.height))
-            
-            NSLog("🎬 [VideoEdit] 🎨 Video composition setup:")
-            NSLog("🎬 [VideoEdit]    📹 Natural size: \(naturalSize)")
-            NSLog("🎬 [VideoEdit]    📹 Transform: \(transform)")
-            NSLog("🎬 [VideoEdit]    📹 Render size: \(renderSize)")
-            
-            // Use original render size with high quality frame rate
-            videoComposition.renderSize = renderSize
-            
-            // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate con timescale corretto
-            // Per evitare arrotondamenti, usa un timescale alto (600 o 1000) per il preview
-            let originalFrameRate = track.nominalFrameRate
-            let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
-            
-            // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
-            // 600 è lo standard usato da iOS per video NTSC
-            let timescale: CMTimeScale = 600
-            let frameDurationValue = Int64(Double(timescale) / Double(fps))
-            videoComposition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
-            
-            NSLog("🎬 [VideoEdit] Preview - Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
-            NSLog("🎬 [VideoEdit] Preview - Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
-            
-            // Create custom video composition instruction with filter parameters
-            let filterInstruction = VideoFilterInstruction(
-                timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
-                sourceTrackID: track.trackID,
-                videoTransform: transform,
-                filterName: filterName,
-                filterIndex: index,
-                brightness: brightness,
-                contrast: contrast,
-                saturation: saturation,
-                blurIntensity: blurIntensity,
-                exposure: exposure,
-                shadows: shadows,
-                highlights: highlights,
-                temperature: temperature,
-                tint: tint,
-                filmGrainIntensity: filmGrainIntensity,
-                filmGrainSize: filmGrainSize
-            )
-            
-            NSLog("🎬 [VideoEdit] ✅ Created VideoFilterInstruction:")
-            NSLog("🎬 [VideoEdit]    🎯 Filter name: '\(filterName)'")
-            NSLog("🎬 [VideoEdit]    🎯 Filter index: \(index)")
-            NSLog("🎬 [VideoEdit]    📏 Time range: \(CMTimeRange(start: .zero, duration: originalVideoAsset.duration))")
-            NSLog("🎬 [VideoEdit]    🆔 Track ID: \(track.trackID)")
-            
-            videoComposition.instructions = [filterInstruction]
-            
-            // Custom compositor for Core Image filters
-            videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
-            
-            // Apply the composition to the player
-            NSLog("🎬 [VideoEdit] ✅ Applying video composition to player item")
-            
-            // Force clear any existing composition first
-            playerItem.videoComposition = nil
-            
-            // Apply new composition
-            playerItem.videoComposition = videoComposition
-            
-            // Force seek to refresh the player with new composition
-            if let currentTime = player?.currentTime() {
-                player?.seek(to: currentTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-                    NSLog("🎬 [VideoEdit] ✅ Player refreshed with new composition")
-                }
-            }
-            
-        } else {
-            NSLog("🎬 [VideoEdit] ❌ No video track found in asset")
-        }
-    }
-    
-    private func createVideoCompositionWithFilterOptimized(at index: Int) {
-        print("🎬 [VideoEdit] createVideoCompositionWithFilterOptimized chiamato con indice: \(index)")
-        
-        guard let filterName = filterManager.filterName(at: index) else {
-            print("🎬 [VideoEdit] ❌ No filter name found for index: \(index)")
-            return
-        }
-        
-        print("🎬 [VideoEdit] 🎨 Optimized: Creating video composition with filter: '\(filterName)'")
-        
-        let videoComposition = AVMutableVideoComposition()
-        
-        // Set up basic composition properties
-        if let track = originalVideoAsset.tracks(withMediaType: .video).first {
-            let naturalSize = track.naturalSize
-            let transform = track.preferredTransform
-            
-            // 🔧 FIX 4K: Calcolo corretto delle dimensioni per video 4K e tutti i formati
-            var renderSize: CGSize
-            
-            // Analizza il transform per determinare l'orientamento
-            let isPortrait = transform.b != 0 || transform.c != 0
-            
-            if isPortrait {
-                // Video portrait: scambia width e height
-                renderSize = CGSize(width: naturalSize.height, height: naturalSize.width)
-            } else {
-                // Video landscape: usa dimensioni naturali
-                renderSize = naturalSize
-            }
-            
-            // Assicurati che le dimensioni siano positive e multiple di 2 (requisito video)
-            renderSize.width = max(2, ceil(abs(renderSize.width) / 2) * 2)
-            renderSize.height = max(2, ceil(abs(renderSize.height) / 2) * 2)
-            
-            print("🎬 [VideoEdit] 🎨 Video composition 4K-optimized:")
-            print("🎬 [VideoEdit]    📹 Natural size: \(naturalSize)")
-            print("🎬 [VideoEdit]    📹 Transform: \(transform)")
-            print("🎬 [VideoEdit]    📹 Is portrait: \(isPortrait)")
-            print("🎬 [VideoEdit]    📹 Final render size: \(renderSize)")
-            
-            // Use final render size to maintain video quality and proper 4K display
-            videoComposition.renderSize = renderSize
-            
-            // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate ma con timescale corretto
-            // Per evitare arrotondamenti, usa un timescale alto (600 o 1000)
-            let originalFrameRate = track.nominalFrameRate
-            let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
-            
-            // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
-            // 600 è lo standard usato da iOS per video NTSC
-            let timescale: CMTimeScale = 600
-            let frameDurationValue = Int64(Double(timescale) / Double(fps))
-            videoComposition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
-            
-            print("🎬 [VideoEdit] Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
-            print("🎬 [VideoEdit] Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
-            
-            // Create custom video composition instruction with filter parameters
-            let filterInstruction = VideoFilterInstruction(
-                timeRange: CMTimeRange(start: .zero, duration: originalVideoAsset.duration),
-                sourceTrackID: track.trackID,
-                videoTransform: transform,
-                filterName: filterName,
-                filterIndex: index,
-                brightness: brightness,
-                contrast: contrast,
-                saturation: saturation,
-                blurIntensity: blurIntensity,
-                exposure: exposure,
-                shadows: shadows,
-                highlights: highlights,
-                temperature: temperature,
-                tint: tint,
-                // grainType: "none", // OLD GRAIN SYSTEM REMOVED
-                // grainIntensity: 0.0, // OLD GRAIN SYSTEM REMOVED
-                filmGrainIntensity: filmGrainIntensity,
-                filmGrainSize: filmGrainSize
-            )
-            
-            videoComposition.instructions = [filterInstruction]
-            
-            // Custom compositor for Core Image filters
-            videoComposition.customVideoCompositorClass = VideoFilterCompositor.self
-            
-            // Apply the composition to the player - optimized transition
-            print("🎬 [VideoEdit] ✅ Applying optimized video composition to player item")
-            
-            // 🔧 FIX: Apply new composition directly without clearing first to avoid flash/flicker
-            // This prevents the momentary display of unfiltered video
-            playerItem.videoComposition = videoComposition
-            
-            // ⚡ INSTANT SAVE OPTIMIZATION: Cache the composition for instant export
-            preProcessedComposition = videoComposition
-            isCompositionReady = true
-            print("⚡ Composition cached for instant save - ready for Tezza-style export")
-            
-            // 🔧 FIX 4K: Force player layer update after composition change
-            DispatchQueue.main.async { [weak self] in
-                self?.forcePlayerLayerUpdate()
-            }
-            
-            // NEVER seek during playback to prevent errors - only when paused
-            if !isPlaying {
-                if let currentTime = player?.currentTime() {
-                    player?.seek(to: currentTime, toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600), toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
-                }
-            } else {
-                print("🎬 [VideoEdit] ⚡ Applying filter during playback - no seek needed for seamless transition")
-            }
-            
-        } else {
-            print("🎬 [VideoEdit] ❌ No video track found in asset")
-        }
-    }
-    
-    private func generateVideoThumbnail(from videoURL: URL, at time: TimeInterval = 1.0) -> UIImage? {
-        let asset = AVAsset(url: videoURL)
-        let imageGenerator = AVAssetImageGenerator(asset: asset)
-        imageGenerator.appliesPreferredTrackTransform = true
-        
-        let time = CMTime(seconds: time, preferredTimescale: 600)
-        
-        do {
-            let cgImage = try imageGenerator.copyCGImage(at: time, actualTime: nil)
-            return UIImage(cgImage: cgImage)
-        } catch {
-            print("❌ Error generating video thumbnail: \(error)")
-            return nil
-        }
     }
 
     // MARK: - Video Effects UI Setup
@@ -3259,7 +1865,7 @@ extension VideoEditViewController {
     private func updateFilmGrainIntensityForVideo(_ newIntensity: CGFloat) {
         print("🎞️ [MOYA VINTAGE VIDEO] updateFilmGrainIntensity chiamato: \(newIntensity)")
         filmGrainIntensity = newIntensity
-        scheduleVideoAdjustmentRefresh()
+        scheduleVideoCompositionRefresh()
         updateEffectsToolsButtonAppearanceForVideo()
         print("🎞️ Film Grain Intensity MOYA vintage per video aggiornata: \(newIntensity)")
     }
@@ -3268,106 +1874,42 @@ extension VideoEditViewController {
     private func updateFilmGrainSizeForVideo(_ newSize: CGFloat) {
         print("🎞️ [MOYA VINTAGE VIDEO] updateFilmGrainSize chiamato: \(newSize)")
         filmGrainSize = newSize
-        scheduleVideoAdjustmentRefresh()
+        scheduleVideoCompositionRefresh()
         updateEffectsToolsButtonAppearanceForVideo()
         print("🎞️ Film Grain Size MOYA vintage per video aggiornata: \(newSize)")
     }
 
     private func handleBlurIntensityBarChangeForVideo(_ newIntensity: CGFloat) {
         blurIntensity = newIntensity
-        scheduleVideoAdjustmentRefresh()
+        scheduleVideoCompositionRefresh()
         updateEffectsToolsButtonAppearanceForVideo()
     }
 
     private func handleExposureIntensityBarChangeForVideo(_ newValue: CGFloat) {
         exposure = newValue
-        scheduleVideoAdjustmentRefresh()
+        scheduleVideoCompositionRefresh()
         updateEffectsToolsButtonAppearanceForVideo()
     }
 
     private func handleHighlightsIntensityBarChangeForVideo(_ newValue: CGFloat) {
         highlights = newValue
-        scheduleVideoAdjustmentRefresh()
+        scheduleVideoCompositionRefresh()
         updateEffectsToolsButtonAppearanceForVideo()
     }
 
-    private func scheduleVideoAdjustmentRefresh() {
+    /// Aspetta che il dito si fermi un attimo: ogni cambio di composizione ha un costo.
+    private func scheduleVideoCompositionRefresh() {
         adjustmentTimer?.invalidate()
         adjustmentTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: false) { [weak self] _ in
             self?.refreshVideoCompositionForCurrentState()
         }
-        saveVideoSettings()
     }
 
-    private func refreshVideoCompositionForCurrentState() {
-        guard !isApplyingFilter else {
-            print("🎞️ Refresh composizione saltato - un'applicazione e gia in corso")
-            return
-        }
-
-        isApplyingFilter = true
-
-        if selectedFilterIndex > 0 {
-            createVideoCompositionWithFilterOptimized(at: selectedFilterIndex)
-        } else if hasAnyVideoAdjustments() {
-            createVideoCompositionWithFilmGrainOnly()
-        } else {
-            removeVideoCompositionOptimized()
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.isApplyingFilter = false
-        }
-    }
-    
-    /// Aggiorna la composizione video con il nuovo sistema Film Grain VSCO
-    private func updateVideoCompositionWithFilmGrain() {
-        print("🎞️ updateVideoCompositionWithFilmGrain: intensità=\(filmGrainIntensity), dimensione=\(filmGrainSize), blur=\(blurIntensity), exposure=\(exposure), highlights=\(highlights)")
-        refreshVideoCompositionForCurrentState()
-    }
-    
-    /// Crea una composizione video con solo il film grain (senza filtro)
-    private func createVideoCompositionWithFilmGrainOnly() {
-        guard hasAnyVideoAdjustments() else {
-            removeVideoCompositionOptimized()
-            return
-        }
-        
-        let composition = AVMutableVideoComposition()
-        
-        // Get video track per determinare le dimensioni reali e frame rate
-        guard let videoTrack = currentVideoAsset.tracks(withMediaType: .video).first else {
-            print("❌ Nessun track video trovato")
-            return
-        }
-        
-        // 🎯 MANTIENI IL FRAME RATE ORIGINALE: Usa nominalFrameRate con timescale corretto
-        // Per evitare arrotondamenti, usa un timescale alto (600 o 1000) anche con film grain
-        let originalFrameRate = videoTrack.nominalFrameRate
-        let fps = originalFrameRate > 0 ? originalFrameRate : 30.0
-        
-        // Usa timescale alto per preservare frame rate frazionari (es. 29.97, 23.976)
-        // 600 è lo standard usato da iOS per video NTSC
-        let timescale: CMTimeScale = 600
-        let frameDurationValue = Int64(Double(timescale) / Double(fps))
-        composition.frameDuration = CMTime(value: frameDurationValue, timescale: timescale)
-        
-        print("🎞️ [FilmGrain] Original FPS: \(fps), Frame duration: \(frameDurationValue)/\(timescale)")
-        print("🎞️ [FilmGrain] Calculated FPS: \(Double(timescale) / Double(frameDurationValue))")
-        
-        composition.renderSize = CGSize(width: 1080, height: 1920) // Default per video verticali
-        
-        let trackSize = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
-        let actualSize = CGSize(width: abs(trackSize.width), height: abs(trackSize.height))
-        composition.renderSize = actualSize
-        
-        // Crea l'instruction usando VideoFilterInstruction (senza filtro, solo film grain)
-        let filterInstruction = VideoFilterInstruction(
-            timeRange: CMTimeRange(start: .zero, duration: currentVideoAsset.duration),
-            sourceTrackID: videoTrack.trackID,
-            videoTransform: videoTrack.preferredTransform,
-            filterName: nil, // Nessun filtro colore
-            filterIndex: 0,
+    /// Filtro e regolazioni come sono adesso, per l'anteprima e per l'esportazione
+    private var currentParameters: VideoEditParameters {
+        VideoEditParameters(
+            filterName: selectedFilterIndex > 0 ? filterManager.filterName(at: selectedFilterIndex) : nil,
+            filterIndex: selectedFilterIndex,
             brightness: brightness,
             contrast: contrast,
             saturation: saturation,
@@ -3377,34 +1919,30 @@ extension VideoEditViewController {
             highlights: highlights,
             temperature: temperature,
             tint: tint,
-            // grainType: selectedGrainType, // OLD GRAIN SYSTEM REMOVED
-            // grainIntensity: grainIntensity, // OLD GRAIN SYSTEM REMOVED
             filmGrainIntensity: filmGrainIntensity,
             filmGrainSize: filmGrainSize
         )
-        
-        composition.instructions = [filterInstruction]
-        
-        // Usa il VideoFilterCompositor che ora gestisce anche il film grain
-        composition.customVideoCompositorClass = VideoFilterCompositor.self
-        
-        // Applica la composizione al player
+    }
+
+    /// Porta il player allo stato attuale. Lavora sempre sui valori correnti, quindi si può
+    /// chiamare quante volte si vuole.
+    private func refreshVideoCompositionForCurrentState() {
+        guard let playerItem = playerItem else { return }
+        guard let composition = VideoEditComposition.make(for: currentVideoAsset, parameters: currentParameters) else {
+            if playerItem.videoComposition != nil { removeVideoCompositionOptimized() }
+            return
+        }
+
         playerItem.videoComposition = composition
-        
-        print("✅ Composizione video con regolazioni strumenti creata - grana: \(filmGrainIntensity), blur: \(blurIntensity), esposizione: \(exposure), alteLuci: \(highlights)")
+        forcePlayerLayerUpdate()
+
+        // In pausa il fotogramma va ridisegnato; in riproduzione ci pensa il successivo
+        if !isPlaying, let player = player {
+            let tolerance = CMTime(seconds: 0.1, preferredTimescale: 600)
+            player.seek(to: player.currentTime(), toleranceBefore: tolerance, toleranceAfter: tolerance)
+        }
     }
-    
-    /// Crea una composizione video con filtro E film grain combinati
-    private func createVideoCompositionWithFilterAndFilmGrain(at filterIndex: Int) {
-        print("🎞️ createVideoCompositionWithFilterAndFilmGrain: filterIndex=\(filterIndex), filmGrainIntensity=\(filmGrainIntensity)")
-        
-        // Usa la funzione esistente che ora include anche i parametri del film grain
-        // Il VideoFilterCompositor gestirà sia il filtro che il film grain
-        createVideoCompositionWithFilterOptimized(at: filterIndex)
-        
-        print("✅ Film Grain + Filter combinati usando VideoFilterCompositor")
-    }
-    
+
     // RIMOSSO: Metodo per i controlli grana
     /*
     private func showGrainIntensityBarForVideo() {

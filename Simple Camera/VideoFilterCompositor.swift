@@ -195,28 +195,10 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
     private func processFrame(_ sourcePixelBuffer: CVPixelBuffer, instruction: VideoFilterInstruction, request: AVAsynchronousVideoCompositionRequest) {
         // 🚀 MEMORY FIX: Use autoreleasepool for each frame to prevent memory buildup
         autoreleasepool {
-            // Create CIImage from source pixel buffer
-            var sourceImage = CIImage(cvPixelBuffer: sourcePixelBuffer)
-            
-            // Apply video transform if necessary - optimized for performance
-            if !instruction.videoTransform.isIdentity {
-                let transform = instruction.videoTransform
-                
-                // Quick check for common 90-degree rotation (most common case)
-                if abs(transform.a) < 0.01 && abs(transform.b - 1.0) < 0.01 && abs(transform.c + 1.0) < 0.01 && abs(transform.d) < 0.01 {
-                    // 90-degree clockwise rotation - apply right orientation to correct upside-down issue
-                    sourceImage = sourceImage.oriented(.right)
-                } else {
-                    // For other transforms, apply directly (less common)
-                    sourceImage = sourceImage.transformed(by: transform)
-                }
-            }
-            
-            // Optimize image size for preview performance if needed
-            let optimizedImage = optimizeImageForPreview(sourceImage)
-            
-            // Apply filters based on instruction parameters
-            let filteredImage = applyFiltersToImage(optimizedImage, instruction: instruction)
+            let outputSize = request.renderContext.size
+            let sourceImage = Self.uprightImage(CIImage(cvPixelBuffer: sourcePixelBuffer),
+                                                transform: instruction.videoTransform, size: outputSize)
+            let filteredImage = applyFiltersToImage(sourceImage, instruction: instruction, time: request.compositionTime)
             
             // Render filtered image back to pixel buffer
             guard let outputPixelBuffer = request.renderContext.newPixelBuffer() else {
@@ -225,8 +207,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
                 return
             }
             
-            // Render to output buffer with correct bounds for 4K videos
-            let renderRect = filteredImage.extent
+            let renderRect = CGRect(origin: .zero, size: outputSize)
             
             // 🚀 MEMORY FIX: Clear cache if memory usage is too high before rendering
             if shouldClearCacheForMemory() {
@@ -241,7 +222,7 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         }
     }
     
-    private func applyFiltersToImage(_ sourceImage: CIImage, instruction: VideoFilterInstruction) -> CIImage {
+    private func applyFiltersToImage(_ sourceImage: CIImage, instruction: VideoFilterInstruction, time: CMTime) -> CIImage {
         var workingImage = sourceImage
         
         // Reduced logging for better performance - only log when necessary
@@ -266,7 +247,8 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         
         // 3. Apply film grain if specified (new VSCO-style system)
         if instruction.filmGrainIntensity > 0.0 {
-            workingImage = applyFilmGrainVSCO(to: workingImage, intensity: instruction.filmGrainIntensity, size: instruction.filmGrainSize)
+            workingImage = applyFilmGrainVSCO(to: workingImage, intensity: instruction.filmGrainIntensity,
+                                              size: instruction.filmGrainSize, time: time)
         }
         
         return workingImage
@@ -357,85 +339,54 @@ class VideoFilterCompositor: NSObject, AVVideoCompositing {
         return adjustedImage
     }
     
-    // MARK: - Performance Optimization
-    
-    private func optimizeImageForPreview(_ image: CIImage) -> CIImage {
-        // 🔧 FIX 4K: NON ridimensionare mai le immagini per preview
-        // Mantieni sempre la risoluzione originale per evitare il "piccolo rettangolo"
-        // Il problema del piccolo rettangolo è causato dal ridimensionamento qui
-        return image
-    }
-    
-    // MARK: - Performance Optimization Helpers
-    
-    
-    
-    
-    // MARK: - Film Grain VSCO Application
-    
-    private func applyFilmGrainVSCO(to image: CIImage, intensity: CGFloat, size: CGFloat) -> CIImage {
-        guard intensity > 0.0 else { return image }
-        
-        print("🎞️ [VideoCompositor] Applying VSCO film grain: intensity=\(intensity), size=\(size)")
-        
-        // 🚀 MEMORY FIX: Use autoreleasepool to prevent memory buildup during video processing
-        return autoreleasepool {
-            // 🚀 MEMORY FIX: Scale down large images for grain processing to reduce memory usage
-            let workingImage: CIImage
-            let originalExtent = image.extent
-            let shouldScale = max(originalExtent.width, originalExtent.height) > 2048
-            
-            if shouldScale {
-                let scale = 2048 / max(originalExtent.width, originalExtent.height)
-                workingImage = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                print("🔧 [VideoCompositor] Scaling image for grain processing: \(originalExtent.size) -> \(workingImage.extent.size)")
-            } else {
-                workingImage = image
-            }
-            
-            // Convert CIImage to UIImage for CleanGrainProcessor
-            guard let cgImage = ciContext.createCGImage(workingImage, from: workingImage.extent) else {
-                print("❌ [VideoCompositor] Failed to create CGImage for grain processing")
-                return image
-            }
-            
-            let uiImage = UIImage(cgImage: cgImage)
-            
-            // Use the same CleanGrainProcessor as PhotoEditViewController for consistent results
-            let grainConfig = CleanGrainConfig(
-                intensity: intensity,
-                size: size,
-                shadowBias: 0.35,
-                blend: .softLight
-            )
-            
-            guard let grainedImage = CleanGrainProcessor.shared.apply(to: uiImage, config: grainConfig) else {
-                print("❌ [VideoCompositor] CleanGrainProcessor failed to apply grain")
-                return image
-            }
-            
-            // Convert back to CIImage
-            guard let resultCIImage = CIImage(image: grainedImage) else {
-                print("❌ [VideoCompositor] Failed to convert grained UIImage back to CIImage")
-                return image
-            }
-            
-            // 🚀 MEMORY FIX: Scale back to original size if we scaled down
-            let finalResult: CIImage
-            if shouldScale {
-                let scaleBack = max(originalExtent.width, originalExtent.height) / max(resultCIImage.extent.width, resultCIImage.extent.height)
-                finalResult = resultCIImage.transformed(by: CGAffineTransform(scaleX: scaleBack, y: scaleBack))
-                print("🔧 [VideoCompositor] Scaling grained image back: \(resultCIImage.extent.size) -> \(finalResult.extent.size)")
-            } else {
-                finalResult = resultCIImage
-            }
-            
-            print("✅ [VideoCompositor] VSCO film grain applied successfully")
-            return finalResult
+    // MARK: - Orientamento
+
+    /// Il fotogramma dritto, con l'origine in (0, 0) e grande quanto il video in uscita.
+    /// La trasformazione della traccia ha l'asse y verso il basso, Core Image verso l'alto: va
+    /// ribaltata prima e dopo, altrimenti i video ruotati di 270° escono capovolti.
+    static func uprightImage(_ image: CIImage, transform: CGAffineTransform, size: CGSize) -> CIImage {
+        let flip = CGAffineTransform(scaleX: 1, y: -1)
+        var upright = image.transformed(by: flip.concatenating(transform).concatenating(flip))
+        upright = upright.transformed(by: CGAffineTransform(translationX: -upright.extent.minX, y: -upright.extent.minY))
+
+        // Il pixel in più dei lati dispari si riempie col bordo; scalare tutto ammorbidirebbe l'immagine
+        let extent = upright.extent
+        if abs(extent.width - size.width) > 2 || abs(extent.height - size.height) > 2 {
+            upright = upright.transformed(by: CGAffineTransform(scaleX: size.width / extent.width,
+                                                                y: size.height / extent.height))
         }
+        return upright.clampedToExtent().cropped(to: CGRect(origin: .zero, size: size))
     }
 
-    
+    // MARK: - Grana
+
+    /// La grana dello strumento, dentro lo stesso grafo del filtro: l'immagine resta a piena
+    /// risoluzione. Oltre 2048 px il granello cresce in proporzione, così sui 4K si vede uguale.
+    private func applyFilmGrainVSCO(to image: CIImage, intensity: CGFloat, size: CGFloat, time: CMTime) -> CIImage {
+        let extent = image.extent
+        let config = CleanGrainConfig(intensity: intensity, size: size, shadowBias: 0.35, blend: .softLight,
+                                      pixelScale: max(extent.width, extent.height) / 2048)
+        // La grana è tarata in Display P3 (il contesto di CleanGrainProcessor)
+        let unit = image.clampedToUnitRange()
+        let input = unit.matchedFromWorkingSpace(to: Self.displayP3) ?? unit
+        let grained = CleanGrainProcessor.shared
+            .grainedImage(from: input, config: config, colorSpace: Self.workingSpace, noiseOffset: Self.grainOffset(at: time))
+            .clampedToUnitRange()
+        return (grained.matchedToWorkingSpace(from: Self.displayP3) ?? grained).cropped(to: extent)
+    }
+
+    private static let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
+    private static let workingSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    /// Un disegno di grana diverso 24 volte al secondo, come i fotogrammi di una pellicola. Dipende
+    /// solo dal tempo: anteprima ed esportazione hanno la stessa grana.
+    static func grainOffset(at time: CMTime) -> CGPoint {
+        let seconds = CMTimeGetSeconds(time)
+        guard seconds.isFinite, seconds >= 0 else { return .zero }
+        let frame = Int(seconds * 24 + 0.001)
+        return CGPoint(x: (frame * 317) % 1021, y: (frame * 571) % 1019)
+    }
+
     // MARK: - Cache Management
     
     private func clearFilterCache() {

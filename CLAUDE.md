@@ -48,6 +48,7 @@ se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono,
 `GalleryThumbnailStoreTests` (proporzioni, orientamento e cache su disco delle miniature) e
 `HalationTests` (alone rosso di Cine 800T) e
 `VideoEditSettingsTests` (aprire l'editor video non perde le impostazioni salvate) e
+`VideoEditExportTests` (video esportato: fotogrammi e tempi, orientamento, regolazioni, grana, errori, ripresa dal background) e
 `GalleryImporterTests` (ordine, annullamento, metadati e colore dei file importati, condivisione senza posizione) e
 `GalleryStoreTests` (elenco, file e indice sempre d'accordo; modifica ed eliminazione per id) e
 `GalleryViewerTests` (schermo intero: geometria, voce mostrata dopo eliminazioni, decodifica) e
@@ -74,7 +75,8 @@ Simple Camera/                 # sorgenti dell'app (target principale)
                                #   CameraPreviewView (preview Metal) e VideoRecorder (video)
   PhotoEditViewController.swift# ~2.700 righe: editor foto; un pannello in basso alla volta
                                #   (`EditorPanel`, cambiato solo da `show(_:)`)
-  VideoEditViewController.swift# ~4.300 righe: editor video
+  VideoEditViewController.swift# ~2.700 righe: editor video; le impostazioni si salvano solo a
+                               #   esportazione riuscita, l'esito lo mostra la Home
   GalleryViewController.swift  # galleria/import dal rullino Foto
   PhotoReviewViewController (anteprima foto appena scattata)
   SettingsViewController.swift # impostazioni (~1.900 righe)
@@ -137,6 +139,8 @@ Simple Camera/                 # sorgenti dell'app (target principale)
 
   # Grana e video
   FilmGrain*.swift, UIImage+FilmGrain.swift, GrainIntensityBarView
+  VideoEditComposition.swift   # `VideoEditParameters` e l'unica composizione video (anteprima = esportazione)
+  VideoEditExporter.swift      # esportazione; se l'app va in background riparte al rientro (niente GPU in background)
   VideoFilterCompositor.swift, FilmGrainVideoCompositor.swift (AVVideoCompositing)
   VideoEditingHelpers.swift
 

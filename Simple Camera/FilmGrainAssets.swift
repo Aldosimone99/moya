@@ -137,7 +137,10 @@ public final class CleanGrainProcessor {
     /// - Parameter colorSpace: spazio colore dei colori costanti del grafo. `nil` = sRGB (default
     ///   di `CIColor`, giusto per un contesto P3). Chi inserisce il grafo in un contesto con working
     ///   space lineare passa quel working space, così i valori restano quelli tarati in P3.
-    public func grainedImage(from input: CIImage, config: CleanGrainConfig, colorSpace: CGColorSpace? = nil) -> CIImage {
+    /// - Parameter noiseOffset: sposta il disegno del rumore. `CIRandomGenerator` dà sempre lo stesso:
+    ///   nei video va cambiato a ogni fotogramma, o la grana resta ferma sopra le immagini.
+    public func grainedImage(from input: CIImage, config: CleanGrainConfig, colorSpace: CGColorSpace? = nil,
+                             noiseOffset: CGPoint = .zero) -> CIImage {
         func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CIColor {
             if let colorSpace, let c = CIColor(red: r, green: g, blue: b, colorSpace: colorSpace) { return c }
             return CIColor(red: r, green: g, blue: b)
@@ -148,6 +151,7 @@ public final class CleanGrainProcessor {
         //    Riduciamo o aumentiamo la frequenza con una trasformazione.
         //    size=1 -> base; size>1 -> grana più grossa; size<1 -> più fine.
         let baseNoise = CIFilter(name: "CIRandomGenerator")!.outputImage!
+            .transformed(by: CGAffineTransform(translationX: noiseOffset.x, y: noiseOffset.y))
         let noiseScale = config.noiseScale
         let scaleT = CGAffineTransform(scaleX: noiseScale, y: noiseScale)
         var noise = baseNoise.transformed(by: scaleT)

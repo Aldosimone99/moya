@@ -33,7 +33,7 @@ class HomeViewController: UIViewController {
     private var gridItems: [String: GalleryItem] = [:]
     private lazy var emptyStateView = GalleryEmptyStateView(tabBarWidth: tabBarVisualWidth)
     /// Il video in esportazione.
-    private var processingID: String?
+    private var processingIDs: Set<String> = []
     private weak var viewer: GalleryViewerViewController?
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
@@ -301,7 +301,7 @@ class HomeViewController: UIViewController {
         if thumbnail == nil { loadThumbnail(for: item.imagePath) }
 
         cell.setSelected(selectedIDs.contains(item.stableID), isSelecting: isSelecting)
-        cell.isProcessing = item.stableID == processingID
+        cell.isProcessing = processingIDs.contains(item.stableID)
         if item.isVideo {
             cell.showVideoIndicator(duration: item.duration)
         } else {
@@ -321,7 +321,7 @@ class HomeViewController: UIViewController {
         snapshot.reconfigureItems(dataSource.snapshot().itemIdentifiers.filter(seen.contains))
         dataSource.apply(snapshot, animatingDifferences: animated, completion: completion)
         viewer?.update(items: store.items)
-        viewer?.processingID = processingID
+        viewer?.processingIDs = processingIDs
     }
 
     private func item(at indexPath: IndexPath) -> GalleryItem? {
@@ -533,26 +533,34 @@ class HomeViewController: UIViewController {
     }
 
     @objc private func videoSaveStarted(_ notification: Notification) {
-        let videoURL = notification.userInfo?["videoURL"] as? URL
-        DispatchQueue.main.async { [weak self] in self?.showVideoProcessingIndicator(for: videoURL) }
+        let id = notification.userInfo?["identifier"] as? String
+        DispatchQueue.main.async { [weak self] in self?.setProcessing(true, id: id) }
     }
 
     @objc private func videoSaveCompleted(_ notification: Notification) {
-        DispatchQueue.main.async { [weak self] in self?.hideVideoProcessingIndicator() }
+        let id = notification.userInfo?["identifier"] as? String
+        let success = notification.userInfo?["success"] as? Bool ?? false
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.setProcessing(false, id: id)
+            if !success { self.showVideoSaveError() }
+        }
     }
 
-    /// Spinner nella cella del video in esportazione (nell'ultimo video se non si trova): la segue se si scorre.
-    private func showVideoProcessingIndicator(for videoURL: URL?) {
-        guard processingID == nil else { return }
-        let video = store.items.first { $0.isVideo && $0.videoPath == videoURL?.lastPathComponent }
-            ?? store.items.last { $0.isVideo }
-        processingID = video?.stableID
-        updateGrid()
+    private func showVideoSaveError() {
+        let alert = UIAlertController(
+            title: "Errore Video".loc,
+            message: "Non è stato possibile salvare le modifiche.".loc,
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "OK".loc, style: .default))
+        frontController.present(alert, animated: true)
     }
 
-    private func hideVideoProcessingIndicator() {
-        guard processingID != nil else { return }
-        processingID = nil
+    /// Spinner nella cella dei video in esportazione: la segue se si scorre.
+    private func setProcessing(_ isProcessing: Bool, id: String?) {
+        guard let id = id else { return }
+        if isProcessing { processingIDs.insert(id) } else { processingIDs.remove(id) }
         updateGrid()
     }
 
@@ -677,6 +685,11 @@ class HomeViewController: UIViewController {
     }
 
     private func editVideo(_ item: GalleryItem) {
+        // Due esportazioni dello stesso video: resterebbe quella che finisce per ultima, non la più recente
+        guard !processingIDs.contains(item.stableID) else {
+            frontController.view.showToast(message: "Esportazione in corso".loc)
+            return
+        }
         guard let videoURL = item.videoURL() else {
             frontController.view.showToast(message: "Video non trovato".loc)
             return
@@ -686,11 +699,10 @@ class HomeViewController: UIViewController {
         editor.modalPresentationStyle = .fullScreen
         editor.onVideoEdited = { [weak self] editedURL, thumbnail in
             // L'esportazione continua dopo la chiusura dell'editor: lo store cerca la voce adesso
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.saving { try self.store.replaceVideo(id: id, with: editedURL, thumbnail: thumbnail) }
-                self.updateGrid()
-            }
+            guard let self = self else { return false }
+            let index = self.saving { try self.store.replaceVideo(id: id, with: editedURL, thumbnail: thumbnail) } ?? nil
+            self.updateGrid()
+            return index != nil
         }
         frontController.present(editor, animated: true)
     }
@@ -808,7 +820,7 @@ class HomeViewController: UIViewController {
             ),
             cellFrame: { [weak self] id, reveal in self?.cellFrame(of: id, reveal: reveal) }
         )
-        viewer.processingID = processingID
+        viewer.processingIDs = processingIDs
         self.viewer = viewer
         present(viewer, animated: true)
     }
