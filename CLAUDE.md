@@ -45,6 +45,7 @@ se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono,
 (anteprima dell'editor sugli stessi iPhone) e
 `CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
 `GalleryThumbnailStoreTests` (ritaglio, orientamento e cache su disco delle miniature) e
+`HalationTests` (alone rosso di Cine 800T) e
 `VideoEditSettingsTests` (aprire l'editor video non perde le impostazioni salvate) e
 `GalleryStoreTests` (elenco, file e indice sempre d'accordo; modifica ed eliminazione per id) e
 `GalleryStorageTests` (indice rovinato, pulizia, eliminazione e ricompressione: nessuna foto persa) e
@@ -145,6 +146,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   *.lproj/                     # localizzazioni e storyboard
 
 Scripts/cube2dat.py            # converte LUT .cube nel formato binario .dat
+Scripts/filmlab/, filmdata/    # pellicole da datasheet: modello, parametri (films.json), curve CSV
 Scripts/pack_lut.py            # alleggerisce le LUT .dat (8 o 16 bit, numpy)
 Scripts/lut_similarity.py      # misura le LUT: coppie simili, cluster, asse dei grigi (numpy)
 Scripts/fix_lut_ripple.py      # toglie il dente periodico di una LUT (usato per FILM 9)
@@ -156,8 +158,12 @@ Scripts/fix_lut_ripple.py      # toglie il dente periodico di una LUT (usato per
 Ogni filtro è una ricetta `FilmLook` (`Camera/FilmLook.swift`, elenco `FilmLook.all`):
 `.lut` (LUT + grana),
 `.gradedGrainLUT` (Expired BW/Sepia, grana più contrastata)
-o `.classic` (le 7 pellicole base di `CameraFilmLook`; Ektar, Portra 400, HP5 e Velvia
-sono ricette Core Image senza LUT, scelta FC1). La LUT `.dat` (header `UInt32` con la
+o `.classic` (le 7 pellicole base di `CameraFilmLook`: tutte LUT costruite dai datasheet di Kodak, Fujifilm e
+Ilford: negativo + carta da stampa, diapositiva per Velvia, uno strato solo per HP5). Si ritoccano in
+`Scripts/filmlab/films.json`, si rigenerano con `python3 Scripts/filmlab/filmlab.py build/filmlab` e si copiano in
+`Freefilters/`: `ektar100`→`KodakEktar100`, `gold200`→`KodakGold200`, `portra400`→`KodakPortra400`,
+`portra800`→`KodakPortra800`, `vision500t`→`CineStill800T`, `velvia100`→`FujiVelvia100`, `hp5`→`IlfordHP5`; poi si
+rigenerano i tratti di `FilmCatalog`). Cine 800T aggiunge l'alone rosso attorno alle luci (`CIImage.halation()`, prima della LUT). La LUT `.dat` (header `UInt32` con la
 dimensione + N³ triplette RGB a 8 bit, 16 bit o `Float32`) la carica `LUTFilterCache` al primo uso.
 `FramePipeline.filtered(_:look:includeGrain:)` porta l'immagine nello spazio della ricetta,
 la applica e torna indietro: lo usano camera, editor (dentro il grafo), `FilterManager`
@@ -215,8 +221,7 @@ uno stub.
   descrizioni sono in inglese (per localizzarle usare `InfoPlist.strings`).
 - I nomi delle LUT nel bundle devono essere unici: i gruppi sincronizzati copiano
   tutti i `.dat` nella root del bundle e `LUTFilterCache` li cerca da lì.
-- `CIPhotoEffectMono` (HP5) dipende dallo spazio di lavoro del contesto: per questo
-  `CameraFilmLook` lo calcola sempre in sRGB (`colorManagedFilter`). Lo stesso vale per
-  ogni filtro Core Image "fotografico" che si aggiunge.
+- I filtri Core Image "fotografici" (`CIPhotoEffect*`) dipendono dallo spazio di lavoro del contesto: se se ne
+  aggiunge uno a una ricetta va calcolato sempre in sRGB. Oggi nessuna ricetta li usa.
 - Gli imageset hanno un'unica immagine "universal" (senza scale): non
   reintrodurre copie identiche 1x/2x/3x.

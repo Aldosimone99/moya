@@ -1,0 +1,99 @@
+{
+  "gold200": {
+    "name": "Gold 200",
+    "source": "Kodak E-7022, giugno 2023",
+    "log_h_ref": -1.14,
+    "paper": "portra_endura",
+    "estimate": {
+      "interlayer": [[0.0, 0.33, 0.0], [0.24, 0.0, 0.07], [0.0, 0.0, 0.0]],
+      "glare": 0.004,
+      "print_balance": [1.09, 1.0, 0.84],
+      "display_contrast": 1.45,
+      "highlight_expansion": 0.72,
+      "layer_correction": [[-0.158, 0.048, 0.11], [0.088, -0.108, 0.02], [0.083, -0.0, -0.083]]
+    }
+  },
+  "portra400": {
+    "name": "Portra 400",
+    "source": "Kodak E-4050, gennaio 2025",
+    "log_h_ref": -1.44,
+    "paper": "portra_endura",
+    "estimate": {
+      "interlayer": [[0.0, 0.33, 0.0], [0.24, 0.0, 0.07], [0.0, 0.0, 0.0]],
+      "glare": 0.004,
+      "display_contrast": 1.45,
+      "highlight_expansion": 0.72,
+      "layer_correction": [[-0.158, 0.048, 0.11], [0.088, -0.108, 0.02], [0.083, -0.0, -0.083]]
+    }
+  },
+  "ektar100": {
+    "name": "Ektar 100",
+    "source": "Kodak E-4046, gennaio 2025",
+    "log_h_ref": -0.84,
+    "paper": "portra_endura",
+    "estimate": {
+      "interlayer": [[0.0, 0.21, 0.0], [0.22, 0.0, 0.0], [0.0, 0.0, 0.0]],
+      "glare": 0.004,
+      "neutral_highlights": true,
+      "display_contrast": 1.45,
+      "highlight_expansion": 0.72,
+      "layer_correction": [[-0.205, 0.057, 0.148], [0.07, -0.118, 0.047], [0.045, 0.068, -0.112]]
+    }
+  },
+  "portra800": {
+    "name": "Portra 800",
+    "source": "Kodak E-4040, gennaio 2025",
+    "log_h_ref": -1.74,
+    "paper": "portra_endura",
+    "estimate": {
+      "interlayer": [[0.0, 0.42, 0.0], [0.34, 0.0, 0.02], [0.0, 0.0, 0.0]],
+      "glare": 0.004,
+      "neutral_highlights": true,
+      "display_contrast": 1.45,
+      "highlight_expansion": 0.72,
+      "layer_correction": [[-0.208, 0.08, 0.128], [0.032, -0.07, 0.038], [-0.002, 0.002, -0.0]]
+    }
+  },
+  "vision500t": {
+    "name": "Cine 800T",
+    "source": "Kodak H-1-5219 (Vision3 500T), luglio 2015: è l'emulsione di Cine 800T",
+    "log_h_ref": -1.74,
+    "taking_light": 3200,
+    "paper": "portra_endura",
+    "estimate": {
+      "interlayer": [[0.0, 0.33, 0.0], [0.24, 0.0, 0.07], [0.0, 0.0, 0.0]],
+      "glare": 0.004,
+      "neutral_highlights": true,
+      "display_contrast": 1.45,
+      "highlight_expansion": 0.72,
+      "layer_correction": [[-0.158, 0.048, 0.11], [0.088, -0.108, 0.02], [0.083, -0.0, -0.083]],
+      "development": 1.15,
+      "print_balance": [0.9, 1.0, 1.14]
+    }
+  },
+  "velvia100": {
+    "name": "Velvia 100",
+    "source": "Fujifilm AF3-202E",
+    "type": "reversal",
+    "log_h_ref": -0.84,
+    "estimate": {
+      "interlayer": [[0.0, 0.08, 0.0], [0.08, 0.0, 0.08], [0.0, 0.08, 0.0]],
+      "glare": 0.004,
+      "display_contrast": 1.45,
+      "highlight_expansion": 0.72,
+      "layer_correction": [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    }
+  },
+  "hp5": {
+    "name": "HP5",
+    "source": "Ilford HP5 Plus e Multigrade IV RC (filtro 2,5)",
+    "type": "bw",
+    "log_h_ref": 2.25,
+    "paper": "multigrade_rc",
+    "estimate": {
+      "glare": 0.004,
+      "display_contrast": 1.45,
+      "highlight_expansion": 0.72
+    }
+  }
+}

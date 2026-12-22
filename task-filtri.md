@@ -230,12 +230,41 @@ Opzioni:
 
 ### Fase C — Laboratorio delle pellicole (offline, in `Scripts/`)
 - [ ] Decidere nomi e marchi (§3.5).
-- [ ] `Scripts/filmlab/`: modello in Python (linearizzazione, crosstalk, curve D-log E,
-      inversione/scanner, uscita sRGB) che scrive `.cube` → `cube2dat.py` → `.dat`.
-- [ ] Digitalizzare i datasheet delle prime 4 pellicole in `Scripts/filmdata/*.csv`.
+- [x] `Scripts/filmlab/filmlab.py` (21/12/2026): sRGB → luce lineare → esposizione dei tre strati →
+      curve caratteristiche → scansione → stampa → sRGB; scrive direttamente il `.dat` a 16 bit.
+      LUT 64³ contro modello esatto: errore massimo sotto 1/255.
+- [x] Datasheet di Gold 200 (E-7022, 06/2023) e Portra 400 (E-4050, 01/2025) in
+      `Scripts/filmdata/*.csv`, estratti dai tracciati vettoriali dei PDF (`pdf_paths.py`).
+- [ ] Datasheet di Ultramax 400.
 - [ ] Misurare la curva "Apple" (scala di grigi fotografata con iPhone) per il passo 1.
-- [ ] Prima versione da soli datasheet di Gold 200 e Portra 400; confronto con foto vere
-      di quelle pellicole.
+- [x] Gold 200 e Portra 400 **nell'app dal 21/12/2026**, stessi id e nomi: le modifiche salvate si
+      riaprono col look nuovo. Grana 0,12 e 0,10.
+- [x] Seconda versione (21/12/2026): la stampa non è più a occhio. Il negativo passa sulla carta Kodak
+      misurata: curve di Endura Premier (E-4070) per Gold e di Portra Endura (E-4021) per Portra,
+      sensibilità e coloranti di Endura Premier per entrambe. Dallo spettro della stampa si ricava sRGB.
+      Pareggiata la pendenza dei tre strati, perché i grigi restino neutri.
+- [x] Terza versione (21/12/2026): taratura su un rullino vero, `Scripts/filmlab/calibrate.py`. Riferimento:
+      ColorChecker su Portra 400 fresca a cinque esposizioni, scansione di laboratorio, trovata online
+      (`Scripts/filmdata/portra400_colorchecker_scan.csv`: solo i valori misurati, non le foto).
+      Grigi: scarto 1,5 L già senza taratura. Colori: errore 67,8 → 11,4 (19,9 sui tasselli esclusi dalla
+      taratura); tinta 9° → 6°. Il Portra vero porta il cielo al ciano (−23°) e gli arancioni al rosso.
+      Gold 200 usa la stessa taratura: nessuna ColorChecker pubblica trovata, quindi **non è verificato**.
+      Resta stimato il contrasto aggiunto dal telefono (1,45) e le alte luci.
+- [x] Gold 200, quarta versione (21/12/2026): stampa sulle curve di Portra Endura come Portra (l'unica catena
+      verificata su una scansione vera; Endura Premier chiudeva troppo le ombre) e stampa più calda
+      (`print_balance` in `films.json`). Il calore è una scelta di gusto, vicina al preset Lightroom
+      "Kodak Gold 200 Sunset" di chi sviluppa l'app; blu spenti e velo del preset non sono copiati.
+- [x] Ektar 100, Portra 800, Cine 800T, Velvia 100 e HP5 dai datasheet (21/12/2026): sostituiscono le ricette
+      Core Image (scelta FC1 superata) e le due vecchie LUT. Ektar e Portra 800 tarate su rullini veri con
+      ColorChecker (album di "ezwal"); su Ektar l'errore scende anche sui tasselli esclusi (19,5 → 16,7), su
+      Portra 800 no (18,9 → 20,3): lì la taratura corregge soprattutto la saturazione. Cine 800T = Vision3 500T
+      stampata un po' fredda, contrasto +15 % per lo sviluppo C-41 (stime). Velvia: diapositiva, effetto
+      interstrato 0,08 stimato. HP5: carta Multigrade IV filtro 2,5; via seppia e vignettatura.
+- [ ] Limite comune ai tre rullini misurati: la pelle chiara esce meno satura del vero (×0,68–0,76).
+- [x] Halation di Cine 800T (21/12/2026): `CIImage.halation()` in `CameraFilmLook.swift`, prima della LUT, su luce
+      lineare; raggio relativo all'immagine (uguale in anteprima, export e video). Intensità e colore sono stime a occhio.
+- [ ] Provarla su iPhone di notte: resa e fluidità dell'anteprima e del video.
+- [ ] Verificare Gold 200 su una scansione vera (tabella colori o stessa scena anche in digitale).
 
 ### Fase D — Rullini di riferimento
 - [ ] Scattare la serie di §3.3 con Gold 200, Portra 400, Ultramax 400, Ektar 100

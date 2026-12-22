@@ -138,13 +138,13 @@ enum FilmCatalog {
     }
 
     static let entries: [Entry] = [
-        .init(name: "Kodak Ektar", traits: .init(warmth: 0.065, tint: 0.007, contrast: 1.050, brightness: 0.030, saturation: 1.242, monochrome: false, skinShift: 0.096, grain: 0.000)),
-        .init(name: "KodakGold200", traits: .init(warmth: 0.075, tint: 0.002, contrast: 0.896, brightness: -0.008, saturation: 0.883, monochrome: false, skinShift: 0.043, grain: 0.007)),
-        .init(name: "KodakPortra400", traits: .init(warmth: 0.038, tint: 0.003, contrast: 0.952, brightness: 0.020, saturation: 1.053, monochrome: false, skinShift: 0.044, grain: 0.000)),
-        .init(name: "KodakPortra800", traits: .init(warmth: 0.063, tint: 0.005, contrast: 0.807, brightness: 0.029, saturation: 0.931, monochrome: false, skinShift: 0.072, grain: 0.013)),
-        .init(name: "CineStill800T", traits: .init(warmth: -0.117, tint: 0.047, contrast: 1.044, brightness: 0.044, saturation: 1.201, monochrome: false, skinShift: 0.088, grain: 0.010)),
-        .init(name: "Ilford HP5", traits: .init(warmth: 0.027, tint: 0.004, contrast: 1.017, brightness: 0.050, saturation: 0.073, monochrome: true, skinShift: 0.207, grain: 0.000)),
-        .init(name: "Fuji Velvia", traits: .init(warmth: 0.114, tint: 0.017, contrast: 1.132, brightness: 0.048, saturation: 1.410, monochrome: false, skinShift: 0.158, grain: 0.000)),
+        .init(name: "Kodak Ektar", traits: .init(warmth: -0.006, tint: 0.003, contrast: 1.073, brightness: 0.012, saturation: 0.819, monochrome: false, skinShift: 0.076, grain: 0.003)),
+        .init(name: "KodakGold200", traits: .init(warmth: 0.060, tint: 0.014, contrast: 1.018, brightness: 0.013, saturation: 0.857, monochrome: false, skinShift: 0.052, grain: 0.007)),
+        .init(name: "KodakPortra400", traits: .init(warmth: 0.001, tint: -0.000, contrast: 1.020, brightness: 0.013, saturation: 0.819, monochrome: false, skinShift: 0.068, grain: 0.006)),
+        .init(name: "KodakPortra800", traits: .init(warmth: 0.004, tint: -0.002, contrast: 0.975, brightness: 0.011, saturation: 0.886, monochrome: false, skinShift: 0.038, grain: 0.008)),
+        .init(name: "CineStill800T", traits: .init(warmth: -0.047, tint: -0.003, contrast: 0.981, brightness: 0.013, saturation: 0.734, monochrome: false, skinShift: 0.100, grain: 0.010)),
+        .init(name: "Ilford HP5", traits: .init(warmth: 0.000, tint: 0.000, contrast: 0.915, brightness: -0.003, saturation: 0.000, monochrome: true, skinShift: 0.218, grain: 0.011)),
+        .init(name: "Fuji Velvia", traits: .init(warmth: 0.004, tint: -0.002, contrast: 1.074, brightness: -0.006, saturation: 1.143, monochrome: false, skinShift: 0.069, grain: 0.002)),
         .init(name: "Sicilian Mood 1", traits: .init(warmth: 0.069, tint: 0.006, contrast: 0.821, brightness: 0.032, saturation: 0.886, monochrome: false, skinShift: 0.092, grain: 0.010)),
         .init(name: "Sicilian Mood 2", traits: .init(warmth: 0.072, tint: 0.007, contrast: 0.742, brightness: 0.023, saturation: 0.776, monochrome: false, skinShift: 0.101, grain: 0.010)),
         .init(name: "Sicilian Mood 4", traits: .init(warmth: 0.064, tint: 0.005, contrast: 0.923, brightness: 0.092, saturation: 0.961, monochrome: false, skinShift: 0.193, grain: 0.009)),
