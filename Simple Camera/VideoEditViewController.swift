@@ -283,8 +283,9 @@ class VideoEditViewController: UIViewController {
             applyVideoFilter(at: selectedFilterIndex)
         }
         
-        // Old grain system check removed - grain now handled by CleanGrainProcessor
-        updateVideoCompositionWithGrain()
+        // Filtro, grana e regolazioni salvate (anche senza filtro), poi lo stato del pulsante Strumenti
+        refreshVideoCompositionForCurrentState()
+        updateEffectsToolsButtonAppearanceForVideo()
         
         // Start video playbook immediately (UI will update automatically through binding)
         player?.play()
@@ -3491,8 +3492,8 @@ extension VideoEditViewController {
             effectsToolsButton.layer.shadowOpacity = 0
         }
 
+        // Qui non si salva: gira anche durante setupUI, prima che le impostazioni siano state lette
         effectsToolsButton.layer.cornerRadius = 22
-        saveVideoSettings()
     }
     
     // MARK: - Video Grain Indicators

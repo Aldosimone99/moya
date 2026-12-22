@@ -45,6 +45,7 @@ se cambia, è cambiato un look) e `FilterQualityAuditTests` (inversioni di tono,
 (anteprima dell'editor sugli stessi iPhone) e
 `CameraLayoutTests` (layout della camera su iPhone da 375×667 a 440×956) e
 `GalleryThumbnailStoreTests` (ritaglio, orientamento e cache su disco delle miniature) e
+`VideoEditSettingsTests` (aprire l'editor video non perde le impostazioni salvate) e
 `GalleryStorageTests` (indice rovinato, pulizia, eliminazione e ricompressione: nessuna foto persa) e
 `FilterComparisonSheetTests` (fogli JPEG di confronto dei filtri, gira solo con
 `TEST_RUNNER_FILTER_SHEET_OUTPUT`, vedi `task-filtri.md`);
