@@ -69,14 +69,41 @@ la misura dice cosa è simile, non cosa piace.
 Risultato: **63 → 42 filtri**, 20 LUT in meno.
 
 ✅ **Applicata il 20/12/2026** (confermata sui fogli di confronto): bundle Debug da ~197 a ~136 MB.
-I nomi mostrati sono rinumerati di seguito in ogni famiglia (es. l'id "Film 9" si vede come
-"Film 5"); gli id e le modifiche salvate restano validi tramite `FilterCatalog.removedIDs`.
+I nomi mostrati sono rinumerati di seguito in ogni famiglia (es. l'id "Film 6" si vede come
+"Film 4"); gli id e le modifiche salvate restano validi tramite `FilterCatalog.removedIDs`.
 
 Altre decisioni sui filtri tenuti:
 - **Film**: provare il tone mapper una volta sola invece di due. Cambia il look (più
   contrasto, meno slavato): va visto e deciso, non fatto in silenzio.
-- **Film 9** dichiararlo B/N (nome e Rullino automatico) o toglierlo se i B/N sono troppi.
+- **Film 9** e gli altri B/N: dichiarati nel nome ("B&W") il 24/12/2026.
 - **Rinumerare** i nomi mostrati dopo la pulizia (come già fatto per Expired), gli id restano.
+
+### 2.1 Cartella Retro (24/12/2026): 42 → 54 filtri
+
+12 LUT scelte tra le 1002 del pacchetto "Film LUTs Video Filter Bundle" di LYLYCREATES, acquistato (è anche
+l'origine di Cinematic e Sicilian Mood: conservare le condizioni che permettono l'uso in un'app). Lo stile forte
+non è un difetto: scartate solo le LUT con gradini o inversioni di tono peggiori del peggior filtro dell'app (58)
+e quelle quasi uguali a un filtro già presente (89). Nomi nuovi, senza marchi né titoli di film.
+
+| Filtro | LUT di origine | Carattere |
+|---|---|---|
+| Retro Airy | Wedding 12 Kiss Me | chiaro e luminoso |
+| Retro Pastel | Sailor Anime 4 | pastello, arancioni e azzurri |
+| Retro Honey | Moonrise Kingdom 2 Soft | giallo dorato, sbiadito |
+| Retro Blush | Super 8 13 | cielo rosato, ombre verdi |
+| Retro Lagoon | Retro 60s 2 | cielo turchese, resto naturale |
+| Retro Sunset | Retro 70s 3 | ombre rosse, cielo verde acqua |
+| Retro Miami | Retro 90s 16 | rosa e lilla |
+| Retro Flash | Flash Film 19 | verdi accesi, da usa e getta |
+| Retro Cobalt | Cinestill 19 | blu profondi, tono freddo |
+| Retro Shadow | Dark Feed 15 | scuro e drammatico |
+| Retro Booth | Photobooth 2 | seppia contrastato |
+| Retro Neon | Cyberpunk 12 Fade | magenta e ciano, il più forte |
+
+Due LUT ritoccate rispetto all'originale: Honey ricampionata da 16³ a 32³ (ΔE medio 0,07), Neon ammorbidita
+per togliere un piccolo ritorno di tono sul cielo (ΔE medio 0,7).
+
+Riserve: Dark Academia 20, Old Money 8. Ancora da provare su ritratti veri.
 
 ---
 
@@ -219,7 +246,8 @@ Opzioni:
 - [x] Film: tolto del tutto il tone mapper (21/12/2026), scelto sul confronto 2 volte / 1 volta /
       solo LUT. Contrasto misurato da 0,55–0,68 a 0,79–0,94; i filtri Film usano ora la ricetta
       `.lut` come gli altri. Le modifiche già salvate con un Film si riaprono col look nuovo.
-- [ ] Film 9: dichiararlo B/N o toglierlo.
+- [x] Film 9 si vede come "Film B&W", Cinematic 15 e 16 come "Cinematic B&W 1" e "2" (24/12/2026). Il Rullino
+      automatico li trattava già come B/N.
 
 ### Fase B — LUT più leggere
 - [x] LUT senza perdita (21/12/2026): i valori erano già a 8 bit salvati in Float32.

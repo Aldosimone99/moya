@@ -72,6 +72,7 @@ struct FilmLook: Equatable {
         looks.append(FilmLook(name: "Expired Sepia", recipe: .gradedGrainLUT(file: "EXPIRED 19 SEPIA", grain: 0.19,
                                                                          grainContrast: 1.1, grainBrightness: -0.02)))
         looks += FilterCatalog.cinematicNumbers.map { FilmLook(name: "Cinematic \($0)", recipe: .lut(file: "CINEMATIC \($0)", grain: 0.18)) }
+        looks += FilterCatalog.retroNames.map { FilmLook(name: "Retro \($0)", recipe: .lut(file: "RETRO \($0.uppercased())", grain: 0.18)) }
         return looks
     }()
 

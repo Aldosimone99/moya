@@ -20,7 +20,7 @@ struct FilterCatalogTests {
     @Test func savedIdsStayStable() {
         for id in ["Kodak Ektar", "KodakGold200", "KodakPortra400", "KodakPortra800", "CineStill800T",
                    "Ilford HP5", "Fuji Velvia", "Sicilian Mood 7", "Film 1", "Expired 17", "Expired BW",
-                   "Expired Sepia", "Cinematic 16"] {
+                   "Expired Sepia", "Cinematic 16", "Retro Airy", "Retro Neon"] {
             #expect(FilterCatalog.info(for: id) != nil, "\(id) non è più nel catalogo")
         }
     }
@@ -31,7 +31,8 @@ struct FilterCatalogTests {
         #expect(FilterCatalog.filters(in: .film).count == 5)
         #expect(FilterCatalog.filters(in: .expired).count == 12)
         #expect(FilterCatalog.filters(in: .cinematic).count == 13)
-        #expect(FilterCatalog.all.count == 42)
+        #expect(FilterCatalog.filters(in: .retro).count == 12)
+        #expect(FilterCatalog.all.count == 54)
         #expect(FilterCategory.folders.allSatisfy { !FilterCatalog.filters(in: $0).isEmpty })
     }
 
@@ -58,10 +59,12 @@ struct FilterCatalogTests {
         #expect(FilterCatalog.displayName(for: "Expired 17") == "Expired 10")
         #expect(FilterCatalog.displayName(for: "Expired 7") == "Expired 1")
         #expect(FilterCatalog.displayName(for: "Sicilian Mood 7") == "Sicilian Mood 5")
-        #expect(FilterCatalog.displayName(for: "Film 9") == "Film 5")
-        #expect(FilterCatalog.displayName(for: "Cinematic 16") == "Cinematic 13")
+        #expect(FilterCatalog.displayName(for: "Film 9") == "Film B&W")
+        #expect(FilterCatalog.displayName(for: "Cinematic 14") == "Cinematic 11")
+        #expect(FilterCatalog.displayName(for: "Cinematic 15") == "Cinematic B&W 1")
+        #expect(FilterCatalog.displayName(for: "Cinematic 16") == "Cinematic B&W 2")
         for category in FilterCategory.folders {
-            let numbers = FilterCatalog.filters(in: category).compactMap { Int($0.displayName.split(separator: " ").last ?? "") }
+            let numbers = FilterCatalog.filters(in: category).filter { !$0.displayName.contains("B&W") }.compactMap { Int($0.displayName.split(separator: " ").last ?? "") }
             #expect(numbers == Array(1..<numbers.count + 1), "\(category.title): \(numbers)")
         }
         #expect(FilterCatalog.displayName(for: FilterCatalog.noneID) == FilterCatalog.noneID)

@@ -111,7 +111,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   Camera/FilmLook.swift, CameraFilmLook.swift, FramePipeline.swift, LUTFilterCache.swift # ricette e loro applicazione
   Camera/FilmGrain.swift       # l'unica grana dell'app (filtri e strumento), vedi sotto
   FilterCatalog.swift, FilterManager.swift, FilmCatalog.swift, FilmLookMetrics.swift, LUTLoader.swift
-  Freefilters/, Sicilianmood/, FilmFiltersPremium/, ExpiredFilters/, CinematicFilters/ # solo LUT .dat
+  Freefilters/, Sicilianmood/, FilmFiltersPremium/, ExpiredFilters/, CinematicFilters/, RetroFilters/ # solo LUT .dat
 
   PhotoEdit/PhotoEditViewController.swift # editor: `state` aggiorna anteprima, barre e cronologia; +AutoRoll = "Vintage"
   PhotoEdit/PhotoEditCanvasView, PhotoEditPreviewView, PhotoEditLayout # zoom, anteprima Metal, geometria pura

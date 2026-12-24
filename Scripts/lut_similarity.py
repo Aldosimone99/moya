@@ -7,7 +7,7 @@ import struct, glob, os, sys
 import numpy as np
 root = sys.argv[1]
 files = {}
-for d in ["Freefilters","Sicilianmood","FilmFiltersPremium","ExpiredFilters","CinematicFilters"]:
+for d in ["Freefilters","Sicilianmood","FilmFiltersPremium","ExpiredFilters","CinematicFilters","RetroFilters"]:
     for f in glob.glob(os.path.join(root,d,"*.dat")):
         files[os.path.basename(f)[:-4]] = f
 def load(p, n=17):

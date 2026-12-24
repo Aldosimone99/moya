@@ -180,5 +180,17 @@ enum FilmCatalog {
         .init(name: "Cinematic 14", traits: .init(warmth: -0.104, tint: 0.028, contrast: 1.028, brightness: -0.000, saturation: 0.830, monochrome: false, skinShift: 0.127, grain: 0.016)),
         .init(name: "Cinematic 15", traits: .init(warmth: -0.002, tint: -0.014, contrast: 1.020, brightness: -0.002, saturation: 0.044, monochrome: true, skinShift: 0.205, grain: 0.016)),
         .init(name: "Cinematic 16", traits: .init(warmth: 0.025, tint: 0.001, contrast: 1.089, brightness: 0.089, saturation: 0.067, monochrome: false, skinShift: 0.207, grain: 0.013)),
+        .init(name: "Retro Airy", traits: .init(warmth: 0.013, tint: -0.022, contrast: 0.923, brightness: 0.188, saturation: 0.671, monochrome: false, skinShift: 0.332, grain: 0.011)),
+        .init(name: "Retro Pastel", traits: .init(warmth: 0.013, tint: -0.021, contrast: 0.761, brightness: 0.126, saturation: 0.887, monochrome: false, skinShift: 0.261, grain: 0.013)),
+        .init(name: "Retro Honey", traits: .init(warmth: 0.192, tint: 0.034, contrast: 0.777, brightness: -0.019, saturation: 0.818, monochrome: false, skinShift: 0.130, grain: 0.017)),
+        .init(name: "Retro Blush", traits: .init(warmth: 0.160, tint: 0.015, contrast: 0.876, brightness: 0.054, saturation: 0.850, monochrome: false, skinShift: 0.128, grain: 0.014)),
+        .init(name: "Retro Lagoon", traits: .init(warmth: -0.016, tint: 0.003, contrast: 0.882, brightness: 0.027, saturation: 1.187, monochrome: false, skinShift: 0.052, grain: 0.016)),
+        .init(name: "Retro Sunset", traits: .init(warmth: 0.131, tint: 0.002, contrast: 0.826, brightness: 0.075, saturation: 0.703, monochrome: false, skinShift: 0.113, grain: 0.014)),
+        .init(name: "Retro Miami", traits: .init(warmth: 0.037, tint: -0.087, contrast: 0.913, brightness: 0.088, saturation: 0.911, monochrome: false, skinShift: 0.231, grain: 0.013)),
+        .init(name: "Retro Flash", traits: .init(warmth: -0.008, tint: 0.028, contrast: 1.119, brightness: 0.100, saturation: 1.068, monochrome: false, skinShift: 0.208, grain: 0.012)),
+        .init(name: "Retro Cobalt", traits: .init(warmth: -0.192, tint: 0.045, contrast: 1.042, brightness: 0.045, saturation: 1.081, monochrome: false, skinShift: 0.133, grain: 0.014)),
+        .init(name: "Retro Shadow", traits: .init(warmth: 0.023, tint: 0.009, contrast: 1.099, brightness: -0.061, saturation: 0.539, monochrome: false, skinShift: 0.211, grain: 0.018)),
+        .init(name: "Retro Booth", traits: .init(warmth: 0.109, tint: 0.000, contrast: 1.143, brightness: 0.036, saturation: 0.294, monochrome: false, skinShift: 0.163, grain: 0.015)),
+        .init(name: "Retro Neon", traits: .init(warmth: -0.346, tint: 0.126, contrast: 1.085, brightness: 0.063, saturation: 1.241, monochrome: false, skinShift: 0.278, grain: 0.013)),
     ]
 }
