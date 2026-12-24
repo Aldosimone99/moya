@@ -13,6 +13,9 @@ final class VideoEditExporter {
     private let center: NotificationCenter
     private let completion: (Result<URL, Error>) -> Void
 
+    private var track: VideoTrackInfo?
+    /// Il file è stato letto: prima non si può esportare.
+    private var isReady = false
     private var session: AVAssetExportSession?
     private var observers: [NSObjectProtocol] = []
     private var isInBackground = false
@@ -47,10 +50,15 @@ final class VideoEditExporter {
             },
             center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
                 self.isInBackground = false
-                if self.session == nil { self.start() }
+                if self.isReady, self.session == nil { self.start() }
             }
         ]
-        start()
+        Task { @MainActor in
+            track = await VideoTrackInfo.load(from: asset)
+            isReady = true
+            // Se nel frattempo l'app è uscita si parte al rientro
+            if !isInBackground { start() }
+        }
     }
 
     private func start() {
@@ -63,7 +71,7 @@ final class VideoEditExporter {
         }
         if !parameters.isNeutral {
             // Senza composizione uscirebbe il video originale spacciato per modificato
-            guard let composition = VideoEditComposition.make(for: asset, parameters: parameters) else {
+            guard let track, let composition = VideoEditComposition.make(for: track, parameters: parameters) else {
                 finish(.failure(ExportError.cannotCreateSession))
                 return
             }

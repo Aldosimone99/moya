@@ -48,12 +48,12 @@ struct GalleryActionBarView: View {
             let designWidth: CGFloat = 430
             let s = max(0.82, min(1.0, width / designWidth)) // clamp 0.82...1.0
 
-            let deviceW = UIScreen.main.bounds.width
-            let barHeight: CGFloat = deviceW >= 414 ? 82 : 72 // allinea esattamente alla Tab Bar su iPhone 16
+            // La barra è larga quanto lo schermo
+            let barHeight: CGFloat = width >= 414 ? 82 : 72 // allinea esattamente alla Tab Bar su iPhone 16
             let iconSizeBase: CGFloat = round(25 * s)           // 20–25pt
             let baseFontSize: CGFloat = round(12 * s)           // 10–12pt
             let hSpacing: CGFloat = round(20 * s)               // 16–20pt
-            let sidePadding: CGFloat = deviceW >= 414 ? 24 : max(18, round(width * 0.06))   // 24 sui device grandi
+            let sidePadding: CGFloat = width >= 414 ? 24 : max(18, round(width * 0.06))   // 24 sui device grandi
             let innerPadding: CGFloat = max(12, min(22, round(width * 0.045))) // 4.5% interno
 
             // Calcola una dimensione font uniforme che entri nello slot di ciascun bottone

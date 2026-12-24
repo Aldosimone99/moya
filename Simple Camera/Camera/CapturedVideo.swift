@@ -12,13 +12,11 @@ struct CapturedVideo {
     let size: CGSize
     let duration: TimeInterval
 
-    init?(url: URL) {
-        let asset = AVAsset(url: url)
-        guard let track = asset.tracks(withMediaType: .video).first else { return nil }
+    init?(url: URL) async {
+        guard let track = await VideoTrackInfo.load(from: AVURLAsset(url: url)) else { return nil }
         self.url = url
-        let size = track.naturalSize.applying(track.preferredTransform)
-        self.size = CGSize(width: abs(size.width), height: abs(size.height))
-        duration = CMTimeGetSeconds(asset.duration)
+        size = track.uprightSize
+        duration = track.duration.seconds
     }
 
     static func newTemporaryURL() -> URL {
@@ -52,22 +50,18 @@ struct CapturedVideo {
 
     /// Sposta il file tra i video dell'app e avvisa la Home, che lo aggiunge alla galleria.
     private func saveToApp(completion: @escaping (Result<Void, SaveError>) -> Void) {
-        DispatchQueue.global(qos: .userInitiated).async {
+        Task.detached(priority: .userInitiated) {
             do {
                 let folder = GalleryStorage.documentsURL.appendingPathComponent("Videos")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let destination = folder.appendingPathComponent("SimpleCameraVideo_\(UUID().uuidString).mov")
 
-                let asset = AVAsset(url: url)
-                let generator = AVAssetImageGenerator(asset: asset)
-                generator.appliesPreferredTrackTransform = true
-                generator.maximumSize = CGSize(width: 600, height: 600)
-                let thumbnail = UIImage(cgImage: try generator.copyCGImage(at: asset.representativeTime, actualTime: nil))
+                var video = try await GalleryVideo.load(from: url, maximumSize: CGSize(width: 600, height: 600))
                 try FileManager.default.moveItem(at: url, to: destination)
+                video.url = destination
 
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .init("VideoSavedToApp"), object: nil,
-                                                    userInfo: ["videoURL": destination, "thumbnail": thumbnail])
+                DispatchQueue.main.async { [video] in
+                    NotificationCenter.default.post(name: .init("VideoSavedToApp"), object: nil, userInfo: ["video": video])
                     completion(.success(()))
                 }
             } catch {

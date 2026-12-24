@@ -33,7 +33,7 @@ final class GalleryViewController: UIViewController {
         return options
     }()
     private var thumbnailPixelSize: CGSize {
-        let side = (collectionView.bounds.width / 3 * UIScreen.main.scale).rounded()
+        let side = (collectionView.bounds.width / 3 * traitCollection.displayScale).rounded()
         return CGSize(width: side, height: side)
     }
     

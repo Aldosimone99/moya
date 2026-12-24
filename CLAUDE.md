@@ -66,7 +66,7 @@ registrazione video funzionanti; lo scatto foto, l'audio e le lenti reali vanno 
 ```
 Simple Camera/                 # sorgenti dell'app (target principale)
   AppDelegate, SceneDelegate   # la window la crea SceneDelegate → LaunchScreenViewController (splash) → Home
-  Theme.swift                  # ThemeManager, MOYAColors, .themeChanged, UIFont.moyaTitle
+  Theme.swift                  # ThemeManager, MOYAColors (anche i colori comuni a camera ed editor), .themeChanged, UIFont.moyaTitle
 
   Home/HomeViewController.swift # griglia (diffable su `stableID`), selezione, apertura di camera/import/schermo intero.
                                #   Elenco e file li cambia solo `GalleryStore`, mai la Home
@@ -82,6 +82,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
   # Galleria interna (piano in GALLERY_REFACTORING.md)
   Gallery/GalleryItem.swift    # modello di una voce (campi = JSON dell'indice: non rinominarli), `stableID`
   Gallery/GalleryStore.swift   # unico che modifica elenco, indice e file (add, replace, delete)
+  Gallery/GalleryVideo.swift   # video già letto (miniatura, durata): le attese stanno qui, lo store resta sincrono
   Gallery/GalleryImporter.swift # un file alla volta, originale, annullabile (HEIC → JPEG)
   Gallery/GalleryExport.swift  # "Salva" nel rullino e "Condividi" (senza posizione), sempre dal file
   Gallery/GalleryIndex.swift   # legge l'indice in UserDefaults e lo ripara dai file se è rovinato
@@ -122,6 +123,7 @@ Simple Camera/                 # sorgenti dell'app (target principale)
 
   VideoEdit/VideoEditViewController.swift # editor; le impostazioni si salvano solo a esportazione riuscita (VideoEditSaver)
   VideoEdit/VideoEditComposition.swift    # `VideoEditParameters` e l'unica composizione (anteprima = esportazione)
+  VideoEdit/VideoTrackInfo.swift          # dati della traccia, letti una volta (API asincrone)
   VideoEdit/VideoFilterCompositor.swift   # il grafo di ogni fotogramma
   VideoEdit/VideoEditExporter.swift       # se l'app va in background riparte al rientro
   VideoEdit/VideoColor.swift              # Rec. 709: spazio e metadati di ogni video letto o scritto

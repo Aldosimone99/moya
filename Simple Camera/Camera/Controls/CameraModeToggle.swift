@@ -75,12 +75,10 @@ final class CameraModeToggle: UIView {
         }
         let update = {
             // Marrone caldo per la foto, rosso per il video
-            self.selection.backgroundColor = isVideo ? UIColor(red: 0.69, green: 0.22, blue: 0.19, alpha: 0.95)
-                                                     : UIColor(red: 0.55, green: 0.44, blue: 0.33, alpha: 0.95)
-            self.selection.layer.borderColor = (isVideo ? UIColor(red: 1.0, green: 0.57, blue: 0.53, alpha: 0.45)
-                                                        : UIColor(red: 0.96, green: 0.83, blue: 0.64, alpha: 0.40)).cgColor
-            self.layer.borderColor = (isVideo ? UIColor(red: 1.0, green: 0.52, blue: 0.48, alpha: 0.24)
-                                              : UIColor.white.withAlphaComponent(0.14)).cgColor
+            self.selection.backgroundColor = isVideo ? MOYAColors.videoSegment : MOYAColors.activeSegment
+            self.selection.layer.borderColor = (isVideo ? MOYAColors.videoSegmentBorder
+                                                        : MOYAColors.activeSegmentBorder.withAlphaComponent(0.40)).cgColor
+            self.layer.borderColor = (isVideo ? MOYAColors.videoPillBorder : UIColor.white.withAlphaComponent(0.14)).cgColor
             self.layoutIfNeeded()
         }
         guard animated else { return update() }

@@ -5,7 +5,7 @@ import UIKit
 /// della selezione dei filtri (oro).
 struct PhotoEditControlPalette {
     /// Oro della selezione dei filtri e dello slider dell'intensità
-    static let accent = Color(red: 0.95, green: 0.78, blue: 0.28)
+    static let accent = PhotoEditPalette.selection
     /// Cerchi degli strumenti e pulsanti: marrone dei pulsanti in alto
     static let buttonFill = Color(PhotoEditPalette.button)
     static let buttonStroke = Color.white.opacity(0.18)

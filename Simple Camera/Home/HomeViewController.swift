@@ -309,9 +309,8 @@ class HomeViewController: UIViewController {
     @objc private func videoSavedToApp(_ notification: Notification) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self,
-                  let videoURL = notification.userInfo?["videoURL"] as? URL,
-                  let thumbnail = notification.userInfo?["thumbnail"] as? UIImage,
-                  self.actions.saving({ try self.store.addVideo(at: videoURL, thumbnail: thumbnail) }) != nil else { return }
+                  let video = notification.userInfo?["video"] as? GalleryVideo,
+                  self.actions.saving({ try self.store.addVideo(video) }) != nil else { return }
             self.reloadGallery()
             self.view.showToast(message: "Video aggiunto alla galleria".loc)
         }
@@ -435,21 +434,16 @@ class HomeViewController: UIViewController {
     }
 
     private func hideActionBar() {
-        tabBar.view.isHidden = true
-        tabBar.view.alpha = 0
-
         // Senza animazione, per non sovrapporre le due barre
         actionBarController?.willMove(toParent: nil)
         actionBarController?.view.removeFromSuperview()
         actionBarController?.removeFromParent()
         actionBarController = nil
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            guard !self.isSelecting else { return }
-            self.tabBar.view.isHidden = false
-            UIView.animate(withDuration: 0.25, delay: 0.0, options: [.curveEaseOut], animations: {
-                self.tabBar.view.alpha = 1
-            })
+        tabBar.view.isHidden = false
+        tabBar.view.alpha = 0
+        UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseOut]) {
+            self.tabBar.view.alpha = 1
         }
     }
 
@@ -534,7 +528,7 @@ extension HomeViewController: CameraViewControllerDelegate {
             
             // Se era vuota, l'animazione è già quella di updateEmptyStateVisibility
             if self.store.items.count == 1 {
-                self.updateGrid()
+                self.updateGrid { self.scrollToFirstItem() }
             } else {
                 self.updateGrid(animated: true) {
                     // Animazione dell'immagine appena inserita
@@ -551,10 +545,9 @@ extension HomeViewController: CameraViewControllerDelegate {
                         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
                         impactFeedback.impactOccurred()
                     }
+                    self.scrollToFirstItem()
                 }
             }
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.scrollToFirstItem() }
         }
     }
 }

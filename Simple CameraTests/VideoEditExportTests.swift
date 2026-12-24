@@ -108,7 +108,7 @@ import UIKit
         // Righe verticali da un pixel: colonne vicine devono restare diverse quanto senza grana
         func contrast(_ parameters: VideoEditParameters) async throws -> Int {
             let generator = AVAssetImageGenerator(asset: asset)
-            generator.videoComposition = VideoEditComposition.make(for: asset, parameters: parameters)
+            generator.videoComposition = VideoEditComposition.make(for: try #require(await VideoTrackInfo.load(from: asset)), parameters: parameters)
             let frame = try await generator.image(at: .zero).image
             #expect(frame.width == 3840)
             let bytes = rgba(try #require(frame.cropping(to: CGRect(x: 1000, y: 1000, width: 64, height: 1))))
@@ -128,11 +128,24 @@ import UIKit
         let generator = AVAssetImageGenerator(asset: asset)
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-        generator.videoComposition = VideoEditComposition.make(for: asset, parameters: parameters)
+        generator.videoComposition = VideoEditComposition.make(for: try #require(await VideoTrackInfo.load(from: asset)), parameters: parameters)
         let first = rgba(try await generator.image(at: .zero).image)
         let second = rgba(try await generator.image(at: CMTime(value: 10, timescale: 100)).image)
         #expect(zip(first, second).filter { abs($0 - $1) > 2 }.count > first.count / 20)
         #expect(first == rgba(try await generator.image(at: .zero).image))
+    }
+
+    // MARK: Video appena girato
+
+    @Test func capturedVideoReadsUprightSizeAndDuration() async throws {
+        let source = try await makeVideo(transform: CGAffineTransform(rotationAngle: .pi / 2))
+        defer { try? FileManager.default.removeItem(at: source) }
+        let video = try #require(await CapturedVideo(url: source))
+        #expect(abs(video.size.width - 192) < 0.01 && abs(video.size.height - 320) < 0.01)
+        #expect(video.duration > 0.2 && video.duration < 0.6)
+
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mov")
+        #expect(await CapturedVideo(url: missing) == nil)
     }
 
     // MARK: Errori e interruzioni
@@ -146,8 +159,10 @@ import UIKit
         #expect(!FileManager.default.fileExists(atPath: output.path))
     }
 
-    /// Uscire dall'app non fa fallire l'esportazione: riparte al rientro.
-    @Test func exportRestartsAfterBackground() async throws {
+    /// Uscire dall'app non fa fallire l'esportazione: riparte al rientro, sia che stesse ancora
+    /// leggendo il file sia a esportazione avviata.
+    @Test(arguments: [false, true])
+    func exportRestartsAfterBackground(isExporting: Bool) async throws {
         let source = try await makeVideo(times: (0..<90).map { CMTime(value: $0 * 20, timescale: 600) })
         defer { try? FileManager.default.removeItem(at: source) }
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
@@ -157,6 +172,10 @@ import UIKit
         var results: [Result<URL, Error>] = []
         VideoEditExporter.export(AVURLAsset(url: source), parameters: VideoEditParameters(exposure: 0.5), to: output,
                                  center: center) { results.append($0) }
+        if isExporting {
+            for _ in 0..<2000 where !hasStarted(output) { try await Task.sleep(for: .milliseconds(2)) }
+            #expect(hasStarted(output))
+        }
         center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
         try await Task.sleep(for: .seconds(1))
         #expect(results.isEmpty, "in background non deve finire né fallire")
@@ -166,6 +185,13 @@ import UIKit
         #expect(results.count == 1)
         _ = try #require(results.first).get()
         #expect(try await frameTimes(of: output).count == 90)
+    }
+
+    /// AVFoundation scrive accanto al file finale, con lo stesso nome più un suffisso.
+    private func hasStarted(_ output: URL) -> Bool {
+        let folder = output.deletingLastPathComponent().path
+        return (try? FileManager.default.contentsOfDirectory(atPath: folder))?
+            .contains { $0.hasPrefix(output.lastPathComponent) } ?? false
     }
 
     // MARK: Strumenti

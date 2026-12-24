@@ -177,8 +177,8 @@ struct PhotoEditFiltersBarView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(width: 50, height: 50)
-                    .background(Circle().fill(Color(red: 0.24, green: 0.21, blue: 0.18).opacity(0.92)))
-                    .overlay(Circle().stroke(FilterThumbnailView.selectionColor.opacity(0.7), lineWidth: 1.2))
+                    .background(Circle().fill(PhotoEditPalette.utilityFill.opacity(0.92)))
+                    .overlay(Circle().stroke(PhotoEditPalette.selection.opacity(0.7), lineWidth: 1.2))
             }
             .accessibilityLabel(Text("Chiudi".loc))
 
@@ -190,12 +190,12 @@ struct PhotoEditFiltersBarView: View {
                     Spacer()
                     Text("\(Int((intensity.wrappedValue * 100).rounded()))")
                         .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                        .foregroundColor(FilterThumbnailView.selectionColor)
+                        .foregroundColor(PhotoEditPalette.selection)
                 }
                 Slider(value: value, in: 0...1) { editing in
                     if !editing { onIntensityChanged?(intensity.wrappedValue, true) }
                 }
-                .tint(FilterThumbnailView.selectionColor)
+                .tint(PhotoEditPalette.selection)
                 .accessibilityLabel(Text("Intensità".loc))
             }
         }
@@ -218,8 +218,6 @@ struct FilterThumbnailView: View {
     let kind: Kind
     let isSelected: Bool
 
-    static let selectionColor = Color(red: 0.95, green: 0.78, blue: 0.28)
-    private let analogHighlightColor = Color(red: 0.82, green: 0.61, blue: 0.33)
     private let cardSize = CGSize(width: 90, height: 74)
 
     private var isUtility: Bool {
@@ -254,7 +252,7 @@ struct FilterThumbnailView: View {
             }
 
             Capsule()
-                .fill(isSelected && !isUtility ? Self.selectionColor : Color.clear)
+                .fill(isSelected && !isUtility ? PhotoEditPalette.selection : Color.clear)
                 .frame(width: isSelected ? 30 : 18, height: 3.5)
                 .animation(.easeInOut(duration: 0.2), value: isSelected)
         }
@@ -285,10 +283,10 @@ struct FilterThumbnailView: View {
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(cardBorderColor, lineWidth: isSelected ? 1.8 : 1.0))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(isSelected ? analogHighlightColor.opacity(0.45) : Color.clear, lineWidth: 0.8)
+                .stroke(isSelected ? PhotoEditPalette.cardHighlight.opacity(0.45) : Color.clear, lineWidth: 0.8)
                 .padding(1.3)
         )
-        .shadow(color: isSelected ? Color(red: 0.65, green: 0.49, blue: 0.22).opacity(0.22) : .black.opacity(0.16),
+        .shadow(color: isSelected ? PhotoEditPalette.cardGlow.opacity(0.22) : .black.opacity(0.16),
                 radius: isSelected ? 14 : 5, x: 0, y: isSelected ? 7 : 2)
         .scaleEffect(isSelected ? 1.025 : 1.0)
         .offset(y: cardOffset)
@@ -329,12 +327,12 @@ struct FilterThumbnailView: View {
             HStack {
                 Text("PACK")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundColor(Color(red: 0.98, green: 0.92, blue: 0.78))
+                    .foregroundColor(PhotoEditPalette.packText)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
                     .background(
                         Capsule().fill(LinearGradient(
-                            colors: [Color(red: 0.23, green: 0.18, blue: 0.11).opacity(0.92), Color.black.opacity(0.62)],
+                            colors: [PhotoEditPalette.packFill.opacity(0.92), Color.black.opacity(0.62)],
                             startPoint: .topLeading, endPoint: .bottomTrailing))
                     )
                     .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 0.8))
@@ -346,20 +344,20 @@ struct FilterThumbnailView: View {
     }
 
     private var cardBorderColor: Color {
-        if isSelected { return Self.selectionColor }
-        if case .folder = kind { return Color(red: 0.74, green: 0.66, blue: 0.54).opacity(0.24) }
-        return Color(red: 0.72, green: 0.67, blue: 0.58).opacity(0.14)
+        if isSelected { return PhotoEditPalette.selection }
+        if case .folder = kind { return PhotoEditPalette.folderBorder.opacity(0.24) }
+        return PhotoEditPalette.cardBorder.opacity(0.14)
     }
 
     private func utilityButton(_ systemImage: String) -> some View {
         Circle()
             .fill(LinearGradient(
-                colors: [Color(red: 0.24, green: 0.21, blue: 0.18).opacity(isSelected ? 0.98 : 0.88),
-                         Color(red: 0.12, green: 0.12, blue: 0.13).opacity(0.92)],
+                colors: [PhotoEditPalette.utilityFill.opacity(isSelected ? 0.98 : 0.88),
+                         PhotoEditPalette.utilityFillBottom.opacity(0.92)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
             .frame(width: 50, height: 50)
-            .overlay(Circle().stroke(isSelected ? Self.selectionColor.opacity(0.7)
-                                     : Color(red: 0.76, green: 0.72, blue: 0.66).opacity(0.24), lineWidth: 1.2))
+            .overlay(Circle().stroke(isSelected ? PhotoEditPalette.selection.opacity(0.7)
+                                     : PhotoEditPalette.utilityBorder.opacity(0.24), lineWidth: 1.2))
             .overlay(Image(systemName: systemImage)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(.white))

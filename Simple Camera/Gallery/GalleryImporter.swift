@@ -9,11 +9,12 @@ enum GalleryImporter {
     /// Un file pronto in una cartella temporanea: chi lo riceve ne fa una copia.
     enum File {
         case photo(URL)
-        case video(URL, thumbnail: UIImage)
+        case video(GalleryVideo)
 
         var url: URL {
             switch self {
-            case .photo(let url), .video(let url, _): return url
+            case .photo(let url): return url
+            case .video(let video): return video.url
             }
         }
     }
@@ -180,10 +181,7 @@ extension GalleryImporter {
         let url = temporaryURL(isMPEG4 ? "mp4" : "mov")
         do {
             try await write(resource, to: url, report: report)
-            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 1600, height: 1600)
-            return .video(url, thumbnail: UIImage(cgImage: try await generator.image(at: .zero).image))
+            return .video(try await GalleryVideo.load(from: url, thumbnailAt: .zero, maximumSize: CGSize(width: 1600, height: 1600)))
         } catch {
             try? FileManager.default.removeItem(at: url)
             throw error

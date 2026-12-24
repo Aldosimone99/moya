@@ -21,6 +21,7 @@
 "Indietro" = "Назад";
 "Filtri" = "Фильтры";
 "Strumenti" = "Инструменты";
+"PACK" = "НАБОР";
 "Vintage" = "Винтаж";
 "Flash" = "Вспышка";
 "Griglia" = "Сетка";
@@ -44,8 +45,6 @@
 "Impossibile aprire impostazioni" = "Не удалось открыть настройки";
 "Non è stato possibile aprire le impostazioni di sistema." = "Не удалось открыть системные настройки.";
 "OK" = "ОК";
-
-// Premium subscription
 
 "Home" = "Главная";
 "Inizia a catturare i tuoi ricordi" = "Начните запечатлевать свои воспоминания";

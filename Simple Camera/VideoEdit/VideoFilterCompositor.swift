@@ -8,7 +8,7 @@ final class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProto
     let enablePostProcessing = true
     /// La grana cambia nel tempo: il fotogramma va ricalcolato anche se la sorgente è la stessa
     let containsTweening = true
-    let requiredSourceTrackIDs: [NSValue]?
+    var requiredSourceTrackIDs: [NSValue]? { [NSNumber(value: sourceTrackID)] }
     let passthroughTrackID = kCMPersistentTrackID_Invalid
 
     let sourceTrackID: CMPersistentTrackID
@@ -21,7 +21,6 @@ final class VideoFilterInstruction: NSObject, AVVideoCompositionInstructionProto
         self.sourceTrackID = sourceTrackID
         self.videoTransform = videoTransform
         self.parameters = parameters
-        requiredSourceTrackIDs = [NSNumber(value: sourceTrackID)]
         super.init()
     }
 }
@@ -32,10 +31,10 @@ final class VideoFilterCompositor: NSObject, AVVideoCompositing {
         case missingSourceFrame, missingOutputBuffer
     }
 
-    let sourcePixelBufferAttributes: [String: Any]? = [
+    let sourcePixelBufferAttributes: [String: any Sendable]? = [
         kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
     ]
-    let requiredPixelBufferAttributesForRenderContext: [String: Any] = [
+    let requiredPixelBufferAttributesForRenderContext: [String: any Sendable] = [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
     ]
 

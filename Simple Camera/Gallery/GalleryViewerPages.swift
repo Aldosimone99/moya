@@ -40,7 +40,7 @@ class GalleryViewerPage: UIViewController {
         imageView.isAccessibilityElement = true
         imageView.accessibilityTraits = .image
         imageView.accessibilityLabel = ImageCell.mediaDescription(isVideo: item.isVideo, duration: item.duration, isModified: item.isModified)
-        loadImage(maxPixels: UIScreen.main.nativeBounds.height)
+        loadImage(maxPixels: view.bounds.height * traitCollection.displayScale)
     }
 
     /// Falso se la voce o il suo file sono cambiati (per esempio dopo una modifica).
@@ -158,7 +158,7 @@ final class GalleryPhotoPage: GalleryViewerPage, UIScrollViewDelegate {
                 imageView.frame = CGRect(origin: .zero, size: size)
                 scrollView.contentSize = size
                 let pixels = CGFloat(imageView.image?.cgImage?.width ?? 0)
-                scrollView.maximumZoomScale = min(10, max(4, 2 * pixels / max(1, size.width * UIScreen.main.scale)))
+                scrollView.maximumZoomScale = min(10, max(4, 2 * pixels / max(1, size.width * traitCollection.displayScale)))
             }
         }
         center()

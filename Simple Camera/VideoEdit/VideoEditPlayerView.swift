@@ -8,6 +8,8 @@ final class VideoEditPlayerView: UIView {
 
     var onPlaybackChange: ((Bool) -> Void)?
     private let asset: AVAsset
+    private let trackLoading: Task<VideoTrackInfo?, Never>
+    private var track: VideoTrackInfo?
     private let player = AVPlayer()
     private var parameters = VideoEditParameters()
     private var isShowingOriginal = false
@@ -16,11 +18,17 @@ final class VideoEditPlayerView: UIView {
 
     init(asset: AVAsset) {
         self.asset = asset
+        trackLoading = Task { await VideoTrackInfo.load(from: asset) }
         super.init(frame: .zero)
         backgroundColor = PhotoEditPalette.background
         playerLayer.player = player
         playerLayer.videoGravity = .resizeAspect
-        loadItem()
+        Task { [weak self, trackLoading] in
+            let track = await trackLoading.value
+            guard let self else { return }
+            self.track = track
+            self.loadItem()
+        }
 
         NotificationCenter.default.addObserver(self, selector: #selector(playerDidReachEnd(_:)),
                                                name: .AVPlayerItemDidPlayToEndTime, object: nil)
@@ -31,6 +39,9 @@ final class VideoEditPlayerView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) non usato") }
+
+    /// Aspetta che il file sia letto; `false` se non contiene un video.
+    func isPlayable() async -> Bool { await trackLoading.value != nil }
 
     func play() {
         player.play()
@@ -56,6 +67,8 @@ final class VideoEditPlayerView: UIView {
             guard item.status == .failed else { return }
             DispatchQueue.main.async { self?.recover(from: item) }
         }
+        // Prima di mostrarlo, o si vedrebbe per un attimo senza filtro
+        item.videoComposition = composition
         player.replaceCurrentItem(with: item)
     }
 
@@ -65,13 +78,17 @@ final class VideoEditPlayerView: UIView {
         guard item === player.currentItem, !hasRecoveredFromFailure else { return }
         hasRecoveredFromFailure = true
         loadItem()
-        updateComposition()
         player.play()
+    }
+
+    private var composition: AVVideoComposition? {
+        guard !isShowingOriginal, let track else { return nil }
+        return VideoEditComposition.make(for: track, parameters: parameters)
     }
 
     private func updateComposition() {
         guard let item = player.currentItem else { return }
-        item.videoComposition = isShowingOriginal ? nil : VideoEditComposition.make(for: asset, parameters: parameters)
+        item.videoComposition = composition
         // In pausa il fotogramma va ridisegnato; in riproduzione ci pensa il successivo
         if player.rate == 0 {
             let tolerance = CMTime(seconds: 0.1, preferredTimescale: 600)

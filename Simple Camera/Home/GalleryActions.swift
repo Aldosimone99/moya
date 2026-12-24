@@ -62,9 +62,9 @@ final class GalleryActions {
         let editor = VideoEditViewController(videoAsset: AVAsset(url: videoURL), identifier: id)
         editor.modalPresentationStyle = .fullScreen
         // L'esportazione continua dopo la chiusura dell'editor: lo store cerca la voce solo alla fine
-        editor.onVideoEdited = { [weak self] editedURL, thumbnail in
+        editor.onVideoEdited = { [weak self] video in
             guard let self else { return false }
-            let index = self.saving { try self.store.replaceVideo(id: id, with: editedURL, thumbnail: thumbnail) } ?? nil
+            let index = self.saving { try self.store.replaceVideo(id: id, with: video) } ?? nil
             self.onChanged?()
             return index != nil
         }

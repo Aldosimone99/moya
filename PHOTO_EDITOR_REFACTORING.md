@@ -367,7 +367,7 @@ Ogni fase compila, si prova e si committa da sola.
    editing, non da `currentImage` (che può essere ancora in render). **U5** card filtri con nome e
    stato "selezionato" per VoiceOver. Provato nel simulatore: tap rapidi, salvataggio, riapertura
    dal JSON, chiusura senza avviso. **U3**: le stringhe visibili usano già `Text("chiave")` o `.loc`
-   ("Indietro"/"Normale" sono identificativi interni); resta "PACK" senza traduzione.
+   ("Indietro"/"Normale" sono identificativi interni); "PACK" tradotto il 24/12/2026.
    **Restavano:** U1, U2 (fatti nella fase 11) e R3 (fase 10b).
 
 Misure (§13.3) e test dei filtri (§12.3) servono quando si lavorerà sui filtri; per
@@ -491,8 +491,8 @@ l'ottimizzazione basta lo scenario manuale di §13.3 prima/dopo ogni fase.
      dell'anteprima della fase 10b).
    - **U6** hosting controller tipizzati (`ObservedPhotoEditFiltersBar`,
      `PhotoEditEffectsToolsBarView`) al posto di `AnyView`.
-   - **U7** `PhotoEditPalette`: i colori del controller e dell'anteprima. I pannelli SwiftUI
-     hanno ancora i loro colori; la palette comune con la fotocamera resta da fare.
+   - **U7** `PhotoEditPalette`: i colori del controller e dell'anteprima. Dal 24/12/2026
+     anche i pannelli SwiftUI; i colori comuni con la fotocamera sono in `MOYAColors`.
    - Provato nel simulatore: filtri → strumenti → grana → indietro → blur → "Indietro" in alto →
      filtri; "Strumenti" apre e chiude; il filtro salvato risulta selezionato all'apertura.
 

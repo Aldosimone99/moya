@@ -28,6 +28,21 @@ public struct MOYAColors {
     /// (Il rosso resta solo per la registrazione in corso.)
     static let cameraAccent = UIColor.systemYellow
 
+    // Comandi di fotocamera ed editor: stanno sopra le immagini, quindi non seguono il tema
+    /// Marrone caldo della voce attiva nelle pillole (Foto/Video, Vintage/Strumenti)
+    static let activeSegment = UIColor(red: 0.55, green: 0.44, blue: 0.33, alpha: 0.95)
+    /// Bordo della voce attiva: ogni pillola sceglie quanto si vede
+    static let activeSegmentBorder = UIColor(red: 0.96, green: 0.83, blue: 0.64, alpha: 1)
+    /// Rosso della modalità video, bordo della voce attiva e bordo della pillola
+    static let videoSegment = UIColor(red: 0.69, green: 0.22, blue: 0.19, alpha: 0.95)
+    static let videoSegmentBorder = UIColor(red: 1.0, green: 0.57, blue: 0.53, alpha: 0.45)
+    static let videoPillBorder = UIColor(red: 1.0, green: 0.52, blue: 0.48, alpha: 0.24)
+
+    /// Rotella sulle celle in esportazione: marroncino chiaro, visibile su ogni foto
+    static let processingSpinner = UIColor(red: 0.9, green: 0.7, blue: 0.5, alpha: 1.0)
+    /// Sfondo della schermata di apertura (#E5D8C7)
+    static let splashBackground = UIColor(red: 0xE5 / 255, green: 0xD8 / 255, blue: 0xC7 / 255, alpha: 1)
+
     // Light Mode Colors
     private static let lightBackground = UIColor(red: 244/255, green: 226/255, blue: 207/255, alpha: 1.0) // Beige chiaro
     private static let lightUIElements = UIColor(red: 122/255, green: 92/255, blue: 80/255, alpha: 1.0) // Marrone caldo

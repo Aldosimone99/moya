@@ -77,7 +77,7 @@ final class PhotoEditPreviewView: UIView {
             let link = CADisplayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.tick))
             link.add(to: .main, forMode: .common)
             displayLink = link
-            metalLayer.contentsScale = window?.screen.scale ?? UIScreen.main.scale
+            metalLayer.contentsScale = window?.screen.scale ?? traitCollection.displayScale
             needsRender = true
         } else {
             displayLink?.invalidate()
@@ -91,7 +91,7 @@ final class PhotoEditPreviewView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let scale = window?.screen.scale ?? UIScreen.main.scale
+        let scale = window?.screen.scale ?? traitCollection.displayScale
         let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
         if size != metalLayer.drawableSize, size.width > 0, size.height > 0 {
             metalLayer.drawableSize = size

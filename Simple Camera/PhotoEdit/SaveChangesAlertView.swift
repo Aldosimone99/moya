@@ -133,7 +133,7 @@ struct SaveChangesAlertView: View {
             .padding(24)
             .background(
                 RoundedRectangle(cornerRadius: 20)
-                    .fill(Color(red: 0.08, green: 0.08, blue: 0.09)) // #141416 - stesso colore del controller
+                    .fill(Color(PhotoEditPalette.background))
                     .shadow(color: Color.black.opacity(0.3), radius: 20, x: 0, y: 10)
             )
             .frame(maxWidth: 320)

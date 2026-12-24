@@ -51,7 +51,7 @@ final class ImageCell: UICollectionViewCell {
         processingOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         processingOverlay.isHidden = true
         imageView.addSubview(processingOverlay)
-        processingSpinner.color = UIColor(red: 0.9, green: 0.7, blue: 0.5, alpha: 1.0) // Marroncino chiaro e visibile
+        processingSpinner.color = MOYAColors.processingSpinner
         processingSpinner.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin]
         processingOverlay.addSubview(processingSpinner)
         

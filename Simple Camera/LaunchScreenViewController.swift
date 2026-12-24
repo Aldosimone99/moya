@@ -11,7 +11,7 @@ final class LaunchScreenViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 0xE5 / 255, green: 0xD8 / 255, blue: 0xC7 / 255, alpha: 1)
+        view.backgroundColor = MOYAColors.splashBackground
         let logo = UIImageView(image: UIImage(named: "logoBackground"))
         logo.contentMode = .scaleAspectFill
         logo.frame = view.bounds

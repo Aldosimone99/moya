@@ -264,10 +264,10 @@ Regole:
       simulato → anteprima → salva → Home.
 - [x] Niente più `UIScreen.main` né `isMaxDevice`: `screenSize` dalla view e `metric(_:large:)`
       che interpola le misure tra iPhone compatti e Max/Plus.
-- [ ] Layout della schermata camera interamente in Auto Layout: la barra superiore è già a
+- [x] ~~Layout della schermata camera interamente in Auto Layout~~ superato da `CameraLayout` (Fase 7b): la barra superiore è già a
       vincoli; zoom, riga inferiore, anelli dello scatto e barra filtri restano a frame/offset.
       Riscriverli senza vedere il risultato su più modelli è rischioso.
-- [ ] Anteprima video ancora nel vecchio overlay (non è nella Fase 7).
+- [x] Anteprima video: `VideoReviewViewController`, come la foto.
 
 ### Fase 8 — Pulizia ✅
 - [x] Codice premium morto rimosso dal controller; `PortraitNavController` eliminato;
@@ -280,8 +280,7 @@ Regole:
 - [x] Notifiche "MoyaGrain…": nessuno le ascoltava più (osservatori già commentati);
       rimosse le post e il codice commentato.
 - [x] CLAUDE.md aggiornato.
-- [ ] Codice StoreKit/premium inerte fuori dalla camera (PremiumConfig, StoreKitManager,
-      AdManager…): non toccato, è un lavoro a parte.
+- [x] Codice StoreKit/premium fuori dalla camera: tolto il 22/12/2026.
 
 ### Fase 7b — Riprogettazione grafica adattiva ✅ (verifica visiva parziale)
 Critica di design (skill `design-critique`): misure e posizioni dipendevano da soglie per

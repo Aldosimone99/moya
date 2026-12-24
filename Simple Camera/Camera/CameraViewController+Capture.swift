@@ -155,16 +155,18 @@ extension CameraViewController: AVCapturePhotoCaptureDelegate {
 
         let isLeaving = isBeingDismissed || presentingViewController?.isBeingDismissed == true
         finishing.finish { [weak self] result in
-            guard case .success(let url) = result, let video = CapturedVideo(url: url) else {
-                camLog("❌ Errore chiusura video: \(result)")
-                self?.showError(title: "Errore", message: "Errore durante la registrazione")
-                return
-            }
-            // Schermata chiusa mentre registrava: non si può più chiedere, il video va nella galleria dell'app
-            if let self, !isLeaving, self.view.window != nil {
-                self.review(video)
-            } else {
-                video.save(to: .app) { _ in }
+            Task { @MainActor [weak self] in
+                guard case .success(let url) = result, let video = await CapturedVideo(url: url) else {
+                    camLog("❌ Errore chiusura video: \(result)")
+                    self?.showError(title: "Errore", message: "Errore durante la registrazione")
+                    return
+                }
+                // Schermata chiusa mentre registrava: non si può più chiedere, il video va nella galleria dell'app
+                if let self, !isLeaving, self.view.window != nil {
+                    self.review(video)
+                } else {
+                    video.save(to: .app) { _ in }
+                }
             }
         }
     }

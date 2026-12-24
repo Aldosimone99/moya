@@ -97,28 +97,28 @@ final class GalleryStore {
     // MARK: - Video
 
     /// Aggiunge un video in cima.
-    func addVideo(at url: URL, thumbnail: UIImage) throws {
-        try commit([try makeVideoItem(url: url, thumbnail: thumbnail, originalIdentifier: nil)] + items)
+    func addVideo(_ video: GalleryVideo) throws {
+        try commit([try makeVideoItem(video, originalIdentifier: nil)] + items)
     }
 
     /// Aggiunge in cima un elemento importato dal rullino.
     func add(_ file: GalleryImporter.File) throws {
         switch file {
         case .photo(let url): try addPhoto(fileURL: url)
-        case .video(let url, let thumbnail): try addVideo(at: url, thumbnail: thumbnail)
+        case .video(let video): try addVideo(video)
         }
     }
 
     /// Mette il video esportato dall'editor al posto di quello di prima. Restituisce la posizione,
     /// o `nil` se nel frattempo è stato eliminato: in quel caso il risultato si butta.
-    func replaceVideo(id: String, with url: URL, thumbnail: UIImage) throws -> Int? {
+    func replaceVideo(id: String, with video: GalleryVideo) throws -> Int? {
         guard let index = index(of: id) else {
-            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: video.url)
             return nil
         }
         let oldURL = items[index].videoURL(in: documentsURL)
         var newItems = items
-        newItems[index] = try makeVideoItem(url: url, thumbnail: thumbnail, originalIdentifier: id)
+        newItems[index] = try makeVideoItem(video, originalIdentifier: id)
         try commit(newItems)
 
         if let oldURL = oldURL, oldURL.lastPathComponent != newItems[index].videoPath {
@@ -127,7 +127,8 @@ final class GalleryStore {
         return index
     }
 
-    private func makeVideoItem(url: URL, thumbnail: UIImage, originalIdentifier: String?) throws -> GalleryItem {
+    private func makeVideoItem(_ video: GalleryVideo, originalIdentifier: String?) throws -> GalleryItem {
+        let (url, thumbnail) = (video.url, video.thumbnail)
         // Il file già nell'app si usa così com'è; solo quelli esterni vanno copiati
         var videoPath = url.lastPathComponent
         if !GalleryStorage.isStored(url, documentsURL: documentsURL) {
@@ -138,11 +139,9 @@ final class GalleryStore {
         guard let data = thumbnail.jpegData(compressionQuality: 0.8) else { throw CocoaError(.fileWriteUnknown) }
         try data.write(to: documentsURL.appendingPathComponent(thumbnailPath), options: .atomic)
 
-        // Una durata non numerica farebbe fallire il salvataggio dell'intero indice
-        let seconds = CMTimeGetSeconds(AVAsset(url: url).duration)
         return GalleryItem(imagePath: thumbnailPath, aspectRatio: GalleryItem.aspectRatio(of: thumbnail.size),
                            originalIdentifier: originalIdentifier, mediaType: .video, videoPath: videoPath,
-                           duration: seconds.isFinite ? seconds : nil, isModified: originalIdentifier != nil)
+                           duration: video.duration, isModified: originalIdentifier != nil)
     }
 
     /// Riaggiunge i video girati con moya, o recuperati da un indice rovinato, che non sono in elenco.
@@ -152,22 +151,15 @@ final class GalleryStore {
         let shot = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey],
                                                                  options: .skipsHiddenFiles)) ?? []
         for url in shot + recoveredVideos where !containsVideo(named: url.lastPathComponent) {
-            let generator = AVAssetImageGenerator(asset: AVAsset(url: url))
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 300, height: 300)
-            let time = NSValue(time: CMTime(seconds: 1, preferredTimescale: 60))
-            generator.generateCGImagesAsynchronously(forTimes: [time]) { [weak self] _, image, _, _, _ in
-                // Il generatore va tenuto in vita fino alla risposta
-                _ = generator
-                guard let image = image else { return }
-                DispatchQueue.main.async {
-                    guard let self = self, !self.containsVideo(named: url.lastPathComponent) else { return }
-                    do {
-                        try self.insertMissingVideo(at: url, thumbnail: UIImage(cgImage: image))
-                        onAdded()
-                    } catch {
-                        camLog("❌ Video non riaggiunto alla galleria: \(error)")
-                    }
+            Task { @MainActor [weak self] in
+                guard let video = try? await GalleryVideo.load(from: url, thumbnailAt: CMTime(seconds: 1, preferredTimescale: 60),
+                                                               maximumSize: CGSize(width: 300, height: 300)),
+                      let self, !self.containsVideo(named: url.lastPathComponent) else { return }
+                do {
+                    try self.insertMissingVideo(video)
+                    onAdded()
+                } catch {
+                    camLog("❌ Video non riaggiunto alla galleria: \(error)")
                 }
             }
         }
@@ -178,14 +170,14 @@ final class GalleryStore {
     }
 
     /// Tra i video l'ordine è dal più recente: va prima del primo video più vecchio, altrimenti in fondo.
-    private func insertMissingVideo(at url: URL, thumbnail: UIImage) throws {
-        let date = Self.creationDate(of: url)
+    private func insertMissingVideo(_ video: GalleryVideo) throws {
+        let date = Self.creationDate(of: video.url)
         let position = items.firstIndex { item in
             guard let other = item.videoURL(in: documentsURL) else { return false }
             return Self.creationDate(of: other) < date
         } ?? items.endIndex
         var newItems = items
-        newItems.insert(try makeVideoItem(url: url, thumbnail: thumbnail, originalIdentifier: nil), at: position)
+        newItems.insert(try makeVideoItem(video, originalIdentifier: nil), at: position)
         try commit(newItems)
     }
 

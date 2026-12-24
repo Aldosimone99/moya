@@ -8,7 +8,7 @@ struct VideoEditSaver {
     let identifier: String?
     let parameters: VideoEditParameters
     /// Sostituisce il video in galleria; `true` se la voce c'era ancora.
-    let replace: ((URL, UIImage) -> Bool)?
+    let replace: ((GalleryVideo) -> Bool)?
 
     private static var documentsURL: URL { GalleryStorage.documentsURL }
 
@@ -73,41 +73,30 @@ struct VideoEditSaver {
     /// Le impostazioni si salvano solo a video sostituito: annullando, o se l'esportazione fallisce,
     /// restano quelle che corrispondono al file in galleria.
     private func finish(_ result: Result<URL, Error>) {
-        var success = false
-        switch result {
-        case .success(let url):
-            if let thumbnail = Self.thumbnail(of: url) {
-                success = true
-                if replace?(url, thumbnail) == true, let identifier {
-                    VideoEditSettings.save(parameters, for: identifier)
+        Task { @MainActor in
+            var success = false
+            do {
+                let url = try result.get()
+                do {
+                    let video = try await GalleryVideo.load(from: url)
+                    success = true
+                    if replace?(video) == true, let identifier {
+                        VideoEditSettings.save(parameters, for: identifier)
+                    }
+                } catch {
+                    try? FileManager.default.removeItem(at: url)
+                    throw error
                 }
-            } else {
-                try? FileManager.default.removeItem(at: url)
+            } catch {
+                camLog("❌ Video non salvato: \(error)")
             }
-        case .failure(let error):
-            camLog("❌ Video non salvato: \(error)")
+            notify("VideoSaveCompleted", ["success": success])
         }
-        notify("VideoSaveCompleted", ["success": success])
     }
 
     private func notify(_ name: String, _ info: [String: Any] = [:]) {
         var userInfo = info
         userInfo["identifier"] = identifier
         NotificationCenter.default.post(name: .init(name), object: nil, userInfo: userInfo)
-    }
-
-    private static func thumbnail(of url: URL) -> UIImage? {
-        let asset = AVAsset(url: url)
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        return (try? generator.copyCGImage(at: asset.representativeTime, actualTime: nil)).map { UIImage(cgImage: $0) }
-    }
-}
-
-extension AVAsset {
-    /// Un fotogramma per le miniature: dopo un secondo, o a metà dei video più corti.
-    var representativeTime: CMTime {
-        let seconds = CMTimeGetSeconds(duration)
-        return CMTime(seconds: seconds.isFinite ? min(1, seconds / 2) : 0, preferredTimescale: 600)
     }
 }

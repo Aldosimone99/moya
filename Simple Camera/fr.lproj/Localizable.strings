@@ -15,6 +15,7 @@
 "Indietro" = "Retour";
 "Filtri" = "Filtres";
 "Strumenti" = "Outils";
+"PACK" = "PACK";
 "Vintage" = "Vintage";
 "Flash" = "Flash";
 "Griglia" = "Grille";
@@ -39,8 +40,6 @@
 "Non è stato possibile aprire le impostazioni di sistema." = "Impossible d'ouvrir les paramètres système.";
 "Errore" = "Erreur";
 "OK" = "OK";
-
-// Premium subscription
 
 "Home" = "Accueil";
 "Inizia a catturare i tuoi ricordi" = "Commencez à capturer vos souvenirs";

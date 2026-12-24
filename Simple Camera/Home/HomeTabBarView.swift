@@ -37,6 +37,8 @@ public enum TabbedItems: Int, CaseIterable {
 
 public struct TabBarView: View {
     @Binding var selectedTab: Int
+    /// Larghezza dello schermo, non della pillola
+    let screenWidth: CGFloat
     @Environment(\.colorScheme) var colorScheme
     @ObservedObject private var themeManager = ThemeManager.shared
 
@@ -62,13 +64,11 @@ public struct TabBarView: View {
             let s = max(0.82, min(1.0, width / designWidth))
 
             // Altezza della pillola: su device grandi allineata alla Tab Bar (~82pt)
-            let deviceW = UIScreen.main.bounds.width
-            let barHeight: CGFloat = deviceW >= 414 ? 82 : max(72, round(80 * s))
+            let barHeight: CGFloat = screenWidth >= 414 ? 82 : max(72, round(80 * s))
             let sidePadding: CGFloat = 24 // torna alla larghezza visiva precedente
             let hSpacing: CGFloat = round(18 * s)
             // Scala le icone rispetto alla larghezza del dispositivo (non quella della pillola)
-            let deviceWidth = UIScreen.main.bounds.width
-            let sIcons = min(1.0, deviceWidth / designWidth)
+            let sIcons = min(1.0, screenWidth / designWidth)
             let iconSize: CGFloat = max(23, round(26 * sIcons))           // laterali
             let activeDiameter: CGFloat = max(52, round(60 * sIcons))     // cerchi laterali
             let homeActiveDiameter: CGFloat = max(60, round(64 * sIcons)) // cerchio centrale leggermente più piccolo
@@ -163,7 +163,8 @@ extension TabBarView {
 extension UIViewController {
     /// Mette la tab bar in basso al centro (Home e import).
     func embedTabBar(selected: TabbedItems, onSelect: @escaping (TabbedItems) -> Void) -> UIHostingController<TabBarView> {
-        let controller = UIHostingController(rootView: TabBarView(selectedTab: .constant(selected.rawValue)) { tab in
+        let controller = UIHostingController(rootView: TabBarView(selectedTab: .constant(selected.rawValue),
+                                                                    screenWidth: view.bounds.width) { tab in
             TabbedItems(rawValue: tab).map(onSelect)
         })
         controller.view.backgroundColor = .clear

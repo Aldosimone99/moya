@@ -19,6 +19,7 @@
 "Indietro" = "Atrás";
 "Filtri" = "Filtros";
 "Strumenti" = "Herramientas";
+"PACK" = "PACK";
 "Vintage" = "Vintage";
 "Flash" = "Flash";
 "Griglia" = "Cuadrícula";
@@ -43,8 +44,6 @@
 "Non è stato possibile aprire le impostazioni di sistema." = "No se pudieron abrir los ajustes del sistema.";
 "Errore" = "Error";
 "OK" = "OK";
-
-// Premium subscription
 
 "Inizia a catturare i tuoi ricordi" = "Empieza a capturar tus recuerdos";
 "Scatta una nuova foto o importane una dalla galleria" = "Toma una nueva foto o importa una desde la galería";

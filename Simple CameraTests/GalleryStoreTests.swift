@@ -126,11 +126,11 @@ struct GalleryStoreTests {
 
     @Test func editedVideoReplacesTheOldFileAndKeepsItsID() async throws {
         let store = openStore()
-        try store.addVideo(at: try await makeVideo("Videos/a.mp4"), thumbnail: image())
+        try store.addVideo(try await .load(from: makeVideo("Videos/a.mp4")))
         let id = store.items[0].stableID
 
         for name in ["b.mp4", "c.mp4"] {
-            #expect(try store.replaceVideo(id: id, with: try await makeVideo(name), thumbnail: image()) == 0)
+            #expect(try store.replaceVideo(id: id, with: try await .load(from: makeVideo(name))) == 0)
         }
         #expect(store.items.map(\.videoPath) == ["c.mp4"])
         #expect(store.items[0].stableID == id && store.items[0].isModified)
@@ -140,23 +140,23 @@ struct GalleryStoreTests {
 
     @Test func videoDeletedDuringExportStaysDeleted() async throws {
         let store = openStore()
-        try store.addVideo(at: try await makeVideo("a.mp4"), thumbnail: image())
+        try store.addVideo(try await .load(from: makeVideo("a.mp4")))
         let id = store.items[0].stableID
         try store.delete(ids: [id])
-        #expect(try store.replaceVideo(id: id, with: try await makeVideo("b.mp4"), thumbnail: image()) == nil)
+        #expect(try store.replaceVideo(id: id, with: try await .load(from: makeVideo("b.mp4"))) == nil)
         #expect(!exists("b.mp4") && store.items.isEmpty)
     }
 
     @Test func videosInsideTheAppAreNotCopied() async throws {
         let store = openStore()
-        try store.addVideo(at: try await makeVideo("a.mp4"), thumbnail: image())
+        try store.addVideo(try await .load(from: makeVideo("a.mp4")))
         #expect(store.items[0].videoPath == "a.mp4")
         #expect(abs((store.items[0].duration ?? 0) - 2) < 0.6)
 
         // Uno esterno invece va copiato: l'originale non è nostro
         let outside = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
         try FileManager.default.copyItem(at: docs.appendingPathComponent("a.mp4"), to: outside)
-        try store.add(.video(outside, thumbnail: image()))
+        try store.add(.video(try await .load(from: outside)))
         #expect(store.items[0].videoPath != outside.lastPathComponent && exists(store.items[0].videoPath))
         #expect(FileManager.default.fileExists(atPath: outside.path))
     }
@@ -164,9 +164,9 @@ struct GalleryStoreTests {
     @Test func missingVideosComeBackInDateOrderWithoutMovingPhotos() async throws {
         let store = openStore()
         let now = Date()
-        try store.addVideo(at: try await makeVideo("Videos/vecchio.mp4", created: now.addingTimeInterval(-300)), thumbnail: image())
+        try store.addVideo(try await .load(from: makeVideo("Videos/vecchio.mp4", created: now.addingTimeInterval(-300))))
         try store.addPhoto(image())
-        try store.addVideo(at: try await makeVideo("Videos/nuovo.mp4", created: now), thumbnail: image())
+        try store.addVideo(try await .load(from: makeVideo("Videos/nuovo.mp4", created: now)))
         _ = try await makeVideo("Videos/medio.mp4", created: now.addingTimeInterval(-100))
         _ = try await makeVideo("Videos/antico.mp4", created: now.addingTimeInterval(-900))
 

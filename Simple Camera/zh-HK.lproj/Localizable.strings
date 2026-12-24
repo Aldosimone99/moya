@@ -15,6 +15,7 @@
 "Indietro" = "返回";
 "Filtri" = "濾鏡";
 "Strumenti" = "工具";
+"PACK" = "套裝";
 "Vintage" = "復古";
 "Flash" = "閃光燈";
 "Griglia" = "網格";
@@ -38,8 +39,6 @@
 "Impossibile aprire impostazioni" = "無法開啟設定";
 "Non è stato possibile aprire le impostazioni di sistema." = "無法開啟系統設定。";
 "OK" = "確定";
-
-// Premium subscription
 
 "Home" = "主頁";
 "Inizia a catturare i tuoi ricordi" = "開始捕捉你的回憶";

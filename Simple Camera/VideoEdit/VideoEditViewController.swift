@@ -11,7 +11,7 @@ final class VideoEditViewController: UIViewController {
     }
 
     /// `true` se il video in galleria è stato sostituito.
-    var onVideoEdited: ((URL, UIImage) -> Bool)?
+    var onVideoEdited: ((GalleryVideo) -> Bool)?
 
     private let asset: AVAsset
     private let videoIdentifier: String?
@@ -20,13 +20,13 @@ final class VideoEditViewController: UIViewController {
     private lazy var playerView = VideoEditPlayerView(asset: asset)
     private let toolsButton = UIButton(type: .system)
     private var refreshTimer: Timer?
+    private var startTask: Task<Void, Never>?
 
     private var panel = Panel.filters
     private var panelHost: EditorPanelHost?
     private var filtersBarController: UIHostingController<PhotoEditFiltersBarView>?
     /// Miniature dei filtri, da un fotogramma del video
     private let filterThumbnails = FilterThumbnailRenderer()
-    private var thumbnailGenerator: AVAssetImageGenerator?
 
     /// Se il video era già stato modificato si riparte dall'originale conservato.
     init(videoAsset: AVAsset, identifier: String?) {
@@ -52,15 +52,17 @@ final class VideoEditViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard !asset.tracks(withMediaType: .video).isEmpty else {
-            showUnreadableVideoAlert()
-            return
+        startTask = Task { [weak self, playerView] in
+            let isPlayable = await playerView.isPlayable()
+            // Chiuso mentre si leggeva il file
+            guard let self, !Task.isCancelled else { return }
+            isPlayable ? self.playerView.play() : self.showUnreadableVideoAlert()
         }
-        playerView.play()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        startTask?.cancel()
         playerView.pause()
         refreshTimer?.invalidate()
     }
@@ -275,13 +277,9 @@ final class VideoEditViewController: UIViewController {
     }
 
     private func loadFilterThumbnails() {
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 600, height: 600)
-        thumbnailGenerator = generator
-        generator.generateCGImageAsynchronously(for: asset.representativeTime) { [weak self] cgImage, _, _ in
-            guard let cgImage else { return }
-            DispatchQueue.main.async { self?.filterThumbnails.setSource(UIImage(cgImage: cgImage)) }
+        Task { [asset, filterThumbnails] in
+            guard let frame = try? await asset.frame(maximumSize: CGSize(width: 600, height: 600)) else { return }
+            filterThumbnails.setSource(frame)
         }
     }
 }

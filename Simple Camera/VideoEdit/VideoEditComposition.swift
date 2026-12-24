@@ -27,23 +27,23 @@ struct VideoEditParameters: Equatable {
 /// L'unica composizione dell'editor video: la usano sia l'anteprima sia l'esportazione,
 /// così il file salvato è quello che si vede.
 enum VideoEditComposition {
-    /// `nil` se non c'è nulla da applicare o se il file non ha una traccia video.
-    static func make(for asset: AVAsset, parameters: VideoEditParameters) -> AVMutableVideoComposition? {
-        guard !parameters.isNeutral, let track = asset.tracks(withMediaType: .video).first else { return nil }
+    /// `nil` se non c'è nulla da applicare.
+    static func make(for track: VideoTrackInfo, parameters: VideoEditParameters) -> AVMutableVideoComposition? {
+        guard !parameters.isNeutral else { return nil }
 
         let composition = AVMutableVideoComposition()
-        composition.renderSize = renderSize(naturalSize: track.naturalSize, transform: track.preferredTransform)
+        composition.renderSize = renderSize(naturalSize: track.naturalSize, transform: track.transform)
         // I tempi dei fotogrammi sono quelli del file, anche se variabili come nei video dell'iPhone
         composition.sourceTrackIDForFrameTiming = track.trackID
-        composition.frameDuration = frameDuration(fps: track.nominalFrameRate)
+        composition.frameDuration = frameDuration(fps: track.frameRate)
         composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
         composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
         composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
         composition.customVideoCompositorClass = VideoFilterCompositor.self
         composition.instructions = [VideoFilterInstruction(
-            timeRange: CMTimeRange(start: .zero, duration: asset.duration),
+            timeRange: CMTimeRange(start: .zero, duration: track.duration),
             sourceTrackID: track.trackID,
-            videoTransform: track.preferredTransform,
+            videoTransform: track.transform,
             parameters: parameters
         )]
         return composition
